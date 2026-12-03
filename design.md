@@ -1,0 +1,139 @@
+# thoughttree design
+
+thoughttree is for working on ideas together with agents. An idea grows as a graph of linked memos. The user works on it in a web UI and talks to it memo by memo. A control agent takes the user's input and delegates work to subagents.
+
+## Concepts
+
+- **Idea:** what is being worked on, for example "building a house". It consists of memos.
+- **Memo:** one linked part of an idea. It has content (text, a list, later pictures) and links to other memos.
+- **App:** the system of record. It stores ideas and memos, owns all agent sessions, serves the MCP server that agents use, and shows everything (memos, agents, their state) in the web UI. Only the app changes the idea, when agents ask it to through tool calls.
+- **Input:** a user message on a memo. Input is per memo for now; finer targets (an item in a list, a text selection) may come later.
+- **Control agent:** one long-lived agent per idea (the app has many ideas, so many control agents). It gets input and subagent results from the app, decides what to do, changes memos and delegates work, all through the app's tools.
+- **Subagent:** an agent that does one delegated piece of work in its own session. There are no fixed agent types: the control agent decides each subagent's task, prompt and tools when it spawns it. The control agent or the user can cancel a subagent.
+- **Agent record:** the app's entry for an agent: ID, role (control or subagent), session ID, task, status (running, idle, finished), the memo it concerns, and its token usage.
+
+## Use cases
+
+### Start an idea
+
+1. The user starts an idea: "What does a house need?"
+2. The app sends the input to the control agent.
+3. The control agent calls `spawn_agent` with a task. The app checks the limits, creates a session, records the agent and shows it in the UI.
+4. The subagent works and finishes with its result: door, window, balcony.
+5. The app sends the result to the control agent as a message.
+6. The control agent calls `create_memo` with the list. The app creates the memo and shows it.
+
+### Input on a memo
+
+1. Next to "balcony" in the list memo, the user writes "research alternatives".
+2. The app sends the input and the memo it concerns to the control agent.
+3. The control agent delegates. It either spawns a new subagent or, if an existing subagent already has the context, calls `send_to_agent` to continue that subagent's session.
+4. The result comes back to the control agent. It creates a memo "balcony alternatives" and links it to the list memo.
+
+### The idea grows
+
+Agents add memos, link them and add pictures. Agents query the app for context instead of relying on chat history: the idea is the shared memory, and sessions are working memory. The user refers to memos and comments where the comments apply.
+
+### Control agent rotation
+
+The control agent's context grows with every message. When it reaches 250k tokens, the app sends it a "finish work" message. The control agent wraps up and calls `finish_work`. The app then starts a new control agent with a fresh context. Subagent sessions belong to the app, so they survive the rotation. The new control agent learns about the existing agents and the idea through `list_agents` and the query tools.
+
+The app knows the context size from the last exchange's usage: `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`.
+
+## App
+
+- **Prompts:** the app writes every prompt an agent receives. A new control agent's first prompt is the user's input plus the control agent's instructions. After a rotation it is a continue prompt: the instructions plus where to find the state (the idea and `list_agents`). A subagent's first prompt is the task from `spawn_agent` plus subagent instructions.
+- **Agent sessions:** the app creates and holds every session, using the `agents` package. The control agent never starts processes itself.
+- **One turn at a time:** a session handles one `Send` at a time. The app queues messages to each agent (user input, subagent results, "finish work") and delivers them in order.
+- **Limits:** the maximum number of concurrently running subagents, and the context size that triggers rotation (250k). `spawn_agent` refuses when the limit is reached and says why, so the control agent can wait or reuse an existing agent.
+- **Overview:** the app knows each agent's state from the calls it makes and the tool calls it serves, so it can show agents, their tasks, their memos and their usage without polling.
+
+## MCP server
+
+The app serves an MCP server over HTTP. Every `claude` instance connects to the same server, configured per agent:
+
+```json
+{"mcpServers": {"thoughttree": {"type": "http", "url": "http://localhost:8080/mcp",
+  "headers": {"Authorization": "Bearer <per-agent token>"}}}}
+```
+
+The token identifies the calling agent, so the app knows who made each call and which tools that agent may use. Tools appear to Claude as `mcp__thoughttree__<tool>`. Each tool's input is JSON whose schema the app defines. In Go: `github.com/modelcontextprotocol/go-sdk`.
+
+### Tools by role
+
+- **Control agent:**
+  - Query: `get_idea`, `get_memo`, `search_memos`
+  - Memos: `create_memo`, `update_memo`, `link_memos`
+  - Agents: `spawn_agent`, `send_to_agent`, `list_agents`, `cancel_agent`
+  - Lifecycle: `finish_work`
+- **Subagents:** query tools only. They report results; the control agent decides the changes.
+
+### Locking down the control agent
+
+The control agent gets an allow-list:
+
+- `--tools ""`: no built-in tools. In particular no `Agent` (so it can only delegate through `spawn_agent`) and no `Bash` (so it can't start `claude` itself). The built-ins are an allow-list rather than a deny-list (`--disallowedTools`), so tools added in later Claude Code versions stay off.
+- `--strict-mcp-config --mcp-config <app server>`: only the app's MCP server, none of the user's.
+- `--allowedTools "mcp__thoughttree__*"`: the app's tools are pre-approved, because in `-p` mode nobody can answer a permission prompt.
+- `--append-system-prompt`: explains the role, and that delegating works only through `spawn_agent`.
+
+Subagents get the built-ins the control agent chooses at spawn (for example `WebSearch`, `WebFetch`). The app may restrict those choices.
+
+### File access
+
+For the first prototype, agents can access only the directory the app was started in:
+
+- The control agent has no built-in tools, so no file access at all. It sees the app only through MCP.
+- Subagents run with that directory as their working directory, inside the `nono` sandbox (like `nclaude`). The sandbox allows only that directory, the temp dir and what Claude Code needs to store transcripts. Claude Code's own scoping of file tools to the working directory is a permission default, not enforcement; the sandbox enforces it.
+
+Settings sources (user, project and local `settings.json`) are separate from file access: they configure permissions, hooks and MCP servers. For the prototype, sessions load user and project settings (the default). `--bare` would skip hooks and scope the file tools, but it does not use the OAuth login, so it needs an API key.
+
+### Subagent results
+
+A subagent finishes with plain text (Markdown). The app passes it to the control agent, which turns it into memos with its tools. Per-task result schemas may come later, as an optional `spawn_agent` argument.
+
+## Package `agents`
+
+A package in the thoughttree module (import path `github.com/severinraez/thoughttree/agents`) for driving Claude Code sessions headlessly, by calling `claude -p` (through the `nclaude` launcher). It knows nothing about ideas or memos.
+
+### Type `Config`
+
+Settings fixed when a session is created and passed on every call:
+
+- `Tools`: built-in tool allow-list (`--tools`)
+- `MCPConfig`: MCP server configuration (`--mcp-config`, always with `--strict-mcp-config`)
+- `AllowedTools`: pre-approved tools (`--allowedTools`)
+- `AppendSystemPrompt`: role instructions (`--append-system-prompt`)
+- `Dir`: working directory, which also decides where transcripts are stored
+
+### Type `Session`
+
+Stands for one Claude Code session, named by its session ID. Not generic: it deals only in JSON.
+
+- **Send:** post a prompt to the session and get the assistant's answer as JSON matching a given JSON Schema.
+
+  ```go
+  func (s *Session) Send(ctx context.Context, prompt string, schema json.RawMessage) (json.RawMessage, Usage, error)
+  ```
+
+  Runs `claude -p --resume <id> --output-format json --json-schema <schema> "<prompt>"` and returns the result's `structured_output`. With a nil schema, `--json-schema` is left out and the answer is the text `result`, returned as a JSON string.
+- **New:** start a session with its first prompt. Like `Send`, it returns the answer and usage. The `*Session` takes the result's `session_id`.
+
+  ```go
+  func New(ctx context.Context, cfg Config, prompt string, schema json.RawMessage) (*Session, json.RawMessage, Usage, error)
+  ```
+- **Cancel:** `New`, `Send` and `Fork` stop the `claude` process when `ctx` is cancelled (send SIGINT, as Ctrl-C would). The session stays and can be resumed: the transcript keeps the interrupted turn's partial answer, and the next `Send` continues with the full history.
+- **Fork:** branch the session into a new session ID, post a first prompt to the new session, and leave the original unchanged. Like `Send`, returns the answer as JSON matching the schema, and the exchange's usage.
+
+  ```go
+  func (s *Session) Fork(ctx context.Context, prompt string, schema json.RawMessage) (*Session, json.RawMessage, Usage, error)
+  ```
+
+  Runs `claude -p --resume <id> --fork-session --output-format json --json-schema <schema> "<prompt>"`; the new `*Session` takes the result's `session_id`. The prompt is required: without one (no argument, `""`, or empty stdin, also with `--session-id <new-id>`) `claude -p` exits 1 with "Provide a prompt to continue the conversation." and writes no transcript.
+- **Usage:** token usage.
+  - For one exchange, returned by `Send` and `Fork`, from the JSON result's `usage` and `total_cost_usd`.
+  - For the whole session, by summing `message.usage` over the session transcript (`~/.claude/projects/<cwd>/<session-id>.jsonl`), deduplicated by `message.id`. Reading the transcript does not add a turn to the session.
+
+### Callers
+
+Callers own the Go types. They build the schema from a type (for example with `github.com/google/jsonschema-go`'s `jsonschema.For[T]`), marshal it, pass it to `Send`, and unmarshal the returned JSON into the type.
