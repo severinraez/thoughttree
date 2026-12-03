@@ -1,0 +1,76 @@
+// Package store keeps ideas, memos and agent records on disk, one folder per
+// idea. It knows nothing about agents' sessions or the web UI.
+package store
+
+import (
+	"errors"
+	"time"
+)
+
+// ErrNotFound is returned when an idea, memo or agent record does not exist.
+var ErrNotFound = errors.New("not found")
+
+// Idea is what is being worked on. Its inputs are the ones not about a memo,
+// such as the question that started it.
+type Idea struct {
+	ID      string    `json:"id"`
+	Title   string    `json:"title"`
+	Inputs  []Input   `json:"inputs,omitempty"`
+	Created time.Time `json:"created"`
+}
+
+// Memo is one linked part of an idea. Content is Markdown. Links are the IDs
+// of linked memos; a link is stored on both memos.
+type Memo struct {
+	ID      string    `json:"id"`
+	Title   string    `json:"title"`
+	Content string    `json:"content"`
+	Links   []string  `json:"links,omitempty"`
+	X       int       `json:"x"` // position on the canvas, in pixels
+	Y       int       `json:"y"`
+	Inputs  []Input   `json:"inputs,omitempty"`
+	Created time.Time `json:"created"`
+	Updated time.Time `json:"updated"`
+}
+
+// Input is a user message on a memo or an idea. Target is what it is about
+// within the memo, for example a list item; empty for the whole memo.
+type Input struct {
+	ID     string    `json:"id"`
+	Target string    `json:"target,omitempty"`
+	Text   string    `json:"text"`
+	Time   time.Time `json:"time"`
+}
+
+// Agent roles.
+const (
+	RoleControl  = "control"
+	RoleSubagent = "subagent"
+)
+
+// Agent statuses.
+const (
+	StatusRunning   = "running"   // working on a message
+	StatusIdle      = "idle"      // waiting for a message
+	StatusFinished  = "finished"  // done; a subagent's result is in Result
+	StatusCancelled = "cancelled" // stopped by the user or the control agent
+	StatusFailed    = "failed"    // the last call failed; see Error
+)
+
+// AgentRecord is the app's entry for an agent.
+type AgentRecord struct {
+	ID        string    `json:"id"`
+	IdeaID    string    `json:"idea_id"`
+	Role      string    `json:"role"`
+	SessionID string    `json:"session_id,omitempty"`
+	Task      string    `json:"task"`
+	Status    string    `json:"status"`
+	MemoID    string    `json:"memo_id,omitempty"` // the memo it concerns, if any
+	Tokens    int       `json:"tokens"`            // total tokens over all exchanges
+	Context   int       `json:"context"`           // context size after the last exchange
+	CostUSD   float64   `json:"cost_usd"`
+	Result    string    `json:"result,omitempty"` // last answer (Markdown)
+	Error     string    `json:"error,omitempty"`
+	Created   time.Time `json:"created"`
+	Updated   time.Time `json:"updated"`
+}

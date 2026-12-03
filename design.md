@@ -160,3 +160,119 @@ Stands for one Claude Code session, named by its session ID. Not generic: it dea
 ### Callers
 
 Callers own the Go types. They build the schema from a type (for example with `github.com/google/jsonschema-go`'s `jsonschema.For[T]`), marshal it, pass it to `Send`, and unmarshal the returned JSON into the type.
+
+## v1 implementation
+
+Decisions made for the first version. Where they differ from the sections above, this section wins.
+
+### Packages
+
+- `agents`: drives `claude -p` (see above). Knows nothing about ideas.
+- `store`: ideas, memos and agent records on disk. Knows nothing about sessions or HTTP.
+- `app`: the orchestrator. Owns sessions, mailboxes, limits, prompts, rotation, and an event broker for live updates. Uses `agents` and `store`.
+- `mcpserver`: the MCP server over HTTP (`/mcp`), authenticated per agent by bearer token. Calls `app`.
+- `web`: the UI. Defines the `web.Backend` interface it needs; `*app.App` satisfies it.
+- `main`: flags and wiring. One HTTP server serves `/mcp` and the UI.
+
+### Flags
+
+- `-ideas <dir>` (required): the ideas directory. Warn if it lies inside `-workdir`.
+- `-workdir <dir>` (default `.`): the directory subagents work in.
+- `-addr` (default `localhost:8080`).
+- `-launcher <path>` (default `scripts/nagent`): runs `claude` for subagents inside a nono sandbox scoped to the workdir: `nagent <workdir> <claude args...>`. Empty means plain `claude` (no sandbox). The control agent always runs plain `claude`: it has no built-in tools.
+- `-max-subagents` (default 4), `-rotate-at` (default 250000).
+
+### Storage layout
+
+```
+<ideas>/<idea-id>/idea.json
+<ideas>/<idea-id>/memos/<memo-id>.json
+<ideas>/<idea-id>/agents/<agent-id>.json
+```
+
+IDs are 8 random lowercase hex characters. Files are written atomically (temp file, then rename). The types are in `store/types.go`.
+
+`store` API (all methods safe for concurrent use; missing things return an error wrapping `store.ErrNotFound`):
+
+```go
+func Open(dir string) (*Store, error)
+func (s *Store) Ideas() ([]Idea, error)                               // oldest first
+func (s *Store) CreateIdea(title string) (Idea, error)
+func (s *Store) Idea(id string) (Idea, error)
+func (s *Store) Memos(ideaID string) ([]Memo, error)                  // oldest first
+func (s *Store) Memo(ideaID, memoID string) (Memo, error)
+func (s *Store) CreateMemo(ideaID string, m Memo) (Memo, error)       // sets ID, Created, Updated
+func (s *Store) UpdateMemo(ideaID string, m Memo) error               // sets Updated
+func (s *Store) LinkMemos(ideaID, a, b string) error                  // on both memos, idempotent
+func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) // memoID "" adds to the idea; sets ID, Time
+func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error)     // case-insensitive substring of title or content
+func (s *Store) Agents(ideaID string) ([]AgentRecord, error)          // oldest first
+func (s *Store) Agent(ideaID, agentID string) (AgentRecord, error)
+func (s *Store) SaveAgent(rec AgentRecord) error                      // sets ID and Created if empty, Updated always
+```
+
+### Memo layout
+
+The app places memos when they are created: a memo linked to a parent goes one column to the right of it (x + 400) and below the lowest memo already in that column (y + 360); a memo without a link goes in column 0. Positions are stored and not changed later.
+
+### Content
+
+Memo content is Markdown. `web` renders it with `goldmark` and sanitizes the HTML with `bluemonday` (UGC policy) before marking it `template.HTML`.
+
+### Messages and concurrency
+
+- Each agent has a mailbox (a goroutine reading a channel). It handles one message at a time: `agents.New` for the first, `Send` after.
+- `spawn_agent` and `send_to_agent` return at once with the agent ID. When the subagent's turn ends, its answer is queued to the control agent's mailbox as a message.
+- The control agent is created on the idea's first input. Its answers are text (no schema); they are stored as the record's `Result` and shown in the UI, nothing else.
+- Messages to the control agent are plain text with a header, for example `[input on memo m1 "What does a house need?", about "Balcony"]` or `[result from agent a3, task "…"]`.
+- After an exchange, `Context = input_tokens + cache_creation_input_tokens + cache_read_input_tokens`; `Tokens` adds up all exchanges.
+- Rotation: when the control agent's `Context` reaches `-rotate-at`, the app queues "finish work". When it calls `finish_work(summary)`, its record is marked finished; the next message starts a new control agent with the continue prompt and the summary.
+- Cancel: cancels the context of the agent's running call (SIGINT) and drops its queued messages; status `cancelled`.
+- On start, records left `running` by a previous process become `idle`. The control agent's session ID is kept, so it resumes. Mailboxes are in memory only.
+
+### MCP
+
+Each agent gets a random bearer token (kept in memory; a new one per process, passed on every call through `--mcp-config`). The token decides the agent, its idea, and its tools. Tools (inputs are JSON objects):
+
+| Tool | Input | Output | Who |
+|---|---|---|---|
+| `get_idea` | — | title, idea inputs, memos (id, title, links) | all |
+| `get_memo` | `memo_id` | the memo (Markdown content, links, inputs) | all |
+| `search_memos` | `query` | matching memos (id, title) | all |
+| `create_memo` | `title`, `content`, `link_to` (memo IDs, optional) | `memo_id` | control |
+| `update_memo` | `memo_id`, `title` (optional), `content` (optional) | ok | control |
+| `link_memos` | `a`, `b` | ok | control |
+| `spawn_agent` | `task` (short label), `prompt`, `tools` (built-ins), `memo_id` (optional) | `agent_id` | control |
+| `send_to_agent` | `agent_id`, `message` | ok | control |
+| `list_agents` | — | records (id, task, status, memo, context) | control |
+| `cancel_agent` | `agent_id` | ok | control |
+| `finish_work` | `summary` | ok | control |
+
+Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `Write`, `Edit`, `Bash`. Others are refused.
+
+### Live updates
+
+`app` publishes an event per idea whenever a memo, input or agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; a small script (no library) re-fetches the page and swaps the canvas and the agents panel.
+
+### `web.Backend`
+
+```go
+type Backend interface {
+	Ideas() ([]store.Idea, error)
+	Idea(id string) (store.Idea, error)
+	Memos(ideaID string) ([]store.Memo, error)
+	Agents(ideaID string) ([]store.AgentRecord, error)
+	StartIdea(text string) (store.Idea, error)                // creates the idea and sends the text to a new control agent
+	Input(ideaID, memoID, target, text string) error          // memoID "" for idea-level input
+	CancelAgent(ideaID, agentID string) error
+	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
+	Limits() (maxSubagents, rotateAt int)
+}
+func Handler(b Backend) http.Handler
+```
+
+Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `POST /ideas/{id}/agents/{agent}/cancel`, `GET /ideas/{id}/events`, `GET /static/`.
+
+### Tests
+
+Tests do not call the real `claude`. `agents` tests use a fake `claude` (the test binary re-executed with an env var, printing canned JSON). `app` tests use a fake session starter behind a small interface.
