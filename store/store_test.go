@@ -1,0 +1,385 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+)
+
+func openTest(t *testing.T) *Store {
+	t.Helper()
+	s, err := Open(filepath.Join(t.TempDir(), "ideas"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func mustIdea(t *testing.T, s *Store, title string) Idea {
+	t.Helper()
+	idea, err := s.CreateIdea(title)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return idea
+}
+
+func mustMemo(t *testing.T, s *Store, ideaID string, m Memo) Memo {
+	t.Helper()
+	m, err := s.CreateMemo(ideaID, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestOpenCreatesDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a", "b")
+	if _, err := Open(dir); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		t.Fatalf("dir not created: %v", err)
+	}
+}
+
+func TestIdeas(t *testing.T) {
+	s := openTest(t)
+	ideas, err := s.Ideas()
+	if err != nil || len(ideas) != 0 {
+		t.Fatalf("Ideas() = %v, %v; want empty", ideas, err)
+	}
+	a := mustIdea(t, s, "first")
+	b := mustIdea(t, s, "second")
+	if !validID(a.ID) || a.Created.IsZero() {
+		t.Errorf("CreateIdea = %+v", a)
+	}
+	got, err := s.Idea(a.ID)
+	if err != nil || got.Title != "first" || !got.Created.Equal(a.Created) {
+		t.Errorf("Idea(%s) = %+v, %v", a.ID, got, err)
+	}
+	// Stray entries in the directory are ignored.
+	os.WriteFile(filepath.Join(s.dir, "README"), []byte("x"), 0o644)
+	os.Mkdir(filepath.Join(s.dir, "0000ffff"), 0o755)
+
+	ideas, err = s.Ideas()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ideas) != 2 || ideas[0].ID != a.ID || ideas[1].ID != b.ID {
+		t.Errorf("Ideas() = %+v; want %s, %s", ideas, a.ID, b.ID)
+	}
+	for _, sub := range []string{"memos", "agents"} {
+		if _, err := os.Stat(filepath.Join(s.dir, a.ID, sub)); err != nil {
+			t.Errorf("missing %s dir: %v", sub, err)
+		}
+	}
+}
+
+func TestSortTiesByID(t *testing.T) {
+	ts := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	ideas := []Idea{
+		{ID: "bbbbbbbb", Created: ts},
+		{ID: "cccccccc", Created: ts.Add(-time.Second)},
+		{ID: "aaaaaaaa", Created: ts},
+	}
+	sortOldestFirst(ideas, func(i Idea) (time.Time, string) { return i.Created, i.ID })
+	var ids []string
+	for _, i := range ideas {
+		ids = append(ids, i.ID)
+	}
+	if want := []string{"cccccccc", "aaaaaaaa", "bbbbbbbb"}; !slices.Equal(ids, want) {
+		t.Errorf("got %v, want %v", ids, want)
+	}
+}
+
+func TestNotFoundAndInvalid(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	memo := mustMemo(t, s, idea.ID, Memo{Title: "m"})
+	const missing = "deadbeef"
+	tests := []struct {
+		name string
+		call func() error
+	}{
+		{"idea missing", func() error { _, err := s.Idea(missing); return err }},
+		{"idea traversal", func() error { _, err := s.Idea("../../etc"); return err }},
+		{"idea uppercase", func() error { _, err := s.Idea("DEADBEEF"); return err }},
+		{"idea empty", func() error { _, err := s.Idea(""); return err }},
+		{"memos of missing idea", func() error { _, err := s.Memos(missing); return err }},
+		{"memo missing", func() error { _, err := s.Memo(idea.ID, missing); return err }},
+		{"memo traversal", func() error { _, err := s.Memo(idea.ID, "../idea"); return err }},
+		{"memo in missing idea", func() error { _, err := s.Memo(missing, memo.ID); return err }},
+		{"create memo missing idea", func() error { _, err := s.CreateMemo(missing, Memo{}); return err }},
+		{"update memo missing", func() error { return s.UpdateMemo(idea.ID, Memo{ID: missing}) }},
+		{"link missing", func() error { return s.LinkMemos(idea.ID, memo.ID, missing) }},
+		{"input missing memo", func() error { _, err := s.AddInput(idea.ID, missing, Input{}); return err }},
+		{"input missing idea", func() error { _, err := s.AddInput(missing, "", Input{}); return err }},
+		{"search missing idea", func() error { _, err := s.SearchMemos(missing, ""); return err }},
+		{"agents missing idea", func() error { _, err := s.Agents(missing); return err }},
+		{"agent missing", func() error { _, err := s.Agent(idea.ID, missing); return err }},
+		{"agent traversal", func() error { _, err := s.Agent(idea.ID, "../x"); return err }},
+		{"save agent missing idea", func() error { _, err := s.SaveAgent(AgentRecord{IdeaID: missing}); return err }},
+		{"save agent bad id", func() error { _, err := s.SaveAgent(AgentRecord{IdeaID: idea.ID, ID: "../../x"}); return err }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.call(); !errors.Is(err, ErrNotFound) {
+				t.Errorf("err = %v; want ErrNotFound", err)
+			}
+		})
+	}
+}
+
+func TestMemos(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "house")
+	a := mustMemo(t, s, idea.ID, Memo{Title: "Rooms", Content: "kitchen, bath", X: 10, Y: 20})
+	b := mustMemo(t, s, idea.ID, Memo{Title: "Garden", Content: "trees"})
+	if !validID(a.ID) || a.Created.IsZero() || !a.Updated.Equal(a.Created) {
+		t.Errorf("CreateMemo = %+v", a)
+	}
+	got, err := s.Memo(idea.ID, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "Rooms" || got.X != 10 || got.Y != 20 || !got.Created.Equal(a.Created) {
+		t.Errorf("Memo = %+v", got)
+	}
+	memos, err := s.Memos(idea.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(memos) != 2 || memos[0].ID != a.ID || memos[1].ID != b.ID {
+		t.Errorf("Memos = %+v", memos)
+	}
+
+	// The file is pretty-printed JSON, and no temp files are left.
+	data, err := os.ReadFile(filepath.Join(s.dir, idea.ID, "memos", a.ID+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m Memo
+	if err := json.Unmarshal(data, &m); err != nil || m.ID != a.ID {
+		t.Errorf("file = %s, %v", data, err)
+	}
+	if !json.Valid(data) || data[1] != '\n' {
+		t.Errorf("not pretty-printed: %s", data)
+	}
+	entries, _ := os.ReadDir(filepath.Join(s.dir, idea.ID, "memos"))
+	if len(entries) != 2 {
+		t.Errorf("memos dir has %d entries; want 2", len(entries))
+	}
+}
+
+func TestUpdateMemo(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	m := mustMemo(t, s, idea.ID, Memo{Title: "old", Content: "c", X: 400, Y: 360})
+	if _, err := s.AddInput(idea.ID, m.ID, Input{Text: "more"}); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = s.Memo(idea.ID, m.ID)
+	m.Title = "new"
+	m.Created = time.Time{} // must be kept anyway
+	if err := s.UpdateMemo(idea.ID, m); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.Memo(idea.ID, m.ID)
+	if got.Title != "new" || got.Content != "c" || got.X != 400 || got.Y != 360 || len(got.Inputs) != 1 {
+		t.Errorf("lost fields: %+v", got)
+	}
+	if got.Created.IsZero() || got.Updated.Before(got.Created) {
+		t.Errorf("times: created %v updated %v", got.Created, got.Updated)
+	}
+}
+
+func TestLinkMemos(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	a := mustMemo(t, s, idea.ID, Memo{Title: "a"})
+	b := mustMemo(t, s, idea.ID, Memo{Title: "b"})
+	c := mustMemo(t, s, idea.ID, Memo{Title: "c"})
+
+	tests := []struct {
+		name    string
+		a, b    string
+		wantErr bool
+	}{
+		{"link", a.ID, b.ID, false},
+		{"again", a.ID, b.ID, false},
+		{"reversed", b.ID, a.ID, false},
+		{"another", a.ID, c.ID, false},
+		{"self", a.ID, a.ID, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := s.LinkMemos(idea.ID, tt.a, tt.b)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("err = %v; wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+	want := map[string][]string{a.ID: {b.ID, c.ID}, b.ID: {a.ID}, c.ID: {a.ID}}
+	for id, links := range want {
+		m, _ := s.Memo(idea.ID, id)
+		if !slices.Equal(m.Links, links) {
+			t.Errorf("memo %s links = %v; want %v", id, m.Links, links)
+		}
+	}
+}
+
+func TestAddInput(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	m := mustMemo(t, s, idea.ID, Memo{Title: "m"})
+	tests := []struct {
+		name   string
+		memoID string
+		in     Input
+	}{
+		{"idea", "", Input{Text: "start"}},
+		{"memo", m.ID, Input{Text: "why?", Target: "Balcony"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in, err := s.AddInput(idea.ID, tt.memoID, tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !validID(in.ID) || in.Time.IsZero() || in.Text != tt.in.Text || in.Target != tt.in.Target {
+				t.Errorf("AddInput = %+v", in)
+			}
+			var stored []Input
+			if tt.memoID == "" {
+				got, _ := s.Idea(idea.ID)
+				stored = got.Inputs
+			} else {
+				got, _ := s.Memo(idea.ID, tt.memoID)
+				stored = got.Inputs
+			}
+			if len(stored) != 1 || stored[0].ID != in.ID {
+				t.Errorf("stored inputs = %+v", stored)
+			}
+		})
+	}
+}
+
+func TestSearchMemos(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	a := mustMemo(t, s, idea.ID, Memo{Title: "Kitchen", Content: "an oven"})
+	b := mustMemo(t, s, idea.ID, Memo{Title: "Bath", Content: "a kitchen sink? no, a basin"})
+	c := mustMemo(t, s, idea.ID, Memo{Title: "Garden"})
+	tests := []struct {
+		query string
+		want  []string
+	}{
+		{"kitchen", []string{a.ID, b.ID}},
+		{"OVEN", []string{a.ID}},
+		{"garden", []string{c.ID}},
+		{"nothing", nil},
+		{"", []string{a.ID, b.ID, c.ID}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			memos, err := s.SearchMemos(idea.ID, tt.query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ids []string
+			for _, m := range memos {
+				ids = append(ids, m.ID)
+			}
+			if !slices.Equal(ids, tt.want) {
+				t.Errorf("got %v, want %v", ids, tt.want)
+			}
+		})
+	}
+}
+
+func TestAgents(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	if _, err := s.SaveAgent(AgentRecord{Task: "no idea"}); err == nil {
+		t.Error("SaveAgent without IdeaID succeeded")
+	}
+	ctl, err := s.SaveAgent(AgentRecord{IdeaID: idea.ID, Role: RoleControl, Status: StatusIdle})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !validID(ctl.ID) || ctl.Created.IsZero() || ctl.Updated.IsZero() {
+		t.Errorf("SaveAgent = %+v", ctl)
+	}
+	sub, err := s.SaveAgent(AgentRecord{IdeaID: idea.ID, Role: RoleSubagent, Task: "research"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctl.Status = StatusRunning
+	ctl.Tokens = 42
+	saved, err := s.SaveAgent(ctl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !saved.Created.Equal(ctl.Created) || saved.Updated.Before(ctl.Updated) {
+		t.Errorf("times changed wrongly: %+v", saved)
+	}
+	got, err := s.Agent(idea.ID, ctl.ID)
+	if err != nil || got.Status != StatusRunning || got.Tokens != 42 {
+		t.Errorf("Agent = %+v, %v", got, err)
+	}
+	recs, err := s.Agents(idea.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recs) != 2 || recs[0].ID != ctl.ID || recs[1].ID != sub.ID {
+		t.Errorf("Agents = %+v", recs)
+	}
+}
+
+func TestConcurrent(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	root := mustMemo(t, s, idea.ID, Memo{Title: "root"})
+	const n = 20
+	var wg sync.WaitGroup
+	for range n {
+		wg.Go(func() {
+			m, err := s.CreateMemo(idea.ID, Memo{Title: "child"})
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if err := s.LinkMemos(idea.ID, root.ID, m.ID); err != nil {
+				t.Error(err)
+			}
+			if _, err := s.AddInput(idea.ID, root.ID, Input{Text: "hi"}); err != nil {
+				t.Error(err)
+			}
+			if _, err := s.SaveAgent(AgentRecord{IdeaID: idea.ID}); err != nil {
+				t.Error(err)
+			}
+			if _, err := s.Memos(idea.ID); err != nil {
+				t.Error(err)
+			}
+			if _, err := s.Ideas(); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	got, _ := s.Memo(idea.ID, root.ID)
+	if len(got.Links) != n || len(got.Inputs) != n {
+		t.Errorf("root has %d links, %d inputs; want %d each", len(got.Links), len(got.Inputs), n)
+	}
+	recs, _ := s.Agents(idea.ID)
+	if len(recs) != n {
+		t.Errorf("%d agents; want %d", len(recs), n)
+	}
+}

@@ -1,0 +1,448 @@
+package store
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Store keeps ideas, memos and agent records in a directory, one
+// subdirectory per idea. A Store is safe for concurrent use.
+type Store struct {
+	dir string
+	mu  sync.RWMutex
+}
+
+// Open returns a Store for dir, creating the directory if it is missing.
+func Open(dir string) (*Store, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, fmt.Errorf("open store: %w", err)
+	}
+	return &Store{dir: dir}, nil
+}
+
+// Ideas returns all ideas, oldest first.
+func (s *Store) Ideas() ([]Idea, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return nil, fmt.Errorf("list ideas: %w", err)
+	}
+	ideas := []Idea{}
+	for _, e := range entries {
+		if !e.IsDir() || !validID(e.Name()) {
+			continue
+		}
+		var idea Idea
+		err := readJSON(s.ideaFile(e.Name()), &idea)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // not an idea folder
+		}
+		if err != nil {
+			return nil, err
+		}
+		ideas = append(ideas, idea)
+	}
+	sortOldestFirst(ideas, func(i Idea) (time.Time, string) { return i.Created, i.ID })
+	return ideas, nil
+}
+
+// CreateIdea creates an idea with the given title and returns it.
+func (s *Store) CreateIdea(title string) (Idea, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id, err := s.unusedID(func(id string) string { return s.ideaDir(id) })
+	if err != nil {
+		return Idea{}, err
+	}
+	idea := Idea{ID: id, Title: title, Created: now()}
+	for _, sub := range []string{"memos", "agents"} {
+		if err := os.MkdirAll(filepath.Join(s.ideaDir(id), sub), 0o755); err != nil {
+			return Idea{}, fmt.Errorf("create idea: %w", err)
+		}
+	}
+	if err := writeJSON(s.ideaFile(id), idea); err != nil {
+		return Idea{}, err
+	}
+	return idea, nil
+}
+
+// Idea returns the idea with the given ID.
+func (s *Store) Idea(id string) (Idea, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.idea(id)
+}
+
+// Memos returns the memos of an idea, oldest first.
+func (s *Store) Memos(ideaID string) ([]Memo, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if _, err := s.idea(ideaID); err != nil {
+		return nil, err
+	}
+	memos, err := readAll[Memo](filepath.Join(s.ideaDir(ideaID), "memos"))
+	if err != nil {
+		return nil, err
+	}
+	sortOldestFirst(memos, func(m Memo) (time.Time, string) { return m.Created, m.ID })
+	return memos, nil
+}
+
+// Memo returns one memo of an idea.
+func (s *Store) Memo(ideaID, memoID string) (Memo, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.memo(ideaID, memoID)
+}
+
+// CreateMemo stores m as a new memo of the idea. It sets the memo's ID,
+// Created and Updated, and returns the stored memo.
+func (s *Store) CreateMemo(ideaID string, m Memo) (Memo, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.idea(ideaID); err != nil {
+		return Memo{}, err
+	}
+	id, err := s.unusedID(func(id string) string { return s.memoFile(ideaID, id) })
+	if err != nil {
+		return Memo{}, err
+	}
+	m.ID = id
+	m.Created = now()
+	m.Updated = m.Created
+	if err := writeJSON(s.memoFile(ideaID, id), m); err != nil {
+		return Memo{}, err
+	}
+	return m, nil
+}
+
+// UpdateMemo replaces the stored memo with ID m.ID by m. It keeps the stored
+// Created time and sets Updated. Callers read the memo, change it and pass
+// it back, so no field is lost.
+func (s *Store) UpdateMemo(ideaID string, m Memo) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old, err := s.memo(ideaID, m.ID)
+	if err != nil {
+		return err
+	}
+	m.Created = old.Created
+	m.Updated = now()
+	return writeJSON(s.memoFile(ideaID, m.ID), m)
+}
+
+// LinkMemos links memos a and b, storing the link on both. Linking memos
+// that are already linked does nothing. A memo cannot be linked to itself.
+func (s *Store) LinkMemos(ideaID, a, b string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if a == b {
+		return fmt.Errorf("link memo %s to itself", a)
+	}
+	ma, err := s.memo(ideaID, a)
+	if err != nil {
+		return err
+	}
+	mb, err := s.memo(ideaID, b)
+	if err != nil {
+		return err
+	}
+	t := now()
+	for _, p := range []struct {
+		m     *Memo
+		other string
+	}{{&ma, b}, {&mb, a}} {
+		if slices.Contains(p.m.Links, p.other) {
+			continue
+		}
+		p.m.Links = append(p.m.Links, p.other)
+		p.m.Updated = t
+		if err := writeJSON(s.memoFile(ideaID, p.m.ID), *p.m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// AddInput adds in to the memo memoID of the idea, or to the idea itself if
+// memoID is "". It sets the input's ID and Time and returns the stored input.
+func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id, err := newID()
+	if err != nil {
+		return Input{}, err
+	}
+	in.ID = id
+	in.Time = now()
+	if memoID == "" {
+		idea, err := s.idea(ideaID)
+		if err != nil {
+			return Input{}, err
+		}
+		idea.Inputs = append(idea.Inputs, in)
+		return in, writeJSON(s.ideaFile(ideaID), idea)
+	}
+	m, err := s.memo(ideaID, memoID)
+	if err != nil {
+		return Input{}, err
+	}
+	m.Inputs = append(m.Inputs, in)
+	return in, writeJSON(s.memoFile(ideaID, memoID), m)
+}
+
+// SearchMemos returns the memos of an idea whose title or content contains
+// query, ignoring case, oldest first.
+func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error) {
+	memos, err := s.Memos(ideaID)
+	if err != nil {
+		return nil, err
+	}
+	q := strings.ToLower(query)
+	return slices.DeleteFunc(memos, func(m Memo) bool {
+		return !strings.Contains(strings.ToLower(m.Title), q) &&
+			!strings.Contains(strings.ToLower(m.Content), q)
+	}), nil
+}
+
+// Agents returns the agent records of an idea, oldest first.
+func (s *Store) Agents(ideaID string) ([]AgentRecord, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if _, err := s.idea(ideaID); err != nil {
+		return nil, err
+	}
+	recs, err := readAll[AgentRecord](filepath.Join(s.ideaDir(ideaID), "agents"))
+	if err != nil {
+		return nil, err
+	}
+	sortOldestFirst(recs, func(r AgentRecord) (time.Time, string) { return r.Created, r.ID })
+	return recs, nil
+}
+
+// Agent returns one agent record of an idea.
+func (s *Store) Agent(ideaID, agentID string) (AgentRecord, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if _, err := s.idea(ideaID); err != nil {
+		return AgentRecord{}, err
+	}
+	if !validID(agentID) {
+		return AgentRecord{}, invalidID("agent", agentID)
+	}
+	var rec AgentRecord
+	if err := readJSON(s.agentFile(ideaID, agentID), &rec); err != nil {
+		return AgentRecord{}, notFound("agent", agentID, err)
+	}
+	return rec, nil
+}
+
+// SaveAgent writes rec, creating or replacing the record. rec.IdeaID must
+// name an existing idea. SaveAgent sets rec.ID and rec.Created if they are
+// empty, and always sets rec.Updated. It returns the stored record.
+func (s *Store) SaveAgent(rec AgentRecord) (AgentRecord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if rec.IdeaID == "" {
+		return AgentRecord{}, errors.New("save agent: no idea ID")
+	}
+	if _, err := s.idea(rec.IdeaID); err != nil {
+		return AgentRecord{}, err
+	}
+	if rec.ID == "" {
+		id, err := s.unusedID(func(id string) string { return s.agentFile(rec.IdeaID, id) })
+		if err != nil {
+			return AgentRecord{}, err
+		}
+		rec.ID = id
+	} else if !validID(rec.ID) {
+		return AgentRecord{}, invalidID("agent", rec.ID)
+	}
+	rec.Updated = now()
+	if rec.Created.IsZero() {
+		rec.Created = rec.Updated
+	}
+	if err := writeJSON(s.agentFile(rec.IdeaID, rec.ID), rec); err != nil {
+		return AgentRecord{}, err
+	}
+	return rec, nil
+}
+
+// idea reads an idea. The caller holds s.mu.
+func (s *Store) idea(id string) (Idea, error) {
+	if !validID(id) {
+		return Idea{}, invalidID("idea", id)
+	}
+	var idea Idea
+	if err := readJSON(s.ideaFile(id), &idea); err != nil {
+		return Idea{}, notFound("idea", id, err)
+	}
+	return idea, nil
+}
+
+// memo reads a memo. The caller holds s.mu.
+func (s *Store) memo(ideaID, memoID string) (Memo, error) {
+	if _, err := s.idea(ideaID); err != nil {
+		return Memo{}, err
+	}
+	if !validID(memoID) {
+		return Memo{}, invalidID("memo", memoID)
+	}
+	var m Memo
+	if err := readJSON(s.memoFile(ideaID, memoID), &m); err != nil {
+		return Memo{}, notFound("memo", memoID, err)
+	}
+	return m, nil
+}
+
+func (s *Store) ideaDir(id string) string  { return filepath.Join(s.dir, id) }
+func (s *Store) ideaFile(id string) string { return filepath.Join(s.ideaDir(id), "idea.json") }
+func (s *Store) memoFile(ideaID, id string) string {
+	return filepath.Join(s.ideaDir(ideaID), "memos", id+".json")
+}
+func (s *Store) agentFile(ideaID, id string) string {
+	return filepath.Join(s.ideaDir(ideaID), "agents", id+".json")
+}
+
+// unusedID returns a new ID for which path(id) does not exist yet.
+func (s *Store) unusedID(path func(id string) string) (string, error) {
+	for {
+		id, err := newID()
+		if err != nil {
+			return "", err
+		}
+		if _, err := os.Stat(path(id)); errors.Is(err, fs.ErrNotExist) {
+			return id, nil
+		}
+	}
+}
+
+// newID returns 8 random lowercase hex characters.
+func newID() (string, error) {
+	var b [4]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("new ID: %w", err)
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+// validID reports whether id has the form newID produces, so that it is
+// safe to use in a path.
+func validID(id string) bool {
+	if len(id) != 8 {
+		return false
+	}
+	for _, c := range id {
+		if !('0' <= c && c <= '9' || 'a' <= c && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// invalidID reports an ID that newID cannot have produced. Such an ID names
+// nothing, so the error wraps ErrNotFound.
+func invalidID(kind, id string) error {
+	return fmt.Errorf("%s %q: invalid ID: %w", kind, id, ErrNotFound)
+}
+
+// notFound turns a missing file into an error wrapping ErrNotFound and
+// passes other errors on.
+func notFound(kind, id string, err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s %s: %w", kind, id, ErrNotFound)
+	}
+	return err
+}
+
+// now returns the current time in UTC without the monotonic clock reading,
+// so values compare equal after a JSON round trip.
+func now() time.Time { return time.Now().UTC().Round(0) }
+
+func sortOldestFirst[T any](items []T, key func(T) (time.Time, string)) {
+	slices.SortFunc(items, func(a, b T) int {
+		ta, ia := key(a)
+		tb, ib := key(b)
+		if c := ta.Compare(tb); c != 0 {
+			return c
+		}
+		return strings.Compare(ia, ib)
+	})
+}
+
+// readAll reads every <id>.json file in dir.
+func readAll[T any](dir string) ([]T, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return []T{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	items := []T{}
+	for _, e := range entries {
+		id, ok := strings.CutSuffix(e.Name(), ".json")
+		if !ok || !validID(id) || e.IsDir() {
+			continue
+		}
+		var v T
+		if err := readJSON(filepath.Join(dir, e.Name()), &v); err != nil {
+			return nil, err
+		}
+		items = append(items, v)
+	}
+	return items, nil
+}
+
+func readJSON(path string, v any) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, v); err != nil {
+		return fmt.Errorf("read %s: %w", path, err)
+	}
+	return nil
+}
+
+// writeJSON writes v to path atomically: it writes a temporary file in the
+// same directory and renames it.
+func writeJSON(path string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	data = append(data, '\n')
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	f, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	tmp := f.Name()
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
+}

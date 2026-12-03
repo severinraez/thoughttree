@@ -208,7 +208,7 @@ func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) // memo
 func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error)     // case-insensitive substring of title or content
 func (s *Store) Agents(ideaID string) ([]AgentRecord, error)          // oldest first
 func (s *Store) Agent(ideaID, agentID string) (AgentRecord, error)
-func (s *Store) SaveAgent(rec AgentRecord) error                      // sets ID and Created if empty, Updated always
+func (s *Store) SaveAgent(rec AgentRecord) (AgentRecord, error)       // sets ID and Created if empty, Updated always; returns the saved record
 ```
 
 ### Memo layout
