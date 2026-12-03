@@ -1,7 +1,7 @@
 {
   "meta": {
     "name": "thoughttree-claude",
-    "description": "Claude Code on thoughttree: repo read/write, Go builds and module downloads, local webserver ports"
+    "description": "Claude Code on thoughttree: repo read/write, Go builds and module downloads, local webserver ports, headless Chrome"
   },
   "extends": "go-dev",
   "workdir": {
@@ -19,6 +19,8 @@
     "read": [
       "/usr/libexec/gcc",
       "/usr/include",
+      "/opt/google/chrome",
+      "/sys",
       "$HOME/dotfiles/claude"
     ],
     "allow_file": [

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Headless Chrome for screenshotting and testing pages, meant to run inside
+# nclaude's nono sandbox. Extra arguments are passed through to Chrome.
+#
+#   scripts/chrome --screenshot=/path/shot.png --window-size=1280,800 http://localhost:8080/
+#   scripts/chrome --dump-dom http://localhost:8080/
+#   scripts/chrome --print-to-pdf=/path/page.pdf http://localhost:8080/
+#
+# Every run gets a fresh, throwaway profile, so the personal profile in
+# ~/.config/google-chrome is never used (nono denies access to it as well).
+#
+# Chrome's own sandbox cannot start under nono (no_new_privs blocks its
+# setuid and namespace setup), so it runs with --no-sandbox and relies on
+# nono as the sandbox. For that reason this script refuses to run outside nono.
+set -euo pipefail
+
+if [[ -z ${NONO_CAP_FILE:-} ]]; then
+	echo "scripts/chrome: run this inside the nono sandbox (nclaude); it disables Chrome's own sandbox" >&2
+	exit 1
+fi
+
+chrome=${CHROME:-/opt/google/chrome/chrome}
+
+profile=$(mktemp -d "${TMPDIR:-/tmp}/chrome-profile.XXXXXX")
+trap 'rm -rf "$profile"' EXIT
+
+# Keep Chrome's config, crash reports and cache inside the throwaway profile.
+export XDG_CONFIG_HOME="$profile/config"
+export XDG_CACHE_HOME="$profile/cache"
+export GSETTINGS_BACKEND=memory
+
+# --disable-dev-shm-usage: /dev/shm is not writable in the sandbox; use TMPDIR.
+"$chrome" \
+	--headless \
+	--no-sandbox \
+	--disable-dev-shm-usage \
+	--disable-crash-reporter \
+	--no-first-run \
+	--no-default-browser-check \
+	--user-data-dir="$profile/data" \
+	"$@"

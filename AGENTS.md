@@ -9,3 +9,14 @@ The maintainer is learning Go. When they use a Go concept or term wrongly, or on
 3. Then carry on with the task using the correct term.
 
 This covers terminology (module, package, command, subpackage, type, method, interface, ...) as well as ideas such as where code should live, error handling, naming, visibility (exported vs unexported) and project layout. Don't correct things that are only a matter of style preference.
+
+## Headless browser
+
+Inside nclaude, use `scripts/chrome` to look at pages: it runs headless Chrome with a throwaway profile. Arguments are passed through to Chrome, for example:
+
+```sh
+scripts/chrome --screenshot="$TMPDIR/shot.png" --window-size=1280,800 http://localhost:8080/
+scripts/chrome --dump-dom http://localhost:8080/
+```
+
+Read the screenshot to check it. The sandbox only lets Chrome reach localhost and the domains allowed in `nono/claude.json`.
