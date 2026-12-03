@@ -1,0 +1,43 @@
+{{/* memo: one memo card on the canvas. Data: memo. */}}
+{{define "memo"}}
+<article id="{{.ID}}" class="memo-pos w-80 rounded-lg border bg-white shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}}"
+         style="--x: {{.X}}; --y: {{.Y}}">
+  <header class="flex items-center justify-between gap-2 border-b border-stone-100 px-4 py-2.5">
+    <h2 class="truncate text-sm font-semibold">{{.Title}}</h2>
+    {{if .Working}}
+      <span class="flex shrink-0 items-center gap-1.5 text-xs text-sky-700">
+        <span class="size-1.5 animate-pulse rounded-full bg-sky-500"></span>
+        working
+      </span>
+    {{end}}
+  </header>
+
+  <div class="prose prose-sm prose-stone px-4 py-3">{{.Content}}</div>
+
+  {{if .Inputs}}
+    <ul class="space-y-1.5 border-t border-stone-100 px-4 py-2.5">
+      {{range .Inputs}}
+        <li class="text-xs">
+          <span class="rounded bg-amber-50 px-1.5 py-0.5 text-amber-900">
+            {{if .Target}}<span class="font-medium">{{.Target}}:</span> {{end}}{{.Text}}
+          </span>
+          <span class="ml-1 text-stone-400">{{.When}}</span>
+        </li>
+      {{end}}
+    </ul>
+  {{end}}
+
+  {{if .Links}}
+    <div class="flex flex-wrap gap-1 px-4 pb-2.5">
+      {{range .Links}}
+        <a href="#" class="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600 hover:bg-stone-200">→ {{.}}</a>
+      {{end}}
+    </div>
+  {{end}}
+
+  <form class="border-t border-stone-100 p-2">
+    <input type="text" placeholder="Write to this memo…"
+           class="w-full rounded-md bg-stone-50 px-2.5 py-1.5 text-sm placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
+  </form>
+</article>
+{{end}}

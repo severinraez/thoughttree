@@ -46,6 +46,7 @@ The app knows the context size from the last exchange's usage: `input_tokens + c
 - **Agent sessions:** the app creates and holds every session, using the `agents` package. The control agent never starts processes itself.
 - **One turn at a time:** a session handles one `Send` at a time. The app queues messages to each agent (user input, subagent results, "finish work") and delivers them in order.
 - **Limits:** the maximum number of concurrently running subagents, and the context size that triggers rotation (250k). `spawn_agent` refuses when the limit is reached and says why, so the control agent can wait or reuse an existing agent.
+- **Storage:** the ideas directory is given when the app starts, with `-ideas <dir>` (required; created if missing). It holds one folder per idea. It should lie outside the directory that subagents work in, so they cannot change ideas except through the app.
 - **Overview:** the app knows each agent's state from the calls it makes and the tool calls it serves, so it can show agents, their tasks, their memos and their usage without polling.
 
 ## MCP server
@@ -91,6 +92,28 @@ Settings sources (user, project and local `settings.json`) are separate from fil
 ### Subagent results
 
 A subagent finishes with plain text (Markdown). The app passes it to the control agent, which turns it into memos with its tools. Per-task result schemas may come later, as an optional `spawn_agent` argument.
+
+## Web UI
+
+The app renders the UI on the server with `html/template`. Templates and static files live in a `web` package and are compiled into the binary with `//go:embed`, so the app ships as a single binary.
+
+### Styling
+
+Styles use Tailwind CSS, built with the standalone `tailwindcss` CLI (a single binary, no npm), version v4.3.5 from the GitHub releases, checked against the release's `sha256sums.txt`:
+
+- A `go:generate` directive in the `web` package builds the stylesheet. The CLI scans the templates and writes only the classes they use:
+
+  ```go
+  //go:generate tailwindcss -i input.css -o static/app.css --minify
+  ```
+
+- `static/app.css` is committed, so `go build` works without the CLI. Only people who change styles need it, and they run `go generate ./...` before building.
+- Class names must appear in full in the templates (and in any JS), because the CLI finds them by reading the files as text. `bg-blue-500` is found; a name put together at runtime from `bg-` plus a colour is not.
+- Repeated markup, such as a memo's frame, is a named template (`{{define "memo"}}`), so its class list lives in one place.
+- Memo content uses the typography plugin's `prose` class.
+- Layout that utilities express poorly, such as canvas transforms or positions set by script, goes in plain CSS in `input.css`.
+
+JavaScript libraries (for live updates, drag and drop, windowing) are not decided yet.
 
 ## Package `agents`
 

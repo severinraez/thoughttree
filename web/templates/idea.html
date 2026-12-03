@@ -1,0 +1,33 @@
+{{define "idea"}}{{template "head" .Idea}}
+<div class="flex h-full flex-col">
+  <header class="flex h-12 shrink-0 items-center gap-4 border-b border-stone-200 bg-white px-4">
+    <span class="font-semibold tracking-tight text-emerald-700">thoughttree</span>
+    <nav class="flex gap-1 text-sm">
+      {{range .Ideas}}
+        {{if eq . $.Idea}}
+          <a href="#" class="rounded-md bg-stone-100 px-3 py-1.5 font-medium text-stone-900">{{.}}</a>
+        {{else}}
+          <a href="#" class="rounded-md px-3 py-1.5 text-stone-500 hover:bg-stone-50 hover:text-stone-900">{{.}}</a>
+        {{end}}
+      {{end}}
+      <a href="#" class="rounded-md px-3 py-1.5 text-stone-400 hover:text-stone-900">+ New idea</a>
+    </nav>
+  </header>
+
+  <div class="flex min-h-0 flex-1">
+    <main class="min-w-0 flex-1 overflow-auto">
+      <div class="canvas" style="--canvas-w: {{.Width}}px; --canvas-h: {{.Height}}px">
+        <svg class="canvas-links" width="{{.Width}}" height="{{.Height}}">
+          {{range .Links}}
+            <path d="M {{.X1}} {{.Y1}} C {{.C1}} {{.Y1}}, {{.C2}} {{.Y2}}, {{.X2}} {{.Y2}}"
+                  class="fill-none stroke-stone-400" stroke-width="1.5" stroke-dasharray="4 4"/>
+          {{end}}
+        </svg>
+        {{range .Memos}}{{template "memo" .}}{{end}}
+      </div>
+    </main>
+
+    {{template "agents" .}}
+  </div>
+</div>
+{{template "foot"}}{{end}}

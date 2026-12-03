@@ -1,0 +1,24 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+/* Canvas layout: memo positions come from the app (later from script), so
+   they are custom properties set on each memo rather than utility classes. */
+.canvas {
+  position: relative;
+  width: var(--canvas-w);
+  height: var(--canvas-h);
+  background-image: radial-gradient(var(--color-stone-300) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.canvas-links {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.memo-pos {
+  position: absolute;
+  left: calc(var(--x) * 1px);
+  top: calc(var(--y) * 1px);
+}
