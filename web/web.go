@@ -1,16 +1,23 @@
 // Package web serves thoughttree's web UI: server-rendered HTML templates and
-// static files, both embedded in the binary.
+// static files, both embedded in the binary. It talks to the rest of the app
+// only through the Backend interface.
 package web
 
 //go:generate tailwindcss -i input.css -o static/app.css --minify
 
 import (
 	"embed"
+	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/severinraez/thoughttree/store"
 )
 
 //go:embed templates/*.html
@@ -19,30 +26,46 @@ var templateFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-var funcs = template.FuncMap{
-	// tokens formats a token count compactly, for example 112400 as "112k".
-	"tokens": func(n int) string {
-		switch {
-		case n >= 1_000_000:
-			return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
-		case n >= 1000:
-			return fmt.Sprintf("%dk", n/1000)
-		default:
-			return fmt.Sprint(n)
-		}
-	},
-	// percent returns n as a percentage of total, capped at 100.
-	"percent": func(n, total int) int {
-		if total == 0 {
-			return 0
-		}
-		return min(100, n*100/total)
-	},
+// Backend is what the web UI needs from the app. *app.App satisfies it.
+type Backend interface {
+	Ideas() ([]store.Idea, error)
+	Idea(id string) (store.Idea, error)
+	Memos(ideaID string) ([]store.Memo, error)
+	Agents(ideaID string) ([]store.AgentRecord, error)
+	StartIdea(text string) (store.Idea, error)       // creates the idea and sends the text to a new control agent
+	Input(ideaID, memoID, target, text string) error // memoID "" for idea-level input
+	CancelAgent(ideaID, agentID string) error
+	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
+	Limits() (maxSubagents, rotateAt int)
 }
 
-// Handler returns the web UI's HTTP handler. For now it shows mock data.
-func Handler() http.Handler {
-	tmpl := template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))
+// heartbeat is how often the event stream sends a comment to keep the
+// connection open through proxies.
+const heartbeat = 25 * time.Second
+
+// server holds what the handlers share.
+type server struct {
+	b    Backend
+	tmpl *template.Template
+	now  func() time.Time
+}
+
+// Handler returns the web UI's HTTP handler, which serves these routes:
+//
+//	GET  /                                 redirect to the newest idea, or to the new-idea page
+//	GET  /ideas/new                        the new-idea page
+//	POST /ideas                            start an idea (form field "text")
+//	GET  /ideas/{id}                       an idea's memos and agents
+//	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text")
+//	POST /ideas/{id}/agents/{agent}/cancel cancel an agent
+//	GET  /ideas/{id}/events                server-sent events, one "change" per update
+//	GET  /static/                          stylesheet and script
+func Handler(b Backend) http.Handler {
+	s := &server{
+		b:    b,
+		tmpl: template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html")),
+		now:  time.Now,
+	}
 	static, err := fs.Sub(staticFS, "static")
 	if err != nil {
 		panic(err) // cannot happen: the directory is embedded
@@ -50,10 +73,170 @@ func Handler() http.Handler {
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		if err := tmpl.ExecuteTemplate(w, "idea", mockPage()); err != nil {
-			log.Printf("render idea: %v", err)
-		}
-	})
+	mux.HandleFunc("GET /{$}", s.root)
+	mux.HandleFunc("GET /ideas/new", s.newIdea)
+	mux.HandleFunc("POST /ideas", s.startIdea)
+	mux.HandleFunc("GET /ideas/{id}", s.idea)
+	mux.HandleFunc("POST /ideas/{id}/inputs", s.input)
+	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.cancel)
+	mux.HandleFunc("GET /ideas/{id}/events", s.events)
 	return mux
 }
+
+func (s *server) root(w http.ResponseWriter, r *http.Request) {
+	ideas, err := s.b.Ideas()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if len(ideas) == 0 {
+		http.Redirect(w, r, "/ideas/new", http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, ideaURL(ideas[len(ideas)-1].ID), http.StatusSeeOther)
+}
+
+func (s *server) newIdea(w http.ResponseWriter, r *http.Request) {
+	ideas, err := s.b.Ideas()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.render(w, "new", newPage{Ideas: ideas})
+}
+
+func (s *server) startIdea(w http.ResponseWriter, r *http.Request) {
+	text := strings.TrimSpace(r.FormValue("text"))
+	if text == "" {
+		http.Redirect(w, r, "/ideas/new", http.StatusSeeOther)
+		return
+	}
+	idea, err := s.b.StartIdea(text)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	http.Redirect(w, r, ideaURL(idea.ID), http.StatusSeeOther)
+}
+
+func (s *server) idea(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	idea, err := s.b.Idea(id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	ideas, err := s.b.Ideas()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	memos, err := s.b.Memos(id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	agents, err := s.b.Agents(id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	maxSubagents, rotateAt := s.b.Limits()
+	s.render(w, "idea", buildIdeaPage(ideas, idea, memos, agents, maxSubagents, rotateAt, s.now()))
+}
+
+func (s *server) input(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	memo := r.FormValue("memo")
+	text := strings.TrimSpace(r.FormValue("text"))
+	back := ideaURL(id)
+	if memo != "" {
+		back += "#" + url.PathEscape(memo)
+	}
+	if text != "" {
+		target := strings.TrimSpace(r.FormValue("target"))
+		if err := s.b.Input(id, memo, target, text); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+func (s *server) cancel(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := s.b.CancelAgent(id, r.PathValue("agent")); err != nil {
+		s.fail(w, err)
+		return
+	}
+	http.Redirect(w, r, ideaURL(id), http.StatusSeeOther)
+}
+
+// events streams a "change" event for each update of the idea, until the
+// client goes away.
+func (s *server) events(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := s.b.Idea(id); err != nil {
+		s.fail(w, err)
+		return
+	}
+	events, cancel := s.b.Subscribe(id)
+	defer cancel()
+
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Time{}) // the stream outlives any server write timeout
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	send := func(msg string) bool {
+		if _, err := fmt.Fprint(w, msg); err != nil {
+			return false
+		}
+		return rc.Flush() == nil
+	}
+	if !send(": connected\n\n") {
+		return
+	}
+
+	tick := time.NewTicker(heartbeat)
+	defer tick.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case _, ok := <-events:
+			// EventSource ignores events without a data line.
+			if !ok || !send("event: change\ndata: {}\n\n") {
+				return
+			}
+		case <-tick.C:
+			if !send(": ping\n\n") {
+				return
+			}
+		}
+	}
+}
+
+// render executes a named template into a buffer first, so a failing
+// template does not leave a half-written page.
+func (s *server) render(w http.ResponseWriter, name string, data any) {
+	var buf strings.Builder
+	if err := s.tmpl.ExecuteTemplate(&buf, name, data); err != nil {
+		log.Printf("web: render %s: %v", name, err)
+		http.Error(w, "could not render the page", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprint(w, buf.String())
+}
+
+// fail answers with 404 for missing things and 500 for anything else.
+func (s *server) fail(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	log.Printf("web: %v", err)
+	http.Error(w, err.Error(), http.StatusInternalServerError)
+}
+
+func ideaURL(id string) string { return "/ideas/" + url.PathEscape(id) }

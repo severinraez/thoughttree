@@ -1,48 +1,89 @@
-{{/* agents: the sidebar with the control agent and its subagents. Data: page. */}}
+{{/* agents: the sidebar with the idea's inputs, the control agent and its
+     subagents. Data: ideaPage. */}}
 {{define "agents"}}
-<aside class="flex w-80 shrink-0 flex-col border-l border-stone-200 bg-white">
+<aside id="agents" data-live class="flex w-80 shrink-0 flex-col border-l border-stone-200 bg-white">
+  <section class="border-b border-stone-200 p-4">
+    <h2 class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Idea</h2>
+    {{if .Inputs}}
+      <ul id="idea-inputs" data-scroll class="mt-2 max-h-32 space-y-1.5 overflow-y-auto">
+        {{range .Inputs}}{{template "input" .}}{{end}}
+      </ul>
+    {{end}}
+    <form method="post" action="/ideas/{{.Idea.ID}}/inputs" class="mt-2">
+      <input type="text" name="text" required placeholder="Write to the idea…" autocomplete="off" data-key="text-idea"
+             class="w-full rounded-md bg-stone-50 px-2.5 py-1.5 text-sm placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
+    </form>
+  </section>
+
   <section class="border-b border-stone-200 p-4">
     <div class="flex items-center justify-between">
       <h2 class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Control agent</h2>
-      {{template "status" .Control.Status}}
+      {{with .Control}}{{template "status" .Status}}{{end}}
     </div>
-    <div class="mt-3 flex items-baseline justify-between text-sm">
-      <span>Context</span>
-      <span class="tabular-nums text-stone-500">{{tokens .Control.Context}} / 250k</span>
-    </div>
-    <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-stone-100">
-      <div class="h-full rounded-full bg-emerald-500" style="width: {{percent .Control.Context 250000}}%"></div>
-    </div>
-    <p class="mt-2 text-xs text-stone-400">Rotates at 250k · {{tokens .Control.Tokens}} tokens used in total</p>
+    {{with .Control}}
+      <div class="mt-3 flex items-baseline justify-between text-sm">
+        <span>Context</span>
+        <span class="tabular-nums text-stone-500">{{tokens .Context}} / {{tokens $.RotateAt}}</span>
+      </div>
+      <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-stone-100">
+        <div class="h-full rounded-full bg-emerald-500" style="width: {{percent .Context $.RotateAt}}%"></div>
+      </div>
+      <p class="mt-2 text-xs text-stone-400">Rotates at {{tokens $.RotateAt}} · {{tokens .Tokens}} tokens used in total</p>
+      {{if .Error}}<p class="mt-2 text-xs text-red-700">{{.Error}}</p>{{end}}
+      {{if .Result}}
+        <div id="control-result" data-scroll class="mt-3 max-h-40 overflow-y-auto rounded-md bg-stone-50 px-3 py-2">
+          <div class="prose prose-sm prose-stone">{{.Result}}</div>
+        </div>
+      {{end}}
+    {{else}}
+      <p class="mt-2 text-xs text-stone-400">Starts with the idea's first input.</p>
+    {{end}}
   </section>
 
-  <section class="min-h-0 flex-1 overflow-y-auto p-4">
-    <h2 class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Subagents</h2>
-    <ul class="mt-3 space-y-2">
-      {{range .Agents}}{{template "agent" .}}{{end}}
-    </ul>
+  <section id="subagents" data-scroll class="min-h-0 flex-1 overflow-y-auto p-4">
+    <div class="flex items-baseline justify-between">
+      <h2 class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Subagents</h2>
+      <span class="text-xs tabular-nums text-stone-400">{{.Running}} / {{.MaxSubagents}} running</span>
+    </div>
+    {{if .Agents}}
+      <ul class="mt-3 space-y-2">
+        {{range .Agents}}{{template "agent" (agentIn . $.Idea.ID)}}{{end}}
+      </ul>
+    {{else}}
+      <p class="mt-2 text-xs text-stone-400">None yet.</p>
+    {{end}}
   </section>
 </aside>
 {{end}}
 
-{{/* agent: one subagent in the sidebar. Data: agent. */}}
+{{/* agent: one subagent in the sidebar. Data: a struct with Agent
+     (agentView) and IdeaID. */}}
 {{define "agent"}}
-<li class="rounded-lg border border-stone-200 p-3 {{if eq .Status "finished"}}opacity-60{{end}}">
+{{with .Agent}}
+<li class="rounded-lg border border-stone-200 p-3 {{if not .Cancellable}}opacity-60{{end}}">
   <div class="flex items-start justify-between gap-2">
     <p class="text-sm leading-snug">{{.Task}}</p>
     {{template "status" .Status}}
   </div>
-  <div class="mt-2 flex items-center justify-between text-xs text-stone-500">
-    <a href="#" class="truncate hover:text-stone-900">↳ {{.Memo}}</a>
+  <div class="mt-2 flex items-center justify-between gap-2 text-xs text-stone-500">
+    {{with .Memo}}
+      <a href="#{{.ID}}" class="truncate hover:text-stone-900">↳ {{.Title}}</a>
+    {{else}}
+      <span></span>
+    {{end}}
     <span class="shrink-0 tabular-nums">{{tokens .Tokens}} tok</span>
   </div>
-  {{if eq .Status "running"}}
-    <button type="button" class="mt-2 text-xs text-stone-400 hover:text-red-600">Cancel</button>
+  {{if .Error}}<p class="mt-1 text-xs text-red-700">{{.Error}}</p>{{end}}
+  {{if .Cancellable}}
+    <form method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/cancel" class="mt-1">
+      <button type="submit" class="text-xs text-stone-400 hover:text-red-600">Cancel</button>
+    </form>
   {{end}}
 </li>
 {{end}}
+{{end}}
 
-{{/* status: a pill for an agent status. Data: "running", "idle" or "finished".
+{{/* status: a pill for an agent status. Data: the status string.
      Each class list is written out in full so the Tailwind CLI finds it. */}}
 {{define "status"}}
 {{if eq . "running"}}
@@ -53,9 +94,17 @@
   <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600">
     <span class="size-1.5 rounded-full bg-stone-400"></span>idle
   </span>
-{{else}}
+{{else if eq . "finished"}}
   <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
     <span class="size-1.5 rounded-full bg-emerald-500"></span>finished
+  </span>
+{{else if eq . "failed"}}
+  <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
+    <span class="size-1.5 rounded-full bg-red-500"></span>failed
+  </span>
+{{else}}
+  <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-500">
+    <span class="size-1.5 rounded-full bg-stone-300"></span>{{.}}
   </span>
 {{end}}
 {{end}}

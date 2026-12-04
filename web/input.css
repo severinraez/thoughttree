@@ -6,6 +6,8 @@
 .canvas {
   position: relative;
   width: var(--canvas-w);
+  min-width: 100%;
+  min-height: 100%;
   height: var(--canvas-h);
   background-image: radial-gradient(var(--color-stone-300) 1px, transparent 1px);
   background-size: 24px 24px;

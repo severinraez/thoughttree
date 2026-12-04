@@ -1,3 +1,4 @@
+{{/* head: the start of every page. Data: the page title. */}}
 {{define "head"}}<!DOCTYPE html>
 <html lang="en" class="h-full">
 <head>
@@ -12,4 +13,26 @@
 {{define "foot"}}
 </body>
 </html>
+{{end}}
+
+{{/* header: the top bar with the ideas. Data: a struct with Ideas and
+     Current, the ID of the idea shown ("" for none). */}}
+{{define "header"}}
+<header class="flex h-12 shrink-0 items-center gap-4 border-b border-stone-200 bg-white px-4">
+  <a href="/" class="font-semibold tracking-tight text-emerald-700">thoughttree</a>
+  <nav class="flex min-w-0 gap-1 overflow-x-auto text-sm">
+    {{range .Ideas}}
+      {{if eq .ID $.Current}}
+        <a href="/ideas/{{.ID}}" class="shrink-0 rounded-md bg-stone-100 px-3 py-1.5 font-medium text-stone-900">{{.Title}}</a>
+      {{else}}
+        <a href="/ideas/{{.ID}}" class="shrink-0 rounded-md px-3 py-1.5 text-stone-500 hover:bg-stone-50 hover:text-stone-900">{{.Title}}</a>
+      {{end}}
+    {{end}}
+    {{if eq .Current "new"}}
+      <a href="/ideas/new" class="shrink-0 rounded-md bg-stone-100 px-3 py-1.5 font-medium text-stone-900">+ New idea</a>
+    {{else}}
+      <a href="/ideas/new" class="shrink-0 rounded-md px-3 py-1.5 text-stone-400 hover:text-stone-900">+ New idea</a>
+    {{end}}
+  </nav>
+</header>
 {{end}}

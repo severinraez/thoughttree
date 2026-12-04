@@ -1,33 +1,40 @@
-{{define "idea"}}{{template "head" .Idea}}
-<div class="flex h-full flex-col">
-  <header class="flex h-12 shrink-0 items-center gap-4 border-b border-stone-200 bg-white px-4">
-    <span class="font-semibold tracking-tight text-emerald-700">thoughttree</span>
-    <nav class="flex gap-1 text-sm">
-      {{range .Ideas}}
-        {{if eq . $.Idea}}
-          <a href="#" class="rounded-md bg-stone-100 px-3 py-1.5 font-medium text-stone-900">{{.}}</a>
-        {{else}}
-          <a href="#" class="rounded-md px-3 py-1.5 text-stone-500 hover:bg-stone-50 hover:text-stone-900">{{.}}</a>
-        {{end}}
-      {{end}}
-      <a href="#" class="rounded-md px-3 py-1.5 text-stone-400 hover:text-stone-900">+ New idea</a>
-    </nav>
-  </header>
+{{/* idea: an idea's canvas of memos and its agents. Data: ideaPage.
+     Elements with data-live are swapped by static/live.js on updates. */}}
+{{define "idea"}}{{template "head" .Idea.Title}}
+<div class="flex h-full flex-col" data-events="/ideas/{{.Idea.ID}}/events">
+  {{template "header" (nav .Ideas .Idea.ID)}}
 
   <div class="flex min-h-0 flex-1">
     <main class="min-w-0 flex-1 overflow-auto">
-      <div class="canvas" style="--canvas-w: {{.Width}}px; --canvas-h: {{.Height}}px">
-        <svg class="canvas-links" width="{{.Width}}" height="{{.Height}}">
-          {{range .Links}}
-            <path d="M {{.X1}} {{.Y1}} C {{.C1}} {{.Y1}}, {{.C2}} {{.Y2}}, {{.X2}} {{.Y2}}"
-                  class="fill-none stroke-stone-400" stroke-width="1.5" stroke-dasharray="4 4"/>
-          {{end}}
-        </svg>
-        {{range .Memos}}{{template "memo" .}}{{end}}
+      <div id="canvas" data-live class="h-full">
+        {{if .Memos}}
+          <div class="canvas" style="--canvas-w: {{.Width}}px; --canvas-h: {{.Height}}px">
+            <svg class="canvas-links" width="{{.Width}}" height="{{.Height}}">
+              {{range .Links}}
+                <path d="M {{.X1}} {{.Y1}} C {{.C1}} {{.Y1}}, {{.C2}} {{.Y2}}, {{.X2}} {{.Y2}}"
+                      class="fill-none stroke-stone-400" stroke-width="1.5" stroke-dasharray="4 4"/>
+              {{end}}
+            </svg>
+            {{range .Memos}}{{template "memo" .}}{{end}}
+          </div>
+        {{else}}
+          <div class="flex h-full min-h-96 flex-col items-center justify-center gap-3 p-8 text-center">
+            {{if .Working}}
+              <span class="flex items-center gap-2 text-sm text-sky-700">
+                <span class="size-2 animate-pulse rounded-full bg-sky-500"></span>
+                The control agent is working…
+              </span>
+              <p class="max-w-sm text-sm text-stone-500">Memos appear here as soon as it creates them.</p>
+            {{else}}
+              <p class="text-sm text-stone-500">No memos yet. Write to the idea to get started.</p>
+            {{end}}
+          </div>
+        {{end}}
       </div>
     </main>
 
     {{template "agents" .}}
   </div>
 </div>
+<script src="/static/live.js" defer></script>
 {{template "foot"}}{{end}}
