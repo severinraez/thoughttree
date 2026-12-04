@@ -1,0 +1,273 @@
+package mcpserver
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/severinraez/thoughttree/agents"
+	"github.com/severinraez/thoughttree/app"
+	"github.com/severinraez/thoughttree/store"
+)
+
+// fakeStarter answers every turn with "ok" at once and remembers the
+// configurations, so the test can take the agents' tokens from them.
+type fakeStarter struct {
+	mu   sync.Mutex
+	cfgs []agents.Config
+}
+
+func (f *fakeStarter) New(ctx context.Context, cfg agents.Config, prompt string) (app.Session, string, agents.Usage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cfgs = append(f.cfgs, cfg)
+	return fakeSession(fmt.Sprintf("s%d", len(f.cfgs))), "ok", agents.Usage{}, nil
+}
+
+func (f *fakeStarter) Resume(cfg agents.Config, id string) app.Session { return fakeSession(id) }
+
+// token returns the bearer token of the i-th session created.
+func (f *fakeStarter) token(t *testing.T, i int) string {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		f.mu.Lock()
+		n := len(f.cfgs)
+		var cfg agents.Config
+		if i < n {
+			cfg = f.cfgs[i]
+		}
+		f.mu.Unlock()
+		if i < n {
+			var c struct {
+				MCPServers map[string]struct {
+					Headers map[string]string `json:"headers"`
+				} `json:"mcpServers"`
+			}
+			if err := json.Unmarshal([]byte(cfg.MCPConfig), &c); err != nil {
+				t.Fatal(err)
+			}
+			return strings.TrimPrefix(c.MCPServers["thoughttree"].Headers["Authorization"], "Bearer ")
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no session %d", i)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+type fakeSession string
+
+func (s fakeSession) ID() string { return string(s) }
+func (s fakeSession) Send(ctx context.Context, prompt string) (string, agents.Usage, error) {
+	return "ok", agents.Usage{}, nil
+}
+
+func setup(t *testing.T) (*app.App, *fakeStarter, http.Handler, store.Idea) {
+	t.Helper()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeStarter{}
+	a, err := app.New(app.Options{Store: st, Starter: f, MCPURL: "http://test/mcp"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := Handler(a)
+	t.Cleanup(a.Close)
+	idea, err := a.StartIdea("What does a house need?")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a, f, h, idea
+}
+
+func connect(t *testing.T, h http.Handler, token string) *mcp.ClientSession {
+	t.Helper()
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "v0"}, nil)
+	cs, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{
+		Endpoint:             "http://localhost/mcp",
+		HTTPClient:           &http.Client{Transport: handlerTransport{h: h, token: token}},
+		MaxRetries:           -1,
+		DisableStandaloneSSE: true,
+	}, nil)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(func() { cs.Close() })
+	return cs
+}
+
+func toolNames(t *testing.T, cs *mcp.ClientSession) []string {
+	t.Helper()
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tl := range res.Tools {
+		names = append(names, tl.Name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// call calls a tool and decodes its structured output into out, if given.
+func call(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any, out any) *mcp.CallToolResult {
+	t.Helper()
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	if out != nil && !res.IsError {
+		b, err := json.Marshal(res.StructuredContent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(b, out); err != nil {
+			t.Fatalf("%s output: %v", name, err)
+		}
+	}
+	return res
+}
+
+func text(res *mcp.CallToolResult) string {
+	var b strings.Builder
+	for _, c := range res.Content {
+		if tc, ok := c.(*mcp.TextContent); ok {
+			b.WriteString(tc.Text)
+		}
+	}
+	return b.String()
+}
+
+func TestControlTools(t *testing.T) {
+	a, f, h, idea := setup(t)
+	cs := connect(t, h, f.token(t, 0))
+
+	want := []string{"cancel_agent", "create_memo", "finish_work", "get_idea", "get_memo", "link_memos",
+		"list_agents", "search_memos", "send_to_agent", "spawn_agent", "update_memo"}
+	if got := toolNames(t, cs); !slices.Equal(got, want) {
+		t.Errorf("control tools = %v", got)
+	}
+
+	var created struct {
+		MemoID string `json:"memo_id"`
+	}
+	if res := call(t, cs, "create_memo", map[string]any{"title": "Parts", "content": "- door\n- balcony"}, &created); res.IsError || created.MemoID == "" {
+		t.Fatalf("create_memo: %s", text(res))
+	}
+	var child struct {
+		MemoID string `json:"memo_id"`
+	}
+	call(t, cs, "create_memo", map[string]any{"title": "Balcony", "content": "x", "link_to": []string{created.MemoID}}, &child)
+
+	if res := call(t, cs, "update_memo", map[string]any{"memo_id": created.MemoID, "content": "- door\n- window\n- balcony"}, nil); res.IsError {
+		t.Fatalf("update_memo: %s", text(res))
+	}
+	var memo struct {
+		Title   string   `json:"title"`
+		Content string   `json:"content"`
+		Links   []string `json:"links"`
+	}
+	call(t, cs, "get_memo", map[string]any{"memo_id": created.MemoID}, &memo)
+	if memo.Title != "Parts" || !strings.Contains(memo.Content, "window") || !slices.Equal(memo.Links, []string{child.MemoID}) {
+		t.Errorf("get_memo = %+v", memo)
+	}
+
+	var ideaOut struct {
+		Title  string `json:"title"`
+		Inputs []struct {
+			Text string `json:"text"`
+		} `json:"inputs"`
+		Memos []struct{ ID string } `json:"memos"`
+	}
+	call(t, cs, "get_idea", nil, &ideaOut)
+	if ideaOut.Title != idea.Title || len(ideaOut.Memos) != 2 || len(ideaOut.Inputs) != 1 {
+		t.Errorf("get_idea = %+v", ideaOut)
+	}
+
+	var found struct {
+		Memos []struct{ ID string } `json:"memos"`
+	}
+	call(t, cs, "search_memos", map[string]any{"query": "WINDOW"}, &found)
+	if len(found.Memos) != 1 || found.Memos[0].ID != created.MemoID {
+		t.Errorf("search_memos = %+v", found)
+	}
+
+	if res := call(t, cs, "spawn_agent", map[string]any{"task": "t", "prompt": "p", "tools": []string{"Agent"}}, nil); !res.IsError {
+		t.Error("spawn_agent with tool Agent succeeded")
+	}
+	var spawned struct {
+		AgentID string `json:"agent_id"`
+	}
+	call(t, cs, "spawn_agent", map[string]any{"task": "alternatives", "prompt": "Research balcony alternatives.", "tools": []string{"WebSearch"}, "memo_id": child.MemoID}, &spawned)
+	if spawned.AgentID == "" {
+		t.Fatal("no agent ID")
+	}
+	var list struct {
+		Agents []struct {
+			ID     string `json:"id"`
+			Role   string `json:"role"`
+			Task   string `json:"task"`
+			MemoID string `json:"memo_id"`
+		} `json:"agents"`
+	}
+	call(t, cs, "list_agents", nil, &list)
+	if len(list.Agents) != 2 || list.Agents[1].ID != spawned.AgentID || list.Agents[1].MemoID != child.MemoID {
+		t.Errorf("list_agents = %+v", list)
+	}
+
+	if res := call(t, cs, "finish_work", map[string]any{"summary": "all done"}, nil); res.IsError {
+		t.Fatalf("finish_work: %s", text(res))
+	}
+	recs, err := a.Agents(idea.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recs[0].Status != store.StatusFinished || recs[0].Result != "all done" {
+		t.Errorf("control record after finish_work = %+v", recs[0])
+	}
+}
+
+func TestSubagentSeesOnlyQueryTools(t *testing.T) {
+	_, f, h, _ := setup(t)
+	control := connect(t, h, f.token(t, 0))
+	call(t, control, "spawn_agent", map[string]any{"task": "t", "prompt": "p"}, nil)
+
+	sub := connect(t, h, f.token(t, 1))
+	if got := toolNames(t, sub); !slices.Equal(got, []string{"get_idea", "get_memo", "search_memos"}) {
+		t.Errorf("subagent tools = %v", got)
+	}
+	if res := call(t, sub, "get_idea", nil, nil); res.IsError {
+		t.Errorf("get_idea: %s", text(res))
+	}
+	if res, err := sub.CallTool(context.Background(), &mcp.CallToolParams{Name: "create_memo", Arguments: map[string]any{"title": "x", "content": "y"}}); err == nil && !res.IsError {
+		t.Error("subagent called create_memo")
+	}
+}
+
+func TestUnknownToken(t *testing.T) {
+	_, _, h, _ := setup(t)
+	for _, auth := range []string{"", "Bearer nope"} {
+		req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{}`))
+		if auth != "" {
+			req.Header.Set("Authorization", auth)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("Authorization %q: status %d", auth, rec.Code)
+		}
+	}
+}

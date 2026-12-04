@@ -1,0 +1,496 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/severinraez/thoughttree/agents"
+	"github.com/severinraez/thoughttree/store"
+)
+
+const timeout = 5 * time.Second
+
+// turn is one call to a fake session, waiting for the test's reply.
+type turn struct {
+	ctx     context.Context
+	cfg     agents.Config
+	prompt  string
+	session string
+	isNew   bool
+	reply   chan reply
+}
+
+type reply struct {
+	answer string
+	usage  agents.Usage
+	err    error
+}
+
+// fakeStarter hands every turn to the test through a channel.
+type fakeStarter struct {
+	turns chan turn
+	mu    sync.Mutex
+	n     int
+}
+
+func newFakeStarter() *fakeStarter { return &fakeStarter{turns: make(chan turn)} }
+
+func (f *fakeStarter) New(ctx context.Context, cfg agents.Config, prompt string) (Session, string, agents.Usage, error) {
+	f.mu.Lock()
+	f.n++
+	s := &fakeSession{f: f, cfg: cfg, id: fmt.Sprintf("session-%d", f.n)}
+	f.mu.Unlock()
+	answer, u, err := s.run(ctx, prompt, true)
+	return s, answer, u, err
+}
+
+func (f *fakeStarter) Resume(cfg agents.Config, id string) Session {
+	return &fakeSession{f: f, cfg: cfg, id: id}
+}
+
+type fakeSession struct {
+	f   *fakeStarter
+	cfg agents.Config
+	id  string
+}
+
+func (s *fakeSession) ID() string { return s.id }
+
+func (s *fakeSession) Send(ctx context.Context, prompt string) (string, agents.Usage, error) {
+	return s.run(ctx, prompt, false)
+}
+
+func (s *fakeSession) run(ctx context.Context, prompt string, isNew bool) (string, agents.Usage, error) {
+	t := turn{ctx: ctx, cfg: s.cfg, prompt: prompt, session: s.id, isNew: isNew, reply: make(chan reply, 1)}
+	select {
+	case s.f.turns <- t:
+	case <-ctx.Done():
+		return "", agents.Usage{}, ctx.Err()
+	}
+	select {
+	case r := <-t.reply:
+		return r.answer, r.usage, r.err
+	case <-ctx.Done():
+		return "", agents.Usage{}, fmt.Errorf("interrupted: %w", ctx.Err())
+	}
+}
+
+func (f *fakeStarter) next(t *testing.T) turn {
+	t.Helper()
+	select {
+	case tr := <-f.turns:
+		return tr
+	case <-time.After(timeout):
+		t.Fatal("timed out waiting for a turn")
+		return turn{}
+	}
+}
+
+func (tr turn) answer(text string) { tr.reply <- reply{answer: text, usage: usage(10)} }
+
+func usage(context int) agents.Usage {
+	return agents.Usage{InputTokens: context, OutputTokens: 5}
+}
+
+// caller returns the identity behind the turn's MCP token.
+func (tr turn) caller(t *testing.T, a *App) Caller {
+	t.Helper()
+	var cfg struct {
+		MCPServers map[string]struct {
+			Headers map[string]string `json:"headers"`
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal([]byte(tr.cfg.MCPConfig), &cfg); err != nil {
+		t.Fatalf("mcp config: %v", err)
+	}
+	token, ok := strings.CutPrefix(cfg.MCPServers["thoughttree"].Headers["Authorization"], "Bearer ")
+	if !ok {
+		t.Fatalf("no bearer token in %s", tr.cfg.MCPConfig)
+	}
+	c, ok := a.Authenticate(token)
+	if !ok {
+		t.Fatalf("unknown token %q", token)
+	}
+	return c
+}
+
+func newApp(t *testing.T, opts Options) (*App, *fakeStarter) {
+	t.Helper()
+	if opts.Store == nil {
+		st, err := store.Open(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		opts.Store = st
+	}
+	f := newFakeStarter()
+	opts.Starter = f
+	if opts.MCPURL == "" {
+		opts.MCPURL = "http://localhost:8080/mcp"
+	}
+	a, err := New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.Close)
+	return a, f
+}
+
+// waitFor polls cond until it holds.
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func agentStatus(t *testing.T, a *App, ideaID, agentID string) store.AgentRecord {
+	t.Helper()
+	rec, err := a.st.Agent(ideaID, agentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rec
+}
+
+func waitStatus(t *testing.T, a *App, ideaID, agentID, status string) store.AgentRecord {
+	t.Helper()
+	var rec store.AgentRecord
+	waitFor(t, "agent "+agentID+" "+status, func() bool {
+		rec = agentStatus(t, a, ideaID, agentID)
+		return rec.Status == status
+	})
+	return rec
+}
+
+func TestStartIdeaSendsInputToControlAgent(t *testing.T) {
+	a, f := newApp(t, Options{WorkDir: "/work", Launcher: []string{"/bin/nagent", "/work"}})
+	idea, err := a.StartIdea("What does a house need?")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if idea.Title != "What does a house need?" || len(idea.Inputs) != 1 {
+		t.Errorf("idea = %+v", idea)
+	}
+	tr := f.next(t)
+	if !tr.isNew || !strings.Contains(tr.prompt, "What does a house need?") {
+		t.Errorf("first turn: new=%v prompt=%q", tr.isNew, tr.prompt)
+	}
+	if len(tr.cfg.Tools) != 0 || len(tr.cfg.Command) != 0 {
+		t.Errorf("control agent has tools %v, command %v", tr.cfg.Tools, tr.cfg.Command)
+	}
+	if !slices.Equal(tr.cfg.AllowedTools, []string{"mcp__thoughttree__*"}) || tr.cfg.AppendSystemPrompt != ControlSystemPrompt {
+		t.Errorf("control config = %+v", tr.cfg)
+	}
+	c := tr.caller(t, a)
+	if c.Role != store.RoleControl || c.IdeaID != idea.ID {
+		t.Errorf("caller = %+v", c)
+	}
+	if rec := agentStatus(t, a, idea.ID, c.AgentID); rec.Status != store.StatusRunning {
+		t.Errorf("status during turn = %s", rec.Status)
+	}
+	tr.answer("Delegated.")
+	rec := waitStatus(t, a, idea.ID, c.AgentID, store.StatusIdle)
+	if rec.Result != "Delegated." || rec.SessionID != tr.session || rec.Context != 10 || rec.Tokens != 15 {
+		t.Errorf("record = %+v", rec)
+	}
+
+	// Input on a memo reaches the same session.
+	m, err := a.CreateMemo(c, "List", "- balcony", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Input(idea.ID, m.ID, "balcony", "research alternatives"); err != nil {
+		t.Fatal(err)
+	}
+	tr = f.next(t)
+	want := fmt.Sprintf("[input on memo %s \"List\", about \"balcony\"]\nresearch alternatives", m.ID)
+	if tr.isNew || tr.session != rec.SessionID || tr.prompt != want {
+		t.Errorf("second turn: new=%v session=%s prompt=%q", tr.isNew, tr.session, tr.prompt)
+	}
+	tr.answer("ok")
+}
+
+func TestSpawnResultReachesControlAgent(t *testing.T) {
+	a, f := newApp(t, Options{WorkDir: "/work", Launcher: []string{"/bin/nagent", "/work"}})
+	idea, err := a.StartIdea("What does a house need?")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	c := ctl.caller(t, a)
+	id, err := a.SpawnAgent(c, Spawn{Task: "parts", Prompt: "List the parts of a house.", Tools: []string{"WebSearch"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.SpawnAgent(c, Spawn{Task: "x", Prompt: "y", Tools: []string{"Agent"}}); err == nil {
+		t.Error("spawn with tool Agent succeeded")
+	}
+	ctl.answer("Spawned.")
+
+	sub := f.next(t)
+	sc := sub.caller(t, a)
+	if sc.AgentID != id || sc.Role != store.RoleSubagent {
+		t.Errorf("subagent caller = %+v", sc)
+	}
+	if sub.prompt != "List the parts of a house." {
+		t.Errorf("subagent prompt = %q", sub.prompt)
+	}
+	wantAllowed := []string{"WebSearch", "mcp__thoughttree__get_idea", "mcp__thoughttree__get_memo", "mcp__thoughttree__search_memos"}
+	if !slices.Equal(sub.cfg.Tools, []string{"WebSearch"}) || !slices.Equal(sub.cfg.AllowedTools, wantAllowed) ||
+		sub.cfg.Dir != "/work" || !slices.Equal(sub.cfg.Command, []string{"/bin/nagent", "/work"}) {
+		t.Errorf("subagent config = %+v", sub.cfg)
+	}
+	if _, err := a.CreateMemo(sc, "x", "y", nil); !errors.Is(err, ErrNotControl) {
+		t.Errorf("subagent CreateMemo: %v", err)
+	}
+	sub.answer("door, window, balcony")
+
+	ctl = f.next(t)
+	if ctl.session != "session-1" || !strings.HasPrefix(ctl.prompt, `[result from agent `+id+`, task "parts"]`) ||
+		!strings.Contains(ctl.prompt, "door, window, balcony") {
+		t.Errorf("control turn: session=%s prompt=%q", ctl.session, ctl.prompt)
+	}
+	rec := waitStatus(t, a, idea.ID, id, store.StatusFinished)
+	if rec.Result != "door, window, balcony" {
+		t.Errorf("subagent record = %+v", rec)
+	}
+
+	// send_to_agent continues the subagent's session.
+	if err := a.SendToAgent(c, id, "And a cellar?"); err != nil {
+		t.Fatal(err)
+	}
+	ctl.answer("ok")
+	sub2 := f.next(t)
+	if sub2.isNew || sub2.session != sub.session || sub2.prompt != "And a cellar?" {
+		t.Errorf("send_to_agent turn: %+v", sub2)
+	}
+	sub2.reply <- reply{err: errors.New("boom")}
+	ctl = f.next(t)
+	if !strings.HasPrefix(ctl.prompt, "[agent "+id+" failed") || !strings.Contains(ctl.prompt, "boom") {
+		t.Errorf("failure message = %q", ctl.prompt)
+	}
+	rec = agentStatus(t, a, idea.ID, id)
+	if rec.Status != store.StatusFailed || !strings.Contains(rec.Error, "boom") {
+		t.Errorf("failed record = %+v", rec)
+	}
+	ctl.answer("ok")
+}
+
+func TestSpawnLimit(t *testing.T) {
+	a, f := newApp(t, Options{MaxSubagents: 1})
+	if _, err := a.StartIdea("idea"); err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	c := ctl.caller(t, a)
+	first, err := a.SpawnAgent(c, Spawn{Task: "a", Prompt: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = a.SpawnAgent(c, Spawn{Task: "b", Prompt: "b"})
+	if err == nil || !strings.Contains(err.Error(), "limit reached") || !strings.Contains(err.Error(), first) {
+		t.Fatalf("second spawn: %v", err)
+	}
+	ctl.answer("ok")
+	sub := f.next(t)
+	sub.answer("done")
+	f.next(t).answer("ok") // the result reaches the control agent
+	waitFor(t, "limit to free", func() bool {
+		_, err := a.SpawnAgent(c, Spawn{Task: "b", Prompt: "b"})
+		return err == nil
+	})
+	f.next(t).answer("done")
+	f.next(t).answer("ok")
+}
+
+func TestCancelAgent(t *testing.T) {
+	a, f := newApp(t, Options{})
+	idea, err := a.StartIdea("idea")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	c := ctl.caller(t, a)
+	id, err := a.SpawnAgent(c, Spawn{Task: "slow", Prompt: "work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl.answer("ok")
+	sub := f.next(t)
+	if err := a.CancelAgent(idea.ID, id); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-sub.ctx.Done():
+	case <-time.After(timeout):
+		t.Fatal("turn was not interrupted")
+	}
+	ctl = f.next(t)
+	if !strings.HasPrefix(ctl.prompt, "[agent "+id+" was cancelled by the user") {
+		t.Errorf("control told %q", ctl.prompt)
+	}
+	ctl.answer("ok")
+	waitFor(t, "subagent to stop", func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return !a.agents[key(idea.ID, id)].active
+	})
+	if rec := agentStatus(t, a, idea.ID, id); rec.Status != store.StatusCancelled {
+		t.Errorf("status = %s", rec.Status)
+	}
+	if err := a.CancelSubagent(c, id); err == nil {
+		t.Error("cancelling a stopped agent succeeded")
+	}
+}
+
+func TestRotation(t *testing.T) {
+	a, f := newApp(t, Options{RotateAt: 100})
+	idea, err := a.StartIdea("idea")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	old := ctl.caller(t, a)
+	ctl.reply <- reply{answer: "ok", usage: usage(150)}
+
+	ctl = f.next(t)
+	if ctl.prompt != finishWorkPrompt {
+		t.Fatalf("expected finish work, got %q", ctl.prompt)
+	}
+	// Input arriving meanwhile goes to the successor.
+	if err := a.Input(idea.ID, "", "", "more please"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.FinishWork(old, "Agent a1 researches balconies."); err != nil {
+		t.Fatal(err)
+	}
+	ctl.answer("Done.")
+
+	next := f.next(t)
+	if !next.isNew || next.session == ctl.session {
+		t.Errorf("successor did not start a new session: %+v", next)
+	}
+	if !strings.Contains(next.prompt, "Agent a1 researches balconies.") || !strings.Contains(next.prompt, "list_agents") ||
+		!strings.HasSuffix(next.prompt, "[input on the idea]\nmore please") {
+		t.Errorf("continue prompt = %q", next.prompt)
+	}
+	nc := next.caller(t, a)
+	if nc.AgentID == old.AgentID || nc.Role != store.RoleControl {
+		t.Errorf("successor = %+v", nc)
+	}
+	next.answer("ok")
+	rec := waitStatus(t, a, idea.ID, old.AgentID, store.StatusFinished)
+	if rec.Result != "Agent a1 researches balconies." {
+		t.Errorf("old record = %+v", rec)
+	}
+	if err := a.FinishWork(old, "again"); err == nil {
+		t.Error("second finish_work succeeded")
+	}
+}
+
+func TestEventsPublished(t *testing.T) {
+	a, f := newApp(t, Options{})
+	idea, err := a.StartIdea("idea")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	events, cancel := a.Subscribe(idea.ID)
+	defer cancel()
+	ctl.answer("ok")
+	select {
+	case <-events:
+	case <-time.After(timeout):
+		t.Fatal("no event")
+	}
+	// Drain, then a memo change publishes again.
+	waitStatus(t, a, idea.ID, ctl.caller(t, a).AgentID, store.StatusIdle)
+	select {
+	case <-events:
+	default:
+	}
+	if _, err := a.CreateMemo(ctl.caller(t, a), "m", "c", nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-events:
+	case <-time.After(timeout):
+		t.Fatal("no event for the memo")
+	}
+}
+
+func TestMemoLayout(t *testing.T) {
+	a, f := newApp(t, Options{})
+	if _, err := a.StartIdea("idea"); err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	defer ctl.answer("ok")
+	c := ctl.caller(t, a)
+	create := func(title string, links ...string) store.Memo {
+		t.Helper()
+		m, err := a.CreateMemo(c, title, "", links)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	root := create("root")
+	a1 := create("a1", root.ID)
+	a2 := create("a2", root.ID)
+	b := create("b", a1.ID)
+	other := create("other")
+	for _, tc := range []struct {
+		m    store.Memo
+		x, y int
+	}{{root, 0, 0}, {a1, 400, 0}, {a2, 400, 360}, {b, 800, 0}, {other, 0, 360}} {
+		if tc.m.X != tc.x || tc.m.Y != tc.y {
+			t.Errorf("%s at (%d,%d), want (%d,%d)", tc.m.Title, tc.m.X, tc.m.Y, tc.x, tc.y)
+		}
+	}
+	if !slices.Contains(a1.Links, root.ID) {
+		t.Errorf("a1 links = %v", a1.Links)
+	}
+	if _, err := a.CreateMemo(c, "bad", "", []string{"nope0000"}); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("link to missing memo: %v", err)
+	}
+}
+
+func TestRestartResumesControlAgent(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	idea, err := st.CreateIdea("idea")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := st.SaveAgent(store.AgentRecord{IdeaID: idea.ID, Role: store.RoleControl, Task: "control", Status: store.StatusRunning, SessionID: "old-session"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, f := newApp(t, Options{Store: st})
+	if got := agentStatus(t, a, idea.ID, rec.ID); got.Status != store.StatusIdle {
+		t.Errorf("status after restart = %s", got.Status)
+	}
+	if err := a.Input(idea.ID, "", "", "hello"); err != nil {
+		t.Fatal(err)
+	}
+	tr := f.next(t)
+	if tr.isNew || tr.session != "old-session" {
+		t.Errorf("turn after restart: %+v", tr)
+	}
+	tr.answer("ok")
+}

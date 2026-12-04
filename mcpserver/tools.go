@@ -1,0 +1,272 @@
+package mcpserver
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/severinraez/thoughttree/app"
+	"github.com/severinraez/thoughttree/store"
+)
+
+// Inputs and outputs of the tools. Field descriptions are part of the
+// tools' documentation for the agents.
+
+type noInput struct{}
+
+type memoRef struct {
+	ID    string   `json:"id"`
+	Title string   `json:"title"`
+	Links []string `json:"links,omitempty" jsonschema:"IDs of linked memos"`
+}
+
+type input struct {
+	Target string    `json:"target,omitempty" jsonschema:"what the input is about within the memo, for example a list item"`
+	Text   string    `json:"text"`
+	Time   time.Time `json:"time"`
+}
+
+type ideaOutput struct {
+	Title  string    `json:"title"`
+	Inputs []input   `json:"inputs,omitempty" jsonschema:"the user's inputs on the idea as a whole, oldest first"`
+	Memos  []memoRef `json:"memos" jsonschema:"all memos, oldest first"`
+}
+
+type memoInput struct {
+	MemoID string `json:"memo_id" jsonschema:"the memo's ID"`
+}
+
+type memoOutput struct {
+	ID      string   `json:"id"`
+	Title   string   `json:"title"`
+	Content string   `json:"content" jsonschema:"Markdown"`
+	Links   []string `json:"links,omitempty" jsonschema:"IDs of linked memos"`
+	Inputs  []input  `json:"inputs,omitempty" jsonschema:"the user's inputs on this memo, oldest first"`
+}
+
+type searchInput struct {
+	Query string `json:"query" jsonschema:"text to look for in titles and contents, case-insensitive"`
+}
+
+type searchOutput struct {
+	Memos []memoRef `json:"memos"`
+}
+
+type createMemoInput struct {
+	Title   string   `json:"title" jsonschema:"short title"`
+	Content string   `json:"content" jsonschema:"concise Markdown"`
+	LinkTo  []string `json:"link_to,omitempty" jsonschema:"IDs of memos to link the new memo to; the first is its parent on the canvas"`
+}
+
+type createMemoOutput struct {
+	MemoID string `json:"memo_id"`
+}
+
+type updateMemoInput struct {
+	MemoID  string  `json:"memo_id" jsonschema:"the memo to change"`
+	Title   *string `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
+	Content *string `json:"content,omitempty" jsonschema:"new Markdown content, replacing the old; omit to keep it"`
+}
+
+type linkInput struct {
+	A string `json:"a" jsonschema:"ID of one memo"`
+	B string `json:"b" jsonschema:"ID of the other memo"`
+}
+
+type spawnInput struct {
+	Task   string   `json:"task" jsonschema:"short label shown in the UI, for example 'balcony alternatives'"`
+	Prompt string   `json:"prompt" jsonschema:"the subagent's complete instructions; it does not see your conversation"`
+	Tools  []string `json:"tools,omitempty" jsonschema:"built-in tools it may use: WebSearch, WebFetch, Read, Glob, Grep, Write, Edit, Bash"`
+	MemoID string   `json:"memo_id,omitempty" jsonschema:"the memo the task concerns, if any"`
+}
+
+type spawnOutput struct {
+	AgentID string `json:"agent_id"`
+}
+
+type sendInput struct {
+	AgentID string `json:"agent_id" jsonschema:"the subagent to continue"`
+	Message string `json:"message" jsonschema:"the next prompt for the subagent"`
+}
+
+type agentInput struct {
+	AgentID string `json:"agent_id"`
+}
+
+type agentInfo struct {
+	ID      string `json:"id"`
+	Role    string `json:"role" jsonschema:"control or subagent"`
+	Task    string `json:"task"`
+	Status  string `json:"status" jsonschema:"running, idle, finished, cancelled or failed"`
+	MemoID  string `json:"memo_id,omitempty"`
+	Context int    `json:"context" jsonschema:"context size in tokens after its last turn"`
+	Error   string `json:"error,omitempty"`
+}
+
+type listAgentsOutput struct {
+	Agents []agentInfo `json:"agents" jsonschema:"oldest first"`
+}
+
+type finishInput struct {
+	Summary string `json:"summary" jsonschema:"what your successor needs to know: open questions, agents still working, next steps"`
+}
+
+func inputs(ins []store.Input) []input {
+	out := make([]input, 0, len(ins))
+	for _, in := range ins {
+		out = append(out, input{Target: in.Target, Text: in.Text, Time: in.Time})
+	}
+	return out
+}
+
+func memoRefs(ms []store.Memo) []memoRef {
+	out := make([]memoRef, 0, len(ms))
+	for _, m := range ms {
+		out = append(out, memoRef{ID: m.ID, Title: m.Title, Links: m.Links})
+	}
+	return out
+}
+
+var readOnly = &mcp.ToolAnnotations{ReadOnlyHint: true}
+
+func addQueryTools(s *mcp.Server, a *app.App) {
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "get_idea",
+		Description: "Get the idea: its title, the user's inputs on the idea as a whole, and all memos (ID, title, linked memo IDs). Start here to find your way around; read single memos with get_memo.",
+		Annotations: readOnly,
+	}, tool(func(c app.Caller, _ noInput) (ideaOutput, error) {
+		idea, memos, err := a.GetIdea(c)
+		if err != nil {
+			return ideaOutput{}, err
+		}
+		return ideaOutput{Title: idea.Title, Inputs: inputs(idea.Inputs), Memos: memoRefs(memos)}, nil
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "get_memo",
+		Description: "Get one memo: title, Markdown content, linked memo IDs, and the user's inputs on it.",
+		Annotations: readOnly,
+	}, tool(func(c app.Caller, in memoInput) (memoOutput, error) {
+		m, err := a.GetMemo(c, in.MemoID)
+		if err != nil {
+			return memoOutput{}, err
+		}
+		return memoOutput{ID: m.ID, Title: m.Title, Content: m.Content, Links: m.Links, Inputs: inputs(m.Inputs)}, nil
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "search_memos",
+		Description: "Find memos whose title or content contains the query (case-insensitive substring). Returns ID and title of each match.",
+		Annotations: readOnly,
+	}, tool(func(c app.Caller, in searchInput) (searchOutput, error) {
+		ms, err := a.SearchMemos(c, in.Query)
+		if err != nil {
+			return searchOutput{}, err
+		}
+		return searchOutput{Memos: memoRefs(ms)}, nil
+	}))
+}
+
+func addControlTools(s *mcp.Server, a *app.App) {
+	mcp.AddTool(s, &mcp.Tool{
+		Name: "create_memo",
+		Description: "Create a memo in the idea and show it to the user. Content is concise Markdown. " +
+			"Pass link_to to link it to the memos it grew from; the first one is its parent, and the new memo is placed to the right of it. Returns the new memo's ID.",
+	}, tool(func(c app.Caller, in createMemoInput) (createMemoOutput, error) {
+		m, err := a.CreateMemo(c, in.Title, in.Content, in.LinkTo)
+		if err != nil {
+			return createMemoOutput{}, err
+		}
+		return createMemoOutput{MemoID: m.ID}, nil
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "update_memo",
+		Description: "Change a memo's title and/or content. The content replaces the old content as a whole, so read the memo first with get_memo when you extend it.",
+		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
+	}, okTool(func(c app.Caller, in updateMemoInput) (string, error) {
+		if in.Title == nil && in.Content == nil {
+			return "", fmt.Errorf("nothing to change: give title or content")
+		}
+		if err := a.UpdateMemo(c, in.MemoID, in.Title, in.Content); err != nil {
+			return "", err
+		}
+		return "ok", nil
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "link_memos",
+		Description: "Link two memos, for example a list and the memo that details one of its items. Links have no direction; linking twice does nothing.",
+		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
+	}, okTool(func(c app.Caller, in linkInput) (string, error) {
+		if err := a.LinkMemos(c, in.A, in.B); err != nil {
+			return "", err
+		}
+		return "ok", nil
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name: "spawn_agent",
+		Description: "Delegate a piece of work to a new subagent. This is the only way to get research or other work done. " +
+			"The subagent runs in its own session; it sees only your prompt and can read the idea with get_idea, get_memo and search_memos, but cannot change memos. " +
+			"Give it the built-in tools it needs (for research usually WebSearch and WebFetch). " +
+			"Returns the agent ID at once; the subagent's result arrives later as a separate message, so end your turn instead of waiting. " +
+			"Refused when too many subagents are running: then wait for results or reuse an agent with send_to_agent.",
+	}, tool(func(c app.Caller, in spawnInput) (spawnOutput, error) {
+		id, err := a.SpawnAgent(c, app.Spawn{Task: in.Task, Prompt: in.Prompt, Tools: in.Tools, MemoID: in.MemoID})
+		if err != nil {
+			return spawnOutput{}, err
+		}
+		return spawnOutput{AgentID: id}, nil
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name: "send_to_agent",
+		Description: "Continue an existing subagent's session with a new message, for a follow-up that needs the context it already has. " +
+			"Returns at once; the answer arrives later as a separate message. If the agent is busy, the message is queued.",
+	}, okTool(func(c app.Caller, in sendInput) (string, error) {
+		if err := a.SendToAgent(c, in.AgentID, in.Message); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("queued for agent %s; its answer will reach you as a message", in.AgentID), nil
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "list_agents",
+		Description: "List the idea's agents, including yourself and earlier control agents: ID, role, task, status, the memo it concerns, and context size.",
+		Annotations: readOnly,
+	}, tool(func(c app.Caller, _ noInput) (listAgentsOutput, error) {
+		recs, err := a.ListAgents(c)
+		if err != nil {
+			return listAgentsOutput{}, err
+		}
+		out := listAgentsOutput{Agents: make([]agentInfo, 0, len(recs))}
+		for _, r := range recs {
+			out.Agents = append(out.Agents, agentInfo{ID: r.ID, Role: r.Role, Task: r.Task, Status: r.Status, MemoID: r.MemoID, Context: r.Context, Error: r.Error})
+		}
+		return out, nil
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "cancel_agent",
+		Description: "Stop a running subagent: interrupts its current turn and drops its queued messages. Its session stays, so send_to_agent can continue it later.",
+	}, okTool(func(c app.Caller, in agentInput) (string, error) {
+		if err := a.CancelSubagent(c, in.AgentID); err != nil {
+			return "", err
+		}
+		return "cancelled", nil
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name: "finish_work",
+		Description: "Hand over to a new control agent. Call this when the app tells you to finish work. " +
+			"The summary is given to your successor: open questions, agents still working and what they do, what you planned next. " +
+			"The idea itself is stored, so do not repeat its contents. After this call, end your turn.",
+	}, okTool(func(c app.Caller, in finishInput) (string, error) {
+		if err := a.FinishWork(c, in.Summary); err != nil {
+			return "", err
+		}
+		return "ok; a new control agent takes over with your summary", nil
+	}))
+}

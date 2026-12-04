@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Run Claude Code for a thoughttree subagent inside a nono sandbox scoped to
+# a work directory:
+#
+#   nagent <workdir> <claude args...>
+#
+# Profile: nono/agent.json (workdir read/write, Claude Code's own state, web
+# access, the app's MCP server on localhost 8080-8089). The claude arguments
+# are passed through; stdin and stdout are claude's.
+set -euo pipefail
+
+if [ $# -lt 1 ]; then
+	echo "usage: nagent <workdir> <claude args...>" >&2
+	exit 2
+fi
+
+repo=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+workdir=$(readlink -f "$1")
+shift
+if [ ! -d "$workdir" ]; then
+	echo "nagent: not a directory: $workdir" >&2
+	exit 2
+fi
+
+args=(
+	--silent
+	--profile "$repo/nono/agent.json"
+	--workdir "$workdir"
+	--allow "$workdir"
+)
+
+# Private temp dir: the host /tmp is only writable, not readable, in the
+# sandbox.
+export TMPDIR="/tmp/nagent-$(id -u)"
+mkdir -p -m 700 "$TMPDIR"
+args+=(--allow "$TMPDIR")
+
+cd "$workdir"
+# exec, so that a SIGINT sent to this process (the app cancelling a call)
+# reaches nono, which passes it on to claude.
+exec nono run "${args[@]}" -- claude "$@"

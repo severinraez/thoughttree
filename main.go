@@ -1,33 +1,141 @@
-// Command thoughttree runs the thoughttree app: the web UI for now.
+// Command thoughttree runs the thoughttree app: the web UI, the MCP server
+// the agents use, and the agents themselves.
 package main
 
 import (
+	"context"
+	"errors"
 	"flag"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
 
+	"github.com/severinraez/thoughttree/app"
+	"github.com/severinraez/thoughttree/mcpserver"
+	"github.com/severinraez/thoughttree/store"
 	"github.com/severinraez/thoughttree/web"
 )
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
+	ideas := flag.String("ideas", "", "directory that holds the ideas, one folder per idea (required; created if missing)")
+	workdir := flag.String("workdir", ".", "directory subagents work in")
 	addr := flag.String("addr", "localhost:8080", "address to listen on")
-	ideas := flag.String("ideas", "", "directory that holds the ideas, one folder per idea (required)")
+	launcher := flag.String("launcher", "scripts/nagent", "program that runs claude for subagents in a sandbox, called as `launcher <workdir> <claude args...>`; empty runs plain claude")
+	maxSubagents := flag.Int("max-subagents", app.DefaultMaxSubagents, "maximum number of subagents running at once")
+	rotateAt := flag.Int("rotate-at", app.DefaultRotateAt, "context size in tokens at which the control agent hands over to a new one")
+	model := flag.String("model", "", "model for all agents; empty means claude's default")
 	flag.Parse()
 
 	if *ideas == "" {
-		log.Fatal("-ideas is required")
+		return errors.New("-ideas is required")
 	}
 	ideasDir, err := filepath.Abs(*ideas)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	if err := os.MkdirAll(ideasDir, 0o755); err != nil {
-		log.Fatal(err)
+	workDir, err := filepath.Abs(*workdir)
+	if err != nil {
+		return err
+	}
+	if fi, err := os.Stat(workDir); err != nil || !fi.IsDir() {
+		return fmt.Errorf("-workdir %s is not a directory", workDir)
+	}
+	if within(ideasDir, workDir) {
+		log.Printf("warning: the ideas directory %s lies inside the workdir %s, so subagents can change ideas directly", ideasDir, workDir)
 	}
 
-	log.Printf("ideas in %s", ideasDir)
+	var command []string
+	if *launcher != "" {
+		path, err := filepath.Abs(*launcher)
+		if err != nil {
+			return err
+		}
+		if _, err := os.Stat(path); err != nil {
+			return fmt.Errorf("-launcher: %w (use -launcher '' to run subagents without a sandbox)", err)
+		}
+		command = []string{path, workDir}
+	}
+
+	mcpURL, err := mcpURL(*addr)
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(ideasDir)
+	if err != nil {
+		return err
+	}
+	a, err := app.New(app.Options{
+		Store:        st,
+		WorkDir:      workDir,
+		Launcher:     command,
+		MCPURL:       mcpURL,
+		MaxSubagents: *maxSubagents,
+		RotateAt:     *rotateAt,
+		Model:        *model,
+	})
+	if err != nil {
+		return err
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("/mcp", mcpserver.Handler(a))
+	mux.Handle("/", web.Handler(a))
+	srv := &http.Server{Addr: *addr, Handler: mux}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	log.Printf("ideas in %s, subagents work in %s", ideasDir, workDir)
 	log.Printf("listening on http://%s", *addr)
-	log.Fatal(http.ListenAndServe(*addr, web.Handler()))
+
+	select {
+	case err := <-errc:
+		a.Close()
+		return err
+	case <-ctx.Done():
+	}
+	stop()
+	log.Print("shutting down")
+	// Stop the agents first: their claude processes may still call the MCP
+	// server while they wrap up.
+	a.Close()
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		// Open event streams keep connections busy; close them.
+		srv.Close()
+	}
+	return nil
+}
+
+// within reports whether path lies inside dir (or is dir).
+func within(path, dir string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// mcpURL returns the URL agents use to reach the MCP server at addr.
+func mcpURL(addr string) (string, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", fmt.Errorf("-addr: %w", err)
+	}
+	if host == "" || net.ParseIP(host) != nil && net.ParseIP(host).IsUnspecified() {
+		host = "localhost"
+	}
+	return "http://" + net.JoinHostPort(host, port) + "/mcp", nil
 }

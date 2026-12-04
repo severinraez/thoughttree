@@ -1,0 +1,359 @@
+// Package agents drives Claude Code sessions headlessly by running
+// "claude -p" with JSON output. A Session stands for one Claude Code session,
+// named by its session ID; every call starts a new claude process that
+// resumes it. The package deals only in JSON and knows nothing about what the
+// sessions are used for.
+package agents
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+// Config holds the settings fixed when a session is created. They are passed
+// to claude on every call of the session.
+type Config struct {
+	// Command is the argv prefix used to run claude, for example
+	// []string{"/abs/scripts/nagent", "/abs/workdir"}. The claude arguments
+	// are appended after it. Nil means []string{"claude"}.
+	Command []string
+
+	// Model selects the model (--model), for example "sonnet". Empty means
+	// claude's default.
+	Model string
+
+	// Tools is the built-in tool allow-list (--tools), for example
+	// []string{"WebSearch", "WebFetch"}. Nil or empty means no built-in
+	// tools at all; []string{"default"} means claude's default set.
+	Tools []string
+
+	// MCPConfig is the MCP server configuration as JSON text or a file path
+	// (--mcp-config). When set, --strict-mcp-config is passed too, so only
+	// these servers are loaded.
+	MCPConfig string
+
+	// AllowedTools are pre-approved tools (--allowedTools), for example
+	// []string{"mcp__thoughttree__*"}. In -p mode nobody can answer a
+	// permission prompt, so tools that are not pre-approved are denied.
+	AllowedTools []string
+
+	// AppendSystemPrompt is added to the end of the default system prompt
+	// (--append-system-prompt). Empty means none.
+	AppendSystemPrompt string
+
+	// Dir is the working directory of claude. It also decides where claude
+	// stores the session transcript (see TranscriptPath). Empty means the
+	// current directory.
+	Dir string
+}
+
+// Session stands for one Claude Code session. A Session handles one call at
+// a time: it is not safe for concurrent use.
+type Session struct {
+	cfg Config
+	id  string
+
+	// cost is the session's cumulative cost as claude last reported it.
+	// claude reports cumulative cost (it restores it on --resume), so the
+	// cost of one exchange is the difference. costKnown is false after
+	// Resume until the cost has been read from the transcript.
+	cost      float64
+	costKnown bool
+}
+
+// interruptGrace is how long claude gets after SIGINT to write its result and
+// exit before it is killed. A variable, so that tests can shorten it.
+var interruptGrace = 15 * time.Second
+
+// New starts a session with its first prompt and returns it with the answer
+// and the exchange's usage. The answer is JSON matching schema; with a nil
+// schema it is the text answer as a JSON string.
+//
+// If ctx is cancelled, claude is interrupted and the error wraps ctx.Err().
+// The session may exist anyway: if claude reported a session ID, the
+// returned *Session is non-nil and can be resumed.
+func New(ctx context.Context, cfg Config, prompt string, schema json.RawMessage) (*Session, json.RawMessage, Usage, error) {
+	s := &Session{cfg: cfg, costKnown: true}
+	res, err := run(ctx, cfg, prompt, schema)
+	if res != nil && res.SessionID != "" {
+		s.id = res.SessionID
+	} else {
+		s = nil
+	}
+	if res == nil {
+		return s, nil, Usage{}, err
+	}
+	u := res.usage(0)
+	if s != nil {
+		s.cost = res.TotalCostUSD
+	}
+	if err != nil {
+		return s, nil, u, err
+	}
+	if s == nil {
+		return nil, nil, u, errors.New("agents: claude reported no session ID")
+	}
+	answer, err := res.answer(schema)
+	return s, answer, u, err
+}
+
+// Resume returns the session with the given ID, for example one stored
+// before the app restarted. It does not run claude.
+func Resume(cfg Config, id string) *Session {
+	return &Session{cfg: cfg, id: id}
+}
+
+// ID returns the session ID.
+func (s *Session) ID() string { return s.id }
+
+// Config returns the session's settings.
+func (s *Session) Config() Config { return s.cfg }
+
+// Send posts a prompt to the session and returns the answer and the
+// exchange's usage. The answer is JSON matching schema (the result's
+// structured output); with a nil schema it is the text answer as a JSON
+// string.
+//
+// If ctx is cancelled, claude is interrupted (SIGINT, as Ctrl-C would) and
+// the error wraps ctx.Err(). The session stays: the transcript keeps the
+// interrupted turn's partial answer, and the next Send continues with the
+// full history.
+func (s *Session) Send(ctx context.Context, prompt string, schema json.RawMessage) (json.RawMessage, Usage, error) {
+	s.loadCost()
+	res, err := run(ctx, s.cfg, prompt, schema, "--resume", s.id)
+	if res == nil {
+		return nil, Usage{}, err
+	}
+	u := res.usage(s.cost)
+	s.cost = res.TotalCostUSD
+	if err != nil {
+		return nil, u, err
+	}
+	answer, err := res.answer(schema)
+	return answer, u, err
+}
+
+// Fork branches the session into a new session, posts prompt to the new
+// session and returns it with the answer and the exchange's usage. The
+// original session is left unchanged. The prompt is required. Answer and
+// cancellation work as for Send; on cancellation the returned *Session is
+// non-nil if claude reported the new session's ID.
+func (s *Session) Fork(ctx context.Context, prompt string, schema json.RawMessage) (*Session, json.RawMessage, Usage, error) {
+	s.loadCost()
+	res, err := run(ctx, s.cfg, prompt, schema, "--resume", s.id, "--fork-session")
+	if res == nil {
+		return nil, nil, Usage{}, err
+	}
+	var f *Session
+	if res.SessionID != "" {
+		f = &Session{cfg: s.cfg, id: res.SessionID, cost: res.TotalCostUSD, costKnown: true}
+	}
+	// The fork starts from the original's cumulative cost.
+	u := res.usage(s.cost)
+	if err != nil {
+		return f, nil, u, err
+	}
+	if f == nil {
+		return nil, nil, u, errors.New("agents: claude reported no session ID for the fork")
+	}
+	answer, err := res.answer(schema)
+	return f, answer, u, err
+}
+
+// Usage returns the token usage of the whole session, read from its
+// transcript. See TranscriptUsage.
+func (s *Session) Usage() (Usage, error) {
+	return TranscriptUsage(s.cfg.Dir, s.id)
+}
+
+// loadCost reads the session's cumulative cost from the transcript after
+// Resume, so that the next exchange's cost can be computed. If that fails,
+// the next exchange's cost is the session's cumulative cost.
+func (s *Session) loadCost() {
+	if s.costKnown {
+		return
+	}
+	s.costKnown = true
+	if u, err := TranscriptUsage(s.cfg.Dir, s.id); err == nil {
+		s.cost = u.CostUSD
+	}
+}
+
+// result is the JSON object claude -p --output-format json prints.
+type result struct {
+	Type             string          `json:"type"`
+	Subtype          string          `json:"subtype"`
+	IsError          bool            `json:"is_error"`
+	SessionID        string          `json:"session_id"`
+	Result           string          `json:"result"`
+	StructuredOutput json.RawMessage `json:"structured_output"`
+	Errors           []string        `json:"errors"`
+	TotalCostUSD     float64         `json:"total_cost_usd"`
+	Usage            struct {
+		rawUsage
+		// Iterations holds the exchange's last API call.
+		Iterations []rawUsage `json:"iterations"`
+	} `json:"usage"`
+}
+
+// rawUsage is a usage object as the API reports it.
+type rawUsage struct {
+	InputTokens              int `json:"input_tokens"`
+	OutputTokens             int `json:"output_tokens"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+}
+
+func (r rawUsage) context() int {
+	return r.InputTokens + r.CacheCreationInputTokens + r.CacheReadInputTokens
+}
+
+// usage converts the result's usage. prevCost is the session's cumulative
+// cost before the exchange.
+func (r *result) usage(prevCost float64) Usage {
+	u := Usage{
+		InputTokens:              r.Usage.InputTokens,
+		OutputTokens:             r.Usage.OutputTokens,
+		CacheCreationInputTokens: r.Usage.CacheCreationInputTokens,
+		CacheReadInputTokens:     r.Usage.CacheReadInputTokens,
+		CostUSD:                  r.TotalCostUSD - prevCost,
+	}
+	if n := len(r.Usage.Iterations); n > 0 {
+		u.context = r.Usage.Iterations[n-1].context()
+	}
+	if u.CostUSD < 0 {
+		u.CostUSD = 0
+	}
+	return u
+}
+
+// answer returns the structured output, or with a nil schema the text result
+// as a JSON string.
+func (r *result) answer(schema json.RawMessage) (json.RawMessage, error) {
+	if schema == nil {
+		return json.Marshal(r.Result)
+	}
+	if len(r.StructuredOutput) == 0 || string(r.StructuredOutput) == "null" {
+		return nil, fmt.Errorf("agents: claude returned no structured output (result: %s)", truncate(r.Result, 500))
+	}
+	return r.StructuredOutput, nil
+}
+
+// args builds the claude arguments for one call.
+func (cfg Config) args(schema json.RawMessage, extra ...string) []string {
+	args := []string{"-p", "--output-format", "json", "--tools", strings.Join(cfg.Tools, ",")}
+	if cfg.Model != "" {
+		args = append(args, "--model", cfg.Model)
+	}
+	if cfg.MCPConfig != "" {
+		args = append(args, "--strict-mcp-config", "--mcp-config", cfg.MCPConfig)
+	}
+	if len(cfg.AllowedTools) > 0 {
+		args = append(args, "--allowedTools", strings.Join(cfg.AllowedTools, ","))
+	}
+	if cfg.AppendSystemPrompt != "" {
+		// The = form keeps a prompt that starts with "-" from being read
+		// as an option.
+		args = append(args, "--append-system-prompt="+cfg.AppendSystemPrompt)
+	}
+	if schema != nil {
+		args = append(args, "--json-schema", string(schema))
+	}
+	return append(args, extra...)
+}
+
+// run runs claude once. The prompt goes to stdin, so it cannot be mistaken
+// for an option or swallowed by a variadic option such as --tools. run
+// returns the parsed result if claude printed one, also together with an
+// error.
+func run(ctx context.Context, cfg Config, prompt string, schema json.RawMessage, extra ...string) (*result, error) {
+	if strings.TrimSpace(prompt) == "" {
+		return nil, errors.New("agents: empty prompt")
+	}
+	if schema != nil && !json.Valid(schema) {
+		return nil, errors.New("agents: schema is not valid JSON")
+	}
+	command := cfg.Command
+	if len(command) == 0 {
+		command = []string{"claude"}
+	}
+	argv := append(append([]string(nil), command[1:]...), cfg.args(schema, extra...)...)
+
+	cmd := exec.CommandContext(ctx, command[0], argv...)
+	cmd.Dir = cfg.Dir
+	cmd.Stdin = strings.NewReader(prompt)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	cmd.WaitDelay = interruptGrace
+
+	runErr := cmd.Run()
+
+	var res *result
+	if out := bytes.TrimSpace(stdout.Bytes()); len(out) > 0 {
+		var r result
+		if err := json.Unmarshal(out, &r); err == nil && r.Type == "result" {
+			res = &r
+		}
+	}
+
+	if runErr == nil && res != nil && !res.IsError {
+		// Finished, perhaps just before ctx was cancelled.
+		return res, nil
+	}
+	if ctx.Err() != nil {
+		// On SIGINT claude prints a result with is_error set
+		// (error_during_execution) and exits with status 0.
+		return res, fmt.Errorf("agents: claude interrupted: %w", ctx.Err())
+	}
+	if res == nil {
+		if runErr != nil {
+			return nil, fmt.Errorf("agents: claude failed: %w: %s", runErr, tail(stderr.String(), stdout.String()))
+		}
+		return nil, fmt.Errorf("agents: claude printed no result: %s", tail(stderr.String(), stdout.String()))
+	}
+	if runErr != nil || res.IsError {
+		msg := res.Result
+		if msg == "" {
+			msg = strings.Join(res.Errors, "; ")
+		}
+		if msg == "" {
+			msg = tail(stderr.String(), "")
+		}
+		if runErr != nil {
+			return res, fmt.Errorf("agents: claude failed (%s): %w: %s", res.Subtype, runErr, truncate(msg, 1000))
+		}
+		return res, fmt.Errorf("agents: claude failed (%s): %s", res.Subtype, truncate(msg, 1000))
+	}
+	return res, nil
+}
+
+// tail returns the end of stderr, or of stdout if stderr is empty.
+func tail(stderr, stdout string) string {
+	s := strings.TrimSpace(stderr)
+	if s == "" {
+		s = strings.TrimSpace(stdout)
+	}
+	if s == "" {
+		return "no output"
+	}
+	if len(s) > 1000 {
+		s = "…" + s[len(s)-1000:]
+	}
+	return s
+}
+
+func truncate(s string, n int) string {
+	if len(s) > n {
+		return s[:n] + "…"
+	}
+	return s
+}
