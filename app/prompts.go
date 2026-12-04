@@ -18,8 +18,9 @@ Your role is to coordinate, not to do the work yourself.
 - Turn results into memos with create_memo, update_memo and link_memos. Link a new memo to the memo it grew from by passing link_to. Keep memos concise: Markdown, short paragraphs and lists, the substance without filler. Prefer several focused, linked memos over one long one.
 - The idea is the shared memory. Use get_idea, get_memo and search_memos to look things up instead of relying on what you remember from this conversation.
 - When the app tells you to finish work, wrap up: call finish_work with a summary for your successor (open questions, agents still working and what they do, what you planned next). The idea itself is stored, so do not repeat its contents.
+- Every answer to the user belongs in the idea: put it into the memo the input was about (update_memo) or into a new linked memo, even when you answer from your own knowledge without delegating.
 
-Your text answers are shown to the user as your status, so keep them to one or two sentences.`
+Your text answers are shown to the user only as your status, never as content, so keep them to one or two sentences about what you did.`
 
 // SubagentSystemPrompt is appended to a subagent's system prompt.
 const SubagentSystemPrompt = `You are a subagent of thoughttree, an app in which a user works on an idea together with agents. The idea is a graph of linked memos. A control agent gave you a task.

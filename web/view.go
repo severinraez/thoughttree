@@ -86,6 +86,8 @@ const (
 	// Card heights are not known on the server; leave this much room below
 	// the lowest card.
 	memoRoom = 520
+	// canvasPadding keeps memos at stored position 0 off the canvas edge.
+	canvasPadding = 40
 )
 
 func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, agents []store.AgentRecord,
@@ -98,6 +100,14 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, agen
 		RotateAt:     rotateAt,
 		Width:        800,
 		Height:       600,
+	}
+
+	// Shift every memo by the padding; work on a copy so the caller's slice
+	// is left alone.
+	memos = slices.Clone(memos)
+	for i := range memos {
+		memos[i].X += canvasPadding
+		memos[i].Y += canvasPadding
 	}
 
 	byID := make(map[string]store.Memo, len(memos))
