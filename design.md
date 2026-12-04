@@ -225,7 +225,7 @@ Memo content is Markdown. `web` renders it with `goldmark` and sanitizes the HTM
 - `spawn_agent` and `send_to_agent` return at once with the agent ID. When the subagent's turn ends, its answer is queued to the control agent's mailbox as a message.
 - The control agent is created on the idea's first input. Its answers are text (no schema); they are stored as the record's `Result` and shown in the UI, nothing else.
 - Messages to the control agent are plain text with a header, for example `[input on memo m1 "What does a house need?", about "Balcony"]` or `[result from agent a3, task "…"]`.
-- After an exchange, `Context = input_tokens + cache_creation_input_tokens + cache_read_input_tokens`; `Tokens` adds up all exchanges.
+- After an exchange, `Context` is the context size of the turn's last API call: `input_tokens + cache_creation_input_tokens + cache_read_input_tokens` from the result's `usage.iterations` (the top-level `usage` sums every API call of the turn, so it overstates the context when tools were used). `Tokens` adds up all exchanges.
 - Rotation: when the control agent's `Context` reaches `-rotate-at`, the app queues "finish work". When it calls `finish_work(summary)`, its record is marked finished; the next message starts a new control agent with the continue prompt and the summary.
 - Cancel: cancels the context of the agent's running call (SIGINT) and drops its queued messages; status `cancelled`.
 - On start, records left `running` by a previous process become `idle`. The control agent's session ID is kept, so it resumes. Mailboxes are in memory only.
@@ -276,3 +276,12 @@ Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas
 ### Tests
 
 Tests do not call the real `claude`. `agents` tests use a fake `claude` (the test binary re-executed with an env var, printing canned JSON). `app` tests use a fake session starter behind a small interface.
+
+### Claude Code CLI behaviour (checked with claude 2.1.336)
+
+- `total_cost_usd` is cumulative for the session, also after `--resume`; a fork starts from the original's total.
+- On SIGINT, `claude -p` exits 0 within about a second with `is_error: true`, `subtype: "error_during_execution"`, the session ID and zero usage. The partial answer stays in the transcript.
+- `--tools ""` leaves only the internal `StructuredOutput` tool.
+- An unreachable MCP server does not fail the call; it shows as `status: "failed"` in the init message.
+- Transcript folders: every character of the resolved working directory that is not a letter or digit becomes `-`; names over 200 characters get a hash suffix.
+- `scripts/nagent` cannot run inside the `nclaude` sandbox (nested nono cannot bind its proxy); when the app itself runs in `nclaude`, start it with `-launcher ''`.
