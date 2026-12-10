@@ -213,6 +213,17 @@ func (s *Store) SetPosition(ideaID, memoID string, p Position) error {
 	return writeJSON(s.layoutFile(ideaID), l)
 }
 
+// SetLayout replaces the positions of all of the idea's memos. Memos that are
+// not in l have no position afterwards.
+func (s *Store) SetLayout(ideaID string, l Layout) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.idea(ideaID); err != nil {
+		return err
+	}
+	return writeJSON(s.layoutFile(ideaID), l)
+}
+
 // AddInput adds in to the memo memoID of the idea, or to the idea itself if
 // memoID is "". It sets the input's ID and Time and returns the stored input.
 func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) {

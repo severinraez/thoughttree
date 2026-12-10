@@ -501,6 +501,62 @@ func TestMemoLayout(t *testing.T) {
 	}
 }
 
+func TestMoveMemoAndResetLayout(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	idea, err := st.CreateIdea("idea")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, title := range []string{"root", "child"} {
+		m, err := st.CreateMemo(idea.ID, store.Memo{Title: title})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, m.ID)
+	}
+	if err := st.LinkMemos(idea.ID, ids[0], ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := newApp(t, Options{Store: st})
+	events, cancel := a.Subscribe(idea.ID)
+	defer cancel()
+	check := func(what string, want store.Layout) {
+		t.Helper()
+		if l, err := a.Layout(idea.ID); err != nil || !maps.Equal(l, want) {
+			t.Errorf("%s: layout = %v, %v; want %v", what, l, err, want)
+		}
+		select {
+		case <-events:
+		default:
+			t.Errorf("%s: no event", what)
+		}
+	}
+
+	if err := a.MoveMemo(idea.ID, ids[0], store.Position{X: 700, Y: 300}); err != nil {
+		t.Fatal(err)
+	}
+	check("move", store.Layout{ids[0]: {X: 700, Y: 300}, ids[1]: {X: 400, Y: 0}})
+	if err := a.MoveMemo(idea.ID, ids[1], store.Position{X: -20, Y: 50}); err != nil {
+		t.Fatal(err)
+	}
+	check("move off the canvas", store.Layout{ids[0]: {X: 700, Y: 300}, ids[1]: {X: 0, Y: 50}})
+	if err := a.ResetLayout(idea.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("reset", store.Layout{ids[0]: {X: 0, Y: 0}, ids[1]: {X: 400, Y: 0}})
+
+	if err := a.MoveMemo(idea.ID, "nope0000", store.Position{}); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("move a missing memo: %v", err)
+	}
+	if err := a.ResetLayout("nope0000"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("reset a missing idea: %v", err)
+	}
+}
+
 // Memos without a stored position, such as those of older versions, are
 // placed when the app starts; the others stay where they are.
 func TestStartPlacesUnplacedMemos(t *testing.T) {

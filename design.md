@@ -121,7 +121,7 @@ The browser script is TypeScript (`web/live.ts`, settings in `web/tsconfig.json`
 - `static/live.js` is committed, so `go build` works without the compiler.
 - There is no bundler. Add one (esbuild) once the script needs a library or several files.
 
-JavaScript libraries (for live updates, drag and drop, windowing) are not decided yet.
+Live updates and drag and drop use no library. Libraries for anything else, such as windowing, are not decided yet.
 
 ## Package `agents`
 
@@ -227,6 +227,7 @@ func (s *Store) CreateMemo(ideaID string, m Memo) (Memo, error)       // sets ID
 func (s *Store) UpdateMemo(ideaID string, m Memo) (Memo, error)       // sets Version, Updated; ErrConflict if m.Version is not the stored one
 func (s *Store) Layout(ideaID string) (Layout, error)                 // memo ID → position
 func (s *Store) SetPosition(ideaID, memoID string, p Position) error  // does not change the memo's version
+func (s *Store) SetLayout(ideaID string, l Layout) error              // replaces all positions
 func (s *Store) LinkMemos(ideaID, a, b string) error                  // on both memos, idempotent
 func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) // memoID "" adds to the idea; sets ID, Time
 func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error)     // case-insensitive substring of title or content
@@ -247,7 +248,13 @@ Positions are stored per idea in `layout.json` (memo ID → x, y in pixels), apa
 
 Cards are 320 pixels wide and at most 440 high; longer memos scroll. `layout` holds these sizes, and `web` passes them to the stylesheet.
 
-Later: the user moves memos by dragging (a route in `web`, and `MoveMemo` in `app`).
+The user moves a memo by dragging its header; Escape cancels. The script moves the card and its links, then posts the position to `web`, which calls `MoveMemo` in `app`. Live updates wait until the drop is stored. Memos may overlap, but not go past the top or left edge of the canvas. "Reset layout" drops all positions and places the memos again, oldest first, by the rules above (`ResetLayout`).
+
+Dragging an empty part of the canvas pans it, as far as it scrolls.
+
+The canvas zooms from 25% to 200%, with the buttons next to "Reset layout" or with Ctrl and the wheel (or a pinch on a touchpad) around the pointer; "Reset zoom" goes back to 100%. Only the canvas zooms, with the CSS property `zoom`, not the bars. Stored positions do not depend on it. The level is a matter of the browser: `live.ts` keeps it in `localStorage` for each idea.
+
+A link's curve is computed in two places: in `view.go` for the page and in `live.ts` during a drag. Change both together.
 
 ### Content
 
@@ -287,7 +294,7 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 
 ### Live updates
 
-`app` publishes an event per idea whenever a memo, input or agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; a small script (no library) re-fetches the page and swaps the canvas and the session bar if they changed.
+`app` publishes an event per idea whenever a memo, its position, an input or an agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; a small script (no library) re-fetches the page and swaps the canvas and the session bar if they changed.
 
 ### Sessions and transcripts
 
@@ -315,6 +322,8 @@ type Backend interface {
 	StartIdea(text string) (store.Idea, error)                // creates the idea and sends the text to a new control agent
 	Input(ideaID, memoID, target, text string) error          // memoID "" for idea-level input
 	CancelAgent(ideaID, agentID string) error
+	MoveMemo(ideaID, memoID string, p store.Position) error
+	ResetLayout(ideaID string) error                          // places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	Transcript(ideaID, agentID string, offset int64) (entries []store.TranscriptEntry, partial *store.TranscriptEntry, next int64, err error)
 	SubscribeTranscript(ideaID, agentID string) (events <-chan struct{}, cancel func())
@@ -322,7 +331,7 @@ type Backend interface {
 func Handler(b Backend) http.Handler
 ```
 
-Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `POST /ideas/{id}/agents/{agent}/cancel`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
+Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
 
 ### Tests
 

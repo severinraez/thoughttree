@@ -319,6 +319,15 @@ func TestLayout(t *testing.T) {
 	if err := s.SetPosition(idea.ID, "00000000", Position{}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("position of a missing memo: err = %v; want ErrNotFound", err)
 	}
+	if err := s.SetLayout(idea.ID, Layout{b.ID: {7, 8}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Layout(idea.ID); err != nil || !maps.Equal(got, Layout{b.ID: {7, 8}}) {
+		t.Errorf("after SetLayout: Layout = %v, %v", got, err)
+	}
+	if err := s.SetLayout("00000000", Layout{}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("set layout of a missing idea: err = %v; want ErrNotFound", err)
+	}
 	if _, err := s.Layout("00000000"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("layout of a missing idea: err = %v; want ErrNotFound", err)
 	}

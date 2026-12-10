@@ -96,7 +96,7 @@ type App struct {
 	tokens    map[string]*agent // bearer token → agent
 	control   map[string]*agent // ideaID → current control agent
 	summaries map[string]string // ideaID → summary of the last rotated-out control agent
-	layoutMu  sync.Mutex        // serializes memo placement
+	layoutMu  sync.Mutex        // serializes changes to layouts
 }
 
 // agent is the app's in-memory state of one agent. All fields are guarded
@@ -180,7 +180,7 @@ func (a *App) restore() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, idea := range ideas {
-		if err := a.placeMissing(idea.ID); err != nil {
+		if err := a.restoreLayout(idea.ID); err != nil {
 			return fmt.Errorf("app: restore layout of idea %s: %w", idea.ID, err)
 		}
 		recs, err := a.st.Agents(idea.ID)
@@ -225,9 +225,9 @@ func (a *App) Close() {
 	a.wg.Wait()
 }
 
-// Subscribe returns a channel that receives a value whenever a memo, input
-// or agent record of the idea changes or the usage limits were read, and a
-// function that ends the subscription.
+// Subscribe returns a channel that receives a value whenever a memo, its
+// position, an input or an agent record of the idea changes or the usage
+// limits were read, and a function that ends the subscription.
 func (a *App) Subscribe(ideaID string) (<-chan struct{}, func()) {
 	events, cancel := a.events.subscribe(ideaID)
 	a.wakeLimits()
@@ -242,9 +242,6 @@ func (a *App) Idea(id string) (store.Idea, error) { return a.st.Idea(id) }
 
 // Memos returns the idea's memos, oldest first.
 func (a *App) Memos(ideaID string) ([]store.Memo, error) { return a.st.Memos(ideaID) }
-
-// Layout returns the positions of the idea's memos.
-func (a *App) Layout(ideaID string) (store.Layout, error) { return a.st.Layout(ideaID) }
 
 // Agents returns the idea's agent records, oldest first. The context size of
 // a running agent is the current one.

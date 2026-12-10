@@ -34,6 +34,8 @@ type ideaPage struct {
 	Height     int
 	CardWidth  int // memo card size in pixels; the height is the maximum
 	CardHeight int
+	Padding    int // the least distance of a memo from the canvas's top and left edge
+	LinkY      int // where links meet cards, below their top
 }
 
 // newPage is the data for the "new" template.
@@ -119,9 +121,12 @@ func (a agentView) Initial() string {
 	return "·"
 }
 
-// link is a curve between two memos: from (X1, Y1) to (X2, Y2) with control
-// points (C1, Y1) and (C2, Y2).
-type link struct{ X1, Y1, X2, Y2, C1, C2 int }
+// link is a curve between the memos with the IDs From and To, which runs from
+// (X1, Y1) to (X2, Y2) with control points (C1, Y1) and (C2, Y2).
+type link struct {
+	From, To               string
+	X1, Y1, X2, Y2, C1, C2 int
+}
 
 const (
 	linkY = 22 // links meet cards this far below their top: at the title
@@ -137,6 +142,8 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, posi
 		Height:     600,
 		CardWidth:  layout.CardWidth,
 		CardHeight: layout.CardHeight,
+		Padding:    canvasPadding,
+		LinkY:      linkY,
 	}
 
 	// at returns where a memo is drawn.
@@ -182,7 +189,9 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, posi
 			key := [2]string{min(m.ID, id), max(m.ID, id)}
 			if !seen[key] {
 				seen[key] = true
-				p.Links = append(p.Links, connect(pos, at(id)))
+				l := connect(pos, at(id))
+				l.From, l.To = m.ID, id
+				p.Links = append(p.Links, l)
 			}
 		}
 		p.Memos = append(p.Memos, v)
@@ -232,7 +241,8 @@ func inputViews(ins []store.Input, now time.Time) []inputView {
 
 // connect draws a link between memos at a and b, from the right edge of the left
 // one to the left edge of the right one, at their titles. Memos in the same
-// column are joined by a bow on their right.
+// column are joined by a bow on their right. live.ts does the same for a memo
+// that is being dragged.
 func connect(a, b store.Position) link {
 	if b.X < a.X || (b.X == a.X && b.Y < a.Y) {
 		a, b = b, a

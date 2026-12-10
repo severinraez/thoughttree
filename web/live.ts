@@ -1,13 +1,18 @@
 // Live updates for an idea page: on each "change" event from the server,
 // fetch the page again and swap the elements marked data-live, keeping what
 // the user is typing and where they have scrolled.
-(() => {
+//
+// hold stops the swapping, so that the elements on the page stay, until the
+// function it returns is called.
+const live = (() => {
   // The elements that carry data-key: the fields whose text is kept.
   type Field = HTMLInputElement | HTMLTextAreaElement;
 
   const url = document.querySelector<HTMLElement>("[data-events]")?.dataset.events;
-  if (!url) return;
+  if (!url) return undefined;
 
+  let holds = 0;
+  let latest = 0; // number of the last refresh; an older one is out of date
   let timer: number | undefined;
   const schedule = () => {
     clearTimeout(timer);
@@ -22,7 +27,18 @@
     opened = true;
   });
 
+  function hold(): () => void {
+    holds++;
+    latest++; // drop a refresh that is under way
+    return () => {
+      holds--;
+      schedule(); // we may have missed changes
+    };
+  }
+
   async function refresh(): Promise<void> {
+    if (holds > 0) return;
+    const mine = ++latest;
     let doc: Document;
     try {
       const res = await fetch(location.pathname, { headers: { Accept: "text/html" } });
@@ -31,6 +47,7 @@
     } catch {
       return;
     }
+    if (mine !== latest) return;
 
     const active = document.activeElement;
     const field =
@@ -78,6 +95,283 @@
     }
     document.dispatchEvent(new Event("live:refreshed"));
   }
+
+  return { hold };
+})();
+
+// Forms with data-confirm ask before they are submitted.
+document.addEventListener("submit", (e) => {
+  const question = e.target instanceof HTMLElement ? e.target.dataset.confirm : undefined;
+  if (question && !confirm(question)) e.preventDefault();
+});
+
+// Zooming the canvas, with the buttons or with Ctrl and the wheel (which is
+// also what a pinch on a touchpad sends). The level is kept in the browser,
+// for each idea. It is set on the canvas's view, which updates do not replace.
+const zoom = (() => {
+  const steps = [0.25, 0.33, 0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2];
+  const min = 0.25;
+  const max = 2;
+  const key = `zoom:${location.pathname}`;
+  const view = document.querySelector<HTMLElement>("main");
+  let level = 1;
+
+  function show(): void {
+    view?.style.setProperty("--zoom", String(level));
+    const label = document.getElementById("zoom-level");
+    if (label) label.textContent = `${Math.round(level * 100)}%`;
+  }
+
+  // set changes the level and keeps the point of the canvas at (x, y) in the
+  // window where it is, as far as the canvas can scroll.
+  function set(to: number, x: number, y: number): void {
+    const canvas = view?.querySelector(".canvas");
+    if (!view || !canvas) return;
+    const before = canvas.getBoundingClientRect();
+    const from = level;
+    level = Math.min(max, Math.max(min, to));
+    show();
+    const after = canvas.getBoundingClientRect();
+    view.scrollBy(
+      after.left + ((x - before.left) / from) * level - x,
+      after.top + ((y - before.top) / from) * level - y,
+    );
+    try {
+      localStorage.setItem(key, String(level));
+    } catch {
+      // Storage is off or full: the level lasts until the page is left.
+    }
+  }
+
+  document.addEventListener("click", (e) => {
+    const button = e.target instanceof Element ? e.target.closest("button") : null;
+    if (!button || !view) return;
+    let to: number;
+    switch (button.id) {
+      case "zoom-in":
+        to = steps.find((s) => s > level + 0.005) ?? max;
+        break;
+      case "zoom-out":
+        to = steps.findLast((s) => s < level - 0.005) ?? min;
+        break;
+      case "zoom-reset":
+        to = 1;
+        break;
+      default:
+        return;
+    }
+    const box = view.getBoundingClientRect();
+    set(to, box.left + box.width / 2, box.top + box.height / 2);
+  });
+  view?.addEventListener(
+    "wheel",
+    (e) => {
+      if (!e.ctrlKey || !view.querySelector(".canvas")) return;
+      e.preventDefault(); // the browser would zoom the whole page
+      // A notch of a mouse wheel is far more than a step of a pinch.
+      const delta = Math.min(20, Math.max(-20, e.deltaY));
+      set(level * Math.exp(-delta / 100), e.clientX, e.clientY);
+    },
+    { passive: false },
+  );
+  document.addEventListener("live:refreshed", show);
+
+  try {
+    const stored = Number(localStorage.getItem(key));
+    if (stored >= min && stored <= max) level = stored;
+  } catch {
+    // Storage is off.
+  }
+  show();
+
+  return { level: () => level };
+})();
+
+// Panning: dragging an empty part of the canvas with the mouse scrolls it.
+// Touch scrolls by itself.
+(() => {
+  const view = document.querySelector<HTMLElement>("main");
+  if (!view) return;
+  let last: { pointer: number; x: number; y: number } | undefined;
+
+  view.addEventListener("pointerdown", (e) => {
+    if (last || e.pointerType === "touch" || e.button !== 0) return;
+    if (!(e.target instanceof Element && e.target.matches(".canvas"))) return;
+    last = { pointer: e.pointerId, x: e.clientX, y: e.clientY };
+    view.setPointerCapture(e.pointerId);
+    view.toggleAttribute("data-panning", true);
+  });
+  view.addEventListener("pointermove", (e) => {
+    if (last?.pointer !== e.pointerId) return;
+    view.scrollBy(last.x - e.clientX, last.y - e.clientY);
+    last.x = e.clientX;
+    last.y = e.clientY;
+  });
+  // Sent after the button is released and when the pointer is cancelled.
+  view.addEventListener("lostpointercapture", (e) => {
+    if (last?.pointer !== e.pointerId) return;
+    last = undefined;
+    view.toggleAttribute("data-panning", false);
+  });
+})();
+
+// Dragging a memo by its header. The server stores where it is dropped; if
+// that fails or the drag is cancelled, the next refresh puts it back.
+(() => {
+  const start = 4; // pixels the pointer moves before a press becomes a drag
+  const edge = 48; // dragging this close to the edge of the view scrolls it
+
+  interface Drag {
+    pointer: number;
+    memo: HTMLElement;
+    canvas: HTMLElement;
+    view: HTMLElement; // scrolls the canvas
+    // Where the pointer is in the window, and where it holds the memo, in
+    // pixels of the canvas.
+    x: number;
+    y: number;
+    grabX: number;
+    grabY: number;
+    frame: number;
+    release: () => void;
+  }
+
+  // A press on a header: where, and in which memo.
+  let press: { pointer: number; id: string; x: number; y: number } | undefined;
+  let drag: Drag | undefined;
+
+  const prop = (el: HTMLElement, name: string) => Number.parseFloat(el.style.getPropertyValue(name));
+
+  function begin(e: PointerEvent, id: string, x: number, y: number): void {
+    const memo = document.getElementById(id);
+    const canvas = memo?.closest<HTMLElement>(".canvas");
+    const view = memo?.closest<HTMLElement>("main");
+    if (!live || !memo || !canvas || !view) return;
+    const at = memo.getBoundingClientRect();
+    memo.setPointerCapture(e.pointerId);
+    memo.toggleAttribute("data-dragging", true);
+    drag = {
+      pointer: e.pointerId,
+      memo,
+      canvas,
+      view,
+      x: e.clientX,
+      y: e.clientY,
+      grabX: (x - at.left) / zoom.level(),
+      grabY: (y - at.top) / zoom.level(),
+      frame: requestAnimationFrame(scroll),
+      release: live.hold(),
+    };
+  }
+
+  // move puts the memo under the pointer. The memo's place on the canvas
+  // also changes when the canvas scrolls below a pointer at rest.
+  function move(d: Drag): void {
+    const origin = d.canvas.getBoundingClientRect();
+    const min = Number(d.canvas.dataset.padding);
+    const x = Math.max(min, Math.round((d.x - origin.left) / zoom.level() - d.grabX));
+    const y = Math.max(min, Math.round((d.y - origin.top) / zoom.level() - d.grabY));
+    d.memo.style.setProperty("--x", String(x));
+    d.memo.style.setProperty("--y", String(y));
+    // Make room; the server sets the final size.
+    const w = Math.max(prop(d.canvas, "--canvas-w"), x + prop(d.canvas, "--card-w") + 2 * min);
+    const h = Math.max(prop(d.canvas, "--canvas-h"), y + prop(d.canvas, "--card-h") + 2 * min);
+    d.canvas.style.setProperty("--canvas-w", `${w}px`);
+    d.canvas.style.setProperty("--canvas-h", `${h}px`);
+    const id = CSS.escape(d.memo.id);
+    for (const path of d.canvas.querySelectorAll(`path[data-from="${id}"], path[data-to="${id}"]`)) {
+      const from = document.getElementById(path.getAttribute("data-from") ?? "");
+      const to = document.getElementById(path.getAttribute("data-to") ?? "");
+      if (from && to) path.setAttribute("d", connect(d.canvas, from, to));
+    }
+  }
+
+  // connect returns the path of a link, like connect in view.go.
+  function connect(canvas: HTMLElement, from: HTMLElement, to: HTMLElement): string {
+    const width = prop(canvas, "--card-w");
+    const linkY = Number(canvas.dataset.linkY);
+    let a = { x: prop(from, "--x"), y: prop(from, "--y") + linkY };
+    let b = { x: prop(to, "--x"), y: prop(to, "--y") + linkY };
+    if (b.x < a.x || (b.x === a.x && b.y < a.y)) [a, b] = [b, a];
+    const x1 = a.x + width;
+    let x2 = b.x;
+    let c1 = (x1 + x2) / 2;
+    let c2 = c1;
+    if (b.x - a.x < width) {
+      x2 = b.x + width;
+      c1 = x1 + 60;
+      c2 = x2 + 60;
+    }
+    return `M ${x1} ${a.y} C ${c1} ${a.y}, ${c2} ${b.y}, ${x2} ${b.y}`;
+  }
+
+  // scroll runs on every frame of a drag and scrolls while the pointer is
+  // near an edge of the view, the faster the closer it is.
+  function scroll(): void {
+    if (!drag) return;
+    const box = drag.view.getBoundingClientRect();
+    const near = (distance: number) => Math.max(0, edge - Math.max(0, distance));
+    const speed = (p: number, lo: number, hi: number) => Math.trunc((near(hi - p) - near(p - lo)) / 3);
+    const dx = speed(drag.x, box.left, box.right);
+    const dy = speed(drag.y, box.top, box.bottom);
+    if (dx || dy) {
+      drag.view.scrollBy(dx, dy);
+      move(drag);
+    }
+    drag.frame = requestAnimationFrame(scroll);
+  }
+
+  async function end(drop: boolean): Promise<void> {
+    press = undefined;
+    const d = drag;
+    if (!d) return;
+    drag = undefined;
+    cancelAnimationFrame(d.frame);
+    d.memo.toggleAttribute("data-dragging", false);
+    try {
+      if (drop) {
+        await fetch(d.memo.dataset.move ?? "", {
+          method: "POST",
+          body: new URLSearchParams({
+            x: String(prop(d.memo, "--x")),
+            y: String(prop(d.memo, "--y")),
+          }),
+          keepalive: true, // also when the user leaves the page right away
+        });
+      }
+    } catch {
+      // The server is gone; the page shows its state again once it is back.
+    } finally {
+      d.release();
+    }
+  }
+
+  document.addEventListener("pointerdown", (e) => {
+    if (drag || !e.isPrimary || e.button !== 0 || !(e.target instanceof Element)) return;
+    const memo = e.target.closest("[data-drag]")?.closest<HTMLElement>("[data-move]");
+    press = memo ? { pointer: e.pointerId, id: memo.id, x: e.clientX, y: e.clientY } : undefined;
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (press?.pointer === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) >= start) {
+      begin(e, press.id, press.x, press.y);
+      press = undefined;
+    }
+    if (drag?.pointer !== e.pointerId) return;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    move(drag);
+  });
+  document.addEventListener("pointerup", (e) => {
+    if (e.pointerId === (drag ?? press)?.pointer) void end(true);
+  });
+  document.addEventListener("pointercancel", (e) => {
+    if (e.pointerId === (drag ?? press)?.pointer) void end(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") void end(false);
+  });
+  // The wheel scrolls during a drag too. Scroll events do not bubble.
+  document.addEventListener("scroll", () => drag && move(drag), true);
 })();
 
 // The session bar: pointing at an agent's circle opens a tooltip above it that

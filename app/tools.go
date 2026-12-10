@@ -101,37 +101,7 @@ func (a *App) place(ideaID, memoID string, links []string) error {
 	if err != nil {
 		return err
 	}
-	var parent string
-	for _, id := range links {
-		if _, ok := l[id]; ok {
-			parent = id
-			break
-		}
-	}
-	return a.st.SetPosition(ideaID, memoID, layout.Place(l, parent))
-}
-
-// placeMissing places the idea's memos that have no position, oldest first.
-func (a *App) placeMissing(ideaID string) error {
-	a.layoutMu.Lock()
-	defer a.layoutMu.Unlock()
-	memos, err := a.st.Memos(ideaID)
-	if err != nil {
-		return err
-	}
-	l, err := a.st.Layout(ideaID)
-	if err != nil {
-		return err
-	}
-	for _, m := range memos {
-		if _, ok := l[m.ID]; ok {
-			continue
-		}
-		if err := a.place(ideaID, m.ID, m.Links); err != nil {
-			return err
-		}
-	}
-	return nil
+	return a.st.SetPosition(ideaID, memoID, layout.Place(l, links...))
 }
 
 // UpdateMemo changes a memo's title and/or content; nil leaves a field

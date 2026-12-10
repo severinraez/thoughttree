@@ -15,6 +15,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,6 +41,8 @@ type Backend interface {
 	StartIdea(text string) (store.Idea, error)       // creates the idea and sends the text to a new control agent
 	Input(ideaID, memoID, target, text string) error // memoID "" for idea-level input
 	CancelAgent(ideaID, agentID string) error
+	MoveMemo(ideaID, memoID string, p store.Position) error
+	ResetLayout(ideaID string) error // places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	// Transcript returns what happened in the agent's session from offset on,
 	// the entry being written (nil if none) and the offset to continue from.
@@ -65,6 +68,8 @@ type server struct {
 //	POST /ideas                            start an idea (form field "text")
 //	GET  /ideas/{id}                       an idea's memos and agents
 //	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text")
+//	POST /ideas/{id}/memos/{memo}/position move a memo (form fields "x", "y": pixels on the canvas)
+//	POST /ideas/{id}/layout/reset          place all memos automatically
 //	POST /ideas/{id}/agents/{agent}/cancel cancel an agent
 //	GET  /ideas/{id}/agents/{agent}/transcript server-sent events with the agent's transcript
 //	GET  /ideas/{id}/events                server-sent events, one "change" per update
@@ -87,6 +92,8 @@ func Handler(b Backend) http.Handler {
 	mux.HandleFunc("POST /ideas", s.startIdea)
 	mux.HandleFunc("GET /ideas/{id}", s.idea)
 	mux.HandleFunc("POST /ideas/{id}/inputs", s.input)
+	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/position", s.move)
+	mux.HandleFunc("POST /ideas/{id}/layout/reset", s.resetLayout)
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.cancel)
 	mux.HandleFunc("GET /ideas/{id}/agents/{agent}/transcript", s.transcript)
 	mux.HandleFunc("GET /ideas/{id}/events", s.events)
@@ -178,6 +185,32 @@ func (s *server) input(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+// move stores where the user dropped a memo. The script calls it, so it
+// answers without a page.
+func (s *server) move(w http.ResponseWriter, r *http.Request) {
+	x, errX := strconv.Atoi(r.FormValue("x"))
+	y, errY := strconv.Atoi(r.FormValue("y"))
+	if err := errors.Join(errX, errY); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	p := store.Position{X: x - canvasPadding, Y: y - canvasPadding}
+	if err := s.b.MoveMemo(r.PathValue("id"), r.PathValue("memo"), p); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) resetLayout(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := s.b.ResetLayout(id); err != nil {
+		s.fail(w, err)
+		return
+	}
+	http.Redirect(w, r, ideaURL(id), http.StatusSeeOther)
 }
 
 func (s *server) cancel(w http.ResponseWriter, r *http.Request) {

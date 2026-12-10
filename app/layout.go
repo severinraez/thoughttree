@@ -1,0 +1,60 @@
+package app
+
+import (
+	"github.com/severinraez/thoughttree/layout"
+	"github.com/severinraez/thoughttree/store"
+)
+
+// Layout returns the positions of the idea's memos.
+func (a *App) Layout(ideaID string) (store.Layout, error) { return a.st.Layout(ideaID) }
+
+// MoveMemo puts a memo at p on the canvas. The canvas has no negative
+// positions: a memo moved past its top or left edge goes to that edge.
+func (a *App) MoveMemo(ideaID, memoID string, p store.Position) error {
+	a.layoutMu.Lock()
+	defer a.layoutMu.Unlock()
+	p = store.Position{X: max(p.X, 0), Y: max(p.Y, 0)}
+	if err := a.st.SetPosition(ideaID, memoID, p); err != nil {
+		return err
+	}
+	a.events.publish(ideaID)
+	return nil
+}
+
+// ResetLayout forgets where the idea's memos are and places them all anew,
+// oldest first.
+func (a *App) ResetLayout(ideaID string) error {
+	a.layoutMu.Lock()
+	defer a.layoutMu.Unlock()
+	if err := a.placeMissing(ideaID, store.Layout{}); err != nil {
+		return err
+	}
+	a.events.publish(ideaID)
+	return nil
+}
+
+// restoreLayout places the idea's memos that have no position.
+func (a *App) restoreLayout(ideaID string) error {
+	a.layoutMu.Lock()
+	defer a.layoutMu.Unlock()
+	l, err := a.st.Layout(ideaID)
+	if err != nil {
+		return err
+	}
+	return a.placeMissing(ideaID, l)
+}
+
+// placeMissing adds the idea's memos that are not in l to it and, if there
+// are any, stores it as the idea's layout. The caller holds a.layoutMu.
+func (a *App) placeMissing(ideaID string, l store.Layout) error {
+	memos, err := a.st.Memos(ideaID)
+	if err != nil {
+		return err
+	}
+	before := len(l)
+	layout.PlaceMissing(l, memos)
+	if len(l) == before {
+		return nil
+	}
+	return a.st.SetLayout(ideaID, l)
+}

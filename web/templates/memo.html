@@ -1,8 +1,9 @@
 {{/* memo: one memo card on the canvas. Data: memoView. */}}
 {{define "memo"}}
 <article id="{{.ID}}" class="memo-pos flex flex-col rounded-lg border bg-white shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}}"
-         style="--x: {{.X}}; --y: {{.Y}}">
-  <header class="flex shrink-0 items-center justify-between gap-2 border-b border-stone-100 px-4 py-2.5">
+         style="--x: {{.X}}; --y: {{.Y}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position">
+  {{/* The header is the handle to drag the memo by; see live.ts. */}}
+  <header data-drag class="flex cursor-grab touch-none select-none shrink-0 items-center justify-between gap-2 border-b border-stone-100 px-4 py-2.5">
     <h2 class="truncate text-sm font-semibold" title="{{.Title}}">{{.Title}}</h2>
     {{if .Working}}
       <span class="flex shrink-0 items-center gap-1.5 text-xs text-sky-700">

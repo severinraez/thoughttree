@@ -11,21 +11,31 @@
   }
 }
 
-/* Canvas layout: memo positions come from the app (later from script), so
-   they are custom properties set on each memo rather than utility classes. */
+/* Canvas layout: memo positions come from the app, and from live.ts while
+   a memo is dragged, so they are custom properties set on each memo rather
+   than utility classes. */
 .canvas {
   position: relative;
+  zoom: var(--zoom, 1); /* set by live.ts on an element around the canvas */
+  --dot: calc(1px / var(--zoom, 1)); /* still visible when zoomed out */
   width: var(--canvas-w);
   min-width: 100%;
   min-height: 100%;
   height: var(--canvas-h);
-  background-image: radial-gradient(var(--color-stone-300) 1px, transparent 1px);
+  background-image: radial-gradient(var(--color-stone-300) var(--dot), transparent var(--dot));
   background-size: 24px 24px;
+  cursor: grab; /* live.ts pans the canvas */
+  user-select: none;
+}
+[data-panning],
+[data-panning] .canvas {
+  cursor: grabbing;
 }
 
 .canvas-links {
   position: absolute;
   inset: 0;
+  overflow: visible; /* links follow a memo dragged past the edge */
   pointer-events: none;
 }
 
@@ -35,4 +45,14 @@
   top: calc(var(--y) * 1px);
   width: var(--card-w);
   max-height: var(--card-h);
+  cursor: auto;
+  user-select: text;
+}
+
+.memo-pos[data-dragging] {
+  z-index: 10;
+  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.15);
+}
+.memo-pos[data-dragging] > [data-drag] {
+  cursor: grabbing;
 }

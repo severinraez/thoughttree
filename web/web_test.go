@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +25,8 @@ type fakeBackend struct {
 	agents    map[string][]store.AgentRecord
 	inputs    []string // "idea/memo/target/text"
 	cancelled []string // "idea/agent"
+	moved     []string // "idea/memo/x,y"
+	reset     []string // idea
 	started   []string
 	events    chan struct{}
 	limits    agents.Limits
@@ -79,6 +82,20 @@ func (f *fakeBackend) CancelAgent(ideaID, agentID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cancelled = append(f.cancelled, ideaID+"/"+agentID)
+	return nil
+}
+
+func (f *fakeBackend) MoveMemo(ideaID, memoID string, p store.Position) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.moved = append(f.moved, fmt.Sprintf("%s/%s/%d,%d", ideaID, memoID, p.X, p.Y))
+	return nil
+}
+
+func (f *fakeBackend) ResetLayout(ideaID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reset = append(f.reset, ideaID)
 	return nil
 }
 
@@ -165,10 +182,14 @@ func TestIdeaPage(t *testing.T) {
 		"Balcony:",             // input target
 		"2 min ago",            // relative time
 		`data-key="text-idea"`, // the field to write to the idea
-		`<path d="M `,
+		` d="M `,
 		"/static/live.js",
 		`style="--x: 440; --y: 520"`, // m3: its position plus the padding
 		"--card-w: 320px; --card-h: 440px",
+		`data-move="/ideas/i1/memos/m3/position"`,
+		`data-from="m1" data-to="m3"`,
+		`action="/ideas/i1/layout/reset"`,
+		`id="zoom-reset"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
@@ -259,8 +280,8 @@ func TestGauge(t *testing.T) {
 func TestEmptyIdea(t *testing.T) {
 	b := &fakeBackend{ideas: []store.Idea{{ID: "i1", Title: "Empty"}}}
 	w := get(t, Handler(b), "/ideas/i1")
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "No memos yet") {
-		t.Fatalf("status %d, body lacks empty state:\n%s", w.Code, w.Body)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "No memos yet") || strings.Contains(w.Body.String(), `id="zoom-reset"`) {
+		t.Fatalf("status %d, body lacks the empty state or has canvas tools:\n%s", w.Code, w.Body)
 	}
 }
 
@@ -337,6 +358,35 @@ func TestCancel(t *testing.T) {
 	}
 	if len(b.cancelled) != 1 || b.cancelled[0] != "i1/a3" {
 		t.Errorf("cancelled %q", b.cancelled)
+	}
+}
+
+func TestMove(t *testing.T) {
+	b := houseBackend()
+	h := Handler(b)
+	// The page works with positions on the canvas, which include its padding.
+	w := post(t, h, "/ideas/i1/memos/m3/position", url.Values{"x": {"440"}, "y": {"30"}})
+	if w.Code != http.StatusNoContent {
+		t.Errorf("status %d, want 204", w.Code)
+	}
+	for _, form := range []url.Values{nil, {"x": {"1"}}, {"x": {"1.5"}, "y": {"2"}}} {
+		if w := post(t, h, "/ideas/i1/memos/m3/position", form); w.Code != http.StatusBadRequest {
+			t.Errorf("%v: status %d, want 400", form, w.Code)
+		}
+	}
+	if want := []string{"i1/m3/400,-10"}; !slices.Equal(b.moved, want) {
+		t.Errorf("moved %q, want %q", b.moved, want)
+	}
+}
+
+func TestResetLayout(t *testing.T) {
+	b := houseBackend()
+	w := post(t, Handler(b), "/ideas/i1/layout/reset", nil)
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/ideas/i1" {
+		t.Errorf("got %d to %q", w.Code, w.Header().Get("Location"))
+	}
+	if !slices.Equal(b.reset, []string{"i1"}) {
+		t.Errorf("reset %q", b.reset)
 	}
 }
 
