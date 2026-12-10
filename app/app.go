@@ -211,12 +211,6 @@ func (a *App) Close() {
 	a.wg.Wait()
 }
 
-// Limits returns the maximum number of running subagents and the context
-// size at which the control agent rotates.
-func (a *App) Limits() (maxSubagents, rotateAt int) {
-	return a.opts.MaxSubagents, a.opts.RotateAt
-}
-
 // Subscribe returns a channel that receives a value whenever a memo, input
 // or agent record of the idea changes, and a function that ends the
 // subscription.

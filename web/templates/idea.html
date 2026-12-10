@@ -4,37 +4,33 @@
 <div class="flex h-full flex-col" data-events="/ideas/{{.Idea.ID}}/events">
   {{template "header" (nav .Ideas .Idea.ID)}}
 
-  <div class="flex min-h-0 flex-1">
-    <main class="min-w-0 flex-1 overflow-auto">
-      <div id="canvas" data-live class="h-full">
-        {{if .Memos}}
-          <div class="canvas" style="--canvas-w: {{.Width}}px; --canvas-h: {{.Height}}px; --card-w: {{.CardWidth}}px; --card-h: {{.CardHeight}}px">
-            <svg class="canvas-links" width="{{.Width}}" height="{{.Height}}">
-              {{range .Links}}
-                <path d="M {{.X1}} {{.Y1}} C {{.C1}} {{.Y1}}, {{.C2}} {{.Y2}}, {{.X2}} {{.Y2}}"
-                      class="fill-none stroke-stone-400" stroke-width="1.5" stroke-dasharray="4 4"/>
-              {{end}}
-            </svg>
-            {{range .Memos}}{{template "memo" .}}{{end}}
-          </div>
-        {{else}}
-          <div class="flex h-full min-h-96 flex-col items-center justify-center gap-3 p-8 text-center">
-            {{if .Working}}
-              <span class="flex items-center gap-2 text-sm text-sky-700">
-                <span class="size-2 animate-pulse rounded-full bg-sky-500"></span>
-                The control agent is working…
-              </span>
-              <p class="max-w-sm text-sm text-stone-500">Memos appear here as soon as it creates them.</p>
-            {{else}}
-              <p class="text-sm text-stone-500">No memos yet. Write to the idea to get started.</p>
+  <main class="min-h-0 flex-1 overflow-auto">
+    <div id="canvas" data-live class="h-full">
+      {{if .Memos}}
+        <div class="canvas" style="--canvas-w: {{.Width}}px; --canvas-h: {{.Height}}px; --card-w: {{.CardWidth}}px; --card-h: {{.CardHeight}}px">
+          <svg class="canvas-links" width="{{.Width}}" height="{{.Height}}">
+            {{range .Links}}
+              <path d="M {{.X1}} {{.Y1}} C {{.C1}} {{.Y1}}, {{.C2}} {{.Y2}}, {{.X2}} {{.Y2}}"
+                    class="fill-none stroke-stone-400" stroke-width="1.5" stroke-dasharray="4 4"/>
             {{end}}
-          </div>
-        {{end}}
-      </div>
-    </main>
-
-    {{template "agents" .}}
-  </div>
+          </svg>
+          {{range .Memos}}{{template "memo" .}}{{end}}
+        </div>
+      {{else}}
+        <div class="flex h-full min-h-96 flex-col items-center justify-center gap-3 p-8 text-center">
+          {{if .Working}}
+            <span class="flex items-center gap-2 text-sm text-sky-700">
+              <span class="size-2 animate-pulse rounded-full bg-sky-500"></span>
+              The control agent is working…
+            </span>
+            <p class="max-w-sm text-sm text-stone-500">Memos appear here as soon as it creates them.</p>
+          {{else}}
+            <p class="text-sm text-stone-500">No memos yet. Write to the idea to get started.</p>
+          {{end}}
+        </div>
+      {{end}}
+    </div>
+  </main>
 
   {{template "sessions" .}}
 </div>

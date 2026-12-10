@@ -85,8 +85,6 @@ func (f *fakeBackend) SubscribeTranscript(ideaID, agentID string) (<-chan struct
 	return f.transcriptEvents, func() {}
 }
 
-func (f *fakeBackend) Limits() (int, int) { return 4, 250_000 }
-
 // houseBackend returns a fake with one idea of three linked memos, a control
 // agent and two subagents.
 func houseBackend() *fakeBackend {
@@ -151,13 +149,11 @@ func TestIdeaPage(t *testing.T) {
 		`id="m2"`,
 		"<strong>French balcony</strong>",
 		"<table>",
-		`href="#m2"`,  // link chip
-		"working",     // badge on m2
-		"Balcony:",    // input target
-		"2 min ago",   // relative time
-		"118k / 250k", // control agent context
-		"1 / 4 subagents running",
-		"<strong>balcony alternatives</strong>", // control result
+		`href="#m2"`,           // link chip
+		"working",              // badge on m2
+		"Balcony:",             // input target
+		"2 min ago",            // relative time
+		`data-key="text-idea"`, // the field to write to the idea
 		`<path d="M `,
 		"/static/live.js",
 		`style="--x: 440; --y: 520"`, // m3: its position plus the padding

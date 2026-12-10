@@ -1,5 +1,5 @@
-{{/* sessions: the bar at the bottom with a circle for each agent, and the
-     tooltip that shows an agent's transcript. The tooltip is outside the
+{{/* sessions: the bar at the bottom with a circle for each agent and the
+     field to write to the idea, and the tooltip that shows an agent's transcript. The tooltip is outside the
      live part, so that updates of the page leave it alone; live.ts fills it
      from the agent's transcript stream. Data: ideaPage. */}}
 {{define "sessions"}}
@@ -16,7 +16,10 @@
     {{end}}
     {{if not (or .Control .Active .Idle)}}<span class="text-xs text-stone-400">No sessions yet.</span>{{end}}
   </div>
-  <span class="shrink-0 px-4 text-xs tabular-nums text-stone-400">{{.Running}} / {{.MaxSubagents}} subagents running</span>
+  <form method="post" action="/ideas/{{.Idea.ID}}/inputs" class="w-80 max-w-1/2 shrink-0 px-4">
+    <input type="text" name="text" required placeholder="Write to the idea…" aria-label="Write to the idea" autocomplete="off" data-key="text-idea"
+           class="w-full rounded-md bg-stone-50 px-2.5 py-1.5 text-sm placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
+  </form>
 </footer>
 
 <section id="session-tip" hidden aria-label="Session transcript"
@@ -66,6 +69,32 @@
   {{end}}
 </div>
 {{if .Error}}<p class="mt-1 text-xs break-words text-red-700">{{.Error}}</p>{{end}}
+{{end}}
+{{end}}
+
+{{/* status: a pill for an agent status. Data: the status string.
+     Each class list is written out in full so the Tailwind CLI finds it. */}}
+{{define "status"}}
+{{if eq . "running"}}
+  <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">
+    <span class="size-1.5 animate-pulse rounded-full bg-sky-500"></span>running
+  </span>
+{{else if eq . "idle"}}
+  <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600">
+    <span class="size-1.5 rounded-full bg-stone-400"></span>idle
+  </span>
+{{else if eq . "finished"}}
+  <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+    <span class="size-1.5 rounded-full bg-emerald-500"></span>finished
+  </span>
+{{else if eq . "failed"}}
+  <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
+    <span class="size-1.5 rounded-full bg-red-500"></span>failed
+  </span>
+{{else}}
+  <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-500">
+    <span class="size-1.5 rounded-full bg-stone-300"></span>{{.}}
+  </span>
 {{end}}
 {{end}}
 

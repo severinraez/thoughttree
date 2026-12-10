@@ -22,21 +22,17 @@ import (
 
 // ideaPage is the data for the "idea" template.
 type ideaPage struct {
-	Ideas        []store.Idea // for the navigation
-	Idea         store.Idea
-	Inputs       []inputView // the idea's own inputs, newest last
-	Memos        []memoView
-	Links        []link
-	Control      *agentView  // the current control agent; nil before the first input
-	Active       []agentView // the other running agents, the latest first
-	Idle         []agentView // the agents not running, the latest first
-	Running      int         // running subagents
-	MaxSubagents int
-	RotateAt     int
-	Width        int // canvas size in pixels
-	Height       int
-	CardWidth    int // memo card size in pixels; the height is the maximum
-	CardHeight   int
+	Ideas      []store.Idea // for the navigation
+	Idea       store.Idea
+	Memos      []memoView
+	Links      []link
+	Control    *agentView  // the current control agent; nil before the first input
+	Active     []agentView // the other running agents, the latest first
+	Idle       []agentView // the agents not running, the latest first
+	Width      int         // canvas size in pixels
+	Height     int
+	CardWidth  int // memo card size in pixels; the height is the maximum
+	CardHeight int
 }
 
 // newPage is the data for the "new" template.
@@ -71,8 +67,6 @@ type agentView struct {
 	Status  string
 	Memo    *memoRef // nil if the agent concerns no (existing) memo
 	Tokens  int
-	Context int
-	Result  template.HTML // the last answer, rendered
 	Error   string
 
 	Cancellable bool
@@ -82,7 +76,7 @@ type agentView struct {
 func newAgentView(a store.AgentRecord, memo *memoRef) agentView {
 	v := agentView{
 		ID: a.ID, Control: a.Role == store.RoleControl, Task: a.Task, Status: a.Status, Memo: memo,
-		Tokens: a.Tokens, Context: a.Context, Error: a.Error,
+		Tokens: a.Tokens, Error: a.Error,
 		Cancellable: a.Cancellable(),
 	}
 	if v.Control {
@@ -112,18 +106,14 @@ const (
 	canvasPadding = 40
 )
 
-func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, positions store.Layout, agents []store.AgentRecord,
-	maxSubagents, rotateAt int, now time.Time) ideaPage {
+func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, positions store.Layout, agents []store.AgentRecord, now time.Time) ideaPage {
 	p := ideaPage{
-		Ideas:        ideas,
-		Idea:         idea,
-		Inputs:       inputViews(idea.Inputs, now),
-		MaxSubagents: maxSubagents,
-		RotateAt:     rotateAt,
-		Width:        800,
-		Height:       600,
-		CardWidth:    layout.CardWidth,
-		CardHeight:   layout.CardHeight,
+		Ideas:      ideas,
+		Idea:       idea,
+		Width:      800,
+		Height:     600,
+		CardWidth:  layout.CardWidth,
+		CardHeight: layout.CardHeight,
 	}
 
 	// at returns where a memo is drawn.
@@ -183,13 +173,10 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, posi
 	for i, a := range agents {
 		if a.Role == store.RoleControl {
 			current = i
-		} else if a.Status == store.StatusRunning {
-			p.Running++
 		}
 	}
 	if current >= 0 {
 		v := newAgentView(agents[current], ref(agents[current].MemoID))
-		v.Result = renderMarkdown(agents[current].Result)
 		p.Control = &v
 		agents = slices.Delete(slices.Clone(agents), current, current+1)
 	}
@@ -209,7 +196,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, posi
 
 // Working reports whether any agent of the idea is running.
 func (p ideaPage) Working() bool {
-	return p.Running > 0 || (p.Control != nil && p.Control.Status == store.StatusRunning)
+	return len(p.Active) > 0 || (p.Control != nil && p.Control.Status == store.StatusRunning)
 }
 
 func inputViews(ins []store.Input, now time.Time) []inputView {
@@ -292,12 +279,5 @@ var funcs = template.FuncMap{
 		default:
 			return fmt.Sprint(n)
 		}
-	},
-	// percent returns n as a percentage of total, capped at 100.
-	"percent": func(n, total int) int {
-		if total == 0 {
-			return 0
-		}
-		return min(100, n*100/total)
 	},
 }

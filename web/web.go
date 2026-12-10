@@ -42,7 +42,6 @@ type Backend interface {
 	// the entry being written (nil if none) and the offset to continue from.
 	Transcript(ideaID, agentID string, offset int64) (entries []store.TranscriptEntry, partial *store.TranscriptEntry, next int64, err error)
 	SubscribeTranscript(ideaID, agentID string) (events <-chan struct{}, cancel func())
-	Limits() (maxSubagents, rotateAt int)
 }
 
 // heartbeat is how often the event stream sends a comment to keep the
@@ -154,8 +153,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	maxSubagents, rotateAt := s.b.Limits()
-	s.render(w, "idea", buildIdeaPage(ideas, idea, memos, positions, agents, maxSubagents, rotateAt, s.now()))
+	s.render(w, "idea", buildIdeaPage(ideas, idea, memos, positions, agents, s.now()))
 }
 
 func (s *server) input(w http.ResponseWriter, r *http.Request) {
