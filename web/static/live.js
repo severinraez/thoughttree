@@ -24,12 +24,8 @@ const live = (() => {
     };
     const events = new EventSource(url);
     events.addEventListener("change", schedule);
-    let opened = false;
-    events.addEventListener("open", () => {
-        if (opened)
-            schedule(); // reconnected: we may have missed changes
-        opened = true;
-    });
+    // Connected, for the first time or again: we may have missed changes before.
+    events.addEventListener("open", schedule);
     function hold() {
         holds++;
         held++;
