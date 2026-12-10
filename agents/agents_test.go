@@ -115,6 +115,9 @@ func fakeClaude(mode string) int {
 	case "exit":
 		fmt.Fprintln(os.Stderr, "error: unknown option '--bogus'")
 		return 2
+	case "limits":
+		fmt.Print(limitsLines)
+		return 0
 	case "garbage":
 		fmt.Println("not json")
 		return 0

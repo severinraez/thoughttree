@@ -166,6 +166,16 @@ Stands for one Claude Code session, named by its session ID. Not generic: it dea
   - For one exchange, returned by `Send` and `Fork`, from the JSON result's `usage` and `total_cost_usd`.
   - For the whole session, by summing `message.usage` over the session transcript (`~/.claude/projects/<cwd>/<session-id>.jsonl`), deduplicated by `message.id`. Reading the transcript does not add a turn to the session.
 
+### Usage limits
+
+`ReadLimits` returns how much of the account's 5-hour and weekly limits is used, and when they reset:
+
+```go
+func ReadLimits(ctx context.Context, cfg Config) (Limits, error)
+```
+
+It runs `claude -p --input-format stream-json` without a prompt and sends a `get_usage` control request on stdin. That takes about a second, uses no tokens and leaves no transcript. The limits belong to the account, so they include what is used outside the app. With an API key there are none.
+
 ### Callers
 
 Callers own the Go types. They build the schema from a type (for example with `github.com/google/jsonschema-go`'s `jsonschema.For[T]`), marshal it, pass it to `Send`, and unmarshal the returned JSON into the type.
@@ -283,6 +293,7 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 
 A bar at the bottom shows the idea's agents as circles: the current control agent, then the running agents, then the others, each group with the latest change first. A running agent's circle is solid and pulses. Around each circle, an arc shows the agent's context budget, filled as far as it is used; from 80% on it is amber. The budget is the context size at which the control agent is replaced (`-rotate-at`) or a subagent's conversation is compacted (400k). Pointing at a circle opens a tooltip with the agent's transcript, which follows along while the agent works; a click pins it. Prompts, tool inputs and tool results are collapsed, never cut. The bar also has the field to write to the idea.
 
+- Next to the input field, two rings show the account's 5-hour and weekly usage limits: amber from 80% on, red when used up. Pointing at them shows when they reset, how much of their time has passed, and the weekly limits of single models. `app` reads the limits (`agents.ReadLimits`) when a page starts listening for changes and then every minute, but not while no page is open. If that fails, the last reading stays for 10 minutes, then the rings disappear.
 - `agents` reads `claude`'s `stream-json` output and calls `Config.OnEvent` for text, thinking, tool calls and results, and at the start of each API call for the context size. While a block is being written, it sends partial events with the text so far.
 - `app` appends complete entries to the agent's transcript in the idea's folder, together with the prompts it sent and the reason a turn ended early. The entry being written is only kept in memory. Transcript changes have their own subscription per agent, so they do not make the whole page refresh.
 - `web` streams a transcript as HTML at `GET /ideas/{id}/agents/{agent}/transcript` (server-sent events `head`, `entries` and `partial`). The event ID is the offset in the transcript file, so a browser that reconnects misses and repeats nothing.
@@ -300,6 +311,7 @@ type Backend interface {
 	Layout(ideaID string) (store.Layout, error)
 	Agents(ideaID string) ([]store.AgentRecord, error)
 	ContextBudget(role string) int                            // in tokens
+	Limits() agents.Limits                                    // of the user's account; empty if there are none
 	StartIdea(text string) (store.Idea, error)                // creates the idea and sends the text to a new control agent
 	Input(ideaID, memoID, target, text string) error          // memoID "" for idea-level input
 	CancelAgent(ideaID, agentID string) error
@@ -323,5 +335,6 @@ Tests do not call the real `claude`. `agents` tests use a fake `claude` (the tes
 - Thinking blocks come without their text unless the setting `showThinkingSummaries` is on; with it they hold a summary (checked with 2.1.341).
 - `--tools ""` leaves only the internal `StructuredOutput` tool.
 - An unreachable MCP server does not fail the call; it shows as `status: "failed"` in the init message.
+- The control request `get_usage` is answered without a prompt (checked with 2.1.341). It was found in the binary, not in the documentation, so it may change.
 - Transcript folders: every character of the resolved working directory that is not a letter or digit becomes `-`; names over 200 characters get a hash suffix.
 - `scripts/nagent` cannot run inside the `nclaude` sandbox (nested nono cannot bind its proxy); when the app itself runs in `nclaude`, start it with `-launcher ''`.

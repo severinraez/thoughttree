@@ -1,0 +1,60 @@
+package web
+
+import (
+	"time"
+
+	"github.com/severinraez/thoughttree/agents"
+)
+
+// limitsView shows the account's usage limits.
+type limitsView struct {
+	Rings []limitView // in the session bar
+	All   []limitView // in the details
+}
+
+// limitView shows how much of a usage limit is used, in percent.
+type limitView struct {
+	gauge
+	Name    string // for example "5-hour limit"
+	Short   string // for the ring, for example "5h"
+	Resets  string // when the use starts over, for example "at 21:40"; empty if unknown
+	Elapsed int    // how much of the limit's time has passed, in percent
+}
+
+// Reached reports whether the limit is used up.
+func (l limitView) Reached() bool { return l.Used >= l.Budget }
+
+func newLimitsView(l agents.Limits, now time.Time) limitsView {
+	const day = 24 * time.Hour
+	var v limitsView
+	if l.FiveHour != nil {
+		v.Rings = append(v.Rings, newLimitView("5-hour limit", "5h", 5*time.Hour, *l.FiveHour, now))
+	}
+	if l.SevenDay != nil {
+		v.Rings = append(v.Rings, newLimitView("Weekly limit", "7d", 7*day, *l.SevenDay, now))
+	}
+	v.All = append(v.All, v.Rings...)
+	for _, m := range l.Models {
+		v.All = append(v.All, newLimitView("Weekly limit, "+m.Model, "", 7*day, m.Limit, now))
+	}
+	return v
+}
+
+// newLimitView returns the view of a limit that applies to a window of time.
+func newLimitView(name, short string, window time.Duration, l agents.Limit, now time.Time) limitView {
+	// The percentage is cut, not rounded, so that 100 means used up.
+	v := limitView{gauge: gauge{Used: int(l.Percent), Budget: 100}, Name: name, Short: short}
+	if l.Resets.IsZero() {
+		return v
+	}
+	v.Elapsed = min(100, max(0, int(100*(window-l.Resets.Sub(now))/window)))
+	// A time of day rather than the time left, which would go stale.
+	// claude's times are a few milliseconds off the minute.
+	at := l.Resets.In(now.Location()).Round(time.Minute)
+	if at.YearDay() == now.YearDay() && at.Year() == now.Year() {
+		v.Resets = at.Format("at 15:04")
+	} else {
+		v.Resets = at.Format("Mon at 15:04")
+	}
+	return v
+}

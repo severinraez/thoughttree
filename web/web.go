@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/severinraez/thoughttree/agents"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -35,6 +36,7 @@ type Backend interface {
 	Layout(ideaID string) (store.Layout, error)
 	Agents(ideaID string) ([]store.AgentRecord, error)
 	ContextBudget(role string) int                   // in tokens
+	Limits() agents.Limits                           // of the user's account; empty if there are none
 	StartIdea(text string) (store.Idea, error)       // creates the idea and sends the text to a new control agent
 	Input(ideaID, memoID, target, text string) error // memoID "" for idea-level input
 	CancelAgent(ideaID, agentID string) error
@@ -154,7 +156,10 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.render(w, "idea", buildIdeaPage(ideas, idea, memos, positions, agents, s.b.ContextBudget, s.now()))
+	now := s.now()
+	p := buildIdeaPage(ideas, idea, memos, positions, agents, s.b.ContextBudget, now)
+	p.Limits = newLimitsView(s.b.Limits(), now)
+	s.render(w, "idea", p)
 }
 
 func (s *server) input(w http.ResponseWriter, r *http.Request) {

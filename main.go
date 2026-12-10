@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/severinraez/thoughttree/agents"
 	"github.com/severinraez/thoughttree/app"
 	"github.com/severinraez/thoughttree/mcpserver"
 	"github.com/severinraez/thoughttree/store"
@@ -85,6 +86,9 @@ func run() error {
 		MaxSubagents: *maxSubagents,
 		RotateAt:     *rotateAt,
 		Model:        *model,
+		ReadLimits: func(ctx context.Context) (agents.Limits, error) {
+			return agents.ReadLimits(ctx, agents.Config{Dir: workDir})
+		},
 	})
 	if err != nil {
 		return err

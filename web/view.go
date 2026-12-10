@@ -29,7 +29,8 @@ type ideaPage struct {
 	Control    *agentView  // the current control agent; nil before the first input
 	Active     []agentView // the other running agents, the latest first
 	Idle       []agentView // the agents not running, the latest first
-	Width      int         // canvas size in pixels
+	Limits     limitsView
+	Width      int // canvas size in pixels
 	Height     int
 	CardWidth  int // memo card size in pixels; the height is the maximum
 	CardHeight int

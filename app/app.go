@@ -64,6 +64,9 @@ type Options struct {
 	Model string
 	// Starter creates sessions; nil means ClaudeStarter.
 	Starter Starter
+	// ReadLimits reads the usage limits of the user's account; nil means
+	// they are not shown.
+	ReadLimits func(context.Context) (agents.Limits, error)
 }
 
 // Caller identifies the agent behind an MCP request.
@@ -81,10 +84,11 @@ type App struct {
 	events  *broker
 
 	transcripts *transcripts
+	limits      limits
 
 	ctx    context.Context // cancelled by Close
 	cancel context.CancelFunc
-	wg     sync.WaitGroup // mailbox goroutines
+	wg     sync.WaitGroup // mailbox goroutines and watchLimits
 
 	mu        sync.Mutex
 	closed    bool
@@ -147,6 +151,7 @@ func New(opts Options) (*App, error) {
 		starter:     opts.Starter,
 		events:      newBroker(),
 		transcripts: newTranscripts(opts.Store),
+		limits:      limits{wake: make(chan struct{}, 1)},
 		ctx:         ctx,
 		cancel:      cancel,
 		agents:      make(map[string]*agent),
@@ -157,6 +162,10 @@ func New(opts Options) (*App, error) {
 	if err := a.restore(); err != nil {
 		cancel()
 		return nil, err
+	}
+	if opts.ReadLimits != nil {
+		a.wg.Add(1)
+		go a.watchLimits()
 	}
 	return a, nil
 }
@@ -217,10 +226,12 @@ func (a *App) Close() {
 }
 
 // Subscribe returns a channel that receives a value whenever a memo, input
-// or agent record of the idea changes, and a function that ends the
-// subscription.
+// or agent record of the idea changes or the usage limits were read, and a
+// function that ends the subscription.
 func (a *App) Subscribe(ideaID string) (<-chan struct{}, func()) {
-	return a.events.subscribe(ideaID)
+	events, cancel := a.events.subscribe(ideaID)
+	a.wakeLimits()
+	return events, cancel
 }
 
 // Ideas returns all ideas, oldest first.

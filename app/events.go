@@ -43,10 +43,30 @@ func (b *broker) subscribe(topic string) (<-chan struct{}, func()) {
 	}
 }
 
+// watched reports whether anybody is subscribed to any topic.
+func (b *broker) watched() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.subs) > 0
+}
+
+// publishAll notifies the subscribers of all topics without blocking.
+func (b *broker) publishAll() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for topic := range b.subs {
+		b.publishLocked(topic)
+	}
+}
+
 // publish notifies the topic's subscribers without blocking.
 func (b *broker) publish(topic string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.publishLocked(topic)
+}
+
+func (b *broker) publishLocked(topic string) {
 	for _, ch := range b.subs[topic] {
 		select {
 		case ch <- struct{}{}:

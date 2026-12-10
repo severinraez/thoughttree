@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/severinraez/thoughttree/agents"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -25,6 +26,7 @@ type fakeBackend struct {
 	cancelled []string // "idea/agent"
 	started   []string
 	events    chan struct{}
+	limits    agents.Limits
 
 	transcript       []store.TranscriptEntry // of every agent; offsets count entries
 	partial          *store.TranscriptEntry
@@ -56,6 +58,8 @@ func (f *fakeBackend) ContextBudget(role string) int {
 	}
 	return 400_000
 }
+
+func (f *fakeBackend) Limits() agents.Limits { return f.limits }
 
 func (f *fakeBackend) StartIdea(text string) (store.Idea, error) {
 	f.mu.Lock()
