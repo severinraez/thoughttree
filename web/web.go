@@ -37,11 +37,17 @@ type Backend interface {
 	Layout(ideaID string) (store.Layout, error)
 	Unread(ideaID string) (store.Unread, error) // the agents' changes the user has not seen
 	Agents(ideaID string) ([]store.AgentRecord, error)
-	ContextBudget(role string) int                   // in tokens
-	Limits() agents.Limits                           // of the user's account; empty if there are none
-	Calls(ideaID string) []agents.Call               // the model calls of all agents that ended in the last hour
-	StartIdea(text string) (store.Idea, error)       // creates the idea and sends the text to a new control agent
-	Input(ideaID, memoID, target, text string) error // memoID "" for idea-level input
+	ContextBudget(role string) int     // in tokens
+	Limits() agents.Limits             // of the user's account; empty if there are none
+	Calls(ideaID string) []agents.Call // the model calls of all agents that ended in the last hour
+	// StartIdea creates an idea and sends the text, which is Markdown, to a new
+	// control agent. The text refers to the images that come with it by their
+	// keys in images, which the app replaces by the images' URLs.
+	StartIdea(text string, images map[string][]byte) (store.Idea, error)
+	// Input sends a message on a memo, or on the idea if memoID is "". Text and
+	// images are as for StartIdea.
+	Input(ideaID, memoID, target, text string, images map[string][]byte) error
+	Image(ideaID, name string) (store.Image, error)
 	CancelAgent(ideaID, agentID string) error
 	ResumeAgents(ideaID, agentID string) error  // agentID "" for all suspended agents that can be resumed
 	LeaveStopped(ideaID, agentID string) error  // agentID "" for all suspended agents
@@ -72,9 +78,10 @@ type server struct {
 //
 //	GET  /                                 redirect to the newest idea, or to the new-idea page
 //	GET  /ideas/new                        the new-idea page
-//	POST /ideas                            start an idea (form field "text")
+//	POST /ideas                            start an idea (form field "text", and images: see readMessage)
 //	GET  /ideas/{id}                       an idea's memos and agents
-//	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text")
+//	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text", and images)
+//	GET  /ideas/{id}/images/{name}         an image of the idea
 //	POST /ideas/{id}/memos/{memo}/position move a memo (form fields "x", "y": pixels on the canvas)
 //	POST /ideas/{id}/memos/{memo}/size     resize a memo (form fields "w", "h": pixels on the canvas)
 //	POST /ideas/{id}/memos/{memo}/seen     mark a memo as seen (form field "version")
@@ -86,7 +93,7 @@ type server struct {
 //	POST /ideas/{id}/suspended/leave       leave all suspended agents stopped
 //	GET  /ideas/{id}/agents/{agent}/transcript server-sent events with the agent's transcript
 //	GET  /ideas/{id}/events                server-sent events, one "change" per update
-//	GET  /static/                          stylesheet and script
+//	GET  /static/                          stylesheet and scripts
 func Handler(b Backend) http.Handler {
 	s := &server{
 		b:    b,
@@ -105,6 +112,7 @@ func Handler(b Backend) http.Handler {
 	mux.HandleFunc("POST /ideas", s.startIdea)
 	mux.HandleFunc("GET /ideas/{id}", s.idea)
 	mux.HandleFunc("POST /ideas/{id}/inputs", s.input)
+	mux.HandleFunc("GET /ideas/{id}/images/{name}", s.image)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/position", s.move)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/size", s.resize)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/seen", s.see)
@@ -143,12 +151,16 @@ func (s *server) newIdea(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) startIdea(w http.ResponseWriter, r *http.Request) {
-	text := strings.TrimSpace(r.FormValue("text"))
-	if text == "" {
+	m, err := readMessage(w, r)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if m.text == "" {
 		http.Redirect(w, r, "/ideas/new", http.StatusSeeOther)
 		return
 	}
-	idea, err := s.b.StartIdea(text)
+	idea, err := s.b.StartIdea(m.text, m.images)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -197,21 +209,22 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) input(w http.ResponseWriter, r *http.Request) {
+	m, err := readMessage(w, r)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	id := r.PathValue("id")
 	memo := r.FormValue("memo")
-	text := strings.TrimSpace(r.FormValue("text"))
-	back := ideaURL(id)
-	if memo != "" {
-		back += "#" + url.PathEscape(memo)
-	}
-	if text != "" {
+	if m.text != "" {
 		target := strings.TrimSpace(r.FormValue("target"))
-		if err := s.b.Input(id, memo, target, text); err != nil {
+		if err := s.b.Input(id, memo, target, m.text, m.images); err != nil {
 			s.fail(w, err)
 			return
 		}
 	}
-	http.Redirect(w, r, back, http.StatusSeeOther)
+	// The composer stays on the page, which the change event updates.
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // move stores where the user dropped a memo. The script calls it, so it
@@ -341,14 +354,23 @@ func (s *server) render(w http.ResponseWriter, name string, data any) {
 	fmt.Fprint(w, page)
 }
 
-// fail answers with 404 for missing things and 500 for anything else.
+// fail answers with 404 for missing things, another 4xx for messages that
+// cannot be taken, and 500 for anything else. The composer shows the text.
 func (s *server) fail(w http.ResponseWriter, err error) {
-	if errors.Is(err, store.ErrNotFound) {
+	var bad badMessage
+	switch {
+	case errors.Is(err, store.ErrNotFound):
 		http.Error(w, "not found", http.StatusNotFound)
-		return
+	case errors.Is(err, store.ErrImageType):
+		http.Error(w, "An image was not a PNG, JPEG, GIF or WebP image.", http.StatusUnsupportedMediaType)
+	case errors.Is(err, store.ErrImageSize):
+		http.Error(w, fmt.Sprintf("An image was larger than %d MB.", store.MaxImageSize>>20), http.StatusRequestEntityTooLarge)
+	case errors.As(err, &bad):
+		http.Error(w, bad.text, bad.status)
+	default:
+		log.Printf("web: %v", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
-	log.Printf("web: %v", err)
-	http.Error(w, err.Error(), http.StatusInternalServerError)
 }
 
 func ideaURL(id string) string { return "/ideas/" + url.PathEscape(id) }

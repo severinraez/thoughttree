@@ -12,7 +12,7 @@ import (
 // input and updates that change nothing are not marked.
 func TestUnread(t *testing.T) {
 	a, f := newApp(t, Options{})
-	if _, err := a.StartIdea("idea"); err != nil {
+	if _, err := a.StartIdea("idea", nil); err != nil {
 		t.Fatal(err)
 	}
 	ctl := f.next(t)
@@ -58,7 +58,7 @@ func TestUnread(t *testing.T) {
 		t.Fatal(err)
 	}
 	see(child, child.Version)
-	if err := a.Input(c.IdeaID, root.ID, "", "more"); err != nil {
+	if err := a.Input(c.IdeaID, root.ID, "", "more", nil); err != nil {
 		t.Fatal(err)
 	}
 	same := "text"

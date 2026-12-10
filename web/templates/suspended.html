@@ -1,6 +1,7 @@
 {{/* suspended: the banner that asks whether the agents that were not done when
      the app stopped continue. The element is always there, so that live.ts can
-     fill and empty it. Data: suspendedView. */}}
+     fill and empty it. Its forms have data-stay, so that using them keeps the
+     drafts in the composers. Data: suspendedView. */}}
 {{define "suspended"}}
 <section id="suspended" data-live aria-label="Suspended agents" class="shrink-0">
   {{if .Agents}}
@@ -12,10 +13,10 @@
       </p>
       {{if gt (len .Agents) 1}}
       <div class="flex gap-2">
-        <form method="post" action="/ideas/{{.IdeaID}}/suspended/resume">
+        <form data-stay method="post" action="/ideas/{{.IdeaID}}/suspended/resume">
           <button type="submit" {{if not .Resumable}}disabled{{end}} class="cursor-pointer rounded-md bg-amber-700 px-3 py-1 font-medium text-white hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-40">Resume all</button>
         </form>
-        <form method="post" action="/ideas/{{.IdeaID}}/suspended/leave">
+        <form data-stay method="post" action="/ideas/{{.IdeaID}}/suspended/leave">
           <button type="submit" class="cursor-pointer rounded-md border border-amber-300 bg-white px-3 py-1 hover:bg-amber-100">Leave all stopped</button>
         </form>
       </div>
@@ -26,10 +27,10 @@
       <li class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span class="min-w-0 truncate font-medium">{{.Task}}</span>
         <span class="text-amber-800">{{.State}}</span>
-        <form method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/resume">
+        <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/resume">
           <button type="submit" {{if .Blocked}}disabled{{end}} aria-label="Resume {{.Task}}" class="cursor-pointer rounded-md border border-amber-300 bg-white px-2 py-0.5 text-xs hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-40">Resume</button>
         </form>
-        <form method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/leave">
+        <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/leave">
           <button type="submit" aria-label="Leave {{.Task}} stopped" class="cursor-pointer rounded-md border border-amber-300 bg-white px-2 py-0.5 text-xs hover:bg-amber-100">Leave stopped</button>
         </form>
         {{with .Blocked}}<span class="text-xs text-amber-800">{{.}}</span>{{end}}

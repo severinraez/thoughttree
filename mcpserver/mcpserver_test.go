@@ -1,11 +1,15 @@
 package mcpserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -87,7 +91,7 @@ func setup(t *testing.T) (*app.App, *fakeStarter, http.Handler, store.Idea) {
 	}
 	h := Handler(a)
 	t.Cleanup(a.Close)
-	idea, err := a.StartIdea("What does a house need?")
+	idea, err := a.StartIdea("What does a house need?", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +161,7 @@ func TestControlTools(t *testing.T) {
 	a, f, h, idea := setup(t)
 	cs := connect(t, h, f.token(t, 0))
 
-	want := []string{"cancel_agent", "create_memo", "finish_work", "get_idea", "get_memo", "link_memos",
+	want := []string{"cancel_agent", "create_memo", "finish_work", "get_idea", "get_image", "get_memo", "link_memos",
 		"list_agents", "search_memos", "send_to_agent", "spawn_agent", "update_memo"}
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Errorf("control tools = %v", got)
@@ -261,7 +265,7 @@ func TestUpdateMemoConflict(t *testing.T) {
 	if created.Version != 1 {
 		t.Fatalf("create_memo version = %d; want 1", created.Version)
 	}
-	if err := a.Input(idea.ID, created.MemoID, "", "add a balcony"); err != nil {
+	if err := a.Input(idea.ID, created.MemoID, "", "add a balcony", nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -301,7 +305,7 @@ func TestSubagentSeesOnlyQueryTools(t *testing.T) {
 	call(t, control, "spawn_agent", map[string]any{"task": "t", "prompt": "p"}, nil)
 
 	sub := connect(t, h, f.token(t, 1))
-	if got := toolNames(t, sub); !slices.Equal(got, []string{"get_idea", "get_memo", "search_memos"}) {
+	if got := toolNames(t, sub); !slices.Equal(got, []string{"get_idea", "get_image", "get_memo", "search_memos"}) {
 		t.Errorf("subagent tools = %v", got)
 	}
 	if res := call(t, sub, "get_idea", nil, nil); res.IsError {
@@ -323,6 +327,48 @@ func TestUnknownToken(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		if rec.Code != http.StatusUnauthorized {
 			t.Errorf("Authorization %q: status %d", auth, rec.Code)
+		}
+	}
+}
+
+// Both roles see an image of their idea as an image, by the name or the URL
+// in its reference.
+func TestGetImage(t *testing.T) {
+	a, f, h, idea := setup(t)
+	control := connect(t, h, f.token(t, 0))
+	call(t, control, "spawn_agent", map[string]any{"task": "t", "prompt": "p"}, nil)
+	sub := connect(t, h, f.token(t, 1))
+
+	var door bytes.Buffer
+	if err := png.Encode(&door, image.NewGray(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Input(idea.ID, "", "", "![a door](ref)", map[string][]byte{"ref": door.Bytes()}); err != nil {
+		t.Fatal(err)
+	}
+	idea, err := a.Idea(idea.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := strings.TrimSuffix(strings.TrimPrefix(idea.Inputs[1].Text, "![a door]("), ")")
+	name := path.Base(url)
+
+	for role, cs := range map[string]*mcp.ClientSession{"control": control, "subagent": sub} {
+		for _, arg := range []string{name, url} {
+			res := call(t, cs, "get_image", map[string]any{"name": arg}, nil)
+			if res.IsError || len(res.Content) != 1 {
+				t.Errorf("%s: get_image %s: %s", role, arg, text(res))
+				continue
+			}
+			img, ok := res.Content[0].(*mcp.ImageContent)
+			if !ok || img.MIMEType != "image/png" || !bytes.Equal(img.Data, door.Bytes()) {
+				t.Errorf("%s: get_image %s = %T %+v", role, arg, res.Content[0], res.Content[0])
+			}
+		}
+		for _, arg := range []string{"", "00000000.png", "../idea.json"} {
+			if res := call(t, cs, "get_image", map[string]any{"name": arg}, nil); !res.IsError || !strings.Contains(text(res), "has no image") {
+				t.Errorf("%s: get_image %q: IsError %v, %q; want an error that says how to name an image", role, arg, res.IsError, text(res))
+			}
 		}
 	}
 }

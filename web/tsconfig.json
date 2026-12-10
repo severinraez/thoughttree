@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
     "target": "es2022",
+    "module": "es2022",
+    "moduleResolution": "bundler",
     "lib": ["es2023", "dom", "dom.iterable"],
     "types": [],
     "strict": true,
@@ -9,5 +11,5 @@
     "rootDir": ".",
     "outDir": "static"
   },
-  "files": ["live.ts"]
+  "files": ["quill.d.ts", "markdown.ts", "composer.ts", "live.ts"]
 }

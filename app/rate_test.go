@@ -14,7 +14,7 @@ func TestCalls(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, f := newApp(t, Options{})
 		defer a.Close()
-		idea, err := a.StartIdea("hello")
+		idea, err := a.StartIdea("hello", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

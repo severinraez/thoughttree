@@ -16,6 +16,7 @@ const (
 	ToolGetIdea     = "get_idea"
 	ToolGetMemo     = "get_memo"
 	ToolSearchMemos = "search_memos"
+	ToolGetImage    = "get_image"
 )
 
 // ErrNotControl is returned when a subagent calls a control agent's tool.
@@ -51,6 +52,11 @@ func (a *App) GetIdea(c Caller) (store.Idea, []store.Memo, error) {
 // GetMemo returns a memo of the caller's idea.
 func (a *App) GetMemo(c Caller, memoID string) (store.Memo, error) {
 	return a.st.Memo(c.IdeaID, memoID)
+}
+
+// GetImage returns an image of the caller's idea.
+func (a *App) GetImage(c Caller, name string) (store.Image, error) {
+	return a.st.Image(c.IdeaID, name)
 }
 
 // SearchMemos returns the memos of the caller's idea whose title or content

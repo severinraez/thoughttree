@@ -1,10 +1,11 @@
 {{/* sessions: the bar at the bottom with a circle for each agent and the
-     field to write to the idea, and the tooltip that shows an agent's transcript. The tooltip is outside the
-     live part, so that updates of the page leave it alone; live.ts fills it
-     from the agent's transcript stream. Data: ideaPage. */}}
+     composer to write to the idea, and the tooltip that shows an agent's
+     transcript. Only the circles and the usage are live, so that updates of
+     the page leave the composer and the tooltip alone; live.ts fills the
+     tooltip from the agent's transcript stream. Data: ideaPage. */}}
 {{define "sessions"}}
-<footer id="sessions" data-live class="flex h-14 shrink-0 items-center border-t border-stone-200 bg-white">
-  <div id="sessions-scroll" data-scroll class="flex h-full min-w-0 flex-1 items-center gap-3 overflow-x-auto px-4">
+<footer class="relative z-10 flex h-14 shrink-0 items-center border-t border-stone-200 bg-white">
+  <div id="sessions" data-live class="flex h-full min-w-0 flex-1 items-center gap-3 overflow-x-auto px-4">
     {{with .Control}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
     {{if .Active}}
       <span class="h-6 w-px shrink-0 bg-stone-200"></span>
@@ -16,12 +17,17 @@
     {{end}}
     {{if not (or .Control .Active .Idle)}}<span class="text-xs text-stone-400">No sessions yet.</span>{{end}}
   </div>
-  {{template "rate" .Rate}}
-  {{if .Limits.Rings}}{{template "limits" .Limits}}{{end}}
-  <form data-send method="post" action="/ideas/{{.Idea.ID}}/inputs" class="w-80 max-w-1/2 shrink-0 px-4">
-    <input type="text" name="text" required placeholder="Write to the idea…" aria-label="Write to the idea" autocomplete="off" data-key="text-idea"
-           class="w-full rounded-md bg-stone-50 px-2.5 py-1.5 text-sm placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
-  </form>
+  {{/* Always there, so that live.ts can add the limits later. */}}
+  <div id="usage" data-live class="flex h-full shrink-0">
+    {{template "rate" .Rate}}
+    {{if .Limits.Rings}}{{template "limits" .Limits}}{{end}}
+  </div>
+  {{/* The form stands on the bar's bottom and grows upwards over the canvas. */}}
+  <div class="relative h-full w-88 max-w-1/2 shrink-0">
+    <form method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" class="absolute inset-x-2 bottom-1.5 rounded-lg bg-white p-1">
+      {{template "editor" "Write to the idea…"}}
+    </form>
+  </div>
 </footer>
 
 <section id="session-tip" hidden aria-label="Session transcript"

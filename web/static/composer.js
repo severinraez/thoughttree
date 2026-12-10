@@ -1,0 +1,361 @@
+// The composers: the forms to write a message to an idea or a memo. Each has a
+// Quill editor, whose text is sent as Markdown together with its images.
+import { toMarkdown } from "./markdown.js";
+// Claude sees nothing more in an image with a longer edge than this.
+const maxImageEdge = 1568;
+// The images in the editors that are not sent yet, by their blob: URL. They
+// stay here when they are deleted from an editor, as undo brings them back.
+const newImages = new Map();
+// imageRef returns what an editor may refer to an image by: the URL of a new
+// image or the path of one that this idea has already, or "" for any other.
+function imageRef(src) {
+    if (newImages.has(src))
+        return src;
+    if (!URL.canParse(src, location.href))
+        return ""; // such as the "//:0" below
+    const url = new URL(src, location.href);
+    const own = url.origin === location.origin && url.pathname.startsWith(location.pathname + "/images/");
+    return own ? url.pathname : "";
+}
+Quill.register(class extends Quill.import("formats/image") {
+    static create(src) {
+        const img = super.create(src);
+        img.draggable = false; // dropping it would add it again
+        return img;
+    }
+    static sanitize(src) {
+        return imageRef(src) || "//:0";
+    }
+}, true);
+Quill.register(class extends Quill.import("formats/link") {
+    static PROTOCOL_WHITELIST = ["http", "https", "mailto"]; // what the server lets through
+    static sanitize(url) {
+        url = url.trim();
+        return super.sanitize(/^([a-z][a-z\d+.-]*:(?!\d)|[/#])/i.test(url) ? url : "https://" + url);
+    }
+}, true);
+// Quill has the same icon for a code block as for code within a line.
+Quill.import("ui/icons")["code-block"] =
+    '<svg viewBox="0 0 18 18"><rect class="ql-stroke" x="2" y="3" width="14" height="12" rx="1"/>' +
+        '<polyline class="ql-even ql-stroke" points="5 7 7 9 5 11"/><line class="ql-stroke" x1="9" x2="13" y1="11" y2="11"/></svg>';
+const Delta = Quill.import("delta");
+// Changes to Quill's key bindings. Shift+Enter does what Enter does: it also
+// leaves a list, a quote or a code block from an empty line.
+const bindings = {
+    "list empty enter": { shiftKey: null },
+    "blockquote empty enter": { shiftKey: null },
+    "code exit": { shiftKey: null },
+    // "1. ", "- " and "* " begin a list, but "[ ] " does not.
+    "list autofill": { prefix: /^\s*?(\d+\.|-|\*)$/ },
+    // Tab nests list items anywhere in their text, and otherwise leaves the
+    // field, except in code.
+    tab: null,
+    indent: { format: ["list", "list", "list"], handler: indent("+1") },
+    outdent: { format: ["list", "list", "list"], handler: indent("-1") },
+    underline: { handler() { } }, // keep the browser from doing it
+};
+function indent(by) {
+    return function () {
+        this.quill.format("indent", by, "user");
+    };
+}
+// composeAll sets up the composers in root.
+export function composeAll(root) {
+    for (const form of root.querySelectorAll("form[data-composer]"))
+        compose(form);
+}
+// compose sets up a composer. Its form has data-composer="message", where
+// Enter sends, or "idea", where Enter makes a new line and sending goes on to
+// the new idea.
+function compose(form) {
+    const editor = form.querySelector("[data-editor]");
+    const notice = form.querySelector("[data-notice]");
+    const picker = form.querySelector("input[type=file]");
+    // What the server takes: the template has it from the Go code.
+    const limits = {
+        types: picker.accept.split(","),
+        images: Number(picker.dataset.maxImages),
+        size: Number(picker.dataset.maxSize),
+    };
+    const startsIdea = form.dataset.composer === "idea";
+    const label = editor.dataset.placeholder ?? "";
+    const quill = new Quill(editor, {
+        theme: "bubble",
+        bounds: form.closest("main") ?? document.body, // keeps the toolbar in view
+        placeholder: label,
+        formats: ["bold", "italic", "code", "link", "list", "indent", "blockquote", "code-block", "image"],
+        modules: {
+            toolbar: [
+                ["bold", "italic", "code", "link"],
+                [{ list: "bullet" }, { list: "ordered" }, "blockquote", "code-block"],
+            ],
+            keyboard: { bindings },
+            clipboard: {
+                matchers: [
+                    ["img", keepOwnImage],
+                    ["script, noscript, template, title", () => new Delta()],
+                ],
+            },
+        },
+    });
+    quill.root.setAttribute("role", "textbox");
+    quill.root.setAttribute("aria-multiline", "true");
+    quill.root.setAttribute("aria-label", label);
+    for (const button of editor.querySelectorAll(".ql-toolbar button")) {
+        button.setAttribute("title", button.getAttribute("aria-label") ?? "");
+    }
+    // Quill places the toolbar with distances in the window, which are not those
+    // within the editor when the canvas is zoomed. This does the same as its own
+    // version, at any zoom: below the selected text, or above it if there is no
+    // room, and within the bounds.
+    const tooltip = quill.theme.tooltip;
+    tooltip.position = (text) => {
+        const { root } = tooltip;
+        const bounds = tooltip.boundsContainer.getBoundingClientRect();
+        const scale = editor.getBoundingClientRect().width / editor.offsetWidth || 1;
+        const left = (text.left + text.width / 2) / scale - root.offsetWidth / 2;
+        const top = text.bottom / scale + quill.root.scrollTop;
+        root.style.left = `${left}px`;
+        root.style.top = `${top}px`;
+        root.classList.remove("ql-flip");
+        const at = root.getBoundingClientRect();
+        let shift = Math.min(0, bounds.right - at.right);
+        shift = Math.max(shift, bounds.left - at.left) / scale;
+        root.style.left = `${left + shift}px`;
+        if (at.bottom > bounds.bottom) {
+            root.style.top = `${top - (text.bottom - text.top + at.height) / scale}px`;
+            root.classList.add("ql-flip");
+        }
+        const arrow = root.querySelector(".ql-tooltip-arrow");
+        arrow.style.marginLeft = "";
+        if (shift !== 0)
+            arrow.style.marginLeft = `${-shift - arrow.offsetWidth / 2}px`;
+        return shift;
+    };
+    // Escape in the field for a link's address goes back to the text. In Quill
+    // nothing has the focus then.
+    tooltip.cancel = () => {
+        tooltip.show();
+        quill.focus({ preventScroll: true });
+    };
+    // Quill scrolls to the cursor by distances in the window too, which is wrong
+    // for the editor when the canvas is zoomed. So scroll the editor here, by as
+    // little as needed, and leave what is around it to Quill.
+    const scrollRectIntoView = quill.scrollRectIntoView.bind(quill);
+    quill.scrollRectIntoView = ({ left, right, top, bottom }) => {
+        const { root } = quill;
+        const view = root.getBoundingClientRect();
+        const scale = view.height / root.offsetHeight || 1;
+        const above = top - view.top;
+        const below = bottom - view.bottom;
+        const before = root.scrollTop;
+        if (above < 0 && below < 0)
+            root.scrollTop += above / scale;
+        else if (above > 0 && below > 0)
+            root.scrollTop += Math.min(above, below) / scale;
+        const moved = (root.scrollTop - before) * scale;
+        scrollRectIntoView({ left, right, top: top - moved, bottom: bottom - moved });
+    };
+    function say(text) {
+        notice.textContent = text;
+        notice.hidden = text === "";
+    }
+    // keepOwnImage leaves images from elsewhere out of pasted HTML: agents could
+    // not see them.
+    function keepOwnImage(img, delta) {
+        if (imageRef(img.getAttribute("src") ?? ""))
+            return delta;
+        say("Images in pasted text are left out. Copy an image by itself to add it.");
+        return new Delta();
+    }
+    // Images are added one after the other. Sending waits for them.
+    let adding = Promise.resolve();
+    function add(range, files) {
+        const all = [...files]; // the browser may empty the list
+        if (all.length === 0)
+            return;
+        say("");
+        if (range.length > 0)
+            quill.updateContents(new Delta().retain(range.index).delete(range.length), "user");
+        // Where the next image goes, whatever is typed in the meantime.
+        let at = range.index;
+        const follow = (change) => (at = change.transformPosition(at));
+        quill.on("text-change", follow);
+        adding = adding.then(async () => {
+            for (const file of all) {
+                try {
+                    const image = await prepare(file, limits);
+                    const url = URL.createObjectURL(image);
+                    newImages.set(url, image);
+                    insertImage(at, url, file.name.replace(/\.\w+$/, ""));
+                }
+                catch (err) {
+                    say(err.message);
+                }
+            }
+            quill.off("text-change", follow);
+            if (!quill.hasFocus())
+                quill.setSelection(at);
+        });
+    }
+    function insertImage(at, url, alt) {
+        const change = new Delta().retain(at);
+        // A code block cannot have images, so end it before and go on after it.
+        const code = quill.getFormat(at)["code-block"];
+        if (code)
+            change.insert("\n", { "code-block": code });
+        change.insert({ image: url }, { alt });
+        if (code)
+            change.insert("\n");
+        const cursor = quill.getSelection();
+        // A step of its own for undo, which otherwise takes back all that is done
+        // within a second.
+        quill.history.cutoff();
+        quill.updateContents(change, "user");
+        quill.history.cutoff();
+        if (cursor?.index === at)
+            quill.setSelection(change.transformPosition(at));
+    }
+    // Quill calls this for files that are pasted or dropped. Its own version
+    // skips files of other types without a word.
+    quill.uploader.upload = add;
+    form.querySelector("[data-pick]").addEventListener("click", () => picker.click());
+    picker.addEventListener("change", () => {
+        add(quill.getSelection(true), picker.files ?? []);
+        picker.value = "";
+    });
+    // unlock makes the editor editable again after sending, and puts the cursor
+    // back if it was there and the user has not gone elsewhere. It does not scroll
+    // to the cursor, as the canvas must stay where it is.
+    function unlock(selection) {
+        quill.enable(true);
+        const active = document.activeElement;
+        if (!selection || (active && active !== document.body && !form.contains(active)))
+            return;
+        quill.focus({ preventScroll: true });
+        quill.setSelection(selection.index, selection.length, "silent");
+    }
+    // tell lets live.ts know about a message, which it looks out for on the page.
+    function tell(what) {
+        form.dispatchEvent(new Event(`composer:${what}`, { bubbles: true }));
+    }
+    let sending = false;
+    async function send() {
+        if (sending)
+            return;
+        sending = true;
+        const selection = quill.getSelection();
+        try {
+            await adding;
+            const data = new FormData(form);
+            const names = new Map(); // form field by URL
+            const text = toMarkdown(quill.getContents().ops, (src) => {
+                const image = newImages.get(src);
+                if (!image)
+                    return imageRef(src);
+                let name = names.get(src);
+                if (!name) {
+                    name = "attachment:" + randomHex(16);
+                    names.set(src, name);
+                    data.set(name, image);
+                }
+                return name;
+            });
+            if (text === "")
+                return;
+            if (names.size > limits.images)
+                throw new Error(`A message may have ${limits.images} images.`);
+            data.set("text", text);
+            say("");
+            quill.enable(false);
+            tell("sending");
+            let res;
+            try {
+                res = await fetch(form.action, { method: "POST", body: data }).catch(() => {
+                    throw new Error("Could not reach the app. Your message was not sent.");
+                });
+                // After a redirect the idea exists, even if its page cannot be shown.
+                if (!res.ok && !res.redirected)
+                    throw new Error((await res.text()).trim() || `Not sent: ${res.statusText}`);
+            }
+            catch (err) {
+                tell("failed");
+                throw err;
+            }
+            quill.setContents(new Delta());
+            quill.history.clear();
+            if (startsIdea)
+                location.assign(res.url); // where the server redirected to
+            unlock(selection && { index: 0, length: 0 });
+        }
+        catch (err) {
+            say(err.message);
+            unlock(selection);
+        }
+        finally {
+            sending = false;
+        }
+    }
+    form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        void send();
+    });
+    quill.root.addEventListener("keydown", (e) => {
+        // 229: Safari reports the Enter that ends a composition like this.
+        if (e.key !== "Enter" || e.isComposing || e.keyCode === 229)
+            return;
+        if (!e.ctrlKey && !e.metaKey && (startsIdea || e.shiftKey))
+            return;
+        e.preventDefault();
+        void send();
+    }, { capture: true });
+    if (startsIdea)
+        quill.focus();
+}
+// prepare returns the image to send for a file: a smaller version if it is
+// larger than needed. GIFs are left alone, as they may be animated.
+async function prepare(file, limits) {
+    if (!limits.types.includes(file.type)) {
+        throw new Error(`${file.name} was not added: only PNG, JPEG, GIF and WebP images can be.`);
+    }
+    const bitmap = await createImageBitmap(file).catch(() => {
+        throw new Error(`${file.name} was not added: it could not be read as an image.`);
+    });
+    const scale = Math.min(1, maxImageEdge / Math.max(bitmap.width, bitmap.height));
+    let image;
+    if (file.type !== "image/gif" && (scale < 1 || file.size > limits.size)) {
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const context = canvas.getContext("2d");
+        context.imageSmoothingQuality = "high";
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const encode = (type) => new Promise((resolve) => canvas.toBlob(resolve, type, 0.9));
+        image = await encode(file.type);
+        if (!image || image.size > limits.size)
+            image = await encode("image/webp");
+    }
+    else {
+        // A copy, as the file may be gone when the message is sent.
+        image = new Blob([await file.arrayBuffer()], { type: file.type });
+    }
+    bitmap.close();
+    if (!image || image.size > limits.size) {
+        throw new Error(`${file.name} was not added: it is larger than ${limits.size / 1024 / 1024} MB.`);
+    }
+    return image;
+}
+// randomHex returns n random bytes as hex digits. (crypto.randomUUID needs
+// HTTPS or localhost.)
+function randomHex(n) {
+    const bytes = crypto.getRandomValues(new Uint8Array(n));
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+composeAll(document);
+// A file dropped next to an editor would replace the page and lose the drafts.
+for (const type of ["dragover", "drop"]) {
+    document.addEventListener(type, (e) => {
+        if (!e.defaultPrevented && e.dataTransfer?.types.includes("Files"))
+            e.preventDefault();
+    });
+}

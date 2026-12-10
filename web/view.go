@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"log"
 	"slices"
+	"strings"
 	"time"
 	"unicode"
 
@@ -79,7 +80,7 @@ type memoRef struct{ ID, Title string }
 
 type inputView struct {
 	Target string // what the input is about, empty for the whole memo
-	Text   string
+	Text   template.HTML
 	When   string // relative time, for example "2 min ago"
 }
 
@@ -260,7 +261,7 @@ func (p ideaPage) Working() bool {
 func inputViews(ins []store.Input, now time.Time) []inputView {
 	var vs []inputView
 	for _, in := range ins {
-		vs = append(vs, inputView{Target: in.Target, Text: in.Text, When: ago(now, in.Time)})
+		vs = append(vs, inputView{Target: in.Target, Text: renderMarkdown(in.Text), When: ago(now, in.Time)})
 	}
 	return vs
 }
@@ -327,6 +328,11 @@ type navData struct {
 }
 
 var funcs = template.FuncMap{
+	// What a message may have as images, for composer.ts.
+	"imageTypes":   func() string { return strings.Join(store.ImageTypes(), ",") },
+	"maxImages":    func() int { return maxImages },
+	"maxImageSize": func() int { return store.MaxImageSize },
+
 	"sessionIn": func(a agentView, ideaID string) sessionHead { return sessionHead{a, ideaID} },
 	"nav":       func(ideas []store.Idea, current string) navData { return navData{ideas, current} },
 	"tokens":    formatTokens,

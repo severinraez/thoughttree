@@ -1,0 +1,14 @@
+{{/* editor: what is in a composer, the form to write a message. composer.ts
+     turns it into an editor for text and images. The form has data-composer:
+     "message" sends on Enter, "idea" on Ctrl+Enter. Data: the placeholder. */}}
+{{define "editor"}}
+<div class="composer flex items-end rounded-md bg-stone-50 text-sm focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-200">
+  <div data-editor data-placeholder="{{.}}" class="min-w-0 flex-1"></div>
+  <button type="button" data-pick title="Add an image" aria-label="Add an image"
+          class="m-1 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-stone-400 hover:bg-stone-200 hover:text-stone-700">
+    <svg viewBox="0 0 20 20" class="size-4 fill-none stroke-current" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><circle cx="7" cy="8" r="1.5"/><path d="M3 14.5l4-3.5 3 2.5 3.5-4 4 4"/></svg>
+  </button>
+  <input type="file" accept="{{imageTypes}}" data-max-images="{{maxImages}}" data-max-size="{{maxImageSize}}" multiple hidden>
+</div>
+<p data-notice role="status" hidden class="px-2.5 pt-1 text-xs break-words text-red-700"></p>
+{{end}}

@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
+/* Generated and third-party files: nothing in them is a class of ours. */
+@source not "./static";
 
 /* A running agent's circle: slower and fainter than animate-pulse. */
 @theme {
@@ -50,6 +52,14 @@
   max-height: max(var(--card-h), var(--h, 0) * 1px);
   cursor: auto;
   user-select: text;
+  /* In a low memo, a long draft must leave room for the header and some of the
+     text. 32px is one line. */
+  --editor-h: clamp(32px, var(--h, 440) * 1px - 5.5rem, 10rem);
+}
+
+/* The toolbar of a card's editor may reach over the cards next to it. */
+.memo-pos:focus-within {
+  z-index: 1;
 }
 
 .memo-pos[data-dragging],
@@ -77,6 +87,7 @@
   max-height: none;
   box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.15);
   --text-w: 42rem;
+  --editor-h: 10rem;
 
   > [data-drag] {
     cursor: auto;
@@ -94,7 +105,7 @@
   }
   /* An image starts at the left of the column. One wider than the column is
      centred on it, up to the width of the memo. */
-  .prose > p img {
+  .memo-text.prose > p img {
     display: block;
     max-width: calc(100cqw - 2rem);
     translate: min(0px, calc(min(var(--text-w), 100cqw - 3rem) / 2 - 50%));
@@ -105,4 +116,85 @@
 }
 main:has([data-maximised]) ~ #canvas-tools {
   visibility: hidden;
+}
+
+/* Composers: Quill's bubble theme, made to look like the other fields. It
+   builds the elements, so there is nowhere to put utility classes. */
+.composer .ql-container {
+  font: inherit;
+}
+
+.composer .ql-editor {
+  max-height: var(--editor-h, 10rem);
+  padding: 0.375rem 0.625rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+[data-composer="idea"] .ql-editor {
+  min-height: 8rem;
+  max-height: 50vh;
+}
+
+.composer .ql-editor.ql-blank::before {
+  left: 0.625rem;
+  right: 0;
+  overflow: hidden;
+  font-style: normal;
+  white-space: nowrap;
+  color: var(--color-stone-400);
+}
+
+.composer .ql-editor ol {
+  padding-left: 0;
+}
+
+.composer .ql-editor img {
+  display: inline-block;
+  max-height: 6rem;
+  border-radius: 0.25rem;
+}
+
+.composer .ql-editor blockquote {
+  margin-block: 0.125rem;
+  border-left-width: 3px;
+  padding-left: 0.625rem;
+}
+
+.composer .ql-editor .ql-code-block-container {
+  margin-block: 0.125rem;
+  font-size: 0.75rem;
+}
+
+.composer .ql-tooltip {
+  z-index: 1;
+  border-radius: 0.5rem;
+}
+
+/* Pressing a button must keep the selection. Without this, the text in a card
+   being selectable makes it go. */
+.composer .ql-toolbar {
+  user-select: none;
+}
+
+.composer .ql-toolbar .ql-formats {
+  margin: 0.25rem 0.125rem;
+}
+
+/* The text of an input in a memo card: like the memo's, but more compact. */
+.input-text :where(p, ul, ol, li, pre, blockquote, img) {
+  margin-block: 0.125rem;
+}
+
+.input-text :where(h1, h2, h3, h4, h5, h6) {
+  margin-block: 0.25rem;
+  font-size: inherit;
+}
+
+.input-text :where(pre) {
+  padding: 0.375rem 0.5rem;
+}
+
+.input-text :where(img) {
+  max-height: 10rem;
 }

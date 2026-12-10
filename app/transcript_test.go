@@ -21,7 +21,7 @@ func show(es []store.TranscriptEntry) string {
 
 func TestTranscript(t *testing.T) {
 	a, f := newApp(t, Options{})
-	idea, err := a.StartIdea("hello")
+	idea, err := a.StartIdea("hello", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestTranscript(t *testing.T) {
 	})
 	next = check(next, "text:Half a|error:Interrupted", "")
 
-	if err := a.Input(idea.ID, "", "", "again"); err != nil {
+	if err := a.Input(idea.ID, "", "", "again", nil); err != nil {
 		t.Fatal(err)
 	}
 	f.next(t).reply <- reply{err: errors.New("boom")}

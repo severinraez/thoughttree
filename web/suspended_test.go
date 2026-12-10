@@ -37,6 +37,9 @@ func TestSuspendedBanner(t *testing.T) {
 		}
 		at += i
 	}
+	if n := strings.Count(banner, "<form"); n != 8 || strings.Count(banner, "<form data-stay") != n {
+		t.Errorf("the banner's %d forms must all have data-stay, or using them loses the drafts", n)
+	}
 	if strings.Contains(banner, "Roof") {
 		t.Error("banner shows a running agent")
 	}

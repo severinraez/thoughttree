@@ -24,6 +24,7 @@ type fakeBackend struct {
 	layouts   map[string]store.Layout
 	agents    map[string][]store.AgentRecord
 	inputs    []string          // "idea/memo/target/text"
+	images    map[string][]byte // the images of the last message
 	cancelled []string          // "idea/agent"
 	resumed   []string          // "idea/agent"
 	left      []string          // "idea/agent"
@@ -34,6 +35,8 @@ type fakeBackend struct {
 	seen      []string // "idea/memo/version"
 	reset     []string // idea
 	started   []string
+	err       error        // what StartIdea and Input return, if set
+	st        *store.Store // has the images
 	events    chan struct{}
 	limits    agents.Limits
 	calls     []agents.Call
@@ -73,18 +76,30 @@ func (f *fakeBackend) Limits() agents.Limits { return f.limits }
 
 func (f *fakeBackend) Calls(ideaID string) []agents.Call { return f.calls }
 
-func (f *fakeBackend) StartIdea(text string) (store.Idea, error) {
+func (f *fakeBackend) StartIdea(text string, images map[string][]byte) (store.Idea, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.err != nil {
+		return store.Idea{}, f.err
+	}
+	f.images = images
 	f.started = append(f.started, text)
 	return store.Idea{ID: "new1", Title: text}, nil
 }
 
-func (f *fakeBackend) Input(ideaID, memoID, target, text string) error {
+func (f *fakeBackend) Input(ideaID, memoID, target, text string, images map[string][]byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.err != nil {
+		return f.err
+	}
+	f.images = images
 	f.inputs = append(f.inputs, ideaID+"/"+memoID+"/"+target+"/"+text)
 	return nil
+}
+
+func (f *fakeBackend) Image(ideaID, name string) (store.Image, error) {
+	return f.st.Image(ideaID, name)
 }
 
 func (f *fakeBackend) CancelAgent(ideaID, agentID string) error {
@@ -218,11 +233,11 @@ func TestIdeaPage(t *testing.T) {
 		`id="m2"`,
 		"<strong>French balcony</strong>",
 		"<table>",
-		`href="#m2"`,           // link chip
-		"working",              // badge on m2
-		"Balcony:",             // input target
-		"2 min ago",            // relative time
-		`data-key="text-idea"`, // the field to write to the idea
+		`href="#m2"`, // link chip
+		"working",    // badge on m2
+		"Balcony:",   // input target
+		"2 min ago",  // relative time
+		`action="/ideas/i1/inputs"`,
 		` d="M `,
 		"/static/live.js",
 		`style="--x: 440; --y: 520; --w: 320"`, // m3: its position plus the padding
@@ -364,12 +379,12 @@ func TestInput(t *testing.T) {
 	b := houseBackend()
 	h := Handler(b)
 	w := post(t, h, "/ideas/i1/inputs", url.Values{"memo": {"m1"}, "target": {"Balcony"}, "text": {"more"}})
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/ideas/i1#m1" {
-		t.Errorf("got %d to %q", w.Code, w.Header().Get("Location"))
+	if w.Code != http.StatusNoContent {
+		t.Errorf("got %d: %s", w.Code, w.Body)
 	}
 	w = post(t, h, "/ideas/i1/inputs", url.Values{"text": {"idea-level"}})
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/ideas/i1" {
-		t.Errorf("idea input: got %d to %q", w.Code, w.Header().Get("Location"))
+	if w.Code != http.StatusNoContent {
+		t.Errorf("idea input: got %d: %s", w.Code, w.Body)
 	}
 	want := []string{"i1/m1/Balcony/more", "i1///idea-level"}
 	if fmt.Sprint(b.inputs) != fmt.Sprint(want) {
@@ -377,18 +392,37 @@ func TestInput(t *testing.T) {
 	}
 }
 
-// Enter submits a form without a submit button only if the form has a single
-// text field.
-func TestFormsSubmitOnEnter(t *testing.T) {
-	body := get(t, Handler(houseBackend()), "/ideas/i1").Body.String()
-	forms := strings.Split(body, "<form")[1:]
-	if len(forms) == 0 {
-		t.Fatal("page has no forms")
-	}
-	for _, form := range forms {
-		form, _, _ = strings.Cut(form, "</form>")
-		if strings.Count(form, `type="text"`) > 1 && !strings.Contains(form, `type="submit"`) {
-			t.Errorf("Enter does not submit this form:\n<form%s", form)
+// Each memo and the idea have a composer. composer.ts needs its parts, and
+// what the server takes.
+func TestComposers(t *testing.T) {
+	h := Handler(houseBackend())
+	for _, tt := range []struct {
+		path, kind string
+		count      int
+	}{
+		{"/ideas/new", "idea", 1},
+		{"/ideas/i1", "message", 4}, // three memos and the idea
+	} {
+		body := get(t, h, tt.path).Body.String()
+		count := 0
+		for _, form := range strings.Split(body, "<form")[1:] {
+			form, _, _ = strings.Cut(form, "</form>")
+			if strings.Contains(form, "/layout/reset") {
+				continue
+			}
+			count++
+			for _, want := range []string{
+				`data-composer="` + tt.kind + `"`, `enctype="multipart/form-data"`,
+				"data-editor", "data-placeholder=", "data-pick", "data-notice",
+				`accept="image/gif,image/jpeg,image/png,image/webp"`, `data-max-images="10"`, `data-max-size="5242880"`,
+			} {
+				if !strings.Contains(form, want) {
+					t.Errorf("%s: form lacks %s:\n<form%s", tt.path, want, form)
+				}
+			}
+		}
+		if count != tt.count {
+			t.Errorf("%s: %d composers, want %d", tt.path, count, tt.count)
 		}
 	}
 }

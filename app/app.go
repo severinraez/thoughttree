@@ -41,7 +41,12 @@ const (
 )
 
 // queryTools are the MCP tools every agent may use.
-var queryTools = []string{mcpToolPrefix + ToolGetIdea, mcpToolPrefix + ToolGetMemo, mcpToolPrefix + ToolSearchMemos}
+var queryTools = []string{
+	mcpToolPrefix + ToolGetIdea,
+	mcpToolPrefix + ToolGetMemo,
+	mcpToolPrefix + ToolSearchMemos,
+	mcpToolPrefix + ToolGetImage,
+}
 
 // Options configure an App.
 type Options struct {
@@ -282,15 +287,23 @@ func (a *App) Authenticate(token string) (Caller, bool) {
 	return Caller{IdeaID: ag.rec.IdeaID, AgentID: ag.rec.ID, Role: ag.rec.Role}, true
 }
 
-// StartIdea creates an idea titled after text and sends text to a new
-// control agent.
-func (a *App) StartIdea(text string) (store.Idea, error) {
+// StartIdea creates an idea titled after text, which is Markdown, and sends
+// text to a new control agent. The images are stored with the idea: text
+// refers to them by their keys in images, which become their URLs. A key must
+// not occur in text otherwise.
+func (a *App) StartIdea(text string, images map[string][]byte) (store.Idea, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return store.Idea{}, errors.New("app: empty idea")
 	}
+	if err := checkImages(images); err != nil {
+		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
+	}
 	idea, err := a.st.CreateIdea(title(text))
 	if err != nil {
+		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
+	}
+	if text, err = a.addImages(idea.ID, text, images); err != nil {
 		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
 	}
 	if _, err := a.st.AddInput(idea.ID, "", store.Input{Text: text}); err != nil {
@@ -308,22 +321,16 @@ func (a *App) StartIdea(text string) (store.Idea, error) {
 	return idea, nil
 }
 
-// title makes an idea title from its first input.
-func title(text string) string {
-	t, _, _ := strings.Cut(text, "\n")
-	t = strings.TrimSpace(t)
-	if r := []rune(t); len(r) > 80 {
-		t = string(r[:79]) + "…"
-	}
-	return t
-}
-
 // Input stores a user input on a memo (memoID "" for the idea) and sends it
 // to the idea's control agent. Target is what it is about within the memo.
-func (a *App) Input(ideaID, memoID, target, text string) error {
+// Text and images are as for StartIdea.
+func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byte) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return errors.New("app: empty input")
+	}
+	if err := checkImages(images); err != nil {
+		return fmt.Errorf("app: input: %w", err)
 	}
 	header := "[input on the idea"
 	if memoID != "" {
@@ -339,6 +346,10 @@ func (a *App) Input(ideaID, memoID, target, text string) error {
 		header += fmt.Sprintf(", about %q", target)
 	}
 	header += "]"
+	text, err := a.addImages(ideaID, text, images)
+	if err != nil {
+		return fmt.Errorf("app: input: %w", err)
+	}
 	if _, err := a.st.AddInput(ideaID, memoID, store.Input{Target: target, Text: text}); err != nil {
 		return fmt.Errorf("app: input: %w", err)
 	}

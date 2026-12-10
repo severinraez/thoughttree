@@ -1,5 +1,5 @@
-// Package store keeps ideas, memos and agent records on disk, one folder per
-// idea. It knows nothing about agents' sessions or the web UI.
+// Package store keeps ideas, memos, images and agent records on disk, one
+// folder per idea. It knows nothing about agents' sessions or the web UI.
 package store
 
 import (
@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-// ErrNotFound is returned when an idea, memo or agent record does not exist.
+// ErrNotFound is returned when an idea, memo, image or agent record does not
+// exist.
 var ErrNotFound = errors.New("not found")
 
 // ErrConflict is returned when a memo was changed since the caller read it.
@@ -58,8 +59,9 @@ type Position struct{ X, Y int }
 // Size is the width and height of a memo on the canvas, in pixels.
 type Size struct{ W, H int }
 
-// Input is a user message on a memo or an idea. Target is what it is about
-// within the memo, for example a list item; empty for the whole memo.
+// Input is a user message on a memo or an idea. Text is Markdown. Target is
+// what it is about within the memo, for example a list item; empty for the
+// whole memo.
 type Input struct {
 	ID     string    `json:"id"`
 	Target string    `json:"target,omitempty"`

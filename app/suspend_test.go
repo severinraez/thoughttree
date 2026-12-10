@@ -32,7 +32,7 @@ func startWork(t *testing.T, opts Options) work {
 	}
 	opts.Store = st
 	w.a, w.f = newApp(t, opts)
-	idea, err := w.a.StartIdea("house")
+	idea, err := w.a.StartIdea("house", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func noTurn(t *testing.T, a *App, f *fakeStarter) {
 
 func TestStopMidTurnAndResume(t *testing.T) {
 	w := startWork(t, Options{})
-	if err := w.a.Input(w.idea, "", "", "and windows"); err != nil {
+	if err := w.a.Input(w.idea, "", "", "and windows", nil); err != nil {
 		t.Fatal(err)
 	}
 	w.a.Close()
@@ -191,7 +191,7 @@ func TestFinishDuringShutdown(t *testing.T) {
 	w.job.answer("oak")
 	waitStatus(t, w.a, w.idea, w.sub, store.StatusFinished)
 	w.a.Close()
-	if err := w.a.Input(w.idea, "", "", "late"); err != nil {
+	if err := w.a.Input(w.idea, "", "", "late", nil); err != nil {
 		t.Fatal(err)
 	}
 	rec := wantStatus(t, w.a, w.idea, w.control, store.StatusSuspended)
@@ -321,7 +321,7 @@ func TestLeaveAllStopped(t *testing.T) {
 	for _, order := range []string{"all", "control first", "control last"} {
 		t.Run(order, func(t *testing.T) {
 			w := startWork(t, Options{})
-			if err := w.a.Input(w.idea, "", "", "and windows"); err != nil {
+			if err := w.a.Input(w.idea, "", "", "and windows", nil); err != nil {
 				t.Fatal(err)
 			}
 			w.a.Close()
@@ -343,7 +343,7 @@ func TestLeaveAllStopped(t *testing.T) {
 			noTurn(t, a, f)
 			wantStatus(t, a, w.idea, w.control, store.StatusIdle)
 
-			if err := a.Input(w.idea, "", "", "hello"); err != nil {
+			if err := a.Input(w.idea, "", "", "hello", nil); err != nil {
 				t.Fatal(err)
 			}
 			for i, wants := range [][]string{{"[left stopped", "house", "and windows"}, {"[agents left stopped by the user]"}, {"hello"}} {
@@ -364,7 +364,7 @@ func TestInputResumesControlAgent(t *testing.T) {
 	w := startWork(t, Options{})
 	w.a.Close()
 	a, f := reopen(t, w.dir, Options{})
-	if err := a.Input(w.idea, "", "", "hello"); err != nil {
+	if err := a.Input(w.idea, "", "", "hello", nil); err != nil {
 		t.Fatal(err)
 	}
 	ctl := f.next(t)
@@ -424,7 +424,7 @@ func TestCrashDuringRotation(t *testing.T) {
 	}
 	a, f := reopen(t, w.dir, Options{})
 	wantStatus(t, a, w.idea, w.control, store.StatusFinished)
-	if err := a.Input(w.idea, "", "", "hello"); err != nil {
+	if err := a.Input(w.idea, "", "", "hello", nil); err != nil {
 		t.Fatal(err)
 	}
 	ctl := f.next(t)

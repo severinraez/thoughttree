@@ -391,6 +391,9 @@ func (s *Store) memoFile(ideaID, id string) string {
 func (s *Store) agentFile(ideaID, id string) string {
 	return filepath.Join(s.ideaDir(ideaID), "agents", id+".json")
 }
+func (s *Store) imageFile(ideaID, name string) string {
+	return filepath.Join(s.ideaDir(ideaID), "images", name)
+}
 func (s *Store) transcriptFile(ideaID, agentID string) string {
 	return filepath.Join(s.ideaDir(ideaID), "transcripts", agentID+".jsonl")
 }
@@ -496,14 +499,18 @@ func readJSON(path string, v any) error {
 	return nil
 }
 
-// writeJSON writes v to path atomically: it writes a temporary file in the
-// same directory and renames it.
+// writeJSON writes v to path as JSON, atomically like writeFile.
 func writeJSON(path string, v any) error {
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
-	data = append(data, '\n')
+	return writeFile(path, append(data, '\n'))
+}
+
+// writeFile writes data to path atomically: it writes a temporary file in the
+// same directory and renames it. It creates the directory if it is missing.
+func writeFile(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)

@@ -1,8 +1,10 @@
 package mcpserver
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"path"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -53,6 +55,10 @@ type searchInput struct {
 
 type searchOutput struct {
 	Memos []memoRef `json:"memos"`
+}
+
+type imageInput struct {
+	Name string `json:"name" jsonschema:"the image's name: the last part of the URL in its reference, for example 1f3a9c07.png"`
 }
 
 type createMemoInput struct {
@@ -174,6 +180,25 @@ func addQueryTools(s *mcp.Server, a *app.App) {
 		}
 		return searchOutput{Memos: memoRefs(ms)}, nil
 	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        app.ToolGetImage,
+		Description: "See an image of the idea. Inputs, memos and prompts refer to images in Markdown, as ![alt](/ideas/<idea>/images/<name>).",
+		Annotations: readOnly,
+	}, func(_ context.Context, req *mcp.CallToolRequest, in imageInput) (*mcp.CallToolResult, any, error) {
+		c, err := caller(req)
+		if err != nil {
+			return nil, nil, err
+		}
+		img, err := a.GetImage(c, path.Base(in.Name)) // the whole URL works too
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, nil, fmt.Errorf("this idea has no image %q: give the name from a reference, so for ![alt](/ideas/<idea>/images/<name>) the part <name>", in.Name)
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: img.Data, MIMEType: img.Type}}}, nil, nil
+	})
 }
 
 func addControlTools(s *mcp.Server, a *app.App) {
@@ -222,7 +247,8 @@ func addControlTools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "spawn_agent",
 		Description: "Delegate a piece of work to a new subagent. This is the only way to get research or other work done. " +
-			"The subagent runs in its own session; it sees only your prompt and can read the idea with get_idea, get_memo and search_memos, but cannot change memos. " +
+			"The subagent runs in its own session; it sees only your prompt and can read the idea with get_idea, get_memo, search_memos and get_image, but cannot change memos. " +
+			"If the task is about an image, put its Markdown reference into the prompt. " +
 			"Give it the built-in tools it needs (for research usually WebSearch and WebFetch). " +
 			"Returns the agent ID at once; the subagent's result arrives later as a separate message, so end your turn instead of waiting. " +
 			"Refused when too many subagents are running: then wait for results or reuse an agent with send_to_agent.",

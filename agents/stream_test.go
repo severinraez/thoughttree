@@ -164,3 +164,21 @@ func TestCallsOverlap(t *testing.T) {
 		}
 	})
 }
+
+// After an image, claude adds a text with the path of a copy, which is of no
+// interest to the user. Other text stays.
+func TestResultTextImages(t *testing.T) {
+	const source = `{"type":"text","text":"[Image: source: /home/me/.claude/projects/x/tool-results/blob-1.png]"}`
+	for _, tt := range []struct{ name, raw, want string }{
+		{"source after an image", `[{"type":"image","source":{}},` + source + `]`, "[image]"},
+		{"two images and text", `[{"type":"image"},` + source + `,{"type":"image"},` + source + `,{"type":"text","text":"a door"}]`, "[image]\n[image]\na door"},
+		{"other text after an image", `[{"type":"image"},{"type":"text","text":"[Image: a door]"}]`, "[image]\n[Image: a door]"},
+		{"more than the source", `[{"type":"image"},{"type":"text","text":"[Image: source: x]\na door"}]`, "[image]\n[Image: source: x]\na door"},
+		{"no image before it", `[` + source + `]`, "[Image: source: /home/me/.claude/projects/x/tool-results/blob-1.png]"},
+		{"a string", `"[Image: source: x]"`, "[Image: source: x]"},
+	} {
+		if got := resultText(json.RawMessage(tt.raw)); got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}

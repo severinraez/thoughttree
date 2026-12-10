@@ -184,7 +184,7 @@ func waitStatus(t *testing.T, a *App, ideaID, agentID, status string) store.Agen
 
 func TestStartIdeaSendsInputToControlAgent(t *testing.T) {
 	a, f := newApp(t, Options{WorkDir: "/work", Launcher: []string{"/bin/nagent", "/work"}})
-	idea, err := a.StartIdea("What does a house need?")
+	idea, err := a.StartIdea("What does a house need?", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestStartIdeaSendsInputToControlAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Input(idea.ID, m.ID, "balcony", "research alternatives"); err != nil {
+	if err := a.Input(idea.ID, m.ID, "balcony", "research alternatives", nil); err != nil {
 		t.Fatal(err)
 	}
 	tr = f.next(t)
@@ -232,7 +232,7 @@ func TestStartIdeaSendsInputToControlAgent(t *testing.T) {
 
 func TestSpawnResultReachesControlAgent(t *testing.T) {
 	a, f := newApp(t, Options{WorkDir: "/work", Launcher: []string{"/bin/nagent", "/work"}})
-	idea, err := a.StartIdea("What does a house need?")
+	idea, err := a.StartIdea("What does a house need?", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestSpawnResultReachesControlAgent(t *testing.T) {
 	if sub.prompt != "List the parts of a house." {
 		t.Errorf("subagent prompt = %q", sub.prompt)
 	}
-	wantAllowed := []string{"WebSearch", "mcp__thoughttree__get_idea", "mcp__thoughttree__get_memo", "mcp__thoughttree__search_memos"}
+	wantAllowed := []string{"WebSearch", "mcp__thoughttree__get_idea", "mcp__thoughttree__get_memo", "mcp__thoughttree__search_memos", "mcp__thoughttree__get_image"}
 	if !slices.Equal(sub.cfg.Tools, []string{"WebSearch"}) || !slices.Equal(sub.cfg.AllowedTools, wantAllowed) ||
 		sub.cfg.Dir != "/work" || !slices.Equal(sub.cfg.Command, []string{"/bin/nagent", "/work"}) {
 		t.Errorf("subagent config = %+v", sub.cfg)
@@ -301,7 +301,7 @@ func TestSpawnResultReachesControlAgent(t *testing.T) {
 
 func TestSpawnLimit(t *testing.T) {
 	a, f := newApp(t, Options{MaxSubagents: 1})
-	if _, err := a.StartIdea("idea"); err != nil {
+	if _, err := a.StartIdea("idea", nil); err != nil {
 		t.Fatal(err)
 	}
 	ctl := f.next(t)
@@ -328,7 +328,7 @@ func TestSpawnLimit(t *testing.T) {
 
 func TestCancelAgent(t *testing.T) {
 	a, f := newApp(t, Options{})
-	idea, err := a.StartIdea("idea")
+	idea, err := a.StartIdea("idea", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,7 +370,7 @@ func TestCancelAgent(t *testing.T) {
 // running before its mailbox has picked the message up.
 func TestQueuedAgentIsCancellable(t *testing.T) {
 	a, f := newApp(t, Options{})
-	idea, err := a.StartIdea("idea")
+	idea, err := a.StartIdea("idea", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -397,7 +397,7 @@ func TestQueuedAgentIsCancellable(t *testing.T) {
 
 func TestRotation(t *testing.T) {
 	a, f := newApp(t, Options{RotateAt: 100})
-	idea, err := a.StartIdea("idea")
+	idea, err := a.StartIdea("idea", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +410,7 @@ func TestRotation(t *testing.T) {
 		t.Fatalf("expected finish work, got %q", ctl.prompt)
 	}
 	// Input arriving meanwhile goes to the successor.
-	if err := a.Input(idea.ID, "", "", "more please"); err != nil {
+	if err := a.Input(idea.ID, "", "", "more please", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.FinishWork(old, "Agent a1 researches balconies."); err != nil {
@@ -442,7 +442,7 @@ func TestRotation(t *testing.T) {
 
 func TestEventsPublished(t *testing.T) {
 	a, f := newApp(t, Options{})
-	idea, err := a.StartIdea("idea")
+	idea, err := a.StartIdea("idea", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +473,7 @@ func TestEventsPublished(t *testing.T) {
 
 func TestMemoLayout(t *testing.T) {
 	a, f := newApp(t, Options{})
-	if _, err := a.StartIdea("idea"); err != nil {
+	if _, err := a.StartIdea("idea", nil); err != nil {
 		t.Fatal(err)
 	}
 	ctl := f.next(t)
@@ -635,7 +635,7 @@ func TestRestartResumesControlAgent(t *testing.T) {
 	if got := agentStatus(t, a, idea.ID, rec.ID); got.Status != store.StatusSuspended {
 		t.Errorf("status after restart = %s", got.Status)
 	}
-	if err := a.Input(idea.ID, "", "", "hello"); err != nil {
+	if err := a.Input(idea.ID, "", "", "hello", nil); err != nil {
 		t.Fatal(err)
 	}
 	tr := f.next(t)
@@ -650,7 +650,7 @@ func TestRestartResumesControlAgent(t *testing.T) {
 func spawnAndClose(t *testing.T, st *store.Store, tools []string) (ideaID, agentID string) {
 	t.Helper()
 	a, f := newApp(t, Options{Store: st})
-	idea, err := a.StartIdea("idea")
+	idea, err := a.StartIdea("idea", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -671,7 +671,7 @@ func spawnAndClose(t *testing.T, st *store.Store, tools []string) (ideaID, agent
 func restartedControl(t *testing.T, st *store.Store, ideaID string) (*App, *fakeStarter, turn) {
 	t.Helper()
 	a, f := newApp(t, Options{Store: st})
-	if err := a.Input(ideaID, "", "", "more"); err != nil {
+	if err := a.Input(ideaID, "", "", "more", nil); err != nil {
 		t.Fatal(err)
 	}
 	return a, f, f.next(t)
@@ -767,7 +767,7 @@ func TestRestartWithUnknownTools(t *testing.T) {
 // not saved then: that would change Updated, and with it the agents' order.
 func TestLiveContext(t *testing.T) {
 	a, f := newApp(t, Options{RotateAt: 100_000})
-	idea, err := a.StartIdea("hello")
+	idea, err := a.StartIdea("hello", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

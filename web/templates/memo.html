@@ -1,9 +1,10 @@
-{{/* memo: one memo card on the canvas. Data: memoView. */}}
+{{/* memo: one memo card on the canvas. On updates, live.ts leaves the form
+     alone and swaps the rest. Data: memoView. */}}
 {{define "memo"}}
-<article id="{{.ID}}" class="memo-pos group/memo flex flex-col rounded-lg border bg-white shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}} data-unread:border-violet-400 data-unread:ring-2 data-unread:ring-violet-200"
+<article id="{{.ID}}" data-memo class="memo-pos group/memo flex flex-col rounded-lg border bg-white shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}} data-unread:border-violet-400 data-unread:ring-2 data-unread:ring-violet-200"
          style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-resize="/ideas/{{.IdeaID}}/memos/{{.ID}}/size" data-see="/ideas/{{.IdeaID}}/memos/{{.ID}}/seen"{{with .Unread}} data-unread="{{.Version}}"{{end}}>
   {{/* The header is the handle to drag the memo by; see live.ts. */}}
-  <header data-drag class="flex cursor-grab touch-none select-none shrink-0 items-center justify-between gap-2 border-b border-stone-100 px-4 py-2.5">
+  <header id="head-{{.ID}}" data-live data-drag class="flex cursor-grab touch-none select-none shrink-0 items-center justify-between gap-2 border-b border-stone-100 px-4 py-2.5">
     <h2 class="min-w-0 flex-1 truncate text-sm font-semibold" title="{{.Title}}">{{.Title}}</h2>
     {{/* live.ts removes the mark, with data-unread above, when the memo is clicked. */}}
     {{with .Unread}}<span data-unread-mark title="An agent wrote this. Click the memo to mark it as seen." class="flex shrink-0 items-center gap-1.5 text-xs font-medium text-violet-700"><span class="size-2 rounded-full bg-violet-500"></span>{{.Label}}</span>{{end}}
@@ -28,12 +29,13 @@
 
   {{/* The body scrolls both ways, so that the horizontal scrollbar stays in
        view at the bottom of the card. Nothing inside it may scroll sideways
-       on its own; what isn't content sticks to the left edge. */}}
-  <div id="body-{{.ID}}" data-scroll class="min-h-0 flex-1 overflow-auto">
+       on its own, except for code in an input; what isn't content sticks to
+       the left edge. */}}
+  <div id="body-{{.ID}}" data-live data-scroll class="min-h-0 flex-1 overflow-auto">
   <div class="memo-text prose prose-sm prose-stone px-4 py-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">{{.Content}}</div>
 
   {{if .Inputs}}
-    <ul class="memo-text sticky left-0 space-y-1.5 border-t border-stone-100 px-4 py-2.5">
+    <ul class="memo-text sticky left-0 space-y-2 border-t border-stone-100 px-4 py-2.5">
       {{range .Inputs}}{{template "input" .}}{{end}}
     </ul>
   {{end}}
@@ -48,10 +50,9 @@
 
   </div>
 
-  <form data-send method="post" action="/ideas/{{.IdeaID}}/inputs" class="memo-text flex shrink-0 gap-1.5 border-t border-stone-100 p-2">
+  <form method="post" action="/ideas/{{.IdeaID}}/inputs" enctype="multipart/form-data" data-composer="message" class="memo-text shrink-0 border-t border-stone-100 p-2">
     <input type="hidden" name="memo" value="{{.ID}}">
-    <input type="text" name="text" required placeholder="Write to this memo…" autocomplete="off" data-key="text-{{.ID}}"
-           class="min-w-0 flex-1 rounded-md bg-stone-50 px-2.5 py-1.5 text-sm placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
+    {{template "editor" "Write to this memo…"}}
   </form>
 
   {{/* The handle to resize the memo by; see live.ts. It sits on the corner, half
@@ -64,10 +65,11 @@
 
 {{/* input: one user input. Data: inputView. */}}
 {{define "input"}}
-<li data-input class="text-xs leading-5">
-  <span class="rounded bg-amber-50 px-1.5 py-0.5 text-amber-900">
-    {{if .Target}}<span class="font-medium">{{.Target}}:</span> {{end}}{{.Text}}
-  </span>
-  <span class="ml-1 text-stone-400">{{.When}}</span>
+<li data-input class="text-xs">
+  <div class="rounded bg-amber-50 px-2 py-1 text-amber-900">
+    {{if .Target}}<p class="font-medium">{{.Target}}:</p>{{end}}
+    <div class="input-text prose prose-stone max-w-none overflow-x-auto text-xs leading-5 break-words text-amber-900">{{.Text}}</div>
+  </div>
+  <p class="mt-0.5 text-stone-400">{{.When}}</p>
 </li>
 {{end}}

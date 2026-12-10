@@ -1,20 +1,26 @@
-"use strict";
-// Live updates for an idea page: on each "change" event from the server,
-// fetch the page again and swap the elements marked data-live, keeping what
-// the user is typing and where they have scrolled.
+// The idea page: live updates, the canvas with its memos, and the session bar
+// with its transcripts.
+import { composeAll } from "./composer.js";
+// Live updates: on each "change" event from the server, fetch the page again
+// and take over what changed. Elements marked data-live are replaced as a
+// whole, data-memo marks the memo cards. The composers are never touched, so
+// drafts, their undo history, the cursor and the focus stay.
 //
-// hold stops the swapping, so that the elements on the page stay, until the
+// hold stops the updates, so that nothing on the page changes, until the
 // function it returns is called.
 const live = (() => {
     const url = document.querySelector("[data-events]")?.dataset.events;
-    if (!url)
+    const canvas = document.getElementById("canvas");
+    if (!url || !canvas)
         return undefined;
-    let holds = 0;
-    let latest = 0; // number of the last refresh; an older one is out of date
+    let holds = 0; // how many are in force
+    let held = 0; // how many there have been
     let timer;
+    let refreshing = Promise.resolve();
     const schedule = () => {
         clearTimeout(timer);
-        timer = window.setTimeout(refresh, 200);
+        // One after the other, so that an older page never replaces a newer one.
+        timer = window.setTimeout(() => (refreshing = refreshing.then(refresh)), 200);
     };
     const events = new EventSource(url);
     events.addEventListener("change", schedule);
@@ -26,7 +32,7 @@ const live = (() => {
     });
     function hold() {
         holds++;
-        latest++; // drop a refresh that is under way
+        held++;
         return () => {
             holds--;
             schedule(); // we may have missed changes
@@ -35,7 +41,7 @@ const live = (() => {
     async function refresh() {
         if (holds > 0)
             return;
-        const mine = ++latest;
+        const before = held;
         let doc;
         try {
             const res = await fetch(location.pathname, { headers: { Accept: "text/html" } });
@@ -46,58 +52,74 @@ const live = (() => {
         catch {
             return;
         }
-        if (mine !== latest)
+        if (before !== held)
+            return; // held since: the page may be out of date
+        const nextCanvas = doc.getElementById("canvas");
+        if (!nextCanvas)
             return;
-        const active = document.activeElement;
-        const field = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? active : null;
-        const focusKey = field?.dataset.key;
-        const focusID = active?.id;
-        const start = field?.selectionStart ?? null;
-        const end = field?.selectionEnd ?? null;
-        // The server does not know which memo is maximised.
-        for (const memo of document.querySelectorAll("[data-live] [data-maximised]")) {
-            doc.getElementById(memo.id)?.toggleAttribute("data-maximised", true);
+        const focusID = document.activeElement?.id;
+        copyAttributes(canvas, nextCanvas);
+        for (const card of canvas.querySelectorAll("[data-memo]")) {
+            const next = doc.getElementById(card.id);
+            if (next)
+                copyAttributes(card, next);
+            else
+                card.remove();
         }
         for (const el of document.querySelectorAll("[data-live]")) {
             const next = doc.getElementById(el.id);
             // Leave what has not changed alone, with its selection and animations.
-            if (!next || el.isEqualNode(next))
+            if (next && !el.isEqualNode(next))
+                replace(el, next);
+        }
+        for (const next of nextCanvas.querySelectorAll("[data-memo]")) {
+            if (document.getElementById(next.id))
                 continue;
-            for (const input of el.querySelectorAll("[data-key]")) {
-                const twin = next.querySelector(`[data-key="${CSS.escape(input.dataset.key ?? "")}"]`);
-                if (twin)
-                    twin.value = input.value;
-            }
-            for (const box of el.querySelectorAll("[data-scroll]")) {
-                const twin = next.querySelector(`#${CSS.escape(box.id)}`);
-                if (twin) {
-                    twin.dataset.scrollTop = String(box.scrollTop);
-                    twin.dataset.scrollLeft = String(box.scrollLeft);
-                }
-            }
-            const fresh = document.importNode(next, true);
-            el.replaceWith(fresh);
-            // Carry on with the animations instead of starting them again.
-            for (const animation of fresh.getAnimations({ subtree: true }))
-                animation.startTime = 0;
+            const card = document.importNode(next, true);
+            canvas.append(card);
+            composeAll(card);
         }
-        for (const box of document.querySelectorAll("[data-scroll][data-scroll-top]")) {
-            box.scrollTop = Number(box.dataset.scrollTop);
-            box.scrollLeft = Number(box.dataset.scrollLeft);
-            delete box.dataset.scrollTop;
-            delete box.dataset.scrollLeft;
-        }
-        if (focusKey) {
-            const input = document.querySelector(`[data-key="${CSS.escape(focusKey)}"]`);
-            if (input) {
-                input.focus({ preventScroll: true });
-                input.setSelectionRange(start, end);
-            }
-        }
-        else if (focusID && document.activeElement === document.body) {
+        if (focusID && document.activeElement === document.body) {
             document.getElementById(focusID)?.focus({ preventScroll: true });
         }
         document.dispatchEvent(new Event("live:refreshed"));
+    }
+    // replace puts a copy of next in the place of el, scrolled like el.
+    function replace(el, next) {
+        const copy = document.importNode(next, true);
+        // Read before el loses its images.
+        const scrolled = [el, ...el.querySelectorAll("[data-scroll]")].map(({ id, scrollTop, scrollLeft }) => ({
+            id,
+            scrollTop,
+            scrollLeft,
+        }));
+        // Keep images that are loaded: new ones have no height at first, so the
+        // scroll position could not be set.
+        const images = [...el.querySelectorAll("img")];
+        for (const img of copy.querySelectorAll("img")) {
+            const i = images.findIndex((old) => old.isEqualNode(img));
+            if (i >= 0)
+                img.replaceWith(...images.splice(i, 1));
+        }
+        el.replaceWith(copy);
+        for (const { id, ...position } of scrolled) {
+            Object.assign(document.getElementById(id) ?? {}, position);
+        }
+        // Carry on with the animations instead of starting them again.
+        for (const animation of copy.getAnimations({ subtree: true }))
+            animation.startTime = 0;
+    }
+    // copyAttributes gives el the attributes of next, except for data-maximised:
+    // the server does not know which memo is.
+    function copyAttributes(el, next) {
+        for (const name of el.getAttributeNames()) {
+            if (!next.hasAttribute(name) && name !== "data-maximised")
+                el.removeAttribute(name);
+        }
+        for (const { name, value } of next.attributes) {
+            if (el.getAttribute(name) !== value)
+                el.setAttribute(name, value);
+        }
     }
     return { hold };
 })();
@@ -107,52 +129,52 @@ document.addEventListener("submit", (e) => {
     if (question && !confirm(question))
         e.preventDefault();
 });
-// Writing to a memo or to the idea, with the forms marked data-send. The text is
-// sent in the background: loading the page again would scroll the canvas, shrink
-// a maximised memo and drop what is typed in other fields. The next refresh
-// shows the input, and the memo scrolls to it.
+// Forms with data-stay are sent without loading the page again, which would
+// lose the drafts. The server's change event then updates the page.
+document.addEventListener("submit", async (e) => {
+    const form = e.target;
+    if (e.defaultPrevented || !(form instanceof HTMLFormElement) || !form.matches("[data-stay]"))
+        return;
+    e.preventDefault();
+    let problem = "";
+    try {
+        // The answer is a redirect to this page, which need not be fetched.
+        const res = await fetch(form.action, { method: "POST", redirect: "manual" });
+        if (!res.ok && res.type !== "opaqueredirect")
+            problem = (await res.text()).trim() || res.statusText;
+    }
+    catch {
+        problem = "Could not reach the app.";
+    }
+    if (problem)
+        alert(problem);
+});
+// typing reports whether the event comes from an editor, its toolbar included,
+// where keys are for the editor.
+const typing = (e) => e.target instanceof Element && e.target.closest("[data-editor]") !== null;
+// When the user has sent an input to a memo, the memo scrolls to it once an
+// update shows it. The events are from the composers.
 (() => {
     // The memos that have yet to show an input, by ID, with the number of inputs
     // they have once they do.
     const awaited = new Map();
     const inputsOf = (id) => document.querySelectorAll(`#${CSS.escape(id)} [data-input]`);
-    document.addEventListener("submit", async (e) => {
-        const form = e.target;
-        if (!live || !(form instanceof HTMLFormElement) || !form.matches("[data-send]"))
-            return;
-        const field = form.querySelector("[data-key]");
-        if (!field)
-            return;
-        e.preventDefault();
-        const text = field.value;
-        const body = new FormData(form);
-        const memo = form.closest("[data-move]")?.id; // none when writing to the idea
-        field.value = ""; // right away, so that a second Enter does not send it again
-        if (memo && text.trim()) {
+    // memoOf returns the ID of the memo whose composer sent the event, if any.
+    const memoOf = (e) => (e.target instanceof Element ? e.target.closest("[data-memo]")?.id : undefined);
+    document.addEventListener("composer:sending", (e) => {
+        const memo = memoOf(e);
+        if (memo)
             awaited.set(memo, Math.max(awaited.get(memo) ?? 0, inputsOf(memo).length) + 1);
-        }
-        try {
-            // The server answers with a redirect to the page, which is not needed.
-            const res = await fetch(form.action, { method: "POST", body, redirect: "manual" });
-            if (res.type !== "opaqueredirect")
-                throw new Error(await res.text());
-        }
-        catch (err) {
-            if (memo) {
-                const count = (awaited.get(memo) ?? 0) - 1;
-                if (count > inputsOf(memo).length)
-                    awaited.set(memo, count);
-                else
-                    awaited.delete(memo);
-            }
-            // Give the text back, before what was typed since. A refresh may have
-            // replaced the field.
-            const key = CSS.escape(field.dataset.key ?? "");
-            const now = document.querySelector(`[data-key="${key}"]`);
-            if (now)
-                now.value = now.value ? `${text} ${now.value}` : text;
-            alert(`Your text was not sent.\n\n${err instanceof Error ? err.message : err}`);
-        }
+    });
+    document.addEventListener("composer:failed", (e) => {
+        const memo = memoOf(e);
+        if (!memo)
+            return;
+        const count = (awaited.get(memo) ?? 0) - 1;
+        if (count > inputsOf(memo).length)
+            awaited.set(memo, count);
+        else
+            awaited.delete(memo);
     });
     document.addEventListener("live:refreshed", () => {
         for (const [memo, count] of awaited) {
@@ -161,8 +183,16 @@ document.addEventListener("submit", (e) => {
                 continue;
             awaited.delete(memo);
             const last = inputs[inputs.length - 1];
-            if (last)
-                reveal(last);
+            if (!last)
+                continue;
+            reveal(last);
+            // Its images have no height until they are loaded. An update may replace
+            // the input by then, but keeps the images.
+            for (const img of last.querySelectorAll("img")) {
+                if (img.complete)
+                    continue;
+                img.addEventListener("load", () => reveal(img.closest("[data-input]") ?? last), { once: true });
+            }
         }
     });
     // reveal scrolls the memo, as little as needed, until the input is in view:
@@ -510,7 +540,7 @@ document.addEventListener("click", (e) => {
         // have the canvas show it once it is shrunk.
         const open = maximised();
         const link = e.target.closest('a[href^="#"]');
-        if (!open || !link || e.ctrlKey || e.metaKey || e.shiftKey)
+        if (!open || !link || typing(e) || e.ctrlKey || e.metaKey || e.shiftKey)
             return;
         const next = document.getElementById(link.hash.slice(1));
         if (!next?.matches("[data-move]") || next === open)
@@ -520,7 +550,7 @@ document.addEventListener("click", (e) => {
         next.toggleAttribute("data-maximised", true);
     });
     document.addEventListener("keydown", (e) => {
-        if (e.key !== "Escape" || e.isComposing)
+        if (e.key !== "Escape" || e.isComposing || typing(e))
             return;
         // Escape closes an open transcript first. Its listener runs after this one.
         if (document.getElementById("session-tip")?.hidden === false)

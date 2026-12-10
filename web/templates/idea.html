@@ -1,5 +1,6 @@
 {{/* idea: an idea's canvas of memos and its agents. Data: ideaPage.
-     Elements with data-live are swapped by static/live.js on updates. */}}
+     On updates, live.ts swaps the elements with data-live, updates the memo
+     cards around their forms, and takes over the attributes of the canvas. */}}
 {{define "idea"}}{{template "head" .Idea.Title}}
 <div class="flex h-full flex-col" data-events="/ideas/{{.Idea.ID}}/events">
   {{template "header" (nav .Ideas .Idea.ID)}}
@@ -8,17 +9,15 @@
   {{/* contain-layout: a maximised memo, which is fixed, fills this box. */}}
   <div class="relative min-h-0 flex-1 contain-layout">
   <main class="h-full overflow-auto">
-    <div id="canvas" data-live class="h-full">
+    <div id="canvas" {{if .Memos}}class="canvas" data-padding="{{.Padding}}" data-link-y="{{.LinkY}}" data-min-w="{{.MinWidth}}" data-min-h="{{.MinHeight}}" style="--canvas-w: {{.Width}}px; --canvas-h: {{.Height}}px; --card-h: {{.CardHeight}}px"{{else}}class="h-full"{{end}}>
+      <div id="backdrop" data-live {{if not .Memos}}class="h-full"{{end}}>
       {{if .Memos}}
-        <div class="canvas" data-padding="{{.Padding}}" data-link-y="{{.LinkY}}" data-min-w="{{.MinWidth}}" data-min-h="{{.MinHeight}}" style="--canvas-w: {{.Width}}px; --canvas-h: {{.Height}}px; --card-h: {{.CardHeight}}px">
-          <svg class="canvas-links" width="{{.Width}}" height="{{.Height}}">
-            {{range .Links}}
-              <path data-from="{{.From}}" data-to="{{.To}}" d="M {{.X1}} {{.Y1}} C {{.C1}} {{.Y1}}, {{.C2}} {{.Y2}}, {{.X2}} {{.Y2}}"
-                    class="fill-none stroke-stone-400" stroke-width="1.5" stroke-dasharray="4 4"/>
-            {{end}}
-          </svg>
-          {{range .Memos}}{{template "memo" .}}{{end}}
-        </div>
+        <svg class="canvas-links" width="{{.Width}}" height="{{.Height}}">
+          {{range .Links}}
+            <path data-from="{{.From}}" data-to="{{.To}}" d="M {{.X1}} {{.Y1}} C {{.C1}} {{.Y1}}, {{.C2}} {{.Y2}}, {{.X2}} {{.Y2}}"
+                  class="fill-none stroke-stone-400" stroke-width="1.5" stroke-dasharray="4 4"/>
+          {{end}}
+        </svg>
       {{else}}
         <div class="flex h-full min-h-96 flex-col items-center justify-center gap-3 p-8 text-center">
           {{if .Working}}
@@ -32,6 +31,8 @@
           {{end}}
         </div>
       {{end}}
+      </div>
+      {{range .Memos}}{{template "memo" .}}{{end}}
     </div>
   </main>
   <div id="canvas-tools" data-live class="absolute right-5 bottom-5 z-20 flex items-center gap-2">
@@ -52,5 +53,6 @@
 
   {{template "sessions" .}}
 </div>
-<script src="/static/live.js" defer></script>
+<script src="/static/quill/quill.js" defer></script>
+<script src="/static/live.js" type="module"></script>
 {{template "foot"}}{{end}}

@@ -5,9 +5,10 @@ thoughttree is for working on ideas together with agents. An idea grows as a gra
 ## Concepts
 
 - **Idea:** what is being worked on, for example "building a house". It consists of memos.
-- **Memo:** one linked part of an idea. It has content (text, a list, later pictures) and links to other memos.
+- **Memo:** one linked part of an idea. It has content (text, lists, images) and links to other memos.
 - **App:** the system of record. It stores ideas and memos, owns all agent sessions, serves the MCP server that agents use, and shows everything (memos, agents, their state) in the web UI. Only the app changes the idea, when agents ask it to through tool calls.
-- **Input:** a user message on a memo. Input is per memo for now; finer targets (an item in a list, a text selection) may come later.
+- **Input:** a user message on a memo or on the idea as a whole, written as rich text and kept as Markdown. Input is per memo for now; finer targets (an item in a list, a text selection) may come later.
+- **Image:** a picture that the user adds to an input. It belongs to the idea, and any Markdown in the idea (inputs, memos, prompts to agents) can refer to it.
 - **Control agent:** one long-lived agent per idea (the app has many ideas, so many control agents). It gets input and subagent results from the app, decides what to do, changes memos and delegates work, all through the app's tools.
 - **Subagent:** an agent that does one delegated piece of work in its own session. There are no fixed agent types: the control agent decides each subagent's task, prompt and tools when it spawns it. The control agent or the user can cancel a subagent.
 - **Agent record:** the app's entry for an agent: ID, role (control or subagent), session ID, task, status (running, idle, finished, cancelled, failed, suspended), the memo it concerns, its token usage, and the messages it still has to work on. For a subagent also the built-in tools it was given.
@@ -63,7 +64,7 @@ The token identifies the calling agent, so the app knows who made each call and 
 ### Tools by role
 
 - **Control agent:**
-  - Query: `get_idea`, `get_memo`, `search_memos`
+  - Query: `get_idea`, `get_memo`, `search_memos`, `get_image`
   - Memos: `create_memo`, `update_memo`, `link_memos`
   - Agents: `spawn_agent`, `send_to_agent`, `list_agents`, `cancel_agent`
   - Lifecycle: `finish_work`
@@ -112,14 +113,24 @@ Styles use Tailwind CSS, built with the standalone `tailwindcss` CLI (a single b
 - Repeated markup, such as a memo's frame, is a named template (`{{define "memo"}}`), so its class list lives in one place.
 - Memo content uses the typography plugin's `prose` class.
 - Layout that utilities express poorly, such as canvas transforms or positions set by script, goes in plain CSS in `input.css`.
+- The composers use Quill's own stylesheet (`static/quill/quill.bubble.css`), which is loaded before ours. Quill builds its elements itself, so the rules that fit them to our look are plain CSS in `input.css` too.
+- `@source not "./static"` keeps the CLI from taking words in the generated scripts and in Quill for classes.
 
 ### Script
 
-The browser script is TypeScript (`web/live.ts`, settings in `web/tsconfig.json`), compiled by the native `tsc` from TypeScript 7.0.2, with no npm or Node. `scripts/tsc` downloads the compiler from the npm registry to `.tools/` on its first run and checks it against a SHA-512 pinned in the script.
+The browser scripts are TypeScript (settings and the list of files in `web/tsconfig.json`), compiled by the native `tsc` from TypeScript 7.0.2, with no npm or Node. `scripts/tsc` downloads the compiler from the npm registry to `.tools/` on its first run and checks it against a SHA-512 pinned in the script.
 
-- A `go:generate` directive in the `web` package checks the types and writes `static/live.js`; on a type error it writes nothing and fails.
-- `static/live.js` is committed, so `go build` works without the compiler.
-- There is no bundler. Add one (esbuild) once the script needs a library or several files.
+- `markdown.ts`: turns what is in an editor into Markdown.
+- `composer.ts`: the composers, see [Composers](#composers). The new-idea page loads only this one, which imports `markdown.ts`.
+- `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts`.
+- `quill.d.ts`: types for the parts of Quill in use, written by hand.
+
+How they are built and loaded:
+
+- A `go:generate` directive in the `web` package checks the types and writes a `.js` file for each script to `static/`; on a type error it writes nothing and fails.
+- The `.js` files are committed, so `go build` works without the compiler.
+- There is no bundler: the scripts are native ES modules, which the browser loads by their imports.
+- The only library is the editor [Quill](https://quilljs.com) 2.0.3. Its prebuilt `quill.js` is committed unmodified in `static/quill` and loaded by a script tag of its own before the modules. The `README.md` there has its origin, its hash and the upgrade steps.
 
 Live updates and drag and drop use no library. Libraries for anything else, such as windowing, are not decided yet.
 
@@ -209,6 +220,7 @@ Decisions made for the first version. Where they differ from the sections above,
 <ideas>/<idea-id>/layout.json
 <ideas>/<idea-id>/unread.json
 <ideas>/<idea-id>/memos/<memo-id>.json
+<ideas>/<idea-id>/images/<image-id>.<png|jpeg|gif|webp>
 <ideas>/<idea-id>/agents/<agent-id>.json
 <ideas>/<idea-id>/transcripts/<agent-id>.jsonl
 ```
@@ -236,11 +248,16 @@ func (s *Store) MarkSeen(ideaID, memoID string, version int) (bool, error) // ke
 func (s *Store) LinkMemos(ideaID, a, b string) error                  // on both memos, idempotent
 func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) // memoID "" adds to the idea; sets ID, Time
 func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error)     // case-insensitive substring of title or content
+func (s *Store) AddImage(ideaID string, data []byte) (name string, err error) // ErrImageType or ErrImageSize if refused
+func (s *Store) Image(ideaID, name string) (Image, error)             // media type and data
 func (s *Store) Agents(ideaID string) ([]AgentRecord, error)          // oldest first
 func (s *Store) Agent(ideaID, agentID string) (AgentRecord, error)
 func (s *Store) SaveAgent(rec AgentRecord) (AgentRecord, error)       // sets ID and Created if empty, Updated always; returns the saved record
 func (s *Store) AppendTranscript(ideaID, agentID string, e TranscriptEntry) error
 func (s *Store) Transcript(ideaID, agentID string, offset int64) (entries []TranscriptEntry, next int64, err error)
+
+func CheckImage(data []byte) error // whether AddImage would refuse data
+func ImageTypes() []string         // the media types an image may have
 ```
 
 ### Memo versions
@@ -257,7 +274,7 @@ The user moves a memo by dragging its header; Escape cancels. The script moves t
 
 Dragging the grip in a memo's bottom right corner resizes it. This is the same gesture in `live.ts` with the same rules; only what it changes and where it is posted differ (`ResizeMemo`). Also, the canvas scrolls at an edge of the view only once the pointer has moved towards that edge: the grip is often near one to begin with, and the memo must not grow by itself.
 
-A button in a memo's header maximises it over the canvas, which stays visible around it; the button or Escape shrinks it again. Text keeps a readable width, while images may grow to the width of the memo. This is only in the browser and is gone after a reload.
+A button in a memo's header maximises it over the canvas, which stays visible around it; the button or Escape shrinks it again, but not Escape in an editor. Text keeps a readable width, while images may grow to the width of the memo. This is only in the browser and is gone after a reload.
 
 Dragging an empty part of the canvas pans it, as far as it scrolls.
 
@@ -271,11 +288,33 @@ A memo that an agent created, or whose title or text it changed, has a violet bo
 
 - The marks are stored per idea in `unread.json`, apart from the memos, because seeing a memo must not change its version. Memos from before there was this file count as seen.
 - A mark holds the memo's version after the change. The page sends the version it shows with the click, so a change that was not on the page yet stays unread.
-- `live.ts` removes the mark at once and leaves the memo exactly as the server will send it. Otherwise the refresh that follows would replace the canvas and undo what the click did, such as selecting a word.
+- `live.ts` removes the mark at once and leaves the memo exactly as the server will send it. Otherwise the refresh that follows would replace its header and undo what the click did there, such as selecting a word.
 
 ### Content
 
-Memo content is Markdown. `web` renders it with `goldmark` and sanitizes the HTML with `bluemonday` (UGC policy) before marking it `template.HTML`.
+Memo content and inputs are Markdown. `web` renders them with `goldmark` (GitHub flavoured) and sanitizes the HTML with `bluemonday` (UGC policy) before marking it `template.HTML`. An idea's title is the first line of text of its first input, without the markup, or "Image" if there is only an image.
+
+### Images
+
+Images are PNG, JPEG, GIF or WebP, at most 5 MB each and 10 per message. Markdown refers to them as `![alt](/ideas/<idea-id>/images/<name>)`. The same reference works in inputs, memos and prompts to agents.
+
+- Images are sent with the message, not before, so the new-idea page, where no idea exists yet, works like the others. A message is a multipart form. Each image is a file in it, whose field name is `attachment:` and 32 random hex digits; the Markdown in the field `text` refers to the image by that name. The app stores the images and replaces exactly these names by the URLs. As they are random, nothing that the user types is taken for one.
+- `store` goes by the content to tell the type, not by what the browser says. `app` checks all images before it stores anything, so a message with a bad one is refused as a whole.
+- `web` refuses requests of more than 55 MB and files that the text does not refer to. The templates pass the limits on to `composer.ts`, so they are defined only in Go.
+- Only names of the form that `AddImage` makes are accepted, so a name cannot lead out of the images folder. Images are served with their type and `X-Content-Type-Options: nosniff`.
+- Agents see an image by calling `get_image`, which returns it as MCP image content. A subagent needs the reference in its prompt; the system prompts say so.
+- Images are never deleted.
+
+### Composers
+
+The three places to write a message (the new-idea page, the bottom bar, each memo card) are the same Quill editor, made by `composer.ts` from the template `editor`.
+
+- **Formats:** bold, italic, inline code, code blocks, links, bullet and numbered lists with nesting, quotes and images. The editor drops everything else, also from pasted text. The toolbar appears when text is selected.
+- **Keys:** in the bar and the cards, Enter sends, and Shift+Enter makes a new line or list item. On the new-idea page, Enter makes a new line and Ctrl+Enter (or Cmd+Enter) sends.
+- **Size:** an editor grows with its text, up to 160 pixels in a card, and less in one that the user made low. The toolbar stays within the view of the canvas, and the cursor within the editor, at any zoom: Quill's own code for that only works at 100%, so `composer.ts` replaces it.
+- **Markdown:** `markdown.ts` converts the editor's document so that the server's renderer shows what was in the editor. It escapes typed text that would otherwise be Markdown. `markdown_test.go` has typical results.
+- **Images:** can be pasted, dropped or picked. The browser shrinks them to 1568 pixels on the longer edge, as Claude sees nothing more in larger ones. GIFs stay as they are, because they may be animated.
+- **Sending:** goes through `fetch`, without loading the page again, so the canvas, a maximised memo and other drafts stay as they are. If it fails, the draft stays and the reason is shown below it.
 
 ### Messages and concurrency
 
@@ -312,6 +351,7 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 | `get_idea` | — | title, idea inputs, memos (id, title, links) | all |
 | `get_memo` | `memo_id` | the memo (version, Markdown content, links, inputs) | all |
 | `search_memos` | `query` | matching memos (id, title) | all |
+| `get_image` | `name` (or the whole URL) | the image | all |
 | `create_memo` | `title`, `content`, `link_to` (memo IDs, optional) | `memo_id`, `version` | control |
 | `update_memo` | `memo_id`, `version`, `title` (optional), `content` (optional) | new `version`; refused if the memo changed since `version` | control |
 | `link_memos` | `a`, `b` | ok | control |
@@ -325,9 +365,14 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 
 ### Live updates
 
-`app` publishes an event per idea whenever a memo, its position or size, whether it was seen, an input or an agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; a small script (no library) re-fetches the page and swaps the canvas and the session bar if they changed.
+`app` publishes an event per idea whenever a memo, its position or size, whether it was seen, an input or an agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; `live.ts` fetches the page again and takes over what changed:
 
-The script also sends what the user writes to a memo or the idea, so that the page is not loaded again and the canvas stays where it is; the memo scrolls to the new input if it is out of view. If that fails, the text goes back into its field. Without the script, the forms work as plain ones.
+- Elements marked `data-live` (the link lines, the head and body of each memo card, the banner about suspended agents, the circles, graph and rings of the session bar, the buttons on the canvas) are replaced as a whole if they differ. They keep their scroll position, also that of elements marked `data-scroll` in them, and images that are already loaded.
+- Memo cards, marked `data-memo`, are matched by the memo's ID. An existing card gets its new position, size and border, and stays maximised if it was; new cards are added, and cards of memos that are gone are removed.
+- The composers are never replaced, so drafts, the cursor, the focus and undo survive. Anything that holds a composer must not be `data-live`.
+- While a memo is dragged or resized, updates wait.
+- Forms marked `data-stay` (the buttons in the banner about suspended agents) are sent through `fetch`, as loading the page again would lose the drafts. The update that follows shows what they did. If sending fails, the reason is shown in a dialog.
+- When the user has sent an input to a memo, the memo scrolls to it once an update shows it, if it is out of view. The canvas stays where it is.
 
 ### Sessions and transcripts
 
@@ -358,8 +403,10 @@ type Backend interface {
 	ContextBudget(role string) int                            // in tokens
 	Limits() agents.Limits                                    // of the user's account; empty if there are none
 	Calls(ideaID string) []agents.Call                        // the model calls of all agents that ended in the last hour
-	StartIdea(text string) (store.Idea, error)                // creates the idea and sends the text to a new control agent
-	Input(ideaID, memoID, target, text string) error          // memoID "" for idea-level input
+	// The text is Markdown and refers to the images by their keys, which the app replaces by URLs.
+	StartIdea(text string, images map[string][]byte) (store.Idea, error)                      // creates the idea and sends the text to a new control agent
+	Input(ideaID, memoID, target, text string, images map[string][]byte) error                // memoID "" for idea-level input
+	Image(ideaID, name string) (store.Image, error)
 	CancelAgent(ideaID, agentID string) error
 	ResumeAgents(ideaID, agentID string) error                // suspended agents; agentID "" for all
 	LeaveStopped(ideaID, agentID string) error                // likewise
@@ -375,11 +422,11 @@ type Backend interface {
 func Handler(b Backend) http.Handler
 ```
 
-Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
+Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
 
 ### Tests
 
-Tests do not call the real `claude`. `agents` tests use a fake `claude` (the test binary re-executed with an env var, printing canned JSON). `app` tests use a fake session starter behind a small interface.
+Tests do not call the real `claude`. `agents` tests use a fake `claude` (the test binary re-executed with an env var, printing canned JSON). `app` tests use a fake session starter behind a small interface. The browser scripts have no automated tests.
 
 ### Claude Code CLI behaviour (checked with claude 2.1.336)
 

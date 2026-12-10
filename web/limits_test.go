@@ -52,6 +52,7 @@ func TestLimitsInSessionBar(t *testing.T) {
 	}
 	body := get(t, Handler(b), "/ideas/i1").Body.String()
 	_, body, _ = strings.Cut(body, `id="limits"`)
+	body, _, _ = strings.Cut(body, "<form")
 	for _, want := range []string{
 		`stroke-dasharray="270 360" class="stroke-red-500"`,   // 5h: 100%
 		`stroke-dasharray="102 360" class="stroke-stone-500"`, // 7d: 38%

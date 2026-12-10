@@ -3,6 +3,7 @@ package agents
 import (
 	"bytes"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -239,6 +240,10 @@ func (p *streamParser) delta(line []byte) {
 	}
 }
 
+// imageSource is the text claude adds after an image in a tool result, to say
+// where it saved a copy.
+var imageSource = regexp.MustCompile(`^\[Image: source: [^\n]*\]$`)
+
 // resultText returns a tool result as text. claude gives it as a string or
 // as a list of blocks, of which only text blocks can be shown.
 func resultText(raw json.RawMessage) string {
@@ -254,7 +259,10 @@ func resultText(raw json.RawMessage) string {
 		return string(raw)
 	}
 	var parts []string
-	for _, b := range blocks {
+	for i, b := range blocks {
+		if i > 0 && blocks[i-1].Type == "image" && imageSource.MatchString(strings.TrimSpace(b.Text)) {
+			continue
+		}
 		if b.Type == "text" {
 			parts = append(parts, b.Text)
 		} else {

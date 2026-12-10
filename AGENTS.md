@@ -45,7 +45,9 @@ After changing `web/input.css` or the classes in `web/templates`, run `go genera
 
 ## Script
 
-The browser script is TypeScript in `web/live.ts`. After changing it, run `go generate ./web` and keep the rebuilt `web/static/live.js`; never edit that file by hand. Type errors make the command fail. It uses `scripts/tsc`, which downloads a pinned TypeScript compiler to `.tools/` on its first run. If the sandbox blocks that download, ask the maintainer to run `scripts/tsc --version` once outside it.
+The browser scripts are TypeScript: `web/live.ts`, `web/composer.ts` and `web/markdown.ts`. After changing them, run `go generate ./web` and keep the rebuilt `.js` files of the same names in `web/static`; never edit those by hand. A new file must be listed in `web/tsconfig.json`. Type errors make the command fail. It uses `scripts/tsc`, which downloads a pinned TypeScript compiler to `.tools/` on its first run. If the sandbox blocks that download, ask the maintainer to run `scripts/tsc --version` once outside it.
+
+`web/static/quill` holds the Quill editor, unmodified. Its `README.md` says where it is from and how to upgrade it.
 
 ## Commits
 
