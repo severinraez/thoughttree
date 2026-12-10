@@ -3,7 +3,7 @@
 // only through the Backend interface.
 package web
 
-//go:generate tailwindcss -i input.css -o static/app.css --minify
+//go:generate ../scripts/tailwindcss -i input.css -o static/app.css --minify
 
 import (
 	"embed"

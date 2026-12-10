@@ -99,12 +99,12 @@ The app renders the UI on the server with `html/template`. Templates and static 
 
 ### Styling
 
-Styles use Tailwind CSS, built with the standalone `tailwindcss` CLI (a single binary, no npm), version v4.3.5 from the GitHub releases, checked against the release's `sha256sums.txt`:
+Styles use Tailwind CSS, built with the standalone `tailwindcss` CLI (a single binary, no npm), version v4.3.5 from the GitHub releases, checked against the release's `sha256sums.txt`. `scripts/tailwindcss` downloads it to `.tools/` (not in git) on its first run and runs it from there:
 
 - A `go:generate` directive in the `web` package builds the stylesheet. The CLI scans the templates and writes only the classes they use:
 
   ```go
-  //go:generate tailwindcss -i input.css -o static/app.css --minify
+  //go:generate ../scripts/tailwindcss -i input.css -o static/app.css --minify
   ```
 
 - `static/app.css` is committed, so `go build` works without the CLI. Only people who change styles need it, and they run `go generate ./...` before building.

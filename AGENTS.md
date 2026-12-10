@@ -20,3 +20,7 @@ scripts/chrome --dump-dom http://localhost:8080/
 ```
 
 Read the screenshot to check it. The sandbox only lets Chrome reach localhost and the domains allowed in `nono/claude.json`.
+
+## Stylesheet
+
+After changing `web/input.css` or the classes in `web/templates`, run `go generate ./web` and keep the rebuilt `web/static/app.css`; never edit that file by hand. It uses `scripts/tailwindcss`, which downloads a pinned Tailwind CLI to `.tools/` on its first run. Inside nclaude that download is blocked: ask the maintainer to run `scripts/tailwindcss --help` once outside the sandbox (once per worktree).
