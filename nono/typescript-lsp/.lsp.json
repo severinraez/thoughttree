@@ -1,0 +1,9 @@
+{
+  "typescript": {
+    "command": "${CLAUDE_PLUGIN_ROOT}/../../scripts/tsc",
+    "args": ["--lsp", "--stdio"],
+    "extensionToLanguage": {
+      ".ts": "typescript"
+    }
+  }
+}

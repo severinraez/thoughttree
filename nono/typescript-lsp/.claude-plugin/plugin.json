@@ -1,0 +1,5 @@
+{
+  "name": "thoughttree-typescript-lsp",
+  "description": "TypeScript language server from the compiler pinned in scripts/tsc",
+  "version": "1.0.0"
+}

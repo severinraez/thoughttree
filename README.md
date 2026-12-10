@@ -1,0 +1,50 @@
+# thoughttree
+
+thoughttree is for working on ideas together with agents. An idea grows as a graph of linked memos, which you edit in a web UI. See [design.md](design.md) for how it works.
+
+## First-time setup
+
+The sandbox scripts (`nclaude`, `scripts/nagent`) need Linux: they rely on Landlock.
+
+### Run the app
+
+1. Install [Go](https://go.dev/dl/) 1.21 or newer. It downloads the version that `go.mod` asks for by itself.
+2. Install [Claude Code](https://claude.com/claude-code), then run `claude` once to log in.
+3. Install [nono](https://github.com/always-further/nono), the sandbox that agents run in.
+4. Start the app from the repository root and open <http://localhost:8080>:
+
+   ```sh
+   go run . -ideas ~/ideas
+   ```
+
+   `-ideas` is the directory the ideas are stored in. Keep it outside the directory subagents work in (`-workdir`, by default the current one). Agents in the sandbox can only reach the app on ports 8080-8089, so stay in that range when you change `-addr`.
+
+### Develop with nclaude
+
+`./nclaude` runs Claude Code in a sandbox scoped to this repository. On top of the steps above, do these once, outside the sandbox:
+
+1. Install the Go language server. Make sure `~/go/bin` is in your `PATH`. The check also creates gopls's cache directory, which the sandbox gives access to:
+
+   ```sh
+   go install golang.org/x/tools/gopls@latest
+   gopls check main.go
+   ```
+
+2. Enable it in Claude Code:
+
+   ```sh
+   claude plugin install gopls-lsp@claude-plugins-official
+   ```
+
+3. Download the pinned build tools to `.tools/`. The sandbox blocks these downloads. `.tools/` is not in git, so **repeat this in every new worktree**:
+
+   ```sh
+   scripts/tailwindcss --help
+   scripts/tsc --version
+   ```
+
+   `scripts/tsc` is also the TypeScript language server. `nclaude` sets that up itself, through the plugin in `nono/typescript-lsp`.
+
+4. Optional: install Google Chrome to `/opt/google/chrome` (where its Linux packages put it), so that agents can look at pages with `scripts/chrome`.
+
+Then start `./nclaude`. Arguments are passed on to `claude`.

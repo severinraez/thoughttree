@@ -14,7 +14,8 @@
       "$HOME/.cache/claude-cli-nodejs",
       "$HOME/.local/state/claude",
       "$HOME/.local/share/claude",
-      "$HOME/go/pkg/mod"
+      "$HOME/go/pkg/mod",
+      "$HOME/.cache/gopls"
     ],
     "read": [
       "/usr/libexec/gcc",

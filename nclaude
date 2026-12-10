@@ -39,4 +39,12 @@ mkdir -p -m 700 "$TMPDIR"
 args+=(--allow "$TMPDIR")
 
 cd "$repo"
-exec nono run "${args[@]}" -- claude "$@"
+
+# Put the toolchain go.mod selects first in PATH: a version manager's shim
+# (mise) cannot read its config in the sandbox, which breaks go and gopls.
+goroot=$(go env GOROOT)
+export PATH="$goroot/bin:$PATH"
+
+# The plugin runs scripts/tsc as the TypeScript language server. gopls comes
+# from the user's own gopls-lsp plugin.
+exec nono run "${args[@]}" -- claude --plugin-dir "$repo/nono/typescript-lsp" "$@"
