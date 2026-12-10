@@ -77,6 +77,7 @@ func (a *App) CreateMemo(c Caller, title, content string, linkTo []string) (stor
 	if err != nil {
 		return store.Memo{}, err
 	}
+	a.markUnread(c.IdeaID, m, true)
 	if err := a.place(c.IdeaID, m.ID, linkTo); err != nil {
 		return m, err
 	}
@@ -116,6 +117,7 @@ func (a *App) UpdateMemo(c Caller, memoID string, version int, title, content *s
 	if err != nil {
 		return store.Memo{}, err
 	}
+	old := m
 	m.Version = version // the store compares it with the stored version
 	if title != nil {
 		if strings.TrimSpace(*title) == "" {
@@ -128,6 +130,9 @@ func (a *App) UpdateMemo(c Caller, memoID string, version int, title, content *s
 	}
 	if m, err = a.st.UpdateMemo(c.IdeaID, m); err != nil {
 		return store.Memo{}, err
+	}
+	if m.Title != old.Title || m.Content != old.Content {
+		a.markUnread(c.IdeaID, m, false)
 	}
 	a.events.publish(c.IdeaID)
 	return m, nil

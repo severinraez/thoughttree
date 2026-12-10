@@ -27,6 +27,8 @@ type fakeBackend struct {
 	cancelled []string // "idea/agent"
 	moved     []string // "idea/memo/x,y"
 	resized   []string // "idea/memo/w,h"
+	unread    store.Unread
+	seen      []string // "idea/memo/version"
 	reset     []string // idea
 	started   []string
 	events    chan struct{}
@@ -100,6 +102,15 @@ func (f *fakeBackend) ResizeMemo(ideaID, memoID string, size store.Size) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.resized = append(f.resized, fmt.Sprintf("%s/%s/%d,%d", ideaID, memoID, size.W, size.H))
+	return nil
+}
+
+func (f *fakeBackend) Unread(ideaID string) (store.Unread, error) { return f.unread, nil }
+
+func (f *fakeBackend) SeeMemo(ideaID, memoID string, version int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.seen = append(f.seen, fmt.Sprintf("%s/%s/%d", ideaID, memoID, version))
 	return nil
 }
 

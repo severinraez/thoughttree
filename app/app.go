@@ -234,7 +234,7 @@ func (a *App) Close() {
 }
 
 // Subscribe returns a channel that receives a value whenever a memo, its
-// position, an input or an agent record of the idea changes, one of its agents
+// position, whether the user has seen it, an input or an agent record of the idea changes, one of its agents
 // finished a model call or the usage limits were read, and a function that ends
 // the subscription.
 func (a *App) Subscribe(ideaID string) (<-chan struct{}, func()) {

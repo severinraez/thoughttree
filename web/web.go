@@ -35,6 +35,7 @@ type Backend interface {
 	Idea(id string) (store.Idea, error)
 	Memos(ideaID string) ([]store.Memo, error)
 	Layout(ideaID string) (store.Layout, error)
+	Unread(ideaID string) (store.Unread, error) // the agents' changes the user has not seen
 	Agents(ideaID string) ([]store.AgentRecord, error)
 	ContextBudget(role string) int                   // in tokens
 	Limits() agents.Limits                           // of the user's account; empty if there are none
@@ -44,6 +45,7 @@ type Backend interface {
 	CancelAgent(ideaID, agentID string) error
 	MoveMemo(ideaID, memoID string, p store.Position) error
 	ResizeMemo(ideaID, memoID string, size store.Size) error
+	SeeMemo(ideaID, memoID string, version int) error
 	ResetLayout(ideaID string) error // drops all sizes and places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	// Transcript returns what happened in the agent's session from offset on,
@@ -72,6 +74,7 @@ type server struct {
 //	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text")
 //	POST /ideas/{id}/memos/{memo}/position move a memo (form fields "x", "y": pixels on the canvas)
 //	POST /ideas/{id}/memos/{memo}/size     resize a memo (form fields "w", "h": pixels on the canvas)
+//	POST /ideas/{id}/memos/{memo}/seen     mark a memo as seen (form field "version")
 //	POST /ideas/{id}/layout/reset          drop all sizes and place all memos automatically
 //	POST /ideas/{id}/agents/{agent}/cancel cancel an agent
 //	GET  /ideas/{id}/agents/{agent}/transcript server-sent events with the agent's transcript
@@ -97,6 +100,7 @@ func Handler(b Backend) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/inputs", s.input)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/position", s.move)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/size", s.resize)
+	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/seen", s.see)
 	mux.HandleFunc("POST /ideas/{id}/layout/reset", s.resetLayout)
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.cancel)
 	mux.HandleFunc("GET /ideas/{id}/agents/{agent}/transcript", s.transcript)
@@ -162,13 +166,18 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	unread, err := s.b.Unread(id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	agents, err := s.b.Agents(id)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	now := s.now()
-	p := buildIdeaPage(ideas, idea, memos, frames, agents, s.b.ContextBudget, now)
+	p := buildIdeaPage(ideas, idea, memos, frames, unread, agents, s.b.ContextBudget, now)
 	p.Limits = newLimitsView(s.b.Limits(), now)
 	p.Rate = newRateView(s.b.Calls(id), now)
 	s.render(w, "idea", p)
@@ -219,6 +228,21 @@ func (s *server) resize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.b.ResizeMemo(r.PathValue("id"), r.PathValue("memo"), store.Size{W: width, H: height}); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// see stores that the user has seen a memo at the version the page showed.
+// Like move, it answers without a page.
+func (s *server) see(w http.ResponseWriter, r *http.Request) {
+	version, err := strconv.Atoi(r.FormValue("version"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := s.b.SeeMemo(r.PathValue("id"), r.PathValue("memo"), version); err != nil {
 		s.fail(w, err)
 		return
 	}

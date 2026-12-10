@@ -207,6 +207,7 @@ Decisions made for the first version. Where they differ from the sections above,
 ```
 <ideas>/<idea-id>/idea.json
 <ideas>/<idea-id>/layout.json
+<ideas>/<idea-id>/unread.json
 <ideas>/<idea-id>/memos/<memo-id>.json
 <ideas>/<idea-id>/agents/<agent-id>.json
 <ideas>/<idea-id>/transcripts/<agent-id>.jsonl
@@ -229,6 +230,9 @@ func (s *Store) Layout(ideaID string) (Layout, error)                 // memo ID
 func (s *Store) SetPosition(ideaID, memoID string, p Position) error  // does not change the memo's version
 func (s *Store) SetSize(ideaID, memoID string, size Size) error       // neither does this
 func (s *Store) SetLayout(ideaID string, l Layout) error              // replaces all positions and sizes
+func (s *Store) Unread(ideaID string) (Unread, error)                 // memo ID → change by an agent the user has not seen
+func (s *Store) MarkUnread(ideaID string, m Memo, isNew bool) error   // does not change the memo's version
+func (s *Store) MarkSeen(ideaID, memoID string, version int) (bool, error) // keeps a later change unseen; reports whether anything changed
 func (s *Store) LinkMemos(ideaID, a, b string) error                  // on both memos, idempotent
 func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) // memoID "" adds to the idea; sets ID, Time
 func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error)     // case-insensitive substring of title or content
@@ -260,6 +264,14 @@ Dragging an empty part of the canvas pans it, as far as it scrolls.
 The canvas zooms from 25% to 200%, with the buttons next to "Reset layout" or with Ctrl and the wheel (or a pinch on a touchpad) around the pointer; "Reset zoom" goes back to 100%. Only the canvas zooms, with the CSS property `zoom`, not the bars. Stored positions do not depend on it. The level is a matter of the browser: `live.ts` keeps it in `localStorage` for each idea.
 
 A link's curve is computed in two places: in `view.go` for the page and in `live.ts` while a memo is dragged or resized. Change both together.
+
+### Unread memos
+
+A memo that an agent created, or whose title or text it changed, has a violet border and says "new" or "updated 3 min ago" in its header until the user has seen it. Seeing means clicking: anywhere on the memo, also on a button or link in it. Dragging or resizing is no click, and a memo that is merely visible or maximised stays unread. Links, the user's inputs and updates that change nothing do not mark a memo.
+
+- The marks are stored per idea in `unread.json`, apart from the memos, because seeing a memo must not change its version. Memos from before there was this file count as seen.
+- A mark holds the memo's version after the change. The page sends the version it shows with the click, so a change that was not on the page yet stays unread.
+- `live.ts` removes the mark at once and leaves the memo exactly as the server will send it. Otherwise the refresh that follows would replace the canvas and undo what the click did, such as selecting a word.
 
 ### Content
 
@@ -300,7 +312,7 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 
 ### Live updates
 
-`app` publishes an event per idea whenever a memo, its position or size, an input or an agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; a small script (no library) re-fetches the page and swaps the canvas and the session bar if they changed.
+`app` publishes an event per idea whenever a memo, its position or size, whether it was seen, an input or an agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; a small script (no library) re-fetches the page and swaps the canvas and the session bar if they changed.
 
 ### Sessions and transcripts
 
@@ -326,6 +338,7 @@ type Backend interface {
 	Idea(id string) (store.Idea, error)
 	Memos(ideaID string) ([]store.Memo, error)
 	Layout(ideaID string) (store.Layout, error)
+	Unread(ideaID string) (store.Unread, error)              // the agents' changes the user has not seen
 	Agents(ideaID string) ([]store.AgentRecord, error)
 	ContextBudget(role string) int                            // in tokens
 	Limits() agents.Limits                                    // of the user's account; empty if there are none
@@ -335,6 +348,7 @@ type Backend interface {
 	CancelAgent(ideaID, agentID string) error
 	MoveMemo(ideaID, memoID string, p store.Position) error
 	ResizeMemo(ideaID, memoID string, size store.Size) error
+	SeeMemo(ideaID, memoID string, version int) error
 	ResetLayout(ideaID string) error                          // drops all sizes and places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	Transcript(ideaID, agentID string, offset int64) (entries []store.TranscriptEntry, partial *store.TranscriptEntry, next int64, err error)
@@ -343,7 +357,7 @@ type Backend interface {
 func Handler(b Backend) http.Handler
 ```
 
-Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
+Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
 
 ### Tests
 

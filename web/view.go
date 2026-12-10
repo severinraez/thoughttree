@@ -54,8 +54,23 @@ type memoView struct {
 	W       int // width in pixels
 	H       int // height in pixels; 0 if it follows from the content
 	Inputs  []inputView
-	Working bool // an agent is running on this memo
+	Working bool        // an agent is running on this memo
+	Unread  *unreadView // nil if the user has seen the memo
 	Links   []memoRef
+}
+
+// unreadView marks a memo an agent created or changed since the user saw it.
+type unreadView struct {
+	Version int    // the memo's version after the change
+	Label   string // for example "updated 2 min ago"
+}
+
+func newUnreadView(c store.Change, now time.Time) *unreadView {
+	v := &unreadView{Version: c.Version, Label: "new"}
+	if !c.New {
+		v.Label = "updated " + ago(now, c.Time)
+	}
+	return v
 }
 
 // memoRef names another memo, for link chips and agents.
@@ -138,7 +153,7 @@ const (
 	canvasPadding = 40
 )
 
-func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, frames store.Layout, agents []store.AgentRecord, budget func(role string) int, now time.Time) ideaPage {
+func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, frames store.Layout, unread store.Unread, agents []store.AgentRecord, budget func(role string) int, now time.Time) ideaPage {
 	p := ideaPage{
 		Ideas:      ideas,
 		Idea:       idea,
@@ -186,6 +201,9 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 			Content: renderMarkdown(m.Content),
 			Inputs:  inputViews(m.Inputs, now),
 			Working: working[m.ID],
+		}
+		if c, ok := unread[m.ID]; ok {
+			v.Unread = newUnreadView(c, now)
 		}
 		for _, id := range m.Links {
 			other, ok := byID[id]

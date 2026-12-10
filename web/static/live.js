@@ -216,6 +216,9 @@ const zoom = (() => {
         view.toggleAttribute("data-panning", false);
     });
 })();
+// dragged reports whether the last press on the page became a drag of a memo.
+// The browser sends a click after one too.
+let dragged = false;
 // Dragging a memo by its header moves it, dragging the grip in its corner
 // resizes it. The server stores the result when the memo is dropped; if that
 // fails or the drag is cancelled, the next refresh puts the memo back.
@@ -236,6 +239,7 @@ const zoom = (() => {
             return;
         const at = memo.getBoundingClientRect();
         memo.setPointerCapture(e.pointerId);
+        dragged = true;
         memo.toggleAttribute(resize ? "data-resizing" : "data-dragging", true);
         drag = {
             pointer: e.pointerId,
@@ -353,6 +357,8 @@ const zoom = (() => {
         }
     }
     document.addEventListener("pointerdown", (e) => {
+        if (!drag)
+            dragged = false;
         if (drag || !e.isPrimary || e.button !== 0 || !(e.target instanceof Element))
             return;
         const handle = e.target.closest("[data-drag], [data-grip]");
@@ -388,6 +394,28 @@ const zoom = (() => {
     // The wheel scrolls during a drag too. Scroll events do not bubble.
     document.addEventListener("scroll", () => drag && move(drag), true);
 })();
+// A click anywhere on an unread memo marks it as seen, at the version the page
+// shows. Dragging it does not.
+document.addEventListener("click", (e) => {
+    const memo = e.target instanceof Element ? e.target.closest("[data-unread]") : null;
+    if (!memo || (dragged && e.detail > 0))
+        return; // detail is 0 for a click with a key
+    const version = memo.dataset.unread ?? "";
+    // Leave the memo exactly as the server will send it. Otherwise the next
+    // refresh would replace it and undo what the click did, such as selecting
+    // a word.
+    memo.removeAttribute("data-unread");
+    const mark = memo.querySelector("[data-unread-mark]");
+    const header = mark?.parentElement;
+    mark?.remove();
+    header?.normalize();
+    // If this fails, the next refresh shows the mark again.
+    fetch(memo.dataset.see ?? "", {
+        method: "POST",
+        body: new URLSearchParams({ version }),
+        keepalive: true, // the click may have been on a link
+    }).catch(() => { });
+});
 // Maximising a memo with the button in its header, until the button or Escape
 // shrinks it again. The state is the memo's data-maximised; input.css does the
 // rest.
