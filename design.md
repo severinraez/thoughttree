@@ -10,7 +10,7 @@ thoughttree is for working on ideas together with agents. An idea grows as a gra
 - **Input:** a user message on a memo. Input is per memo for now; finer targets (an item in a list, a text selection) may come later.
 - **Control agent:** one long-lived agent per idea (the app has many ideas, so many control agents). It gets input and subagent results from the app, decides what to do, changes memos and delegates work, all through the app's tools.
 - **Subagent:** an agent that does one delegated piece of work in its own session. There are no fixed agent types: the control agent decides each subagent's task, prompt and tools when it spawns it. The control agent or the user can cancel a subagent.
-- **Agent record:** the app's entry for an agent: ID, role (control or subagent), session ID, task, status (running, idle, finished), the memo it concerns, and its token usage.
+- **Agent record:** the app's entry for an agent: ID, role (control or subagent), session ID, task, status (running, idle, finished), the memo it concerns, and its token usage. For a subagent also the built-in tools it was given.
 
 ## Use cases
 
@@ -276,6 +276,7 @@ Memo content is Markdown. `web` renders it with `goldmark` and sanitizes the HTM
 - An agent is `running` from the moment a message is queued for it until its mailbox is empty. Only running agents can be cancelled (`AgentRecord.Cancellable`).
 - Cancel: cancels the context of the agent's running call (SIGINT) and drops its queued messages; status `cancelled`.
 - On start, records left `running` by a previous process become `idle`. The control agent's session ID is kept, so it resumes. Mailboxes are in memory only.
+- A subagent's built-in tools are stored in its record (`tools`) when it is spawned, so it has the same ones after a restart. On start, stored tools that a subagent may not get are dropped and logged, so an edited record grants no more than `spawn_agent` does. Records from before tools were stored have no `tools` field, unlike those of agents spawned without tools, which have an empty list. Such agents are still shown, but `send_to_agent` refuses to continue them and tells the control agent to spawn a new one: running them without tools would only fail later and look like a setting, and their tools cannot be guessed.
 
 ### MCP
 

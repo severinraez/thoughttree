@@ -82,7 +82,10 @@ const (
 	StatusFailed    = "failed"    // the last call failed; see Error
 )
 
-// AgentRecord is the app's entry for an agent.
+// AgentRecord is the app's entry for an agent. Tools are the built-in tools a
+// subagent was given when it was spawned: empty if it got none, nil if they
+// are unknown because the record was stored before Tools existed. A control
+// agent has none, and Tools is nil.
 type AgentRecord struct {
 	ID        string    `json:"id"`
 	IdeaID    string    `json:"idea_id"`
@@ -91,6 +94,7 @@ type AgentRecord struct {
 	Task      string    `json:"task"`
 	Status    string    `json:"status"`
 	MemoID    string    `json:"memo_id,omitempty"` // the memo it concerns, if any
+	Tools     []string  `json:"tools,omitzero"`    // omitzero, unlike omitempty, keeps an empty list
 	Tokens    int       `json:"tokens"`            // total tokens over all exchanges
 	Context   int       `json:"context"`           // context size after the last exchange
 	CostUSD   float64   `json:"cost_usd"`

@@ -373,7 +373,7 @@ func TestQueuedAgentIsCancellable(t *testing.T) {
 
 	a.mu.Lock() // keeps the mailbox from picking up the message
 	defer a.mu.Unlock()
-	ag, err := a.newAgentLocked(store.AgentRecord{IdeaID: idea.ID, Role: store.RoleSubagent, Task: "t"}, nil)
+	ag, err := a.newAgentLocked(store.AgentRecord{IdeaID: idea.ID, Role: store.RoleSubagent, Task: "t"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -637,6 +637,124 @@ func TestRestartResumesControlAgent(t *testing.T) {
 		t.Errorf("turn after restart: %+v", tr)
 	}
 	tr.answer("ok")
+}
+
+// spawnAndClose runs a subagent with the given tools to its result in an app
+// on st and closes the app. It returns the IDs of the idea and the subagent.
+func spawnAndClose(t *testing.T, st *store.Store, tools []string) (ideaID, agentID string) {
+	t.Helper()
+	a, f := newApp(t, Options{Store: st})
+	idea, err := a.StartIdea("idea")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	agentID, err = a.SpawnAgent(ctl.caller(t, a), Spawn{Task: "t", Prompt: "p", Tools: tools})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl.answer("ok")
+	f.next(t).answer("done")
+	f.next(t).answer("ok") // the result reaches the control agent
+	a.Close()
+	return idea.ID, agentID
+}
+
+// restartedControl opens an app on st and returns its control agent's turn on
+// a new input.
+func restartedControl(t *testing.T, st *store.Store, ideaID string) (*App, *fakeStarter, turn) {
+	t.Helper()
+	a, f := newApp(t, Options{Store: st})
+	if err := a.Input(ideaID, "", "", "more"); err != nil {
+		t.Fatal(err)
+	}
+	return a, f, f.next(t)
+}
+
+func TestRestartKeepsSubagentTools(t *testing.T) {
+	for _, tools := range [][]string{{"Read", "Bash"}, nil} {
+		t.Run(fmt.Sprint(tools), func(t *testing.T) {
+			st, err := store.Open(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			ideaID, id := spawnAndClose(t, st, tools)
+			a, f, ctl := restartedControl(t, st, ideaID)
+			if err := a.SendToAgent(ctl.caller(t, a), id, "go on"); err != nil {
+				t.Fatal(err)
+			}
+			ctl.answer("ok")
+			sub := f.next(t)
+			if sub.isNew || sub.prompt != "go on" {
+				t.Errorf("subagent turn: new=%v prompt=%q", sub.isNew, sub.prompt)
+			}
+			if !slices.Equal(sub.cfg.Tools, tools) || !slices.Equal(sub.cfg.AllowedTools, append(slices.Clone(tools), queryTools...)) {
+				t.Errorf("after restart: tools %v, allowed %v; want tools %v", sub.cfg.Tools, sub.cfg.AllowedTools, tools)
+			}
+		})
+	}
+}
+
+// A record changed on disk grants no tools that spawning would refuse, and a
+// control agent none at all.
+func TestRestartDropsForbiddenTools(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ideaID, id := spawnAndClose(t, st, []string{"Read"})
+	recs, err := st.Agents(ideaID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rec := range recs {
+		rec.Tools = []string{"Agent", "Read", "default", "Read,Agent"}
+		if _, err := st.SaveAgent(rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, f, ctl := restartedControl(t, st, ideaID)
+	if len(ctl.cfg.Tools) != 0 || !slices.Equal(ctl.cfg.AllowedTools, []string{controlAllowed}) {
+		t.Errorf("control agent: tools %v, allowed %v", ctl.cfg.Tools, ctl.cfg.AllowedTools)
+	}
+	if err := a.SendToAgent(ctl.caller(t, a), id, "go on"); err != nil {
+		t.Fatal(err)
+	}
+	ctl.answer("ok")
+	sub := f.next(t)
+	if !slices.Equal(sub.cfg.Tools, []string{"Read"}) || !slices.Equal(sub.cfg.AllowedTools, append([]string{"Read"}, queryTools...)) {
+		t.Errorf("subagent: tools %v, allowed %v; want only Read", sub.cfg.Tools, sub.cfg.AllowedTools)
+	}
+}
+
+// Subagents from before tools were stored are listed but not continued.
+func TestRestartWithUnknownTools(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ideaID, id := spawnAndClose(t, st, []string{"Read"})
+	rec, err := st.Agent(ideaID, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.Tools = nil
+	if _, err := st.SaveAgent(rec); err != nil {
+		t.Fatal(err)
+	}
+	a, _, ctl := restartedControl(t, st, ideaID)
+	c := ctl.caller(t, a)
+	err = a.SendToAgent(c, id, "go on")
+	if err == nil || !strings.Contains(err.Error(), "spawn_agent") {
+		t.Errorf("SendToAgent = %v; want an error that points to spawn_agent", err)
+	}
+	if recs, err := a.ListAgents(c); err != nil || len(recs) != 2 {
+		t.Errorf("ListAgents = %+v, %v; want both agents", recs, err)
+	}
+	if rec := agentStatus(t, a, ideaID, id); rec.Status != store.StatusFinished || rec.Result != "done" {
+		t.Errorf("record after refusal = %+v", rec)
+	}
+	ctl.answer("ok")
 }
 
 // While a turn runs, the context size follows the session's events. It is

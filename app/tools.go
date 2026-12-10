@@ -166,7 +166,7 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 	if strings.TrimSpace(s.Task) == "" || strings.TrimSpace(s.Prompt) == "" {
 		return "", errors.New("task and prompt are required")
 	}
-	var tools []string
+	tools := []string{} // not nil, which would mean unknown
 	for _, t := range s.Tools {
 		if !slices.Contains(SubagentTools, t) {
 			return "", fmt.Errorf("tool %q is not allowed; choose from %s", t, strings.Join(SubagentTools, ", "))
@@ -194,7 +194,8 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 		Role:   store.RoleSubagent,
 		Task:   s.Task,
 		MemoID: s.MemoID,
-	}, tools)
+		Tools:  tools,
+	})
 	if err != nil {
 		return "", err
 	}
@@ -220,7 +221,9 @@ func (a *App) checkLimitLocked() error {
 
 // SendToAgent queues a message to one of the caller's subagents, continuing
 // its session. It returns at once; the answer is queued to the control
-// agent. Starting an agent that is not running counts against the limit.
+// agent. Starting an agent that is not running counts against the limit. An
+// agent whose tools are unknown is refused: it would run without the tools its
+// task needs.
 func (a *App) SendToAgent(c Caller, agentID, text string) error {
 	if err := requireControl(c); err != nil {
 		return err
@@ -236,6 +239,9 @@ func (a *App) SendToAgent(c Caller, agentID, text string) error {
 	}
 	if ag.rec.Role != store.RoleSubagent {
 		return fmt.Errorf("agent %s is not a subagent", agentID)
+	}
+	if ag.rec.Tools == nil {
+		return fmt.Errorf("agent %s cannot be continued: it was started by an older version of the app, which did not store which built-in tools it was given. Start a new agent with spawn_agent instead, and put what it needs to know into the prompt", agentID)
 	}
 	if !ag.active {
 		if err := a.checkLimitLocked(); err != nil {

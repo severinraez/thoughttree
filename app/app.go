@@ -195,9 +195,16 @@ func (a *App) restore() error {
 					return fmt.Errorf("app: restore agent %s: %w", rec.ID, err)
 				}
 			}
-			// The tools a subagent was spawned with are not stored, so a
-			// restored subagent has only the query tools.
-			ag, err := a.register(rec, nil)
+			// A record must not grant more than spawning does. Nil stays
+			// nil: the tools are unknown.
+			rec.Tools = slices.DeleteFunc(rec.Tools, func(t string) bool {
+				if slices.Contains(SubagentTools, t) {
+					return false
+				}
+				log.Printf("app: restore agent %s: dropped tool %q, which is not allowed", rec.ID, t)
+				return true
+			})
+			ag, err := a.register(rec)
 			if err != nil {
 				return err
 			}
@@ -394,10 +401,10 @@ func (a *App) lookupLocked(ideaID, agentID string) (*agent, error) {
 }
 
 // register adds an agent for rec, which must have an ID, with a new token
-// and its configuration. tools are a subagent's built-in tools.
-func (a *App) register(rec store.AgentRecord, tools []string) (*agent, error) {
+// and its configuration.
+func (a *App) register(rec store.AgentRecord) (*agent, error) {
 	token := rand.Text()
-	cfg, err := a.config(rec.Role, token, tools)
+	cfg, err := a.config(rec.Role, token, rec.Tools)
 	if err != nil {
 		return nil, err
 	}
@@ -418,7 +425,8 @@ func (a *App) register(rec store.AgentRecord, tools []string) (*agent, error) {
 	return ag, nil
 }
 
-// config builds the session settings of an agent.
+// config builds the session settings of an agent. tools are a subagent's
+// built-in tools; a control agent gets none.
 func (a *App) config(role, token string, tools []string) (agents.Config, error) {
 	mcp, err := json.Marshal(map[string]any{
 		"mcpServers": map[string]any{
@@ -476,13 +484,13 @@ func (a *App) saveLocked(ag *agent) {
 }
 
 // newAgentLocked creates, stores and registers an agent.
-func (a *App) newAgentLocked(rec store.AgentRecord, tools []string) (*agent, error) {
+func (a *App) newAgentLocked(rec store.AgentRecord) (*agent, error) {
 	rec.Status = store.StatusIdle
 	rec, err := a.st.SaveAgent(rec)
 	if err != nil {
 		return nil, fmt.Errorf("app: create agent: %w", err)
 	}
-	ag, err := a.register(rec, tools)
+	ag, err := a.register(rec)
 	if err != nil {
 		return nil, err
 	}
@@ -496,7 +504,7 @@ func (a *App) toControlLocked(ideaID, text string) error {
 	ag := a.control[ideaID]
 	if ag == nil || ag.retired {
 		var err error
-		ag, err = a.newAgentLocked(store.AgentRecord{IdeaID: ideaID, Role: store.RoleControl, Task: "control"}, nil)
+		ag, err = a.newAgentLocked(store.AgentRecord{IdeaID: ideaID, Role: store.RoleControl, Task: "control"})
 		if err != nil {
 			return err
 		}

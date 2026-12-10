@@ -7,7 +7,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -480,6 +482,33 @@ func TestAgents(t *testing.T) {
 	}
 	if len(recs) != 2 || recs[0].ID != ctl.ID || recs[1].ID != sub.ID {
 		t.Errorf("Agents = %+v", recs)
+	}
+}
+
+// An agent spawned without tools differs from one whose record was stored
+// before tools were.
+func TestAgentTools(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	for _, tools := range [][]string{nil, {}, {"Read", "Bash"}} {
+		rec, err := s.SaveAgent(AgentRecord{IdeaID: idea.ID, Role: RoleSubagent, Tools: tools})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(filepath.Join(s.ideaDir(idea.ID), "agents", rec.ID+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if has := strings.Contains(string(data), `"tools"`); has != (tools != nil) {
+			t.Errorf("tools %#v: stored field = %v", tools, has)
+		}
+		got, err := s.Agent(idea.ID, rec.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got.Tools, tools) {
+			t.Errorf("tools %#v came back as %#v", tools, got.Tools)
+		}
 	}
 }
 
