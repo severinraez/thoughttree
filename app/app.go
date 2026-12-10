@@ -103,35 +103,23 @@ type App struct {
 // agent is the app's in-memory state of one agent. All fields are guarded
 // by App.mu.
 type agent struct {
-	rec    store.AgentRecord
-	token  string
-	cfg    agents.Config
-	sess   Session
-	prefix string // put before the first prompt of a new session
+	rec   store.AgentRecord // its Queue is the agent's mailbox
+	token string
+	cfg   agents.Config
+	sess  Session
 
-	queue      []message
 	active     bool               // a mailbox goroutine is running for it
 	cancelCall context.CancelFunc // cancels the running turn
+	cancelled  bool               // the running turn was cancelled, not cut off by Close
 
-	finishRequested bool // control: "finish work" was queued
-	retired         bool // control: finished work; a successor takes over
+	finishRequested bool   // control: "finish work" was queued
+	retired         bool   // control: finished work; a successor takes over
+	toldSuspended   string // control: the suspended subagents it was told about
 }
 
-type messageKind int
-
-const (
-	msgPlain messageKind = iota
-	msgFinishWork
-)
-
-// message is one entry in an agent's mailbox.
-type message struct {
-	kind messageKind
-	text string
-}
-
-// New returns an App using opts. Agent records left running by a previous
-// process become idle; their sessions are resumed when they get a message.
+// New returns an App using opts. Agents that a previous process left with
+// unfinished work are suspended until the user resumes them or leaves them
+// stopped.
 func New(opts Options) (*App, error) {
 	if opts.Store == nil {
 		return nil, errors.New("app: no store")
@@ -181,6 +169,7 @@ func (a *App) restore() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, idea := range ideas {
+		var orphaned []store.Message // a retired control agent did not get to hand these over
 		if err := a.restoreLayout(idea.ID); err != nil {
 			return fmt.Errorf("app: restore layout of idea %s: %w", idea.ID, err)
 		}
@@ -189,12 +178,6 @@ func (a *App) restore() error {
 			return fmt.Errorf("app: restore agents of idea %s: %w", idea.ID, err)
 		}
 		for _, rec := range recs {
-			if rec.Status == store.StatusRunning {
-				rec.Status = store.StatusIdle
-				if rec, err = a.st.SaveAgent(rec); err != nil {
-					return fmt.Errorf("app: restore agent %s: %w", rec.ID, err)
-				}
-			}
 			// A record must not grant more than spawning does. Nil stays
 			// nil: the tools are unknown.
 			rec.Tools = slices.DeleteFunc(rec.Tools, func(t string) bool {
@@ -214,17 +197,26 @@ func (a *App) restore() error {
 					ag.retired = true
 					delete(a.control, idea.ID)
 					a.summaries[idea.ID] = rec.Result
+					orphaned = append(orphaned, rec.Queue...)
 				} else {
 					a.control[idea.ID] = ag
 				}
+			}
+			if rec.Status == store.StatusRunning || rec.Status == store.StatusSuspended {
+				a.restoreSuspendedLocked(ag)
+			}
+		}
+		if len(orphaned) > 0 {
+			if err := a.adoptLocked(idea.ID, orphaned); err != nil {
+				return err
 			}
 		}
 	}
 	return nil
 }
 
-// Close cancels all running turns and waits for the mailboxes to stop.
-// Agents that were running become idle, so they resume after a restart.
+// Close cuts off all running turns and waits for the mailboxes to stop. Agents
+// that have unfinished work then, or get a message later, are suspended.
 func (a *App) Close() {
 	a.mu.Lock()
 	a.closed = true
@@ -353,7 +345,14 @@ func (a *App) Input(ideaID, memoID, target, text string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.events.publish(ideaID)
-	return a.toControlLocked(ideaID, header+"\n"+text)
+	if err := a.toControlLocked(ideaID, header+"\n"+text); err != nil {
+		return err
+	}
+	// The user wants an answer, so this resumes a suspended control agent.
+	if ctl := a.control[ideaID]; ctl.rec.Status == store.StatusSuspended && !a.closed {
+		a.startLocked(ctl)
+	}
+	return nil
 }
 
 // CancelAgent stops an agent for the user: it interrupts the running turn
@@ -381,8 +380,9 @@ func (a *App) cancelLocked(ag *agent) bool {
 	if !ag.rec.Cancellable() {
 		return false
 	}
-	ag.queue = nil
+	ag.rec.Current, ag.rec.Queue = nil, nil
 	if ag.cancelCall != nil {
+		ag.cancelled = true
 		ag.cancelCall()
 	}
 	ag.rec.Status = store.StatusCancelled
@@ -415,6 +415,8 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 			a.setContext(ag, e.Context)
 		case agents.EventCall:
 			a.addCall(rec.IdeaID, *e.Call)
+		case agents.EventSession:
+			a.setSession(ag, e.Session)
 		default:
 			a.transcripts.event(rec.IdeaID, rec.ID, e)
 		}
@@ -471,6 +473,18 @@ func (a *App) setContext(ag *agent, context int) {
 	a.events.publish(ag.rec.IdeaID)
 }
 
+// setSession notes the ID of ag's session as soon as claude reports it, so that
+// the session can be resumed if the app dies during the first turn.
+func (a *App) setSession(ag *agent, id string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if ag.rec.SessionID == id {
+		return
+	}
+	ag.rec.SessionID = id
+	a.saveLocked(ag)
+}
+
 // saveLocked stores ag's record and publishes the change. A failed save is
 // logged: the in-memory state stays authoritative for this process.
 func (a *App) saveLocked(ag *agent) {
@@ -499,39 +513,50 @@ func (a *App) newAgentLocked(rec store.AgentRecord) (*agent, error) {
 }
 
 // toControlLocked queues a message to the idea's control agent, creating
-// one if there is none.
+// one if there is none. A suspended one does not start.
 func (a *App) toControlLocked(ideaID, text string) error {
 	ag := a.control[ideaID]
 	if ag == nil || ag.retired {
 		var err error
-		ag, err = a.newAgentLocked(store.AgentRecord{IdeaID: ideaID, Role: store.RoleControl, Task: "control"})
-		if err != nil {
-			return err
-		}
+		rec := store.AgentRecord{IdeaID: ideaID, Role: store.RoleControl, Task: "control"}
 		if summary, ok := a.summaries[ideaID]; ok {
-			ag.prefix = continuePrompt(summary)
+			rec.Note = continuePrompt(summary)
+		}
+		if ag, err = a.newAgentLocked(rec); err != nil {
+			return err
 		}
 		a.control[ideaID] = ag
 	}
-	a.enqueueLocked(ag, message{text: text})
+	a.enqueueLocked(ag, store.Message{Text: text})
 	return nil
 }
 
-// enqueueLocked adds msg to ag's mailbox, marks ag running, and starts the
-// mailbox goroutine if it is not running.
-func (a *App) enqueueLocked(ag *agent, msg message) {
-	if a.closed {
-		return
-	}
-	if msg.kind == msgFinishWork {
-		ag.queue = append([]message{msg}, ag.queue...)
+// enqueueLocked adds msg to ag's mailbox and has ag work on it, unless ag is
+// suspended or the app is closed: then the message waits.
+func (a *App) enqueueLocked(ag *agent, msg store.Message) {
+	if msg.FinishWork {
+		ag.rec.Queue = append([]store.Message{msg}, ag.rec.Queue...)
 	} else {
-		ag.queue = append(ag.queue, msg)
+		ag.rec.Queue = append(ag.rec.Queue, msg)
 	}
-	if ag.rec.Status != store.StatusRunning {
-		ag.rec.Status = store.StatusRunning
+	switch {
+	case ag.rec.Status == store.StatusSuspended:
 		a.saveLocked(ag)
+	case a.closed:
+		if !ag.active { // otherwise the mailbox does it when it stops
+			ag.rec.Status = store.StatusSuspended
+		}
+		a.saveLocked(ag)
+	default:
+		a.startLocked(ag)
 	}
+}
+
+// startLocked marks ag running and starts the mailbox goroutine if it is not
+// running. The app must not be closed.
+func (a *App) startLocked(ag *agent) {
+	ag.rec.Status = store.StatusRunning
+	a.saveLocked(ag)
 	if !ag.active {
 		ag.active = true
 		a.wg.Add(1)
@@ -540,7 +565,7 @@ func (a *App) enqueueLocked(ag *agent, msg message) {
 }
 
 // mailbox delivers ag's queued messages one turn at a time and returns when
-// the queue is empty.
+// the queue is empty or the app is closed. What is left then suspends ag.
 func (a *App) mailbox(ag *agent) {
 	defer a.wg.Done()
 	// The lock is released only during a turn, so between two turns nobody
@@ -548,25 +573,30 @@ func (a *App) mailbox(ag *agent) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for {
-		if len(ag.queue) == 0 || ag.retired || a.ctx.Err() != nil {
+		if len(ag.rec.Queue) == 0 || ag.retired || a.closed {
 			ag.active = false
+			if len(ag.rec.Queue) > 0 && !ag.retired && ag.rec.Status != store.StatusSuspended {
+				ag.rec.Status = store.StatusSuspended
+				a.saveLocked(ag)
+			}
+			if ag.rec.Role == store.RoleSubagent && len(a.runningSubagentsLocked()) == a.opts.MaxSubagents-1 {
+				a.events.publishAll() // suspended agents can be resumed again, in any idea
+			}
 			return
 		}
-		msg := ag.queue[0]
-		ag.queue = ag.queue[1:]
+		msg := ag.rec.Queue[0]
+		ag.rec.Queue = ag.rec.Queue[1:]
+		ag.rec.Current = &msg
 		ctx, cancel := context.WithCancel(a.ctx)
-		ag.cancelCall = cancel
+		ag.cancelCall, ag.cancelled = cancel, false
 		ag.rec.Status = store.StatusRunning
 		ag.rec.Error = ""
 		a.saveLocked(ag)
 		if ag.sess == nil && ag.rec.SessionID != "" {
 			ag.sess = a.starter.Resume(ag.cfg, ag.rec.SessionID)
 		}
-		sess, cfg, prompt := ag.sess, ag.cfg, msg.text
+		sess, cfg, prompt := ag.sess, ag.cfg, a.promptLocked(ag, msg)
 		ideaID, agentID := ag.rec.IdeaID, ag.rec.ID
-		if sess == nil && ag.prefix != "" {
-			prompt = ag.prefix + "\n\n" + prompt
-		}
 		a.mu.Unlock()
 
 		a.transcripts.add(ideaID, agentID, store.TranscriptEntry{Kind: store.EntryPrompt, Text: prompt})
@@ -588,13 +618,27 @@ func (a *App) mailbox(ag *agent) {
 	}
 }
 
+// promptLocked returns the prompt that gives msg to ag.
+func (a *App) promptLocked(ag *agent, msg store.Message) string {
+	prompt := msg.Text
+	if msg.CutOff {
+		prompt = resumePrompt(msg.Text, ag.rec.SessionID != "")
+	}
+	if ag.rec.Note != "" {
+		prompt = ag.rec.Note + "\n\n" + prompt
+	}
+	if ag.rec.Role == store.RoleControl {
+		prompt += a.suspendedNoteLocked(ag)
+	}
+	return prompt
+}
+
 // endTurnLocked records the outcome of a turn and passes it on.
-func (a *App) endTurnLocked(ag *agent, msg message, sess Session, answer string, u agents.Usage, err error, interrupted bool) {
+func (a *App) endTurnLocked(ag *agent, msg store.Message, sess Session, answer string, u agents.Usage, err error, interrupted bool) {
 	rec := &ag.rec
 	if sess != nil {
 		ag.sess = sess
 		rec.SessionID = sess.ID()
-		ag.prefix = ""
 	}
 	if c := u.Context(); c > 0 {
 		rec.Context = c
@@ -603,26 +647,28 @@ func (a *App) endTurnLocked(ag *agent, msg message, sess Session, answer string,
 	rec.CostUSD += u.CostUSD
 	isControl := rec.Role == store.RoleControl
 
+	if err != nil && interrupted && !ag.cancelled && !ag.retired {
+		// The app is closing.
+		suspendLocked(ag)
+		a.saveLocked(ag)
+		return
+	}
+	rec.Current = nil
+	if sess != nil {
+		rec.Note = ""
+	}
+	var report string // for the control agent
 	switch {
 	case ag.retired:
 		// finish_work was called during the turn.
 		rec.Status = store.StatusFinished
-	case err != nil && interrupted && a.ctx.Err() != nil:
-		// The app is closing: resume after a restart.
-		rec.Status = store.StatusIdle
 	case err != nil && interrupted:
 		rec.Status = store.StatusCancelled
 	case err != nil:
 		rec.Status = store.StatusFailed
 		rec.Error = err.Error()
 		log.Printf("app: agent %s of idea %s failed: %v", rec.ID, rec.IdeaID, err)
-		if !isControl {
-			a.saveLocked(ag)
-			if err := a.toControlLocked(rec.IdeaID, fmt.Sprintf("[agent %s failed, task %q]\n%s", rec.ID, rec.Task, err)); err != nil {
-				log.Printf("app: tell control agent: %v", err)
-			}
-			return
-		}
+		report = fmt.Sprintf("[agent %s failed, task %q]\n%s", rec.ID, rec.Task, err)
 	default:
 		rec.Result = answer
 		if isControl {
@@ -630,28 +676,35 @@ func (a *App) endTurnLocked(ag *agent, msg message, sess Session, answer string,
 		} else {
 			rec.Status = store.StatusFinished
 		}
+		report = fmt.Sprintf("[result from agent %s, task %q]\n%s", rec.ID, rec.Task, answer)
 	}
-	a.saveLocked(ag)
+	if len(rec.Queue) > 0 && !ag.retired {
+		rec.Status = store.StatusRunning // until the mailbox is empty
+	}
 
 	if !isControl {
-		if err == nil && !ag.retired {
-			if err := a.toControlLocked(rec.IdeaID, fmt.Sprintf("[result from agent %s, task %q]\n%s", rec.ID, rec.Task, answer)); err != nil {
+		// Before ag is saved: if the app dies in between, the control agent
+		// hears of it twice rather than not at all.
+		if report != "" {
+			if err := a.toControlLocked(rec.IdeaID, report); err != nil {
 				log.Printf("app: tell control agent: %v", err)
 			}
 		}
+		a.saveLocked(ag)
 		return
 	}
-	if ag.retired || a.ctx.Err() != nil {
+	a.saveLocked(ag)
+	if ag.retired || a.closed {
 		return
 	}
-	if msg.kind == msgFinishWork {
+	if msg.FinishWork {
 		// It did not call finish_work: its answer, if any, is the summary.
 		a.retireLocked(ag, answer)
 		return
 	}
 	if rec.Context >= a.opts.RotateAt && !ag.finishRequested {
 		ag.finishRequested = true
-		a.enqueueLocked(ag, message{kind: msgFinishWork, text: finishWorkPrompt})
+		a.enqueueLocked(ag, store.Message{Text: finishWorkPrompt, FinishWork: true})
 	}
 }
 
@@ -662,19 +715,24 @@ func (a *App) retireLocked(ag *agent, summary string) {
 	ag.retired = true
 	ag.rec.Status = store.StatusFinished
 	ag.rec.Result = summary
-	a.saveLocked(ag)
+	ag.rec.Current = nil
+	a.saveLocked(ag) // with the queue, which restore hands over if the app dies here
 	a.summaries[ideaID] = summary
 	if a.control[ideaID] == ag {
 		delete(a.control, ideaID)
 	}
-	queued := ag.queue
-	ag.queue = nil
+	queued := ag.rec.Queue
+	if len(queued) == 0 {
+		return
+	}
 	for _, m := range queued {
-		if m.kind == msgFinishWork {
+		if m.FinishWork {
 			continue
 		}
-		if err := a.toControlLocked(ideaID, m.text); err != nil {
+		if err := a.toControlLocked(ideaID, m.Text); err != nil {
 			log.Printf("app: hand over to new control agent: %v", err)
 		}
 	}
+	ag.rec.Queue = nil
+	a.saveLocked(ag)
 }

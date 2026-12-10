@@ -18,6 +18,9 @@ type Starter interface {
 	New(ctx context.Context, cfg agents.Config, prompt string) (Session, string, agents.Usage, error)
 	// Resume returns the session with the given ID without running it.
 	Resume(cfg agents.Config, id string) Session
+	// Exists reports whether the session with the given ID can be resumed. A
+	// session that was stopped right after its start cannot.
+	Exists(cfg agents.Config, id string) bool
 }
 
 // Session is one agent session. It handles one Send at a time.
@@ -49,6 +52,11 @@ func (ClaudeStarter) New(ctx context.Context, cfg agents.Config, prompt string) 
 // Resume implements Starter.
 func (ClaudeStarter) Resume(cfg agents.Config, id string) Session {
 	return claudeSession{agents.Resume(cfg, id)}
+}
+
+// Exists implements Starter.
+func (ClaudeStarter) Exists(cfg agents.Config, id string) bool {
+	return agents.SessionExists(cfg.Dir, id)
 }
 
 // claudeSession adapts *agents.Session to Session.

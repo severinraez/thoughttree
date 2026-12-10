@@ -43,6 +43,9 @@ type Backend interface {
 	StartIdea(text string) (store.Idea, error)       // creates the idea and sends the text to a new control agent
 	Input(ideaID, memoID, target, text string) error // memoID "" for idea-level input
 	CancelAgent(ideaID, agentID string) error
+	ResumeAgents(ideaID, agentID string) error  // agentID "" for all suspended agents that can be resumed
+	LeaveStopped(ideaID, agentID string) error  // agentID "" for all suspended agents
+	CannotResume(ideaID, agentID string) string // why a suspended agent cannot be resumed now; "" if it can
 	MoveMemo(ideaID, memoID string, p store.Position) error
 	ResizeMemo(ideaID, memoID string, size store.Size) error
 	SeeMemo(ideaID, memoID string, version int) error
@@ -77,6 +80,10 @@ type server struct {
 //	POST /ideas/{id}/memos/{memo}/seen     mark a memo as seen (form field "version")
 //	POST /ideas/{id}/layout/reset          drop all sizes and place all memos automatically
 //	POST /ideas/{id}/agents/{agent}/cancel cancel an agent
+//	POST /ideas/{id}/agents/{agent}/resume let a suspended agent continue
+//	POST /ideas/{id}/agents/{agent}/leave  leave a suspended agent stopped
+//	POST /ideas/{id}/suspended/resume      let all suspended agents continue
+//	POST /ideas/{id}/suspended/leave       leave all suspended agents stopped
 //	GET  /ideas/{id}/agents/{agent}/transcript server-sent events with the agent's transcript
 //	GET  /ideas/{id}/events                server-sent events, one "change" per update
 //	GET  /static/                          stylesheet and script
@@ -102,7 +109,12 @@ func Handler(b Backend) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/size", s.resize)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/seen", s.see)
 	mux.HandleFunc("POST /ideas/{id}/layout/reset", s.resetLayout)
-	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.cancel)
+	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.onAgent(b.CancelAgent))
+	// Without {agent}, these are about all suspended agents.
+	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/resume", s.onAgent(b.ResumeAgents))
+	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/leave", s.onAgent(b.LeaveStopped))
+	mux.HandleFunc("POST /ideas/{id}/suspended/resume", s.onAgent(b.ResumeAgents))
+	mux.HandleFunc("POST /ideas/{id}/suspended/leave", s.onAgent(b.LeaveStopped))
 	mux.HandleFunc("GET /ideas/{id}/agents/{agent}/transcript", s.transcript)
 	mux.HandleFunc("GET /ideas/{id}/events", s.events)
 	return mux
@@ -180,6 +192,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	p := buildIdeaPage(ideas, idea, memos, frames, unread, agents, s.b.ContextBudget, now)
 	p.Limits = newLimitsView(s.b.Limits(), now)
 	p.Rate = newRateView(s.b.Calls(id), now)
+	p.Suspended = newSuspendedView(id, agents, s.b.CannotResume)
 	s.render(w, "idea", p)
 }
 
@@ -258,13 +271,17 @@ func (s *server) resetLayout(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, ideaURL(id), http.StatusSeeOther)
 }
 
-func (s *server) cancel(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if err := s.b.CancelAgent(id, r.PathValue("agent")); err != nil {
-		s.fail(w, err)
-		return
+// onAgent returns a handler that does something with the agent in the path and
+// goes back to the idea.
+func (s *server) onAgent(do func(ideaID, agentID string) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if err := do(id, r.PathValue("agent")); err != nil {
+			s.fail(w, err)
+			return
+		}
+		http.Redirect(w, r, ideaURL(id), http.StatusSeeOther)
 	}
-	http.Redirect(w, r, ideaURL(id), http.StatusSeeOther)
 }
 
 // events streams a "change" event for each update of the idea, until the

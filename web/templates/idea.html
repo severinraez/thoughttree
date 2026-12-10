@@ -3,6 +3,7 @@
 {{define "idea"}}{{template "head" .Idea.Title}}
 <div class="flex h-full flex-col" data-events="/ideas/{{.Idea.ID}}/events">
   {{template "header" (nav .Ideas .Idea.ID)}}
+  {{template "suspended" .Suspended}}
 
   {{/* contain-layout: a maximised memo, which is fixed, fills this box. */}}
   <div class="relative min-h-0 flex-1 contain-layout">

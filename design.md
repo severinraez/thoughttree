@@ -10,7 +10,7 @@ thoughttree is for working on ideas together with agents. An idea grows as a gra
 - **Input:** a user message on a memo. Input is per memo for now; finer targets (an item in a list, a text selection) may come later.
 - **Control agent:** one long-lived agent per idea (the app has many ideas, so many control agents). It gets input and subagent results from the app, decides what to do, changes memos and delegates work, all through the app's tools.
 - **Subagent:** an agent that does one delegated piece of work in its own session. There are no fixed agent types: the control agent decides each subagent's task, prompt and tools when it spawns it. The control agent or the user can cancel a subagent.
-- **Agent record:** the app's entry for an agent: ID, role (control or subagent), session ID, task, status (running, idle, finished), the memo it concerns, and its token usage. For a subagent also the built-in tools it was given.
+- **Agent record:** the app's entry for an agent: ID, role (control or subagent), session ID, task, status (running, idle, finished, cancelled, failed, suspended), the memo it concerns, its token usage, and the messages it still has to work on. For a subagent also the built-in tools it was given.
 
 ## Use cases
 
@@ -279,7 +279,7 @@ Memo content is Markdown. `web` renders it with `goldmark` and sanitizes the HTM
 
 ### Messages and concurrency
 
-- Each agent has a mailbox (a goroutine reading a channel). It handles one message at a time: `agents.New` for the first, `Send` after.
+- Each agent has a mailbox: the queue in its record and, while there is something in it, a goroutine that handles one message at a time (`agents.New` for the first, `Send` after).
 - `spawn_agent` and `send_to_agent` return at once with the agent ID. When the subagent's turn ends, its answer is queued to the control agent's mailbox as a message.
 - The control agent is created on the idea's first input. Its answers are text (no schema); they are stored as the record's `Result` and shown in the UI, nothing else.
 - Messages to the control agent are plain text with a header, for example `[input on memo m1 "What does a house need?", about "Balcony"]` or `[result from agent a3, task "…"]`.
@@ -287,8 +287,21 @@ Memo content is Markdown. `web` renders it with `goldmark` and sanitizes the HTM
 - Rotation: when the control agent's `Context` reaches `-rotate-at`, the app queues "finish work". When it calls `finish_work(summary)`, its record is marked finished; the next message starts a new control agent with the continue prompt and the summary.
 - An agent is `running` from the moment a message is queued for it until its mailbox is empty. Only running agents can be cancelled (`AgentRecord.Cancellable`).
 - Cancel: cancels the context of the agent's running call (SIGINT) and drops its queued messages; status `cancelled`.
-- On start, records left `running` by a previous process become `idle`. The control agent's session ID is kept, so it resumes. Mailboxes are in memory only.
 - A subagent's built-in tools are stored in its record (`tools`) when it is spawned, so it has the same ones after a restart. On start, stored tools that a subagent may not get are dropped and logged, so an edited record grants no more than `spawn_agent` does. Records from before tools were stored have no `tools` field, unlike those of agents spawned without tools, which have an empty list. Such agents are still shown, but `send_to_agent` refuses to continue them and tells the control agent to spawn a new one: running them without tools would only fail later and look like a setting, and their tools cannot be guessed.
+
+### Stopping and restarting
+
+The code is in `app/suspend.go`.
+
+- What an agent still has to do is in its record and saved on every change: `queue`, `current` (the message it is working on) and the session ID, which `claude` reports as soon as it starts (`EventSession`). So a crash is handled like a normal stop. After a crash a message may arrive twice, but none is lost; saves are not synced to disk, so a power cut may lose the latest ones.
+- On Ctrl-C or SIGTERM, `App.Close` interrupts all turns. Agents with unfinished work become `suspended`, and the message they were working on goes back to the front of the queue, marked `cut_off`. Until the process ends, new messages are queued but not worked on, and `spawn_agent` and `send_to_agent` are refused. On start, records left `running` by a crash are treated the same way.
+- No suspended agent runs until the user chooses in the banner at the top of the idea:
+  - **Resume** gives the agent the cut-off message again in the same session and asks it to check what is already done. The prompt also says that the user did not reject its last tool call, because that is what `claude` notes when it is interrupted. If `claude` had not stored the conversation yet, a new session starts. Resuming keeps to `-max-subagents`; those over the limit stay suspended, as do subagents whose tools are unknown.
+  - **Leave stopped** makes a subagent `cancelled` and tells the control agent at once. The control agent itself becomes `idle` and keeps the messages it has not seen. What an agent was cut off on becomes a `note` that precedes its next message, so that it neither forgets it nor takes it up unasked. If the control agent is suspended or was left stopped, being told about subagents does not start it.
+- Writing to an idea resumes its suspended control agent, but no subagents.
+- The control agent cannot message or cancel a suspended subagent. Its next message lists the suspended ones when that list has changed.
+- `claude` runs in its own process group, so Ctrl-C in the terminal reaches only the app. On Linux the kernel interrupts `claude` if the app dies (`agents/isolate_linux.go`); otherwise it would finish its turn while the restarted app resumes the same session.
+- `main` takes the port before it opens the ideas, so a second start by mistake does not suspend the agents of the running app.
 
 ### MCP
 
@@ -348,6 +361,9 @@ type Backend interface {
 	StartIdea(text string) (store.Idea, error)                // creates the idea and sends the text to a new control agent
 	Input(ideaID, memoID, target, text string) error          // memoID "" for idea-level input
 	CancelAgent(ideaID, agentID string) error
+	ResumeAgents(ideaID, agentID string) error                // suspended agents; agentID "" for all
+	LeaveStopped(ideaID, agentID string) error                // likewise
+	CannotResume(ideaID, agentID string) string               // why not; "" if it can be resumed
 	MoveMemo(ideaID, memoID string, p store.Position) error
 	ResizeMemo(ideaID, memoID string, size store.Size) error
 	SeeMemo(ideaID, memoID string, version int) error
@@ -359,7 +375,7 @@ type Backend interface {
 func Handler(b Backend) http.Handler
 ```
 
-Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
+Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
 
 ### Tests
 
@@ -369,6 +385,9 @@ Tests do not call the real `claude`. `agents` tests use a fake `claude` (the tes
 
 - `total_cost_usd` is cumulative for the session, also after `--resume`; a fork starts from the original's total.
 - On SIGINT, `claude -p` exits 0 within about a second with `is_error: true`, `subtype: "error_during_execution"`, the session ID and zero usage. The partial answer stays in the transcript.
+- SIGINT also ends a Bash command that is running. The transcript then says that the user rejected the tool use and wants `claude` to stop and wait (checked with 2.1.341).
+- If only its output pipe is closed, as when the app dies, `claude` finishes its turn. Killed with SIGKILL, it leaves a running Bash command behind (checked with 2.1.341).
+- Interrupted right after the init message, it may leave a transcript without a user message. `--resume` then fails with "No conversation found" (checked with 2.1.341).
 - With `--include-partial-messages`, each API call is a `message_start`, a `message_delta` whose usage holds the final, cumulative counts, and a `message_stop`. These add up to the result's `usage`. The `assistant` lines (one per content block) and `message_start` have only a preliminary output count (checked with 2.1.341).
 - Thinking blocks come without their text unless the setting `showThinkingSummaries` is on; with it they hold a summary (checked with 2.1.341).
 - `--tools ""` leaves only the internal `StructuredOutput` tool.

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -61,9 +62,9 @@ type Config struct {
 	Dir string
 
 	// OnEvent is called for what happens in the session while a call runs:
-	// text, thinking, tool calls and their results, the size of the context
-	// and the finished API calls. Calls come one at a time, in order, and the last one returns before New, Send or Fork
-	// does. claude waits while OnEvent runs, so it should be quick. Nil
+	// text, thinking, tool calls and their results, the size of the context,
+	// the finished API calls and the session's ID. Calls come one at a time,
+	// in order, and the last one returns before New, Send or Fork does. claude waits while OnEvent runs, so it should be quick. Nil
 	// means nobody is told.
 	OnEvent func(Event)
 }
@@ -317,6 +318,10 @@ func run(ctx context.Context, cfg Config, prompt string, schema json.RawMessage,
 	cmd.Stderr = &stderr
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = interruptGrace
+	isolate(cmd)
+	// For isolate: the thread that starts claude must live as long as claude.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 
 	runErr := cmd.Run()
 	out.flush()

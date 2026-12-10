@@ -21,6 +21,13 @@ const (
 // ErrNotControl is returned when a subagent calls a control agent's tool.
 var ErrNotControl = errors.New("only the control agent may do this")
 
+// errClosed refuses new work while the app is stopping.
+var errClosed = errors.New("the app is being stopped; nothing was started")
+
+func errSuspended(agentID string) error {
+	return fmt.Errorf("agent %s is suspended: it was not done when the app was stopped, and the user has yet to choose whether it continues. Leave it as it is", agentID)
+}
+
 func requireControl(c Caller) error {
 	if c.Role != store.RoleControl {
 		return ErrNotControl
@@ -191,6 +198,9 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.closed {
+		return "", errClosed
+	}
 	if err := a.checkLimitLocked(); err != nil {
 		return "", err
 	}
@@ -204,18 +214,24 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	a.enqueueLocked(ag, message{text: prompt})
+	a.enqueueLocked(ag, store.Message{Text: prompt})
 	return ag.rec.ID, nil
 }
 
-// checkLimitLocked refuses when MaxSubagents subagents are running.
-func (a *App) checkLimitLocked() error {
+// runningSubagentsLocked returns the IDs of the running subagents of all ideas.
+func (a *App) runningSubagentsLocked() []string {
 	var running []string
 	for _, ag := range a.agents {
 		if ag.rec.Role == store.RoleSubagent && ag.active {
 			running = append(running, ag.rec.ID)
 		}
 	}
+	return running
+}
+
+// checkLimitLocked refuses when MaxSubagents subagents are running.
+func (a *App) checkLimitLocked() error {
+	running := a.runningSubagentsLocked()
 	if len(running) < a.opts.MaxSubagents {
 		return nil
 	}
@@ -248,12 +264,18 @@ func (a *App) SendToAgent(c Caller, agentID, text string) error {
 	if ag.rec.Tools == nil {
 		return fmt.Errorf("agent %s cannot be continued: it was started by an older version of the app, which did not store which built-in tools it was given. Start a new agent with spawn_agent instead, and put what it needs to know into the prompt", agentID)
 	}
+	if a.closed {
+		return errClosed
+	}
+	if ag.rec.Status == store.StatusSuspended {
+		return errSuspended(agentID)
+	}
 	if !ag.active {
 		if err := a.checkLimitLocked(); err != nil {
 			return err
 		}
 	}
-	a.enqueueLocked(ag, message{text: text})
+	a.enqueueLocked(ag, store.Message{Text: text})
 	return nil
 }
 
@@ -279,6 +301,9 @@ func (a *App) CancelSubagent(c Caller, agentID string) error {
 	}
 	if ag.rec.Role != store.RoleSubagent {
 		return fmt.Errorf("agent %s is not a subagent", agentID)
+	}
+	if ag.rec.Status == store.StatusSuspended {
+		return errSuspended(agentID)
 	}
 	if !a.cancelLocked(ag) {
 		return fmt.Errorf("agent %s is not running (status %s)", agentID, ag.rec.Status)

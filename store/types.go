@@ -80,9 +80,18 @@ const (
 	StatusFinished  = "finished"  // done; a subagent's result is in Result
 	StatusCancelled = "cancelled" // stopped by the user or the control agent
 	StatusFailed    = "failed"    // the last call failed; see Error
+	StatusSuspended = "suspended" // was not done when the app stopped; waits for the user's choice
 )
 
-// AgentRecord is the app's entry for an agent. Tools are the built-in tools a
+// Message is something an agent is told: one turn of its session.
+type Message struct {
+	Text       string `json:"text,omitempty"`        // empty if the message is not known any more
+	FinishWork bool   `json:"finish_work,omitempty"` // the app asks a control agent to wrap up
+	CutOff     bool   `json:"cut_off,omitempty"`     // the app stopped during the turn
+}
+
+// AgentRecord is the app's entry for an agent. Current, Queue and Note hold
+// what the agent still has to do, so that it outlives the app. Tools are the built-in tools a
 // subagent was given when it was spawned: empty if it got none, nil if they
 // are unknown because the record was stored before Tools existed. A control
 // agent has none, and Tools is nil.
@@ -100,6 +109,9 @@ type AgentRecord struct {
 	CostUSD   float64   `json:"cost_usd"`
 	Result    string    `json:"result,omitempty"` // last answer (Markdown)
 	Error     string    `json:"error,omitempty"`
+	Current   *Message  `json:"current,omitempty"` // the message it is working on
+	Queue     []Message `json:"queue,omitempty"`   // the messages waiting for it, the next one first
+	Note      string    `json:"note,omitempty"`    // put before its next message
 	Created   time.Time `json:"created"`
 	Updated   time.Time `json:"updated"`
 }
@@ -107,6 +119,17 @@ type AgentRecord struct {
 // Cancellable reports whether there is anything to cancel: only a running
 // agent has a turn or queued messages.
 func (r AgentRecord) Cancellable() bool { return r.Status == StatusRunning }
+
+// Unfinished says what a suspended agent still had to do: whether it was cut
+// off while working, and how many messages were waiting besides.
+func (r AgentRecord) Unfinished() (working bool, waiting int) {
+	working = len(r.Queue) > 0 && r.Queue[0].CutOff
+	waiting = len(r.Queue)
+	if working {
+		waiting--
+	}
+	return working, waiting
+}
 
 // Transcript entry kinds.
 const (

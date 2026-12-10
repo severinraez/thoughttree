@@ -100,6 +100,33 @@ func TranscriptPath(dir, sessionID string) (string, error) {
 	return path, nil
 }
 
+// SessionExists reports whether claude has stored a conversation for the
+// session with the given ID, started in dir. If claude was stopped right
+// after it started, there is none: the transcript is missing or has no message
+// yet, and claude refuses to resume it.
+func SessionExists(dir, sessionID string) bool {
+	path, err := TranscriptPath(dir, sessionID)
+	if err != nil {
+		return false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	br := bufio.NewReader(f)
+	for {
+		line, err := br.ReadBytes('\n')
+		var l transcriptLine
+		if json.Unmarshal(line, &l) == nil && l.Type == "user" {
+			return true
+		}
+		if err != nil {
+			return false
+		}
+	}
+}
+
 func projectsDir() (string, error) {
 	if d := os.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
 		return filepath.Join(d, "projects"), nil

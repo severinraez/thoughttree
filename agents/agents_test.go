@@ -468,6 +468,19 @@ func TestTranscriptUsage(t *testing.T) {
 	}
 }
 
+func TestSessionExists(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	dir := t.TempDir()
+	// claude 2.1.341 leaves the second one if it is killed right after it started.
+	writeTranscript(t, dir, "full", transcript+`{"type":"user","message":{"role":"user","content":"hi"}}`)
+	writeTranscript(t, dir, "empty", `{"type":"session-owner"}`+"\n"+`{"type":"derived-from"}`+"\n")
+	for id, want := range map[string]bool{"full": true, "empty": false, "missing": false, "": false} {
+		if got := SessionExists(dir, id); got != want {
+			t.Errorf("SessionExists(%q) = %v", id, got)
+		}
+	}
+}
+
 func TestTranscriptPath(t *testing.T) {
 	config := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", config)

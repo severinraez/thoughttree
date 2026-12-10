@@ -31,6 +31,7 @@ type ideaPage struct {
 	Idle       []agentView // the agents not running, the latest first
 	Limits     limitsView
 	Rate       rateView
+	Suspended  suspendedView
 	Width      int // canvas size in pixels
 	Height     int
 	CardHeight int // the most a memo that was not resized takes up

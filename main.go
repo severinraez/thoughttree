@@ -74,6 +74,13 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	// Before the app touches the ideas: if the address is taken, another
+	// instance may be working on them.
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
 	st, err := store.Open(ideasDir)
 	if err != nil {
 		return err
@@ -97,12 +104,12 @@ func run() error {
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", mcpserver.Handler(a))
 	mux.Handle("/", web.Handler(a))
-	srv := &http.Server{Addr: *addr, Handler: mux}
+	srv := &http.Server{Handler: mux}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	errc := make(chan error, 1)
-	go func() { errc <- srv.ListenAndServe() }()
+	go func() { errc <- srv.Serve(ln) }()
 	log.Printf("ideas in %s, subagents work in %s", ideasDir, workDir)
 	log.Printf("listening on http://%s", *addr)
 

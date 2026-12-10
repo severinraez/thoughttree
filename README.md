@@ -68,4 +68,4 @@ It keeps its ideas in `~/ideas` and listens on <http://localhost:8080>. Argument
 Things to know:
 
 - All agents share this one sandbox, so unlike with `scripts/nagent`, subagents can write to `~/ideas` and reach only the domains in `nono/claude.json`. Web research on other sites is blocked.
-- The app runs the code it was started with. Restart it to use what the agents have changed; that interrupts agents that are still working.
+- The app runs the code it was started with. Restart it to use what the agents have changed. Agents that are still working are suspended; after the restart, a banner in each idea asks whether they continue. Stop it with Ctrl-C: `kill` ends `go run` but may not reach the app.

@@ -50,7 +50,7 @@
     </g>
   </svg>
   <span class="relative flex size-9 items-center justify-center rounded-full
-               {{if eq .Status "running"}}animate-breathe bg-sky-500 text-white motion-reduce:animate-none{{else if eq .Status "finished"}}bg-emerald-50 text-emerald-700{{else if eq .Status "failed"}}bg-red-50 text-red-700{{else}}bg-stone-100 text-stone-500{{end}}">
+               {{if eq .Status "running"}}animate-breathe bg-sky-500 text-white motion-reduce:animate-none{{else if eq .Status "finished"}}bg-emerald-50 text-emerald-700{{else if eq .Status "failed"}}bg-red-50 text-red-700{{else if eq .Status "suspended"}}bg-amber-100 text-amber-800{{else}}bg-stone-100 text-stone-500{{end}}">
     {{if .Control}}
       <svg viewBox="0 0 20 20" class="size-4 fill-current" aria-hidden="true"><path d="M10 1l2.2 6.8L19 10l-6.8 2.2L10 19l-2.2-6.8L1 10l6.8-2.2z"/></svg>
     {{else}}
@@ -99,6 +99,10 @@
 {{else if eq . "failed"}}
   <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
     <span class="size-1.5 rounded-full bg-red-500"></span>failed
+  </span>
+{{else if eq . "suspended"}}
+  <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+    <span class="size-1.5 rounded-full bg-amber-500"></span>suspended
   </span>
 {{else}}
   <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-500">

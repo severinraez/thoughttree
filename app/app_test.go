@@ -40,6 +40,8 @@ type fakeStarter struct {
 	turns chan turn
 	mu    sync.Mutex
 	n     int
+
+	missing []string // IDs of sessions that cannot be resumed
 }
 
 func newFakeStarter() *fakeStarter { return &fakeStarter{turns: make(chan turn)} }
@@ -55,6 +57,10 @@ func (f *fakeStarter) New(ctx context.Context, cfg agents.Config, prompt string)
 
 func (f *fakeStarter) Resume(cfg agents.Config, id string) Session {
 	return &fakeSession{f: f, cfg: cfg, id: id}
+}
+
+func (f *fakeStarter) Exists(cfg agents.Config, id string) bool {
+	return !slices.Contains(f.missing, id)
 }
 
 type fakeSession struct {
@@ -380,7 +386,7 @@ func TestQueuedAgentIsCancellable(t *testing.T) {
 	if a.cancelLocked(ag) {
 		t.Error("cancelled an idle agent")
 	}
-	a.enqueueLocked(ag, message{text: "work"})
+	a.enqueueLocked(ag, store.Message{Text: "work"})
 	if rec := agentStatus(t, a, idea.ID, ag.rec.ID); rec.Status != store.StatusRunning {
 		t.Errorf("status with a queued message = %s; want running", rec.Status)
 	}
@@ -626,7 +632,7 @@ func TestRestartResumesControlAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, f := newApp(t, Options{Store: st})
-	if got := agentStatus(t, a, idea.ID, rec.ID); got.Status != store.StatusIdle {
+	if got := agentStatus(t, a, idea.ID, rec.ID); got.Status != store.StatusSuspended {
 		t.Errorf("status after restart = %s", got.Status)
 	}
 	if err := a.Input(idea.ID, "", "", "hello"); err != nil {

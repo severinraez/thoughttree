@@ -35,6 +35,8 @@ func (f *fakeStarter) New(ctx context.Context, cfg agents.Config, prompt string)
 
 func (f *fakeStarter) Resume(cfg agents.Config, id string) app.Session { return fakeSession(id) }
 
+func (f *fakeStarter) Exists(cfg agents.Config, id string) bool { return true }
+
 // token returns the bearer token of the i-th session created.
 func (f *fakeStarter) token(t *testing.T, i int) string {
 	t.Helper()

@@ -18,6 +18,7 @@ const (
 	EventToolResult EventKind = "tool_result" // what a tool call returned
 	EventContext    EventKind = "context"     // the size of the context, at the start of each API call
 	EventCall       EventKind = "call"        // an API call finished
+	EventSession    EventKind = "session"     // the session's ID, when claude has started
 )
 
 // Event is something that happened in a session during a call.
@@ -35,6 +36,7 @@ type Event struct {
 	IsError bool            // EventToolResult: the call failed
 	Context int             // EventContext: input tokens, as in Usage.Context
 	Call    *Call           // EventCall: the call
+	Session string          // EventSession: the session ID
 }
 
 // Call is one finished API call: a request to the model and its whole answer.
@@ -94,7 +96,9 @@ func (p *streamParser) flush() {
 		return
 	}
 	var head struct {
-		Type string `json:"type"`
+		Type      string `json:"type"`
+		Subtype   string `json:"subtype"`
+		SessionID string `json:"session_id"`
 	}
 	if json.Unmarshal(line, &head) != nil {
 		p.other.Write(line)
@@ -102,6 +106,10 @@ func (p *streamParser) flush() {
 		return
 	}
 	switch head.Type {
+	case "system":
+		if head.Subtype == "init" && head.SessionID != "" {
+			p.emit(Event{Kind: EventSession, Session: head.SessionID})
+		}
 	case "result":
 		var r result
 		if json.Unmarshal(line, &r) == nil {

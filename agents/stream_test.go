@@ -47,6 +47,7 @@ func TestEvents(t *testing.T) {
 		t.Errorf("answer = %s", answer)
 	}
 	want := []Event{
+		{Kind: EventSession, Session: "sess-new"},
 		{Kind: EventContext, Context: 432},
 		{Kind: EventThinking, Partial: true},
 		{Kind: EventThinking, Partial: true, Text: "Two files."},
@@ -82,8 +83,8 @@ func TestStreamParserSplitWrites(t *testing.T) {
 		return n
 	}
 	for _, size := range []int{1, 7, 1 << 20} {
-		if n := count(size); n != 12 {
-			t.Errorf("writes of %d: %d events, want 12", size, n)
+		if n := count(size); n != 13 {
+			t.Errorf("writes of %d: %d events, want 13", size, n)
 		}
 	}
 }

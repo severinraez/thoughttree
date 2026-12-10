@@ -23,10 +23,13 @@ type fakeBackend struct {
 	memos     map[string][]store.Memo
 	layouts   map[string]store.Layout
 	agents    map[string][]store.AgentRecord
-	inputs    []string // "idea/memo/target/text"
-	cancelled []string // "idea/agent"
-	moved     []string // "idea/memo/x,y"
-	resized   []string // "idea/memo/w,h"
+	inputs    []string          // "idea/memo/target/text"
+	cancelled []string          // "idea/agent"
+	resumed   []string          // "idea/agent"
+	left      []string          // "idea/agent"
+	blocked   map[string]string // agent → why it cannot be resumed
+	moved     []string          // "idea/memo/x,y"
+	resized   []string          // "idea/memo/w,h"
 	unread    store.Unread
 	seen      []string // "idea/memo/version"
 	reset     []string // idea
@@ -90,6 +93,22 @@ func (f *fakeBackend) CancelAgent(ideaID, agentID string) error {
 	f.cancelled = append(f.cancelled, ideaID+"/"+agentID)
 	return nil
 }
+
+func (f *fakeBackend) ResumeAgents(ideaID, agentID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.resumed = append(f.resumed, ideaID+"/"+agentID)
+	return nil
+}
+
+func (f *fakeBackend) LeaveStopped(ideaID, agentID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.left = append(f.left, ideaID+"/"+agentID)
+	return nil
+}
+
+func (f *fakeBackend) CannotResume(ideaID, agentID string) string { return f.blocked[agentID] }
 
 func (f *fakeBackend) MoveMemo(ideaID, memoID string, p store.Position) error {
 	f.mu.Lock()

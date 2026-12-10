@@ -106,7 +106,7 @@ type agentInfo struct {
 	ID      string `json:"id"`
 	Role    string `json:"role" jsonschema:"control or subagent"`
 	Task    string `json:"task"`
-	Status  string `json:"status" jsonschema:"running, idle, finished, cancelled or failed"`
+	Status  string `json:"status" jsonschema:"running, idle, finished, cancelled, failed or suspended (was not done when the app stopped; the user chooses whether it continues)"`
 	MemoID  string `json:"memo_id,omitempty"`
 	Context int    `json:"context" jsonschema:"context size in tokens after its last turn"`
 	Error   string `json:"error,omitempty"`
