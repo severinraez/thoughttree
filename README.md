@@ -48,3 +48,9 @@ The sandbox scripts (`nclaude`, `scripts/nagent`) need Linux: they rely on Landl
 4. Optional: install Google Chrome to `/opt/google/chrome` (where its Linux packages put it), so that agents can look at pages with `scripts/chrome`.
 
 Then start `./nclaude`. Arguments are passed on to `claude`.
+
+The sandbox can read and write `~/ideas` (`nclaude` creates it if missing), so the app can run inside it. `scripts/nagent` cannot run in a nested sandbox, so turn it off there:
+
+```sh
+go run . -ideas ~/ideas -launcher ''
+```

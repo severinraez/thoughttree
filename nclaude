@@ -33,6 +33,12 @@ trees="$(dirname "$(dirname "$common")")/claude-trees"
 mkdir -p "$trees"
 args+=(--allow "$trees")
 
+# Ideas directory, so the app can run in the sandbox with `-ideas ~/ideas`.
+# Created here because nono can only grant paths that exist.
+ideas="$HOME/ideas"
+mkdir -p "$ideas"
+args+=(--allow "$ideas")
+
 # Private temp dir: the host /tmp is only writable, not readable, in the sandbox.
 export TMPDIR="/tmp/nclaude-$(id -u)"
 mkdir -p -m 700 "$TMPDIR"
