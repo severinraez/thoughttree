@@ -190,6 +190,7 @@ func TestIdeaPage(t *testing.T) {
 		`data-from="m1" data-to="m3"`,
 		`action="/ideas/i1/layout/reset"`,
 		`id="zoom-reset"`,
+		"Maximise memo",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)

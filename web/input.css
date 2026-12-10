@@ -56,3 +56,45 @@
 .memo-pos[data-dragging] > [data-drag] {
   cursor: grabbing;
 }
+
+/* A maximised memo (live.ts sets data-maximised) covers the canvas but for
+   a margin, at 100% whatever the zoom. What is behind it cannot be used, also
+   not with the Tab key. */
+.memo-pos[data-maximised] {
+  position: fixed;
+  inset: clamp(0.75rem, 3vw, 2.5rem);
+  z-index: 30;
+  zoom: calc(1 / var(--zoom, 1));
+  width: auto;
+  max-height: none;
+  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.15);
+  --text-w: 42rem;
+
+  > [data-drag] {
+    cursor: auto;
+    touch-action: auto;
+    user-select: text;
+  }
+  > [data-scroll] {
+    container-type: inline-size; /* for the width of images */
+    overscroll-behavior: contain;
+  }
+  /* Text stays in a column of a readable width, in the middle. */
+  .memo-text {
+    max-width: none;
+    padding-inline: max(1.5rem, calc((100% - var(--text-w)) / 2));
+  }
+  /* An image starts at the left of the column. One wider than the column is
+     centred on it, up to the width of the memo. */
+  .prose > p img {
+    display: block;
+    max-width: calc(100cqw - 2rem);
+    translate: min(0px, calc(min(var(--text-w), 100cqw - 3rem) / 2 - 50%));
+  }
+}
+.canvas:has([data-maximised]) > :not([data-maximised]) {
+  interactivity: inert;
+}
+main:has([data-maximised]) ~ #canvas-tools {
+  visibility: hidden;
+}

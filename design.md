@@ -250,6 +250,8 @@ Cards are 320 pixels wide and at most 440 high; longer memos scroll. `layout` ho
 
 The user moves a memo by dragging its header; Escape cancels. The script moves the card and its links, then posts the position to `web`, which calls `MoveMemo` in `app`. Live updates wait until the drop is stored. Memos may overlap, but not go past the top or left edge of the canvas. "Reset layout" drops all positions and places the memos again, oldest first, by the rules above (`ResetLayout`).
 
+A button in a memo's header maximises it over the canvas, which stays visible around it; the button or Escape shrinks it again. Text keeps a readable width, while images may grow to the width of the memo. This is only in the browser and is gone after a reload.
+
 Dragging an empty part of the canvas pans it, as far as it scrolls.
 
 The canvas zooms from 25% to 200%, with the buttons next to "Reset layout" or with Ctrl and the wheel (or a pinch on a touchpad) around the pointer; "Reset zoom" goes back to 100%. Only the canvas zooms, with the CSS property `zoom`, not the bars. Stored positions do not depend on it. The level is a matter of the browser: `live.ts` keeps it in `localStorage` for each idea.

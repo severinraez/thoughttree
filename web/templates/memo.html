@@ -1,32 +1,43 @@
 {{/* memo: one memo card on the canvas. Data: memoView. */}}
 {{define "memo"}}
-<article id="{{.ID}}" class="memo-pos flex flex-col rounded-lg border bg-white shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}}"
+<article id="{{.ID}}" class="memo-pos group/memo flex flex-col rounded-lg border bg-white shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}}"
          style="--x: {{.X}}; --y: {{.Y}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position">
   {{/* The header is the handle to drag the memo by; see live.ts. */}}
   <header data-drag class="flex cursor-grab touch-none select-none shrink-0 items-center justify-between gap-2 border-b border-stone-100 px-4 py-2.5">
-    <h2 class="truncate text-sm font-semibold" title="{{.Title}}">{{.Title}}</h2>
+    <h2 class="min-w-0 flex-1 truncate text-sm font-semibold" title="{{.Title}}">{{.Title}}</h2>
     {{if .Working}}
       <span class="flex shrink-0 items-center gap-1.5 text-xs text-sky-700">
         <span class="size-1.5 animate-pulse rounded-full bg-sky-500"></span>
         working
       </span>
     {{end}}
+    {{/* live.ts handles it. The label and the icon follow the memo's state. */}}
+    <button type="button" id="maximise-{{.ID}}" data-maximise class="-my-1 -mr-2 shrink-0 cursor-pointer rounded-md p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+      <span title="Maximise" class="group-data-maximised/memo:hidden">
+        <span class="sr-only">Maximise memo</span>
+        <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2H14v4.5M14 2 9.5 6.5M6.5 14H2V9.5M2 14l4.5-4.5"/></svg>
+      </span>
+      <span title="Shrink (Esc)" class="hidden group-data-maximised/memo:inline">
+        <span class="sr-only">Shrink memo</span>
+        <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6.5H9.5V2M9.5 6.5 14 2M2 9.5h4.5V14M6.5 9.5 2 14"/></svg>
+      </span>
+    </button>
   </header>
 
   {{/* The body scrolls both ways, so that the horizontal scrollbar stays in
        view at the bottom of the card. Nothing inside it may scroll sideways
        on its own; what isn't content sticks to the left edge. */}}
   <div id="body-{{.ID}}" data-scroll class="min-h-0 flex-1 overflow-auto">
-  <div class="prose prose-sm prose-stone px-4 py-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">{{.Content}}</div>
+  <div class="memo-text prose prose-sm prose-stone px-4 py-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">{{.Content}}</div>
 
   {{if .Inputs}}
-    <ul class="sticky left-0 space-y-1.5 border-t border-stone-100 px-4 py-2.5">
+    <ul class="memo-text sticky left-0 space-y-1.5 border-t border-stone-100 px-4 py-2.5">
       {{range .Inputs}}{{template "input" .}}{{end}}
     </ul>
   {{end}}
 
   {{if .Links}}
-    <div class="sticky left-0 flex flex-wrap gap-1 px-4 pb-2.5">
+    <div class="memo-text sticky left-0 flex flex-wrap gap-1 px-4 pb-2.5">
       {{range .Links}}
         <a href="#{{.ID}}" class="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600 hover:bg-stone-200">→ {{.Title}}</a>
       {{end}}
@@ -35,7 +46,7 @@
 
   </div>
 
-  <form method="post" action="/ideas/{{.IdeaID}}/inputs" class="flex shrink-0 gap-1.5 border-t border-stone-100 p-2">
+  <form method="post" action="/ideas/{{.IdeaID}}/inputs" class="memo-text flex shrink-0 gap-1.5 border-t border-stone-100 p-2">
     <input type="hidden" name="memo" value="{{.ID}}">
     <input type="text" name="text" required placeholder="Write to this memo…" autocomplete="off" data-key="text-{{.ID}}"
            class="min-w-0 flex-1 rounded-md bg-stone-50 px-2.5 py-1.5 text-sm placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">

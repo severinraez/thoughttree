@@ -57,6 +57,10 @@ const live = (() => {
     const start = field?.selectionStart ?? null;
     const end = field?.selectionEnd ?? null;
 
+    // The server does not know which memo is maximised.
+    for (const memo of document.querySelectorAll("[data-live] [data-maximised]")) {
+      doc.getElementById(memo.id)?.toggleAttribute("data-maximised", true);
+    }
     for (const el of document.querySelectorAll("[data-live]")) {
       const next = doc.getElementById(el.id);
       // Leave what has not changed alone, with its selection and animations.
@@ -167,6 +171,7 @@ const zoom = (() => {
     "wheel",
     (e) => {
       if (!e.ctrlKey || !view.querySelector(".canvas")) return;
+      if (e.target instanceof Element && e.target.closest("[data-maximised]")) return;
       e.preventDefault(); // the browser would zoom the whole page
       // A notch of a mouse wheel is far more than a step of a pinch.
       const delta = Math.min(20, Math.max(-20, e.deltaY));
@@ -348,7 +353,7 @@ const zoom = (() => {
 
   document.addEventListener("pointerdown", (e) => {
     if (drag || !e.isPrimary || e.button !== 0 || !(e.target instanceof Element)) return;
-    const memo = e.target.closest("[data-drag]")?.closest<HTMLElement>("[data-move]");
+    const memo = e.target.closest("[data-drag]")?.closest<HTMLElement>("[data-move]:not([data-maximised])");
     press = memo ? { pointer: e.pointerId, id: memo.id, x: e.clientX, y: e.clientY } : undefined;
   });
   document.addEventListener("pointermove", (e) => {
@@ -372,6 +377,38 @@ const zoom = (() => {
   });
   // The wheel scrolls during a drag too. Scroll events do not bubble.
   document.addEventListener("scroll", () => drag && move(drag), true);
+})();
+
+// Maximising a memo with the button in its header, until the button or Escape
+// shrinks it again. The state is the memo's data-maximised; input.css does the
+// rest.
+(() => {
+  const maximised = () => document.querySelector<HTMLElement>("[data-maximised]");
+
+  document.addEventListener("click", (e) => {
+    if (!(e.target instanceof Element)) return;
+    const memo = e.target.closest("[data-maximise]")?.closest("[data-move]");
+    if (memo) {
+      memo.toggleAttribute("data-maximised");
+      return;
+    }
+    // A link to another memo, which is behind this one: maximise that one instead, and
+    // have the canvas show it once it is shrunk.
+    const open = maximised();
+    const link = e.target.closest<HTMLAnchorElement>('a[href^="#"]');
+    if (!open || !link || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const next = document.getElementById(link.hash.slice(1));
+    if (!next?.matches("[data-move]") || next === open) return;
+    open.toggleAttribute("data-maximised", false);
+    next.scrollIntoView();
+    next.toggleAttribute("data-maximised", true);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.isComposing) return;
+    // Escape closes an open transcript first. Its listener runs after this one.
+    if (document.getElementById("session-tip")?.hidden === false) return;
+    maximised()?.toggleAttribute("data-maximised", false);
+  });
 })();
 
 // The session bar: pointing at an agent's circle opens a tooltip above it that

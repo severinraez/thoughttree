@@ -4,7 +4,8 @@
 <div class="flex h-full flex-col" data-events="/ideas/{{.Idea.ID}}/events">
   {{template "header" (nav .Ideas .Idea.ID)}}
 
-  <div class="relative min-h-0 flex-1">
+  {{/* contain-layout: a maximised memo, which is fixed, fills this box. */}}
+  <div class="relative min-h-0 flex-1 contain-layout">
   <main class="h-full overflow-auto">
     <div id="canvas" data-live class="h-full">
       {{if .Memos}}
