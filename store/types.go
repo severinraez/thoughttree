@@ -10,6 +10,9 @@ import (
 // ErrNotFound is returned when an idea, memo or agent record does not exist.
 var ErrNotFound = errors.New("not found")
 
+// ErrConflict is returned when a memo was changed since the caller read it.
+var ErrConflict = errors.New("version conflict")
+
 // Idea is what is being worked on. Its inputs are the ones not about a memo,
 // such as the question that started it.
 type Idea struct {
@@ -20,9 +23,12 @@ type Idea struct {
 }
 
 // Memo is one linked part of an idea. Content is Markdown. Links are the IDs
-// of linked memos; a link is stored on both memos.
+// of linked memos; a link is stored on both memos. Version counts the stored
+// changes, whatever they touch: the store refuses an update based on an older
+// version (optimistic locking).
 type Memo struct {
 	ID      string    `json:"id"`
+	Version int       `json:"version"`
 	Title   string    `json:"title"`
 	Content string    `json:"content"`
 	Links   []string  `json:"links,omitempty"`

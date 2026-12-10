@@ -201,8 +201,8 @@ func (s *Store) CreateIdea(title string) (Idea, error)
 func (s *Store) Idea(id string) (Idea, error)
 func (s *Store) Memos(ideaID string) ([]Memo, error)                  // oldest first
 func (s *Store) Memo(ideaID, memoID string) (Memo, error)
-func (s *Store) CreateMemo(ideaID string, m Memo) (Memo, error)       // sets ID, Created, Updated
-func (s *Store) UpdateMemo(ideaID string, m Memo) error               // sets Updated
+func (s *Store) CreateMemo(ideaID string, m Memo) (Memo, error)       // sets ID, Version, Created, Updated
+func (s *Store) UpdateMemo(ideaID string, m Memo) (Memo, error)       // sets Version, Updated; ErrConflict if m.Version is not the stored one
 func (s *Store) LinkMemos(ideaID, a, b string) error                  // on both memos, idempotent
 func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) // memoID "" adds to the idea; sets ID, Time
 func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error)     // case-insensitive substring of title or content
@@ -210,6 +210,10 @@ func (s *Store) Agents(ideaID string) ([]AgentRecord, error)          // oldest 
 func (s *Store) Agent(ideaID, agentID string) (AgentRecord, error)
 func (s *Store) SaveAgent(rec AgentRecord) (AgentRecord, error)       // sets ID and Created if empty, Updated always; returns the saved record
 ```
+
+### Memo versions
+
+Memos use optimistic locking. Every stored change to a memo (update, link, user input) raises its `version` by one. `update_memo` names the version it is based on; if the memo is at another version, the store changes nothing and returns `store.ErrConflict`, and the agent is told to read the memo again, reconcile and retry. Links and inputs only append, under the store's lock, so they need no version. Memos stored before versions existed count as version 0.
 
 ### Memo layout
 
@@ -237,10 +241,10 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 | Tool | Input | Output | Who |
 |---|---|---|---|
 | `get_idea` | — | title, idea inputs, memos (id, title, links) | all |
-| `get_memo` | `memo_id` | the memo (Markdown content, links, inputs) | all |
+| `get_memo` | `memo_id` | the memo (version, Markdown content, links, inputs) | all |
 | `search_memos` | `query` | matching memos (id, title) | all |
-| `create_memo` | `title`, `content`, `link_to` (memo IDs, optional) | `memo_id` | control |
-| `update_memo` | `memo_id`, `title` (optional), `content` (optional) | ok | control |
+| `create_memo` | `title`, `content`, `link_to` (memo IDs, optional) | `memo_id`, `version` | control |
+| `update_memo` | `memo_id`, `version`, `title` (optional), `content` (optional) | new `version`; refused if the memo changed since `version` | control |
 | `link_memos` | `a`, `b` | ok | control |
 | `spawn_agent` | `task` (short label), `prompt`, `tools` (built-ins), `memo_id` (optional) | `agent_id` | control |
 | `send_to_agent` | `agent_id`, `message` | ok | control |

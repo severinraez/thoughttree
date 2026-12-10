@@ -107,29 +107,32 @@ func (a *App) CreateMemo(c Caller, title, content string, linkTo []string) (stor
 }
 
 // UpdateMemo changes a memo's title and/or content; nil leaves a field
-// unchanged.
-func (a *App) UpdateMemo(c Caller, memoID string, title, content *string) error {
+// unchanged. version is the memo's version the change is based on: if the
+// memo has changed since, UpdateMemo changes nothing and returns an error
+// wrapping store.ErrConflict. It returns the updated memo.
+func (a *App) UpdateMemo(c Caller, memoID string, version int, title, content *string) (store.Memo, error) {
 	if err := requireControl(c); err != nil {
-		return err
+		return store.Memo{}, err
 	}
 	m, err := a.st.Memo(c.IdeaID, memoID)
 	if err != nil {
-		return err
+		return store.Memo{}, err
 	}
+	m.Version = version // the store compares it with the stored version
 	if title != nil {
 		if strings.TrimSpace(*title) == "" {
-			return errors.New("title is empty")
+			return store.Memo{}, errors.New("title is empty")
 		}
 		m.Title = *title
 	}
 	if content != nil {
 		m.Content = *content
 	}
-	if err := a.st.UpdateMemo(c.IdeaID, m); err != nil {
-		return err
+	if m, err = a.st.UpdateMemo(c.IdeaID, m); err != nil {
+		return store.Memo{}, err
 	}
 	a.events.publish(c.IdeaID)
-	return nil
+	return m, nil
 }
 
 // LinkMemos links two memos of the caller's idea.

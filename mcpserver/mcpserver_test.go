@@ -172,7 +172,11 @@ func TestControlTools(t *testing.T) {
 	}
 	call(t, cs, "create_memo", map[string]any{"title": "Balcony", "content": "x", "link_to": []string{created.MemoID}}, &child)
 
-	if res := call(t, cs, "update_memo", map[string]any{"memo_id": created.MemoID, "content": "- door\n- window\n- balcony"}, nil); res.IsError {
+	var parent struct {
+		Version int `json:"version"`
+	}
+	call(t, cs, "get_memo", map[string]any{"memo_id": created.MemoID}, &parent)
+	if res := call(t, cs, "update_memo", map[string]any{"memo_id": created.MemoID, "version": parent.Version, "content": "- door\n- window\n- balcony"}, nil); res.IsError {
 		t.Fatalf("update_memo: %s", text(res))
 	}
 	var memo struct {
@@ -237,6 +241,55 @@ func TestControlTools(t *testing.T) {
 	}
 	if recs[0].Status != store.StatusFinished || recs[0].Result != "all done" {
 		t.Errorf("control record after finish_work = %+v", recs[0])
+	}
+}
+
+// A control agent that updates a memo the user wrote to in the meantime is
+// told so, and can reconcile and try again.
+func TestUpdateMemoConflict(t *testing.T) {
+	a, f, h, idea := setup(t)
+	cs := connect(t, h, f.token(t, 0))
+
+	type memoVersion struct {
+		MemoID  string `json:"memo_id"`
+		Version int    `json:"version"`
+	}
+	var created memoVersion
+	call(t, cs, "create_memo", map[string]any{"title": "Parts", "content": "old"}, &created)
+	if created.Version != 1 {
+		t.Fatalf("create_memo version = %d; want 1", created.Version)
+	}
+	if err := a.Input(idea.ID, created.MemoID, "", "add a balcony"); err != nil {
+		t.Fatal(err)
+	}
+
+	update := func(version int, content string, out any) *mcp.CallToolResult {
+		return call(t, cs, "update_memo", map[string]any{"memo_id": created.MemoID, "version": version, "content": content}, out)
+	}
+	res := update(created.Version, "clobbered", nil)
+	if !res.IsError || !strings.Contains(text(res), "get_memo") {
+		t.Fatalf("stale update: IsError %v, text %q; want an error that points to get_memo", res.IsError, text(res))
+	}
+
+	var memo struct {
+		Version int    `json:"version"`
+		Content string `json:"content"`
+		Inputs  []struct {
+			Text string `json:"text"`
+		} `json:"inputs"`
+	}
+	call(t, cs, "get_memo", map[string]any{"memo_id": created.MemoID}, &memo)
+	if memo.Content != "old" || len(memo.Inputs) != 1 {
+		t.Fatalf("after refused update: %+v", memo)
+	}
+
+	// The version an update returns is good for the next one.
+	var updated memoVersion
+	if res := update(memo.Version, "balcony", &updated); res.IsError {
+		t.Fatalf("update after re-reading: %s", text(res))
+	}
+	if res := update(updated.Version, "balcony, door", nil); res.IsError {
+		t.Fatalf("second update: %s", text(res))
 	}
 }
 

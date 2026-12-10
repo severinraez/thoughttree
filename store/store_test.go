@@ -116,7 +116,7 @@ func TestNotFoundAndInvalid(t *testing.T) {
 		{"memo traversal", func() error { _, err := s.Memo(idea.ID, "../idea"); return err }},
 		{"memo in missing idea", func() error { _, err := s.Memo(missing, memo.ID); return err }},
 		{"create memo missing idea", func() error { _, err := s.CreateMemo(missing, Memo{}); return err }},
-		{"update memo missing", func() error { return s.UpdateMemo(idea.ID, Memo{ID: missing}) }},
+		{"update memo missing", func() error { _, err := s.UpdateMemo(idea.ID, Memo{ID: missing}); return err }},
 		{"link missing", func() error { return s.LinkMemos(idea.ID, memo.ID, missing) }},
 		{"input missing memo", func() error { _, err := s.AddInput(idea.ID, missing, Input{}); return err }},
 		{"input missing idea", func() error { _, err := s.AddInput(missing, "", Input{}); return err }},
@@ -187,7 +187,7 @@ func TestUpdateMemo(t *testing.T) {
 	m, _ = s.Memo(idea.ID, m.ID)
 	m.Title = "new"
 	m.Created = time.Time{} // must be kept anyway
-	if err := s.UpdateMemo(idea.ID, m); err != nil {
+	if _, err := s.UpdateMemo(idea.ID, m); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.Memo(idea.ID, m.ID)
@@ -196,6 +196,59 @@ func TestUpdateMemo(t *testing.T) {
 	}
 	if got.Created.IsZero() || got.Updated.Before(got.Created) {
 		t.Errorf("times: created %v updated %v", got.Created, got.Updated)
+	}
+}
+
+func TestMemoVersionCountsChanges(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	a := mustMemo(t, s, idea.ID, Memo{Title: "a"})
+	b := mustMemo(t, s, idea.ID, Memo{Title: "b"})
+
+	steps := []struct {
+		name         string
+		do           func() error
+		wantA, wantB int
+	}{
+		{"create", func() error { return nil }, 1, 1},
+		{"update", func() error {
+			m, err := s.UpdateMemo(idea.ID, a)
+			if m.Version != 2 {
+				t.Errorf("UpdateMemo returned version %d; want 2", m.Version)
+			}
+			return err
+		}, 2, 1},
+		{"link", func() error { return s.LinkMemos(idea.ID, a.ID, b.ID) }, 3, 2},
+		{"link again", func() error { return s.LinkMemos(idea.ID, a.ID, b.ID) }, 3, 2},
+		{"input", func() error { _, err := s.AddInput(idea.ID, b.ID, Input{Text: "hi"}); return err }, 3, 3},
+	}
+	for _, st := range steps {
+		if err := st.do(); err != nil {
+			t.Fatalf("%s: %v", st.name, err)
+		}
+		gotA, _ := s.Memo(idea.ID, a.ID)
+		gotB, _ := s.Memo(idea.ID, b.ID)
+		if gotA.Version != st.wantA || gotB.Version != st.wantB {
+			t.Errorf("after %s: versions %d, %d; want %d, %d", st.name, gotA.Version, gotB.Version, st.wantA, st.wantB)
+		}
+	}
+}
+
+func TestUpdateMemoRefusesOldVersion(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	stale := mustMemo(t, s, idea.ID, Memo{Title: "t", Content: "old"})
+	if _, err := s.AddInput(idea.ID, stale.ID, Input{Text: "from the user"}); err != nil {
+		t.Fatal(err)
+	}
+
+	stale.Content = "new"
+	if _, err := s.UpdateMemo(idea.ID, stale); !errors.Is(err, ErrConflict) {
+		t.Errorf("err = %v; want ErrConflict", err)
+	}
+	got, _ := s.Memo(idea.ID, stale.ID)
+	if got.Content != "old" || len(got.Inputs) != 1 {
+		t.Errorf("refused update changed the memo: %+v", got)
 	}
 }
 

@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -39,6 +40,7 @@ type memoInput struct {
 
 type memoOutput struct {
 	ID      string   `json:"id"`
+	Version int      `json:"version" jsonschema:"goes up with every change to the memo, including user inputs and links; pass it to update_memo"`
 	Title   string   `json:"title"`
 	Content string   `json:"content" jsonschema:"Markdown"`
 	Links   []string `json:"links,omitempty" jsonschema:"IDs of linked memos"`
@@ -60,13 +62,19 @@ type createMemoInput struct {
 }
 
 type createMemoOutput struct {
-	MemoID string `json:"memo_id"`
+	MemoID  string `json:"memo_id"`
+	Version int    `json:"version"`
 }
 
 type updateMemoInput struct {
 	MemoID  string  `json:"memo_id" jsonschema:"the memo to change"`
+	Version int     `json:"version" jsonschema:"the memo's version your change is based on, as returned by get_memo, create_memo or update_memo"`
 	Title   *string `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
 	Content *string `json:"content,omitempty" jsonschema:"new Markdown content, replacing the old; omit to keep it"`
+}
+
+type updateMemoOutput struct {
+	Version int `json:"version" jsonschema:"the memo's new version"`
 }
 
 type linkInput struct {
@@ -145,14 +153,14 @@ func addQueryTools(s *mcp.Server, a *app.App) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "get_memo",
-		Description: "Get one memo: title, Markdown content, linked memo IDs, and the user's inputs on it.",
+		Description: "Get one memo: version, title, Markdown content, linked memo IDs, and the user's inputs on it.",
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, in memoInput) (memoOutput, error) {
 		m, err := a.GetMemo(c, in.MemoID)
 		if err != nil {
 			return memoOutput{}, err
 		}
-		return memoOutput{ID: m.ID, Title: m.Title, Content: m.Content, Links: m.Links, Inputs: inputs(m.Inputs)}, nil
+		return memoOutput{ID: m.ID, Version: m.Version, Title: m.Title, Content: m.Content, Links: m.Links, Inputs: inputs(m.Inputs)}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -172,27 +180,32 @@ func addControlTools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "create_memo",
 		Description: "Create a memo in the idea and show it to the user. Content is concise Markdown. " +
-			"Pass link_to to link it to the memos it grew from; the first one is its parent, and the new memo is placed to the right of it. Returns the new memo's ID.",
+			"Pass link_to to link it to the memos it grew from; the first one is its parent, and the new memo is placed to the right of it. Returns the new memo's ID and version.",
 	}, tool(func(c app.Caller, in createMemoInput) (createMemoOutput, error) {
 		m, err := a.CreateMemo(c, in.Title, in.Content, in.LinkTo)
 		if err != nil {
 			return createMemoOutput{}, err
 		}
-		return createMemoOutput{MemoID: m.ID}, nil
+		return createMemoOutput{MemoID: m.ID, Version: m.Version}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "update_memo",
-		Description: "Change a memo's title and/or content. The content replaces the old content as a whole, so read the memo first with get_memo when you extend it.",
-		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
-	}, okTool(func(c app.Caller, in updateMemoInput) (string, error) {
+		Name: "update_memo",
+		Description: "Change a memo's title and/or content. The content replaces the old content as a whole, so read the memo first with get_memo when you extend it. " +
+			"Pass the version your change is based on. The update is refused if the memo has changed since, for example because the user wrote to it: " +
+			"then read it again, reconcile your change with what is new, and retry with the new version.",
+	}, tool(func(c app.Caller, in updateMemoInput) (updateMemoOutput, error) {
 		if in.Title == nil && in.Content == nil {
-			return "", fmt.Errorf("nothing to change: give title or content")
+			return updateMemoOutput{}, fmt.Errorf("nothing to change: give title or content")
 		}
-		if err := a.UpdateMemo(c, in.MemoID, in.Title, in.Content); err != nil {
-			return "", err
+		m, err := a.UpdateMemo(c, in.MemoID, in.Version, in.Title, in.Content)
+		if errors.Is(err, store.ErrConflict) {
+			return updateMemoOutput{}, fmt.Errorf("%w. Nothing was changed. The memo has changed since you read it: read it again with get_memo, reconcile your change with what is new, and call update_memo with the new version", err)
 		}
-		return "ok", nil
+		if err != nil {
+			return updateMemoOutput{}, err
+		}
+		return updateMemoOutput{Version: m.Version}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{

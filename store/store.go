@@ -107,7 +107,7 @@ func (s *Store) Memo(ideaID, memoID string) (Memo, error) {
 }
 
 // CreateMemo stores m as a new memo of the idea. It sets the memo's ID,
-// Created and Updated, and returns the stored memo.
+// Version, Created and Updated, and returns the stored memo.
 func (s *Store) CreateMemo(ideaID string, m Memo) (Memo, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -119,6 +119,7 @@ func (s *Store) CreateMemo(ideaID string, m Memo) (Memo, error) {
 		return Memo{}, err
 	}
 	m.ID = id
+	m.Version = 1
 	m.Created = now()
 	m.Updated = m.Created
 	if err := writeJSON(s.memoFile(ideaID, id), m); err != nil {
@@ -128,18 +129,28 @@ func (s *Store) CreateMemo(ideaID string, m Memo) (Memo, error) {
 }
 
 // UpdateMemo replaces the stored memo with ID m.ID by m. It keeps the stored
-// Created time and sets Updated. Callers read the memo, change it and pass
-// it back, so no field is lost.
-func (s *Store) UpdateMemo(ideaID string, m Memo) error {
+// Created time, sets Version and Updated, and returns the stored memo.
+//
+// Callers read the memo, change it and pass it back. If the stored memo was
+// changed in between, m.Version is no longer the stored version: UpdateMemo
+// then changes nothing and returns an error wrapping ErrConflict.
+func (s *Store) UpdateMemo(ideaID string, m Memo) (Memo, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	old, err := s.memo(ideaID, m.ID)
 	if err != nil {
-		return err
+		return Memo{}, err
 	}
+	if m.Version != old.Version {
+		return Memo{}, fmt.Errorf("memo %s is at version %d, not %d: %w", m.ID, old.Version, m.Version, ErrConflict)
+	}
+	m.Version++
 	m.Created = old.Created
 	m.Updated = now()
-	return writeJSON(s.memoFile(ideaID, m.ID), m)
+	if err := writeJSON(s.memoFile(ideaID, m.ID), m); err != nil {
+		return Memo{}, err
+	}
+	return m, nil
 }
 
 // LinkMemos links memos a and b, storing the link on both. Linking memos
@@ -167,6 +178,7 @@ func (s *Store) LinkMemos(ideaID, a, b string) error {
 			continue
 		}
 		p.m.Links = append(p.m.Links, p.other)
+		p.m.Version++
 		p.m.Updated = t
 		if err := writeJSON(s.memoFile(ideaID, p.m.ID), *p.m); err != nil {
 			return err
@@ -199,6 +211,7 @@ func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) {
 		return Input{}, err
 	}
 	m.Inputs = append(m.Inputs, in)
+	m.Version++
 	return in, writeJSON(s.memoFile(ideaID, memoID), m)
 }
 
