@@ -131,6 +131,7 @@ A package in the thoughttree module (import path `github.com/severinraez/thought
 
 Settings fixed when a session is created and passed on every call:
 
+- `AutoCompact`: context size near which `claude` compacts the conversation (`--autocompact`). The app sets 400k for subagents; the control agent rotates instead.
 - `Tools`: built-in tool allow-list (`--tools`)
 - `MCPConfig`: MCP server configuration (`--mcp-config`, always with `--strict-mcp-config`)
 - `AllowedTools`: pre-approved tools (`--allowedTools`)
@@ -276,16 +277,17 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 
 ### Live updates
 
-`app` publishes an event per idea whenever a memo, input or agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; a small script (no library) re-fetches the page and swaps the canvas and the session bar.
+`app` publishes an event per idea whenever a memo, input or agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; a small script (no library) re-fetches the page and swaps the canvas and the session bar if they changed.
 
 ### Sessions and transcripts
 
-A bar at the bottom shows the idea's agents as circles: the current control agent, then the running agents, then the others, each group with the latest change first. A running agent's circle has a spinning ring. Pointing at a circle opens a tooltip with the agent's transcript, which follows along while the agent works; a click pins it. Prompts, tool inputs and tool results are collapsed, never cut. The bar also has the field to write to the idea.
+A bar at the bottom shows the idea's agents as circles: the current control agent, then the running agents, then the others, each group with the latest change first. A running agent's circle is solid and pulses. Around each circle, an arc shows the agent's context budget, filled as far as it is used; from 80% on it is amber. The budget is the context size at which the control agent is replaced (`-rotate-at`) or a subagent's conversation is compacted (400k). Pointing at a circle opens a tooltip with the agent's transcript, which follows along while the agent works; a click pins it. Prompts, tool inputs and tool results are collapsed, never cut. The bar also has the field to write to the idea.
 
-- `agents` reads `claude`'s `stream-json` output and calls `Config.OnEvent` for text, thinking, tool calls and results. While a block is being written, it sends partial events with the text so far.
+- `agents` reads `claude`'s `stream-json` output and calls `Config.OnEvent` for text, thinking, tool calls and results, and at the start of each API call for the context size. While a block is being written, it sends partial events with the text so far.
 - `app` appends complete entries to the agent's transcript in the idea's folder, together with the prompts it sent and the reason a turn ended early. The entry being written is only kept in memory. Transcript changes have their own subscription per agent, so they do not make the whole page refresh.
 - `web` streams a transcript as HTML at `GET /ideas/{id}/agents/{agent}/transcript` (server-sent events `head`, `entries` and `partial`). The event ID is the offset in the transcript file, so a browser that reconnects misses and repeats nothing.
 - The stored form is our own (`store.TranscriptEntry`), one JSON object per line, not `claude`'s: it does not depend on its format and leaves out what is not shown.
+- While a turn runs, `app` keeps the new context size in memory and publishes a change of the idea, so the gauge follows along. It saves the record only when the turn ends, as saving changes `Updated` and with it the order in the bar.
 - Turns from before transcripts existed are not recorded.
 
 ### `web.Backend`
@@ -297,6 +299,7 @@ type Backend interface {
 	Memos(ideaID string) ([]store.Memo, error)
 	Layout(ideaID string) (store.Layout, error)
 	Agents(ideaID string) ([]store.AgentRecord, error)
+	ContextBudget(role string) int                            // in tokens
 	StartIdea(text string) (store.Idea, error)                // creates the idea and sends the text to a new control agent
 	Input(ideaID, memoID, target, text string) error          // memoID "" for idea-level input
 	CancelAgent(ideaID, agentID string) error

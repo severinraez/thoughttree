@@ -9,6 +9,8 @@ import (
 
 // streamLines is what claude printed (2.1.341), shortened.
 const streamLines = `{"type":"system","subtype":"init","session_id":"sess-new"}
+{"type":"stream_event","event":{"type":"message_start","message":{"content":[],"usage":{"input_tokens":2,"cache_creation_input_tokens":30,"cache_read_input_tokens":400,"output_tokens":5}}}}
+{"type":"stream_event","parent_tool_use_id":"t0","event":{"type":"message_start","message":{"content":[],"usage":{"input_tokens":9}}}}
 {"type":"stream_event","event":{"type":"message_start","message":{"content":[]}}}
 {"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}}
 {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Two files."}}}
@@ -42,6 +44,7 @@ func TestEvents(t *testing.T) {
 		t.Errorf("answer = %s", answer)
 	}
 	want := []Event{
+		{Kind: EventContext, Context: 432},
 		{Kind: EventThinking, Partial: true},
 		{Kind: EventThinking, Partial: true, Text: "Two files."},
 		{Kind: EventThinking, Text: "Two files."},
@@ -76,8 +79,8 @@ func TestStreamParserSplitWrites(t *testing.T) {
 		return n
 	}
 	for _, size := range []int{1, 7, 1 << 20} {
-		if n := count(size); n != 11 {
-			t.Errorf("writes of %d: %d events, want 11", size, n)
+		if n := count(size); n != 12 {
+			t.Errorf("writes of %d: %d events, want 12", size, n)
 		}
 	}
 }

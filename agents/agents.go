@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -28,6 +29,12 @@ type Config struct {
 	// Model selects the model (--model), for example "sonnet". Empty means
 	// claude's default.
 	Model string
+
+	// AutoCompact is the context size, in tokens, near which claude
+	// summarizes the conversation to free up context (--autocompact). claude
+	// refuses less than 100000 and stays within the model's own limit. Zero
+	// means claude's default.
+	AutoCompact int
 
 	// Tools is the built-in tool allow-list (--tools), for example
 	// []string{"WebSearch", "WebFetch"}. Nil or empty means no built-in
@@ -54,8 +61,8 @@ type Config struct {
 	Dir string
 
 	// OnEvent is called for what happens in the session while a call runs:
-	// text, thinking, tool calls and their results. Calls come one at a
-	// time, in order, and the last one returns before New, Send or Fork
+	// text, thinking, tool calls and their results, and the size of the
+	// context. Calls come one at a time, in order, and the last one returns before New, Send or Fork
 	// does. claude waits while OnEvent runs, so it should be quick. Nil
 	// means nobody is told.
 	OnEvent func(Event)
@@ -263,6 +270,9 @@ func (cfg Config) args(schema json.RawMessage, extra ...string) []string {
 	}
 	if cfg.Model != "" {
 		args = append(args, "--model", cfg.Model)
+	}
+	if cfg.AutoCompact > 0 {
+		args = append(args, "--autocompact", strconv.Itoa(cfg.AutoCompact))
 	}
 	if cfg.MCPConfig != "" {
 		args = append(args, "--strict-mcp-config", "--mcp-config", cfg.MCPConfig)

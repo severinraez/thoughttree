@@ -33,21 +33,28 @@
 </section>
 {{end}}
 
-{{/* session: an agent's circle in the bar. Data: sessionHead. */}}
+{{/* session: an agent's circle in the bar, and around it the gauge: an arc for
+     the context budget, filled as far as it is used. Data: sessionHead. */}}
 {{define "session"}}
 {{with .Agent}}
 <button type="button" id="session-{{.ID}}" data-session="/ideas/{{$.IdeaID}}/agents/{{.ID}}/transcript"
-        aria-label="{{.Task}}, {{.Status}}" aria-controls="session-tip"
-        class="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500
-               {{if eq .Status "running"}}bg-sky-100 text-sky-800{{else if eq .Status "finished"}}bg-emerald-50 text-emerald-700{{else if eq .Status "failed"}}bg-red-50 text-red-700{{else}}bg-stone-100 text-stone-500{{end}}">
-  {{if eq .Status "running"}}
-    <span class="absolute inset-0 animate-spin rounded-full border-2 border-sky-500 border-t-transparent motion-reduce:animate-none"></span>
-  {{end}}
-  {{if .Control}}
-    <svg viewBox="0 0 20 20" class="size-4 fill-current" aria-hidden="true"><path d="M10 1l2.2 6.8L19 10l-6.8 2.2L10 19l-2.2-6.8L1 10l6.8-2.2z"/></svg>
-  {{else}}
-    <span aria-hidden="true">{{.Initial}}</span>
-  {{end}}
+        aria-label="{{.Task}}, {{.Status}}, {{tokens .Context.Used}} of {{tokens .Context.Budget}} tokens of context used" aria-controls="session-tip"
+        class="relative flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm font-semibold focus-visible:outline-2 focus-visible:outline-emerald-500">
+  <svg viewBox="0 0 48 48" class="absolute inset-0 size-12 fill-none stroke-3" aria-hidden="true">
+    <g transform="rotate(135 24 24)" stroke-linecap="round">
+      <circle cx="24" cy="24" r="21.5" pathLength="360" stroke-dasharray="{{.Context.Arc}} 360" class="stroke-stone-200"/>
+      {{with .Context.Fill}}<circle cx="24" cy="24" r="21.5" pathLength="360" data-fill stroke-dasharray="{{.}} 360"
+              class="{{if $.Agent.Context.Near}}stroke-amber-500{{else if eq $.Agent.Status "running"}}stroke-sky-500{{else if eq $.Agent.Status "finished"}}stroke-emerald-500{{else if eq $.Agent.Status "failed"}}stroke-red-400{{else}}stroke-stone-400{{end}}"/>{{end}}
+    </g>
+  </svg>
+  <span class="relative flex size-9 items-center justify-center rounded-full
+               {{if eq .Status "running"}}animate-pulse bg-sky-500 text-white motion-reduce:animate-none{{else if eq .Status "finished"}}bg-emerald-50 text-emerald-700{{else if eq .Status "failed"}}bg-red-50 text-red-700{{else}}bg-stone-100 text-stone-500{{end}}">
+    {{if .Control}}
+      <svg viewBox="0 0 20 20" class="size-4 fill-current" aria-hidden="true"><path d="M10 1l2.2 6.8L19 10l-6.8 2.2L10 19l-2.2-6.8L1 10l6.8-2.2z"/></svg>
+    {{else}}
+      <span aria-hidden="true">{{.Initial}}</span>
+    {{end}}
+  </span>
 </button>
 {{end}}
 {{end}}
@@ -60,7 +67,7 @@
   {{template "status" .Status}}
 </div>
 <div class="mt-1 flex items-center gap-3 text-xs text-stone-500">
-  <span class="shrink-0 tabular-nums">{{tokens .Tokens}} tok</span>
+  <span class="shrink-0 tabular-nums">{{tokens .Context.Used}} of {{tokens .Context.Budget}} context</span>
   {{with .Memo}}<a href="#{{.ID}}" class="truncate hover:text-stone-900">↳ {{.Title}}</a>{{end}}
   {{if .Cancellable}}
     <form method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/cancel" class="ml-auto">

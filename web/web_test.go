@@ -50,6 +50,13 @@ func (f *fakeBackend) Agents(ideaID string) ([]store.AgentRecord, error) {
 	return f.agents[ideaID], nil
 }
 
+func (f *fakeBackend) ContextBudget(role string) int {
+	if role == store.RoleControl {
+		return 250_000
+	}
+	return 400_000
+}
+
 func (f *fakeBackend) StartIdea(text string) (store.Idea, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -198,6 +205,50 @@ func TestSessionOrder(t *testing.T) {
 	want := "[control run2 run1 idle failed oldcontrol]"
 	if fmt.Sprint(got) != want {
 		t.Errorf("order %v, want %s", got, want)
+	}
+}
+
+// A circle's gauge shows how much of the context budget is used. The budget
+// depends on the agent's role.
+func TestGauge(t *testing.T) {
+	sub := func(id string, context int) store.AgentRecord {
+		return store.AgentRecord{ID: id, IdeaID: "i1", Role: store.RoleSubagent, Status: store.StatusIdle, Task: id, Context: context}
+	}
+	control := sub("control", 125_000)
+	control.Role = store.RoleControl
+	b := &fakeBackend{
+		ideas:  []store.Idea{{ID: "i1", Title: "Idea"}},
+		agents: map[string][]store.AgentRecord{"i1": {control, sub("unused", 0), sub("half", 200_000), sub("near", 320_000), sub("over", 500_000)}},
+	}
+	body := get(t, Handler(b), "/ideas/i1").Body.String()
+	for id, want := range map[string]struct {
+		label, fill string // fill "" means no filled arc
+		near        bool
+	}{
+		"control": {"125k of 250k", "135", false},
+		"unused":  {"0 of 400k", "", false},
+		"half":    {"200k of 400k", "135", false},
+		"near":    {"320k of 400k", "216", true},
+		"over":    {"500k of 400k", "270", true},
+	} {
+		_, circle, ok := strings.Cut(body, `id="session-`+id+`"`)
+		if !ok {
+			t.Errorf("no circle for %s", id)
+			continue
+		}
+		circle, _, _ = strings.Cut(circle, "</button>")
+		if !strings.Contains(circle, want.label) {
+			t.Errorf("%s: label lacks %q", id, want.label)
+		}
+		if want.fill != "" && !strings.Contains(circle, `data-fill stroke-dasharray="`+want.fill+` 360"`) {
+			t.Errorf("%s: arc not filled by %s:\n%s", id, want.fill, circle)
+		}
+		if want.fill == "" && strings.Contains(circle, "data-fill") {
+			t.Errorf("%s: arc filled", id)
+		}
+		if strings.Contains(circle, "stroke-amber-500") != want.near {
+			t.Errorf("%s: amber = %v, want %v", id, !want.near, want.near)
+		}
 	}
 }
 

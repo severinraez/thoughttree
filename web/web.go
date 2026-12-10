@@ -34,6 +34,7 @@ type Backend interface {
 	Memos(ideaID string) ([]store.Memo, error)
 	Layout(ideaID string) (store.Layout, error)
 	Agents(ideaID string) ([]store.AgentRecord, error)
+	ContextBudget(role string) int                   // in tokens
 	StartIdea(text string) (store.Idea, error)       // creates the idea and sends the text to a new control agent
 	Input(ideaID, memoID, target, text string) error // memoID "" for idea-level input
 	CancelAgent(ideaID, agentID string) error
@@ -153,7 +154,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.render(w, "idea", buildIdeaPage(ideas, idea, memos, positions, agents, s.now()))
+	s.render(w, "idea", buildIdeaPage(ideas, idea, memos, positions, agents, s.b.ContextBudget, s.now()))
 }
 
 func (s *server) input(w http.ResponseWriter, r *http.Request) {

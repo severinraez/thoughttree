@@ -42,7 +42,8 @@
 
     for (const el of document.querySelectorAll("[data-live]")) {
       const next = doc.getElementById(el.id);
-      if (!next) continue;
+      // Leave what has not changed alone, with its selection and animations.
+      if (!next || el.isEqualNode(next)) continue;
       for (const input of el.querySelectorAll<Field>("[data-key]")) {
         const twin = next.querySelector<Field>(`[data-key="${CSS.escape(input.dataset.key ?? "")}"]`);
         if (twin) twin.value = input.value;
@@ -60,6 +61,8 @@
     for (const box of document.querySelectorAll<HTMLElement>("[data-scroll][data-scroll-top]")) {
       box.scrollTop = Number(box.dataset.scrollTop);
       box.scrollLeft = Number(box.dataset.scrollLeft);
+      delete box.dataset.scrollTop;
+      delete box.dataset.scrollLeft;
     }
     if (focusKey) {
       const input = document.querySelector<Field>(`[data-key="${CSS.escape(focusKey)}"]`);

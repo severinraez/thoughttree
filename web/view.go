@@ -66,17 +66,39 @@ type agentView struct {
 	Task    string
 	Status  string
 	Memo    *memoRef // nil if the agent concerns no (existing) memo
-	Tokens  int
+	Context gauge
 	Error   string
 
 	Cancellable bool
 }
 
-// newAgentView returns the view of an agent that concerns memo (nil if none).
-func newAgentView(a store.AgentRecord, memo *memoRef) agentView {
+// gauge shows how much of an agent's context budget is used, in tokens.
+type gauge struct{ Used, Budget int }
+
+// gaugeArc is the length of the whole gauge around an agent's circle, in
+// degrees. The template draws it from the lower left to the lower right.
+const gaugeArc = 270
+
+// Arc returns the length of the whole gauge in degrees.
+func (g gauge) Arc() int { return gaugeArc }
+
+// Fill returns the length of the used part in degrees.
+func (g gauge) Fill() int {
+	if g.Budget <= 0 {
+		return 0
+	}
+	return min(gaugeArc, g.Used*gaugeArc/g.Budget)
+}
+
+// Near reports whether at least 80% of the budget is used.
+func (g gauge) Near() bool { return g.Budget > 0 && g.Used*5 >= g.Budget*4 }
+
+// newAgentView returns the view of an agent that concerns memo (nil if none)
+// and has a context budget of so many tokens.
+func newAgentView(a store.AgentRecord, memo *memoRef, budget int) agentView {
 	v := agentView{
 		ID: a.ID, Control: a.Role == store.RoleControl, Task: a.Task, Status: a.Status, Memo: memo,
-		Tokens: a.Tokens, Error: a.Error,
+		Context: gauge{Used: a.Context, Budget: budget}, Error: a.Error,
 		Cancellable: a.Cancellable(),
 	}
 	if v.Control {
@@ -106,7 +128,7 @@ const (
 	canvasPadding = 40
 )
 
-func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, positions store.Layout, agents []store.AgentRecord, now time.Time) ideaPage {
+func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, positions store.Layout, agents []store.AgentRecord, budget func(role string) int, now time.Time) ideaPage {
 	p := ideaPage{
 		Ideas:      ideas,
 		Idea:       idea,
@@ -176,7 +198,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, posi
 		}
 	}
 	if current >= 0 {
-		v := newAgentView(agents[current], ref(agents[current].MemoID))
+		v := newAgentView(agents[current], ref(agents[current].MemoID), budget(agents[current].Role))
 		p.Control = &v
 		agents = slices.Delete(slices.Clone(agents), current, current+1)
 	}
@@ -184,7 +206,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, posi
 		return b.Updated.Compare(a.Updated)
 	})
 	for _, a := range agents {
-		v := newAgentView(a, ref(a.MemoID))
+		v := newAgentView(a, ref(a.MemoID), budget(a.Role))
 		if a.Status == store.StatusRunning {
 			p.Active = append(p.Active, v)
 		} else {

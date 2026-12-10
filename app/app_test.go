@@ -253,6 +253,9 @@ func TestSpawnResultReachesControlAgent(t *testing.T) {
 		sub.cfg.Dir != "/work" || !slices.Equal(sub.cfg.Command, []string{"/bin/nagent", "/work"}) {
 		t.Errorf("subagent config = %+v", sub.cfg)
 	}
+	if sub.cfg.AutoCompact != 400_000 || ctl.cfg.AutoCompact != 0 {
+		t.Errorf("auto-compact: subagent %d, control agent %d", sub.cfg.AutoCompact, ctl.cfg.AutoCompact)
+	}
 	if _, err := a.CreateMemo(sc, "x", "y", nil); !errors.Is(err, ErrNotControl) {
 		t.Errorf("subagent CreateMemo: %v", err)
 	}
@@ -560,4 +563,63 @@ func TestRestartResumesControlAgent(t *testing.T) {
 		t.Errorf("turn after restart: %+v", tr)
 	}
 	tr.answer("ok")
+}
+
+// While a turn runs, the context size follows the session's events. It is
+// not saved then: that would change Updated, and with it the agents' order.
+func TestLiveContext(t *testing.T) {
+	a, f := newApp(t, Options{RotateAt: 100_000})
+	idea, err := a.StartIdea("hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := f.next(t)
+	record := func() store.AgentRecord {
+		t.Helper()
+		recs, err := a.Agents(idea.ID)
+		if err != nil || len(recs) != 1 {
+			t.Fatalf("agents = %+v, %v", recs, err)
+		}
+		return recs[0]
+	}
+	before := record()
+	changed, cancel := a.Subscribe(idea.ID)
+	defer cancel()
+
+	tr.cfg.OnEvent(agents.Event{Kind: agents.EventContext, Context: 1234})
+	select {
+	case <-changed:
+	case <-time.After(timeout):
+		t.Fatal("no change published")
+	}
+	if rec := record(); rec.Context != 1234 || !rec.Updated.Equal(before.Updated) {
+		t.Errorf("context %d, updated %v; want 1234, %v", rec.Context, rec.Updated, before.Updated)
+	}
+	if es, _, _, err := a.Transcript(idea.ID, before.ID, 0); err != nil || len(es) != 1 {
+		t.Errorf("transcript = %s, %v; want only the prompt", show(es), err)
+	}
+	// The same size again is no change.
+	tr.cfg.OnEvent(agents.Event{Kind: agents.EventContext, Context: 1234})
+	select {
+	case <-changed:
+		t.Error("change published for the same context size")
+	default:
+	}
+
+	// An interrupted turn reports no usage; the last known size stays.
+	if err := a.CancelAgent(idea.ID, before.ID); err != nil {
+		t.Fatal(err)
+	}
+	a.Close()
+	recs, err := a.st.Agents(idea.ID)
+	if err != nil || len(recs) != 1 || recs[0].Context != 1234 {
+		t.Errorf("stored agents = %+v, %v", recs, err)
+	}
+}
+
+func TestContextBudget(t *testing.T) {
+	a, _ := newApp(t, Options{RotateAt: 100_000})
+	if c, s := a.ContextBudget(store.RoleControl), a.ContextBudget(store.RoleSubagent); c != 100_000 || s != SubagentCompactAt {
+		t.Errorf("budgets: control %d, subagent %d", c, s)
+	}
 }

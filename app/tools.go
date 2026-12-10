@@ -281,7 +281,7 @@ func (a *App) ListAgents(c Caller) ([]store.AgentRecord, error) {
 	if err := requireControl(c); err != nil {
 		return nil, err
 	}
-	return a.st.Agents(c.IdeaID)
+	return a.Agents(c.IdeaID)
 }
 
 // CancelSubagent cancels one of the caller's subagents: it interrupts its

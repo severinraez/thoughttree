@@ -15,6 +15,7 @@ const (
 	EventThinking   EventKind = "thinking"    // the assistant's thinking, summarized by claude
 	EventToolUse    EventKind = "tool_use"    // a tool call
 	EventToolResult EventKind = "tool_result" // what a tool call returned
+	EventContext    EventKind = "context"     // the size of the context, at the start of each API call
 )
 
 // Event is something that happened in a session during a call.
@@ -30,6 +31,7 @@ type Event struct {
 	ToolID  string          // EventToolUse, EventToolResult: pairs a call with its result
 	Input   json.RawMessage // EventToolUse: the tool's input
 	IsError bool            // EventToolResult: the call failed
+	Context int             // EventContext: input tokens, as in Usage.Context
 }
 
 // streamParser reads what claude -p --output-format stream-json prints: one
@@ -138,11 +140,18 @@ func (p *streamParser) message(line []byte, fromAssistant bool) {
 	}
 }
 
-// delta handles a piece of a block that is still being written.
+// delta handles the start of a message or a piece of a block that is still
+// being written.
 func (p *streamParser) delta(line []byte) {
 	var msg struct {
-		Event struct {
-			Type         string `json:"type"`
+		// Set for messages of claude's own subagents, which have a context
+		// of their own.
+		ParentToolUseID string `json:"parent_tool_use_id"`
+		Event           struct {
+			Type    string `json:"type"`
+			Message struct {
+				Usage rawUsage `json:"usage"`
+			} `json:"message"`
 			ContentBlock struct {
 				Type string `json:"type"`
 				Name string `json:"name"`
@@ -159,6 +168,10 @@ func (p *streamParser) delta(line []byte) {
 		return
 	}
 	switch msg.Event.Type {
+	case "message_start":
+		if n := msg.Event.Message.Usage.context(); n > 0 && msg.ParentToolUseID == "" {
+			p.emit(Event{Kind: EventContext, Context: n})
+		}
 	case "content_block_start":
 		b := msg.Event.ContentBlock
 		p.partial = Event{Kind: EventKind(b.Type), Partial: true, Tool: b.Name, ToolID: b.ID}

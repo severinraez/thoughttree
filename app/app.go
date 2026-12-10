@@ -25,6 +25,11 @@ const (
 	DefaultRotateAt     = 250_000
 )
 
+// SubagentCompactAt is the context size, in tokens, near which claude compacts
+// a subagent's conversation. The control agent is replaced at
+// Options.RotateAt instead.
+const SubagentCompactAt = 400_000
+
 // SubagentTools are the built-in tools a subagent may be given.
 var SubagentTools = []string{"WebSearch", "WebFetch", "Read", "Glob", "Grep", "Write", "Edit", "Bash"}
 
@@ -230,8 +235,32 @@ func (a *App) Memos(ideaID string) ([]store.Memo, error) { return a.st.Memos(ide
 // Layout returns the positions of the idea's memos.
 func (a *App) Layout(ideaID string) (store.Layout, error) { return a.st.Layout(ideaID) }
 
-// Agents returns the idea's agent records, oldest first.
-func (a *App) Agents(ideaID string) ([]store.AgentRecord, error) { return a.st.Agents(ideaID) }
+// Agents returns the idea's agent records, oldest first. The context size of
+// a running agent is the current one.
+func (a *App) Agents(ideaID string) ([]store.AgentRecord, error) {
+	recs, err := a.st.Agents(ideaID)
+	if err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for i, rec := range recs {
+		if ag, ok := a.agents[key(ideaID, rec.ID)]; ok {
+			recs[i].Context = ag.rec.Context
+		}
+	}
+	return recs, nil
+}
+
+// ContextBudget returns the context size, in tokens, up to which an agent with
+// the given role works: then a control agent is replaced, and a subagent's
+// conversation is compacted.
+func (a *App) ContextBudget(role string) int {
+	if role == store.RoleControl {
+		return a.opts.RotateAt
+	}
+	return SubagentCompactAt
+}
 
 // Authenticate returns the agent a bearer token belongs to.
 func (a *App) Authenticate(token string) (Caller, bool) {
@@ -362,8 +391,15 @@ func (a *App) register(rec store.AgentRecord, tools []string) (*agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg.OnEvent = func(e agents.Event) { a.transcripts.event(rec.IdeaID, rec.ID, e) }
-	ag := &agent{rec: rec, token: token, cfg: cfg}
+	ag := &agent{rec: rec, token: token}
+	cfg.OnEvent = func(e agents.Event) {
+		if e.Kind == agents.EventContext {
+			a.setContext(ag, e.Context)
+			return
+		}
+		a.transcripts.event(rec.IdeaID, rec.ID, e)
+	}
+	ag.cfg = cfg
 	a.agents[key(rec.IdeaID, rec.ID)] = ag
 	a.tokens[token] = ag
 	return ag, nil
@@ -395,9 +431,23 @@ func (a *App) config(role, token string, tools []string) (agents.Config, error) 
 	}
 	cfg.Command = a.opts.Launcher
 	cfg.Tools = tools
+	cfg.AutoCompact = SubagentCompactAt
 	cfg.AllowedTools = append(slices.Clone(tools), queryTools...)
 	cfg.AppendSystemPrompt = SubagentSystemPrompt
 	return cfg, nil
+}
+
+// setContext notes the size of ag's context during a turn. The record is
+// saved only when the turn ends: saving changes Updated, which orders the
+// agents.
+func (a *App) setContext(ag *agent, context int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if ag.rec.Context == context {
+		return
+	}
+	ag.rec.Context = context
+	a.events.publish(ag.rec.IdeaID)
 }
 
 // saveLocked stores ag's record and publishes the change. A failed save is

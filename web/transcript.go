@@ -136,7 +136,7 @@ func (s *server) sessionHead(ideaID, agentID string) (string, error) {
 			memo = &memoRef{ID: m.ID, Title: m.Title}
 		}
 	}
-	return s.execute("session-head", sessionHead{Agent: newAgentView(agents[i], memo), IdeaID: ideaID})
+	return s.execute("session-head", sessionHead{Agent: newAgentView(agents[i], memo, s.b.ContextBudget(agents[i].Role)), IdeaID: ideaID})
 }
 
 // sessionHead is the data for the "session-head" template.

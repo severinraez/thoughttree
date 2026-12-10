@@ -190,6 +190,7 @@ func TestNewArgs(t *testing.T) {
 	cfg.AllowedTools = []string{"mcp__thoughttree__*", "WebSearch"}
 	cfg.AppendSystemPrompt = "-be brief"
 	cfg.Tools = []string{"WebSearch", "WebFetch"}
+	cfg.AutoCompact = 400_000
 
 	s, answer, u, err := New(context.Background(), cfg, "--hello", schema)
 	if err != nil {
@@ -220,6 +221,7 @@ func TestNewArgs(t *testing.T) {
 		"--output-format": "stream-json",
 		"--tools":         "WebSearch,WebFetch",
 		"--model":         "haiku",
+		"--autocompact":   "400000",
 		"--mcp-config":    cfg.MCPConfig,
 		"--allowedTools":  "mcp__thoughttree__*,WebSearch",
 		"--json-schema":   string(schema),
