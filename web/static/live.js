@@ -53,7 +53,11 @@
                     twin.dataset.scrollLeft = String(box.scrollLeft);
                 }
             }
-            el.replaceWith(document.importNode(next, true));
+            const fresh = document.importNode(next, true);
+            el.replaceWith(fresh);
+            // Carry on with the animations instead of starting them again.
+            for (const animation of fresh.getAnimations({ subtree: true }))
+                animation.startTime = 0;
         }
         for (const box of document.querySelectorAll("[data-scroll][data-scroll-top]")) {
             box.scrollTop = Number(box.dataset.scrollTop);

@@ -1,6 +1,16 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
+/* A running agent's circle: slower and fainter than animate-pulse. */
+@theme {
+  --animate-breathe: breathe 4s ease-in-out infinite;
+  @keyframes breathe {
+    50% {
+      opacity: 0.7;
+    }
+  }
+}
+
 /* Canvas layout: memo positions come from the app (later from script), so
    they are custom properties set on each memo rather than utility classes. */
 .canvas {

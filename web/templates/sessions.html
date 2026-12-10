@@ -48,7 +48,7 @@
     </g>
   </svg>
   <span class="relative flex size-9 items-center justify-center rounded-full
-               {{if eq .Status "running"}}animate-pulse bg-sky-500 text-white motion-reduce:animate-none{{else if eq .Status "finished"}}bg-emerald-50 text-emerald-700{{else if eq .Status "failed"}}bg-red-50 text-red-700{{else}}bg-stone-100 text-stone-500{{end}}">
+               {{if eq .Status "running"}}animate-breathe bg-sky-500 text-white motion-reduce:animate-none{{else if eq .Status "finished"}}bg-emerald-50 text-emerald-700{{else if eq .Status "failed"}}bg-red-50 text-red-700{{else}}bg-stone-100 text-stone-500{{end}}">
     {{if .Control}}
       <svg viewBox="0 0 20 20" class="size-4 fill-current" aria-hidden="true"><path d="M10 1l2.2 6.8L19 10l-6.8 2.2L10 19l-2.2-6.8L1 10l6.8-2.2z"/></svg>
     {{else}}
