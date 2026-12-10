@@ -355,6 +355,35 @@ func TestCancelAgent(t *testing.T) {
 	}
 }
 
+// An agent with a queued message can be cancelled, so it must count as
+// running before its mailbox has picked the message up.
+func TestQueuedAgentIsCancellable(t *testing.T) {
+	a, f := newApp(t, Options{})
+	idea, err := a.StartIdea("idea")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	defer ctl.answer("ok")
+
+	a.mu.Lock() // keeps the mailbox from picking up the message
+	defer a.mu.Unlock()
+	ag, err := a.newAgentLocked(store.AgentRecord{IdeaID: idea.ID, Role: store.RoleSubagent, Task: "t"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.cancelLocked(ag) {
+		t.Error("cancelled an idle agent")
+	}
+	a.enqueueLocked(ag, message{text: "work"})
+	if rec := agentStatus(t, a, idea.ID, ag.rec.ID); rec.Status != store.StatusRunning {
+		t.Errorf("status with a queued message = %s; want running", rec.Status)
+	}
+	if !a.cancelLocked(ag) {
+		t.Error("could not cancel an agent with a queued message")
+	}
+}
+
 func TestRotation(t *testing.T) {
 	a, f := newApp(t, Options{RotateAt: 100})
 	idea, err := a.StartIdea("idea")

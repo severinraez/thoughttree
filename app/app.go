@@ -328,7 +328,7 @@ func (a *App) CancelAgent(ideaID, agentID string) error {
 // cancelLocked cancels ag's running turn and queue. It reports whether ag
 // was running.
 func (a *App) cancelLocked(ag *agent) bool {
-	if !ag.active && len(ag.queue) == 0 {
+	if !ag.rec.Cancellable() {
 		return false
 	}
 	ag.queue = nil
@@ -441,8 +441,8 @@ func (a *App) toControlLocked(ideaID, text string) error {
 	return nil
 }
 
-// enqueueLocked adds msg to ag's mailbox and starts the mailbox goroutine
-// if it is not running.
+// enqueueLocked adds msg to ag's mailbox, marks ag running, and starts the
+// mailbox goroutine if it is not running.
 func (a *App) enqueueLocked(ag *agent, msg message) {
 	if a.closed {
 		return
@@ -451,6 +451,10 @@ func (a *App) enqueueLocked(ag *agent, msg message) {
 		ag.queue = append([]message{msg}, ag.queue...)
 	} else {
 		ag.queue = append(ag.queue, msg)
+	}
+	if ag.rec.Status != store.StatusRunning {
+		ag.rec.Status = store.StatusRunning
+		a.saveLocked(ag)
 	}
 	if !ag.active {
 		ag.active = true
@@ -463,11 +467,13 @@ func (a *App) enqueueLocked(ag *agent, msg message) {
 // the queue is empty.
 func (a *App) mailbox(ag *agent) {
 	defer a.wg.Done()
+	// The lock is released only during a turn, so between two turns nobody
+	// sees an agent that has queued messages but is not marked running.
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	for {
-		a.mu.Lock()
 		if len(ag.queue) == 0 || ag.retired || a.ctx.Err() != nil {
 			ag.active = false
-			a.mu.Unlock()
 			return
 		}
 		msg := ag.queue[0]
@@ -500,7 +506,6 @@ func (a *App) mailbox(ag *agent) {
 		a.mu.Lock()
 		ag.cancelCall = nil
 		a.endTurnLocked(ag, msg, sess, answer, u, err, interrupted)
-		a.mu.Unlock()
 	}
 }
 

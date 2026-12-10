@@ -231,6 +231,7 @@ Memo content is Markdown. `web` renders it with `goldmark` and sanitizes the HTM
 - Messages to the control agent are plain text with a header, for example `[input on memo m1 "What does a house need?", about "Balcony"]` or `[result from agent a3, task "…"]`.
 - After an exchange, `Context` is the context size of the turn's last API call: `input_tokens + cache_creation_input_tokens + cache_read_input_tokens` from the result's `usage.iterations` (the top-level `usage` sums every API call of the turn, so it overstates the context when tools were used). `Tokens` adds up all exchanges.
 - Rotation: when the control agent's `Context` reaches `-rotate-at`, the app queues "finish work". When it calls `finish_work(summary)`, its record is marked finished; the next message starts a new control agent with the continue prompt and the summary.
+- An agent is `running` from the moment a message is queued for it until its mailbox is empty. Only running agents can be cancelled (`AgentRecord.Cancellable`).
 - Cancel: cancels the context of the agent's running call (SIGINT) and drops its queued messages; status `cancelled`.
 - On start, records left `running` by a previous process become `idle`. The control agent's session ID is kept, so it resumes. Mailboxes are in memory only.
 

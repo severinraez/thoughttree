@@ -60,7 +60,7 @@
      (agentView) and IdeaID. */}}
 {{define "agent"}}
 {{with .Agent}}
-<li class="rounded-lg border border-stone-200 p-3 {{if not .Cancellable}}opacity-60{{end}}">
+<li class="rounded-lg border border-stone-200 p-3 {{if .Done}}opacity-60{{end}}">
   <div class="flex items-start justify-between gap-2">
     <p class="text-sm leading-snug">{{.Task}}</p>
     {{template "status" .Status}}

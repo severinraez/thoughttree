@@ -69,11 +69,14 @@ type agentView struct {
 	Context int
 	Result  template.HTML // the last answer, rendered
 	Error   string
+
+	Cancellable bool
 }
 
-// Cancellable reports whether the agent can still be cancelled.
-func (a agentView) Cancellable() bool {
-	return a.Status == store.StatusRunning || a.Status == store.StatusIdle
+// Done reports whether the agent has stopped working for now, so that it is
+// shown dimmed.
+func (a agentView) Done() bool {
+	return a.Status != store.StatusRunning && a.Status != store.StatusIdle
 }
 
 // link is a curve between two memos: from (X1, Y1) to (X2, Y2) with control
@@ -158,6 +161,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, agen
 		v := agentView{
 			ID: a.ID, Task: a.Task, Status: a.Status, Memo: ref(a.MemoID),
 			Tokens: a.Tokens, Context: a.Context, Error: a.Error,
+			Cancellable: a.Cancellable(),
 		}
 		if a.Role == store.RoleControl {
 			// Agents are oldest first, so the last control agent is the current one.

@@ -98,6 +98,8 @@ func houseBackend() *fakeBackend {
 				Task: "List what a house needs", MemoID: "m1", Tokens: 14_500},
 			{ID: "a3", IdeaID: "i1", Role: store.RoleSubagent, Status: store.StatusRunning,
 				Task: "Research balcony alternatives", MemoID: "m2", Tokens: 38_200},
+			{ID: "a4", IdeaID: "i1", Role: store.RoleSubagent, Status: store.StatusIdle,
+				Task: "Waiting since the restart", Tokens: 100},
 		}},
 		events: make(chan struct{}),
 	}
@@ -147,6 +149,9 @@ func TestIdeaPage(t *testing.T) {
 	}
 	if strings.Contains(body, "/agents/a2/cancel") {
 		t.Error("finished agent has a cancel button")
+	}
+	if strings.Contains(body, "/agents/a4/cancel") {
+		t.Error("idle agent has a cancel button")
 	}
 	if strings.Contains(body, "alert(1)") {
 		t.Error("script in memo content was not stripped")

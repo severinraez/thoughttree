@@ -56,7 +56,7 @@ const (
 
 // Agent statuses.
 const (
-	StatusRunning   = "running"   // working on a message
+	StatusRunning   = "running"   // working on a message, or about to
 	StatusIdle      = "idle"      // waiting for a message
 	StatusFinished  = "finished"  // done; a subagent's result is in Result
 	StatusCancelled = "cancelled" // stopped by the user or the control agent
@@ -80,3 +80,7 @@ type AgentRecord struct {
 	Created   time.Time `json:"created"`
 	Updated   time.Time `json:"updated"`
 }
+
+// Cancellable reports whether there is anything to cancel: only a running
+// agent has a turn or queued messages.
+func (r AgentRecord) Cancellable() bool { return r.Status == StatusRunning }
