@@ -12,17 +12,20 @@
     {{end}}
   </header>
 
-  <div id="body-{{.ID}}" data-scroll class="min-h-0 flex-1 overflow-y-auto">
-  <div class="prose prose-sm prose-stone overflow-x-auto px-4 py-3">{{.Content}}</div>
+  {{/* The body scrolls both ways, so that the horizontal scrollbar stays in
+       view at the bottom of the card. Nothing inside it may scroll sideways
+       on its own; what isn't content sticks to the left edge. */}}
+  <div id="body-{{.ID}}" data-scroll class="min-h-0 flex-1 overflow-auto">
+  <div class="prose prose-sm prose-stone px-4 py-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">{{.Content}}</div>
 
   {{if .Inputs}}
-    <ul class="space-y-1.5 border-t border-stone-100 px-4 py-2.5">
+    <ul class="sticky left-0 space-y-1.5 border-t border-stone-100 px-4 py-2.5">
       {{range .Inputs}}{{template "input" .}}{{end}}
     </ul>
   {{end}}
 
   {{if .Links}}
-    <div class="flex flex-wrap gap-1 px-4 pb-2.5">
+    <div class="sticky left-0 flex flex-wrap gap-1 px-4 pb-2.5">
       {{range .Links}}
         <a href="#{{.ID}}" class="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600 hover:bg-stone-200">→ {{.Title}}</a>
       {{end}}
