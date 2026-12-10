@@ -1,0 +1,121 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/severinraez/thoughttree/store"
+)
+
+// stream requests a transcript, calls during while the handler waits for
+// events, and returns what the handler sent.
+func stream(t *testing.T, b *fakeBackend, path, lastEventID string, during func()) string {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r := httptest.NewRequest("GET", path, nil).WithContext(ctx)
+	if lastEventID != "" {
+		r.Header.Set("Last-Event-ID", lastEventID)
+	}
+	w := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		Handler(b).ServeHTTP(w, r)
+		close(done)
+	}()
+	during()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("handler did not stop after the request was cancelled")
+	}
+	return w.Body.String()
+}
+
+func TestTranscript(t *testing.T) {
+	b := houseBackend()
+	b.transcriptEvents = make(chan struct{}) // unbuffered, see TestEvents
+	b.transcript = []store.TranscriptEntry{
+		{Kind: store.EntryPrompt, Text: "Find prices"},
+		{Kind: store.EntryThinking, Text: "Let me *see*."},
+		{Kind: store.EntryToolUse, Tool: "WebSearch", ToolID: "t1", Input: json.RawMessage(`{"query":"balcony <b>price</b>"}`)},
+		{Kind: store.EntryToolUse, Tool: "mcp__thoughttree__get_idea", ToolID: "t2", Input: json.RawMessage(`{}`)},
+		{Kind: store.EntryToolResult, ToolID: "t1", Text: "first\r\nsecond\rthird\n<script>alert(1)</script>"},
+		{Kind: store.EntryToolResult, ToolID: "t2", Text: "nope", IsError: true},
+	}
+	b.partial = &store.TranscriptEntry{Kind: store.EntryText, Text: "So **fa"}
+
+	signal := func() {
+		t.Helper()
+		select {
+		case b.transcriptEvents <- struct{}{}:
+		case <-time.After(5 * time.Second):
+			t.Fatal("handler did not receive the event")
+		}
+	}
+	body := stream(t, b, "/ideas/i1/agents/a3/transcript", "", func() {
+		signal()
+		b.mu.Lock()
+		b.transcript = append(b.transcript, store.TranscriptEntry{Kind: store.EntryText, Text: "So **far**"})
+		b.partial = nil
+		b.mu.Unlock()
+		signal()
+	})
+
+	for _, want := range []string{
+		"event: head\ndata: ",
+		"Research balcony alternatives",
+		"/agents/a3/cancel",
+		"event: entries\nid: 6\n",
+		"Find prices",
+		"<em>see</em>",
+		"balcony &lt;b&gt;price&lt;/b&gt;",
+		">get_idea<",
+		`data-call="t1"`,
+		`data-result="t1"`,
+		"Result, 4 lines: first second third",
+		"\ndata: third\n", // the whole result is there, and no line lacks "data:"
+		"Error, 1 line: nope",
+		"event: partial\ndata: ",
+		"So **fa",
+		"event: entries\nid: 7\n",
+		"<strong>far</strong>",
+		"event: partial\ndata: \n\n", // nothing is being written any more
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("stream lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "<script>") || strings.Contains(body, "\r") {
+		t.Error("stream has a raw script tag or a carriage return")
+	}
+	if n := strings.Count(body, "Find prices"); n != 2 { // summary and full text
+		t.Errorf("the prompt is there %d times, want 2", n)
+	}
+	if t.Failed() {
+		t.Log(body)
+	}
+
+	// A client that reconnects continues where it was.
+	body = stream(t, b, "/ideas/i1/agents/a2/transcript", "6", signal)
+	if strings.Contains(body, "Find prices") || !strings.Contains(body, "<strong>far</strong>") {
+		t.Errorf("reconnected at 6, got:\n%s", body)
+	}
+	if strings.Contains(body, "/cancel") {
+		t.Error("finished agent has a cancel button")
+	}
+}
+
+func TestTranscriptMissing(t *testing.T) {
+	for _, path := range []string{"/ideas/i1/agents/nope/transcript", "/ideas/nope/agents/a1/transcript"} {
+		if w := get(t, Handler(houseBackend()), path); w.Code != http.StatusNotFound {
+			t.Errorf("%s: status %d, want 404", path, w.Code)
+		}
+	}
+}

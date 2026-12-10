@@ -38,6 +38,10 @@ type Backend interface {
 	Input(ideaID, memoID, target, text string) error // memoID "" for idea-level input
 	CancelAgent(ideaID, agentID string) error
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
+	// Transcript returns what happened in the agent's session from offset on,
+	// the entry being written (nil if none) and the offset to continue from.
+	Transcript(ideaID, agentID string, offset int64) (entries []store.TranscriptEntry, partial *store.TranscriptEntry, next int64, err error)
+	SubscribeTranscript(ideaID, agentID string) (events <-chan struct{}, cancel func())
 	Limits() (maxSubagents, rotateAt int)
 }
 
@@ -60,6 +64,7 @@ type server struct {
 //	GET  /ideas/{id}                       an idea's memos and agents
 //	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text")
 //	POST /ideas/{id}/agents/{agent}/cancel cancel an agent
+//	GET  /ideas/{id}/agents/{agent}/transcript server-sent events with the agent's transcript
 //	GET  /ideas/{id}/events                server-sent events, one "change" per update
 //	GET  /static/                          stylesheet and script
 func Handler(b Backend) http.Handler {
@@ -81,6 +86,7 @@ func Handler(b Backend) http.Handler {
 	mux.HandleFunc("GET /ideas/{id}", s.idea)
 	mux.HandleFunc("POST /ideas/{id}/inputs", s.input)
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.cancel)
+	mux.HandleFunc("GET /ideas/{id}/agents/{agent}/transcript", s.transcript)
 	mux.HandleFunc("GET /ideas/{id}/events", s.events)
 	return mux
 }
@@ -190,17 +196,8 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 	events, cancel := s.b.Subscribe(id)
 	defer cancel()
 
-	rc := http.NewResponseController(w)
-	_ = rc.SetWriteDeadline(time.Time{}) // the stream outlives any server write timeout
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	send := func(msg string) bool {
-		if _, err := fmt.Fprint(w, msg); err != nil {
-			return false
-		}
-		return rc.Flush() == nil
-	}
-	if !send(": connected\n\n") {
+	es := newEventStream(w)
+	if !es.ping() { // sends the headers, so that the client knows it is connected
 		return
 	}
 
@@ -212,28 +209,37 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 			return
 		case _, ok := <-events:
 			// EventSource ignores events without a data line.
-			if !ok || !send("event: change\ndata: {}\n\n") {
+			if !ok || !es.send("change", "", "{}") {
 				return
 			}
 		case <-tick.C:
-			if !send(": ping\n\n") {
+			if !es.ping() {
 				return
 			}
 		}
 	}
 }
 
-// render executes a named template into a buffer first, so a failing
-// template does not leave a half-written page.
-func (s *server) render(w http.ResponseWriter, name string, data any) {
+// execute returns the output of a named template.
+func (s *server) execute(name string, data any) (string, error) {
 	var buf strings.Builder
 	if err := s.tmpl.ExecuteTemplate(&buf, name, data); err != nil {
 		log.Printf("web: render %s: %v", name, err)
+		return "", err
+	}
+	return buf.String(), nil
+}
+
+// render writes a page. It executes the template first, so a failing one does
+// not leave a half-written page.
+func (s *server) render(w http.ResponseWriter, name string, data any) {
+	page, err := s.execute(name, data)
+	if err != nil {
 		http.Error(w, "could not render the page", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprint(w, buf.String())
+	fmt.Fprint(w, page)
 }
 
 // fail answers with 404 for missing things and 500 for anything else.

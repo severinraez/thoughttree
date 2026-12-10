@@ -1,0 +1,114 @@
+{{/* sessions: the bar at the bottom with a circle for each agent, and the
+     tooltip that shows an agent's transcript. The tooltip is outside the
+     live part, so that updates of the page leave it alone; live.ts fills it
+     from the agent's transcript stream. Data: ideaPage. */}}
+{{define "sessions"}}
+<footer id="sessions" data-live class="flex h-14 shrink-0 items-center border-t border-stone-200 bg-white">
+  <div id="sessions-scroll" data-scroll class="flex h-full min-w-0 flex-1 items-center gap-3 overflow-x-auto px-4">
+    {{with .Control}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
+    {{if .Active}}
+      <span class="h-6 w-px shrink-0 bg-stone-200"></span>
+      {{range .Active}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
+    {{end}}
+    {{if .Idle}}
+      <span class="h-6 w-px shrink-0 bg-stone-200"></span>
+      {{range .Idle}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
+    {{end}}
+    {{if not (or .Control .Active .Idle)}}<span class="text-xs text-stone-400">No sessions yet.</span>{{end}}
+  </div>
+  <span class="shrink-0 px-4 text-xs tabular-nums text-stone-400">{{.Running}} / {{.MaxSubagents}} subagents running</span>
+</footer>
+
+<section id="session-tip" hidden aria-label="Session transcript"
+         class="fixed z-50 flex max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-xl border border-stone-200 bg-white shadow-xl data-pinned:border-emerald-400 [&[hidden]]:hidden">
+  <div data-tip-head class="shrink-0 border-b border-stone-200 px-4 py-3"></div>
+  <div data-tip-body class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 text-sm">
+    <div data-tip-entries class="space-y-2.5"></div>
+    <div data-tip-partial class="mt-2.5 empty:hidden"></div>
+    <p data-tip-none hidden class="text-xs text-stone-400">Nothing recorded for this session.</p>
+  </div>
+</section>
+{{end}}
+
+{{/* session: an agent's circle in the bar. Data: sessionHead. */}}
+{{define "session"}}
+{{with .Agent}}
+<button type="button" id="session-{{.ID}}" data-session="/ideas/{{$.IdeaID}}/agents/{{.ID}}/transcript"
+        aria-label="{{.Task}}, {{.Status}}" aria-controls="session-tip"
+        class="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500
+               {{if eq .Status "running"}}bg-sky-100 text-sky-800{{else if eq .Status "finished"}}bg-emerald-50 text-emerald-700{{else if eq .Status "failed"}}bg-red-50 text-red-700{{else}}bg-stone-100 text-stone-500{{end}}">
+  {{if eq .Status "running"}}
+    <span class="absolute inset-0 animate-spin rounded-full border-2 border-sky-500 border-t-transparent motion-reduce:animate-none"></span>
+  {{end}}
+  {{if .Control}}
+    <svg viewBox="0 0 20 20" class="size-4 fill-current" aria-hidden="true"><path d="M10 1l2.2 6.8L19 10l-6.8 2.2L10 19l-2.2-6.8L1 10l6.8-2.2z"/></svg>
+  {{else}}
+    <span aria-hidden="true">{{.Initial}}</span>
+  {{end}}
+</button>
+{{end}}
+{{end}}
+
+{{/* session-head: the top of the tooltip. Data: sessionHead. */}}
+{{define "session-head"}}
+{{with .Agent}}
+<div class="flex items-start justify-between gap-2">
+  <p class="text-sm leading-snug font-medium">{{.Task}}</p>
+  {{template "status" .Status}}
+</div>
+<div class="mt-1 flex items-center gap-3 text-xs text-stone-500">
+  <span class="shrink-0 tabular-nums">{{tokens .Tokens}} tok</span>
+  {{with .Memo}}<a href="#{{.ID}}" class="truncate hover:text-stone-900">↳ {{.Title}}</a>{{end}}
+  {{if .Cancellable}}
+    <form method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/cancel" class="ml-auto">
+      <button type="submit" class="cursor-pointer text-stone-400 hover:text-red-600">Cancel</button>
+    </form>
+  {{end}}
+</div>
+{{if .Error}}<p class="mt-1 text-xs break-words text-red-700">{{.Error}}</p>{{end}}
+{{end}}
+{{end}}
+
+{{/* entries: entries of a transcript. live.ts moves a result into its call:
+     data-result names the data-call it belongs to. Data: []entryView. */}}
+{{define "entries"}}
+{{- range . -}}
+{{if eq .Kind "prompt"}}
+<details class="rounded-md bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-900">
+  <summary class="cursor-pointer truncate">{{.Summary}}</summary>
+  <pre class="mt-1.5 max-h-72 overflow-auto font-sans break-words whitespace-pre-wrap">{{.Text}}</pre>
+</details>
+{{else if eq .Kind "text"}}
+<div class="prose prose-sm prose-stone max-w-none break-words">{{.HTML}}</div>
+{{else if eq .Kind "thinking"}}
+<div class="border-l-2 border-stone-200 pl-2.5 text-stone-500 italic">
+  {{if .Partial}}<p class="animate-pulse text-xs motion-reduce:animate-none">Thinking…</p>{{end}}
+  <div class="prose prose-sm max-w-none break-words text-stone-500">{{.HTML}}</div>
+</div>
+{{else if eq .Kind "tool_use"}}
+<div data-call="{{.ToolID}}" class="text-xs">
+  {{if .Partial}}
+    <p class="animate-pulse font-mono text-stone-500 motion-reduce:animate-none">{{.Tool}}…</p>
+  {{else}}
+    <details>
+      <summary class="cursor-pointer truncate font-mono"><span class="font-semibold text-sky-800">{{.Tool}}</span> <span class="text-stone-500">{{.Arg}}</span></summary>
+      <pre class="mt-1 max-h-72 overflow-auto rounded-md bg-stone-50 p-2 break-words whitespace-pre-wrap">{{.Input}}</pre>
+    </details>
+  {{end}}
+</div>
+{{else if eq .Kind "tool_result"}}
+<div data-result="{{.ToolID}}" class="mt-1 pl-3.5 text-xs {{if .IsError}}text-red-700{{else}}text-stone-500{{end}}">
+  {{if .Text}}
+    <details>
+      <summary class="cursor-pointer truncate">{{if .IsError}}Error{{else}}Result{{end}}, {{.Lines}} {{if eq .Lines 1}}line{{else}}lines{{end}}: {{.Summary}}</summary>
+      <pre class="mt-1 max-h-72 overflow-auto rounded-md bg-stone-50 p-2 break-words whitespace-pre-wrap">{{.Text}}</pre>
+    </details>
+  {{else}}
+    <p>No output</p>
+  {{end}}
+</div>
+{{else if eq .Kind "error"}}
+<p class="rounded-md bg-red-50 px-2.5 py-1.5 text-xs break-words text-red-700">{{.Text}}</p>
+{{end}}
+{{- end -}}
+{{end}}

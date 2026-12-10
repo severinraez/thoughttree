@@ -1,5 +1,5 @@
 // Package agents drives Claude Code sessions headlessly by running
-// "claude -p" with JSON output. A Session stands for one Claude Code session,
+// "claude -p" with streamed JSON output. A Session stands for one Claude Code session,
 // named by its session ID; every call starts a new claude process that
 // resumes it. The package deals only in JSON and knows nothing about what the
 // sessions are used for.
@@ -52,6 +52,13 @@ type Config struct {
 	// stores the session transcript (see TranscriptPath). Empty means the
 	// current directory.
 	Dir string
+
+	// OnEvent is called for what happens in the session while a call runs:
+	// text, thinking, tool calls and their results. Calls come one at a
+	// time, in order, and the last one returns before New, Send or Fork
+	// does. claude waits while OnEvent runs, so it should be quick. Nil
+	// means nobody is told.
+	OnEvent func(Event)
 }
 
 // Session stands for one Claude Code session. A Session handles one call at
@@ -186,9 +193,8 @@ func (s *Session) loadCost() {
 	}
 }
 
-// result is the JSON object claude -p --output-format json prints.
+// result is the last JSON object claude -p --output-format stream-json prints.
 type result struct {
-	Type             string          `json:"type"`
 	Subtype          string          `json:"subtype"`
 	IsError          bool            `json:"is_error"`
 	SessionID        string          `json:"session_id"`
@@ -248,7 +254,13 @@ func (r *result) answer(schema json.RawMessage) (json.RawMessage, error) {
 
 // args builds the claude arguments for one call.
 func (cfg Config) args(schema json.RawMessage, extra ...string) []string {
-	args := []string{"-p", "--output-format", "json", "--tools", strings.Join(cfg.Tools, ",")}
+	args := []string{
+		// claude refuses stream-json without --verbose.
+		"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+		// Without this setting, thinking blocks come without their text.
+		"--settings", `{"showThinkingSummaries":true}`,
+		"--tools", strings.Join(cfg.Tools, ","),
+	}
 	if cfg.Model != "" {
 		args = append(args, "--model", cfg.Model)
 	}
@@ -289,21 +301,16 @@ func run(ctx context.Context, cfg Config, prompt string, schema json.RawMessage,
 	cmd := exec.CommandContext(ctx, command[0], argv...)
 	cmd.Dir = cfg.Dir
 	cmd.Stdin = strings.NewReader(prompt)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
+	out := &streamParser{onEvent: cfg.OnEvent}
+	var stderr bytes.Buffer
+	cmd.Stdout = out
 	cmd.Stderr = &stderr
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = interruptGrace
 
 	runErr := cmd.Run()
-
-	var res *result
-	if out := bytes.TrimSpace(stdout.Bytes()); len(out) > 0 {
-		var r result
-		if err := json.Unmarshal(out, &r); err == nil && r.Type == "result" {
-			res = &r
-		}
-	}
+	out.flush()
+	res := out.res
 
 	if runErr == nil && res != nil && !res.IsError {
 		// Finished, perhaps just before ctx was cancelled.
@@ -316,9 +323,9 @@ func run(ctx context.Context, cfg Config, prompt string, schema json.RawMessage,
 	}
 	if res == nil {
 		if runErr != nil {
-			return nil, fmt.Errorf("agents: claude failed: %w: %s", runErr, tail(stderr.String(), stdout.String()))
+			return nil, fmt.Errorf("agents: claude failed: %w: %s", runErr, tail(stderr.String(), out.other.String()))
 		}
-		return nil, fmt.Errorf("agents: claude printed no result: %s", tail(stderr.String(), stdout.String()))
+		return nil, fmt.Errorf("agents: claude printed no result: %s", tail(stderr.String(), out.other.String()))
 	}
 	if runErr != nil || res.IsError {
 		msg := res.Result

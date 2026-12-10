@@ -37,7 +37,7 @@ type record struct {
 	Dir   string
 }
 
-// fakeClaude acts like claude -p --output-format json in the given mode and
+// fakeClaude acts like claude -p --output-format stream-json in the given mode and
 // returns the exit status.
 func fakeClaude(mode string) int {
 	// Listen for SIGINT before anything else, so that an early interrupt
@@ -101,6 +101,8 @@ func fakeClaude(mode string) int {
 	}
 	switch mode {
 	case "ok":
+	case "stream":
+		fmt.Print(streamLines)
 	case "noschema":
 		delete(res, "structured_output")
 	case "error":
@@ -215,7 +217,7 @@ func TestNewArgs(t *testing.T) {
 		t.Errorf("dir = %q, want %q", r.Dir, cfg.Dir)
 	}
 	for name, want := range map[string]string{
-		"--output-format": "json",
+		"--output-format": "stream-json",
 		"--tools":         "WebSearch,WebFetch",
 		"--model":         "haiku",
 		"--mcp-config":    cfg.MCPConfig,
@@ -226,7 +228,7 @@ func TestNewArgs(t *testing.T) {
 			t.Errorf("%s %q, want %q", name, got, want)
 		}
 	}
-	for _, a := range []string{"-p", "--strict-mcp-config", "--append-system-prompt=-be brief"} {
+	for _, a := range []string{"-p", "--verbose", "--include-partial-messages", "--strict-mcp-config", "--append-system-prompt=-be brief"} {
 		if !slices.Contains(r.Args, a) {
 			t.Errorf("no %s in %q", a, r.Args)
 		}

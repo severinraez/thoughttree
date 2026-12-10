@@ -2,12 +2,12 @@ package web
 
 import (
 	"bytes"
-	"cmp"
 	"fmt"
 	"html/template"
 	"log"
 	"slices"
 	"time"
+	"unicode"
 
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark"
@@ -27,9 +27,10 @@ type ideaPage struct {
 	Inputs       []inputView // the idea's own inputs, newest last
 	Memos        []memoView
 	Links        []link
-	Control      *agentView // the current control agent; nil before the first input
-	Agents       []agentView
-	Running      int // running subagents
+	Control      *agentView  // the current control agent; nil before the first input
+	Active       []agentView // the other running agents, the latest first
+	Idle         []agentView // the agents not running, the latest first
+	Running      int         // running subagents
 	MaxSubagents int
 	RotateAt     int
 	Width        int // canvas size in pixels
@@ -65,6 +66,7 @@ type inputView struct {
 
 type agentView struct {
 	ID      string
+	Control bool // a control agent, perhaps a former one
 	Task    string
 	Status  string
 	Memo    *memoRef // nil if the agent concerns no (existing) memo
@@ -76,10 +78,28 @@ type agentView struct {
 	Cancellable bool
 }
 
-// Done reports whether the agent has stopped working for now, so that it is
-// shown dimmed.
-func (a agentView) Done() bool {
-	return a.Status != store.StatusRunning && a.Status != store.StatusIdle
+// newAgentView returns the view of an agent that concerns memo (nil if none).
+func newAgentView(a store.AgentRecord, memo *memoRef) agentView {
+	v := agentView{
+		ID: a.ID, Control: a.Role == store.RoleControl, Task: a.Task, Status: a.Status, Memo: memo,
+		Tokens: a.Tokens, Context: a.Context, Error: a.Error,
+		Cancellable: a.Cancellable(),
+	}
+	if v.Control {
+		v.Task = "Control agent"
+	}
+	return v
+}
+
+// Initial returns the first letter or digit of the agent's task, which marks
+// the agent in the session bar.
+func (a agentView) Initial() string {
+	for _, r := range a.Task {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return string(unicode.ToUpper(r))
+		}
+	}
+	return "·"
 }
 
 // link is a curve between two memos: from (X1, Y1) to (X2, Y2) with control
@@ -157,40 +177,34 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, posi
 		p.Height = max(p.Height, pos.Y+layout.CardHeight+2*canvasPadding)
 	}
 
-	for _, a := range agents {
-		v := agentView{
-			ID: a.ID, Task: a.Task, Status: a.Status, Memo: ref(a.MemoID),
-			Tokens: a.Tokens, Context: a.Context, Error: a.Error,
-			Cancellable: a.Cancellable(),
-		}
+	// Agents are oldest first, so the last control agent is the current one.
+	// It has its own place; the others go by when they last changed.
+	current := -1
+	for i, a := range agents {
 		if a.Role == store.RoleControl {
-			// Agents are oldest first, so the last control agent is the current one.
-			v.Result = renderMarkdown(a.Result)
-			p.Control = &v
-			continue
-		}
-		if a.Status == store.StatusRunning {
+			current = i
+		} else if a.Status == store.StatusRunning {
 			p.Running++
 		}
-		p.Agents = append(p.Agents, v)
 	}
-	// Active agents first, then newest first.
-	slices.Reverse(p.Agents)
-	slices.SortStableFunc(p.Agents, func(a, b agentView) int {
-		return cmp.Compare(statusOrder(a.Status), statusOrder(b.Status))
+	if current >= 0 {
+		v := newAgentView(agents[current], ref(agents[current].MemoID))
+		v.Result = renderMarkdown(agents[current].Result)
+		p.Control = &v
+		agents = slices.Delete(slices.Clone(agents), current, current+1)
+	}
+	agents = slices.SortedStableFunc(slices.Values(agents), func(a, b store.AgentRecord) int {
+		return b.Updated.Compare(a.Updated)
 	})
-	return p
-}
-
-func statusOrder(s string) int {
-	switch s {
-	case store.StatusRunning:
-		return 0
-	case store.StatusIdle:
-		return 1
-	default:
-		return 2
+	for _, a := range agents {
+		v := newAgentView(a, ref(a.MemoID))
+		if a.Status == store.StatusRunning {
+			p.Active = append(p.Active, v)
+		} else {
+			p.Idle = append(p.Idle, v)
+		}
 	}
+	return p
 }
 
 // Working reports whether any agent of the idea is running.
@@ -265,15 +279,9 @@ type navData struct {
 	Current string // ID of the idea shown, "new" on the new-idea page
 }
 
-// agentData is the data for the "agent" template.
-type agentData struct {
-	Agent  agentView
-	IdeaID string
-}
-
 var funcs = template.FuncMap{
-	"nav":     func(ideas []store.Idea, current string) navData { return navData{ideas, current} },
-	"agentIn": func(a agentView, ideaID string) agentData { return agentData{a, ideaID} },
+	"sessionIn": func(a agentView, ideaID string) sessionHead { return sessionHead{a, ideaID} },
+	"nav":       func(ideas []store.Idea, current string) navData { return navData{ideas, current} },
 	// tokens formats a token count compactly, for example 112400 as "112k".
 	"tokens": func(n int) string {
 		switch {

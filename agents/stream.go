@@ -1,0 +1,202 @@
+package agents
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+)
+
+// EventKind says what an Event is about.
+type EventKind string
+
+// The kinds of events.
+const (
+	EventText       EventKind = "text"        // text the assistant writes
+	EventThinking   EventKind = "thinking"    // the assistant's thinking, summarized by claude
+	EventToolUse    EventKind = "tool_use"    // a tool call
+	EventToolResult EventKind = "tool_result" // what a tool call returned
+)
+
+// Event is something that happened in a session during a call.
+//
+// With Partial set, the block is still being written: Text is what there is
+// of it so far, and the next event replaces it. A tool call's input is only
+// known once it is complete.
+type Event struct {
+	Kind    EventKind
+	Partial bool
+	Text    string          // the text, the thinking or the tool's result
+	Tool    string          // EventToolUse: the tool's name
+	ToolID  string          // EventToolUse, EventToolResult: pairs a call with its result
+	Input   json.RawMessage // EventToolUse: the tool's input
+	IsError bool            // EventToolResult: the call failed
+}
+
+// streamParser reads what claude -p --output-format stream-json prints: one
+// JSON object per line. It is the process's stdout. It calls onEvent (which
+// may be nil) for the session's events and keeps the final result.
+type streamParser struct {
+	onEvent func(Event)
+	res     *result
+	other   bytes.Buffer // lines that are not JSON, for error messages
+
+	line    bytes.Buffer // the line read so far
+	partial Event        // the block being written
+}
+
+// Write implements io.Writer. It never fails, so that claude is not stopped
+// by output this package does not understand.
+func (p *streamParser) Write(b []byte) (int, error) {
+	n := len(b)
+	for {
+		i := bytes.IndexByte(b, '\n')
+		if i < 0 {
+			p.line.Write(b)
+			return n, nil
+		}
+		p.line.Write(b[:i])
+		b = b[i+1:]
+		p.flush()
+	}
+}
+
+// flush handles the line read so far. Call it after the last Write, as the
+// last line may not end in a newline.
+func (p *streamParser) flush() {
+	defer p.line.Reset()
+	line := bytes.TrimSpace(p.line.Bytes())
+	if len(line) == 0 {
+		return
+	}
+	var head struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(line, &head) != nil {
+		p.other.Write(line)
+		p.other.WriteByte('\n')
+		return
+	}
+	switch head.Type {
+	case "result":
+		var r result
+		if json.Unmarshal(line, &r) == nil {
+			p.res = &r
+		}
+	case "assistant", "user":
+		p.message(line, head.Type == "assistant")
+	case "stream_event":
+		p.delta(line)
+	}
+}
+
+func (p *streamParser) emit(e Event) {
+	if p.onEvent != nil {
+		p.onEvent(e)
+	}
+}
+
+// message handles a complete message. claude prints one for each content
+// block.
+func (p *streamParser) message(line []byte, fromAssistant bool) {
+	var msg struct {
+		Message struct {
+			Content json.RawMessage `json:"content"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(line, &msg) != nil {
+		return
+	}
+	var blocks []struct {
+		Type      string          `json:"type"`
+		Text      string          `json:"text"`
+		Thinking  string          `json:"thinking"`
+		ID        string          `json:"id"`
+		Name      string          `json:"name"`
+		Input     json.RawMessage `json:"input"`
+		ToolUseID string          `json:"tool_use_id"`
+		Content   json.RawMessage `json:"content"`
+		IsError   bool            `json:"is_error"`
+	}
+	if json.Unmarshal(msg.Message.Content, &blocks) != nil {
+		return // a plain string: text put in by claude itself, not a block
+	}
+	for _, b := range blocks {
+		switch EventKind(b.Type) {
+		case EventText:
+			// In user messages, claude puts in text of its own, such as
+			// "[Request interrupted by user]".
+			if fromAssistant {
+				p.emit(Event{Kind: EventText, Text: b.Text})
+			}
+		case EventThinking:
+			p.emit(Event{Kind: EventThinking, Text: b.Thinking})
+		case EventToolUse:
+			p.emit(Event{Kind: EventToolUse, Tool: b.Name, ToolID: b.ID, Input: b.Input})
+		case EventToolResult:
+			p.emit(Event{Kind: EventToolResult, ToolID: b.ToolUseID, Text: resultText(b.Content), IsError: b.IsError})
+		}
+	}
+}
+
+// delta handles a piece of a block that is still being written.
+func (p *streamParser) delta(line []byte) {
+	var msg struct {
+		Event struct {
+			Type         string `json:"type"`
+			ContentBlock struct {
+				Type string `json:"type"`
+				Name string `json:"name"`
+				ID   string `json:"id"`
+			} `json:"content_block"`
+			Delta struct {
+				Type     string `json:"type"`
+				Text     string `json:"text"`
+				Thinking string `json:"thinking"`
+			} `json:"delta"`
+		} `json:"event"`
+	}
+	if json.Unmarshal(line, &msg) != nil {
+		return
+	}
+	switch msg.Event.Type {
+	case "content_block_start":
+		b := msg.Event.ContentBlock
+		p.partial = Event{Kind: EventKind(b.Type), Partial: true, Tool: b.Name, ToolID: b.ID}
+		switch p.partial.Kind {
+		case EventText, EventThinking, EventToolUse:
+			p.emit(p.partial)
+		}
+	case "content_block_delta":
+		d := msg.Event.Delta
+		if d.Text == "" && d.Thinking == "" {
+			return
+		}
+		p.partial.Text += d.Text + d.Thinking
+		p.emit(p.partial)
+	}
+}
+
+// resultText returns a tool result as text. claude gives it as a string or
+// as a list of blocks, of which only text blocks can be shown.
+func resultText(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var blocks []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &blocks) != nil {
+		return string(raw)
+	}
+	var parts []string
+	for _, b := range blocks {
+		if b.Type == "text" {
+			parts = append(parts, b.Text)
+		} else {
+			parts = append(parts, "["+b.Type+"]")
+		}
+	}
+	return strings.Join(parts, "\n")
+}

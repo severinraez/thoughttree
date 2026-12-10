@@ -1,5 +1,5 @@
-{{/* agents: the sidebar with the idea's inputs, the control agent and its
-     subagents. Data: ideaPage. */}}
+{{/* agents: the sidebar with the idea's inputs and the control agent. Data:
+     ideaPage. */}}
 {{define "agents"}}
 <aside id="agents" data-live class="flex w-80 shrink-0 flex-col border-l border-stone-200 bg-white">
   <section class="border-b border-stone-200 p-4">
@@ -15,7 +15,7 @@
     </form>
   </section>
 
-  <section class="border-b border-stone-200 p-4">
+  <section class="flex min-h-0 flex-1 flex-col p-4">
     <div class="flex items-center justify-between">
       <h2 class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Control agent</h2>
       {{with .Control}}{{template "status" .Status}}{{end}}
@@ -25,13 +25,13 @@
         <span>Context</span>
         <span class="tabular-nums text-stone-500">{{tokens .Context}} / {{tokens $.RotateAt}}</span>
       </div>
-      <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-stone-100">
+      <div class="mt-1.5 h-1.5 shrink-0 overflow-hidden rounded-full bg-stone-100">
         <div class="h-full rounded-full bg-emerald-500" style="width: {{percent .Context $.RotateAt}}%"></div>
       </div>
       <p class="mt-2 text-xs text-stone-400">Rotates at {{tokens $.RotateAt}} · {{tokens .Tokens}} tokens used in total</p>
       {{if .Error}}<p class="mt-2 text-xs text-red-700">{{.Error}}</p>{{end}}
       {{if .Result}}
-        <div id="control-result" data-scroll class="mt-3 max-h-40 overflow-y-auto rounded-md bg-stone-50 px-3 py-2">
+        <div id="control-result" data-scroll class="mt-3 min-h-0 overflow-y-auto rounded-md bg-stone-50 px-3 py-2">
           <div class="prose prose-sm prose-stone">{{.Result}}</div>
         </div>
       {{end}}
@@ -39,48 +39,7 @@
       <p class="mt-2 text-xs text-stone-400">Starts with the idea's first input.</p>
     {{end}}
   </section>
-
-  <section id="subagents" data-scroll class="min-h-0 flex-1 overflow-y-auto p-4">
-    <div class="flex items-baseline justify-between">
-      <h2 class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Subagents</h2>
-      <span class="text-xs tabular-nums text-stone-400">{{.Running}} / {{.MaxSubagents}} running</span>
-    </div>
-    {{if .Agents}}
-      <ul class="mt-3 space-y-2">
-        {{range .Agents}}{{template "agent" (agentIn . $.Idea.ID)}}{{end}}
-      </ul>
-    {{else}}
-      <p class="mt-2 text-xs text-stone-400">None yet.</p>
-    {{end}}
-  </section>
 </aside>
-{{end}}
-
-{{/* agent: one subagent in the sidebar. Data: a struct with Agent
-     (agentView) and IdeaID. */}}
-{{define "agent"}}
-{{with .Agent}}
-<li class="rounded-lg border border-stone-200 p-3 {{if .Done}}opacity-60{{end}}">
-  <div class="flex items-start justify-between gap-2">
-    <p class="text-sm leading-snug">{{.Task}}</p>
-    {{template "status" .Status}}
-  </div>
-  <div class="mt-2 flex items-center justify-between gap-2 text-xs text-stone-500">
-    {{with .Memo}}
-      <a href="#{{.ID}}" class="truncate hover:text-stone-900">↳ {{.Title}}</a>
-    {{else}}
-      <span></span>
-    {{end}}
-    <span class="shrink-0 tabular-nums">{{tokens .Tokens}} tok</span>
-  </div>
-  {{if .Error}}<p class="mt-1 text-xs text-red-700">{{.Error}}</p>{{end}}
-  {{if .Cancellable}}
-    <form method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/cancel" class="mt-1">
-      <button type="submit" class="text-xs text-stone-400 hover:text-red-600">Cancel</button>
-    </form>
-  {{end}}
-</li>
-{{end}}
 {{end}}
 
 {{/* status: a pill for an agent status. Data: the status string.

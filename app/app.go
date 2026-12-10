@@ -75,6 +75,8 @@ type App struct {
 	starter Starter
 	events  *broker
 
+	transcripts *transcripts
+
 	ctx    context.Context // cancelled by Close
 	cancel context.CancelFunc
 	wg     sync.WaitGroup // mailbox goroutines
@@ -135,16 +137,17 @@ func New(opts Options) (*App, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &App{
-		opts:      opts,
-		st:        opts.Store,
-		starter:   opts.Starter,
-		events:    newBroker(),
-		ctx:       ctx,
-		cancel:    cancel,
-		agents:    make(map[string]*agent),
-		tokens:    make(map[string]*agent),
-		control:   make(map[string]*agent),
-		summaries: make(map[string]string),
+		opts:        opts,
+		st:          opts.Store,
+		starter:     opts.Starter,
+		events:      newBroker(),
+		transcripts: newTranscripts(opts.Store),
+		ctx:         ctx,
+		cancel:      cancel,
+		agents:      make(map[string]*agent),
+		tokens:      make(map[string]*agent),
+		control:     make(map[string]*agent),
+		summaries:   make(map[string]string),
 	}
 	if err := a.restore(); err != nil {
 		cancel()
@@ -365,6 +368,7 @@ func (a *App) register(rec store.AgentRecord, tools []string) (*agent, error) {
 	if err != nil {
 		return nil, err
 	}
+	cfg.OnEvent = func(e agents.Event) { a.transcripts.event(rec.IdeaID, rec.ID, e) }
 	ag := &agent{rec: rec, token: token, cfg: cfg}
 	a.agents[key(rec.IdeaID, rec.ID)] = ag
 	a.tokens[token] = ag
@@ -494,11 +498,13 @@ func (a *App) mailbox(ag *agent) {
 			ag.sess = a.starter.Resume(ag.cfg, ag.rec.SessionID)
 		}
 		sess, cfg, prompt := ag.sess, ag.cfg, msg.text
+		ideaID, agentID := ag.rec.IdeaID, ag.rec.ID
 		if sess == nil && ag.prefix != "" {
 			prompt = ag.prefix + "\n\n" + prompt
 		}
 		a.mu.Unlock()
 
+		a.transcripts.add(ideaID, agentID, store.TranscriptEntry{Kind: store.EntryPrompt, Text: prompt})
 		var answer string
 		var u agents.Usage
 		var err error
@@ -509,6 +515,7 @@ func (a *App) mailbox(ag *agent) {
 		}
 		interrupted := ctx.Err() != nil
 		cancel()
+		a.transcripts.endTurn(ideaID, agentID, err, interrupted)
 
 		a.mu.Lock()
 		ag.cancelCall = nil

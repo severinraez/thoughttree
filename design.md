@@ -147,7 +147,7 @@ Stands for one Claude Code session, named by its session ID. Not generic: it dea
   func (s *Session) Send(ctx context.Context, prompt string, schema json.RawMessage) (json.RawMessage, Usage, error)
   ```
 
-  Runs `claude -p --resume <id> --output-format json --json-schema <schema> "<prompt>"` and returns the result's `structured_output`. With a nil schema, `--json-schema` is left out and the answer is the text `result`, returned as a JSON string.
+  Runs `claude -p --resume <id> --output-format stream-json --verbose --include-partial-messages --json-schema <schema> "<prompt>"` and returns the result's `structured_output`. With a nil schema, `--json-schema` is left out and the answer is the text `result`, returned as a JSON string.
 - **New:** start a session with its first prompt. Like `Send`, it returns the answer and usage. The `*Session` takes the result's `session_id`.
 
   ```go
@@ -160,7 +160,7 @@ Stands for one Claude Code session, named by its session ID. Not generic: it dea
   func (s *Session) Fork(ctx context.Context, prompt string, schema json.RawMessage) (*Session, json.RawMessage, Usage, error)
   ```
 
-  Runs `claude -p --resume <id> --fork-session --output-format json --json-schema <schema> "<prompt>"`; the new `*Session` takes the result's `session_id`. The prompt is required: without one (no argument, `""`, or empty stdin, also with `--session-id <new-id>`) `claude -p` exits 1 with "Provide a prompt to continue the conversation." and writes no transcript.
+  Runs `claude -p --resume <id> --fork-session --output-format stream-json --verbose --include-partial-messages --json-schema <schema> "<prompt>"`; the new `*Session` takes the result's `session_id`. The prompt is required: without one (no argument, `""`, or empty stdin, also with `--session-id <new-id>`) `claude -p` exits 1 with "Provide a prompt to continue the conversation." and writes no transcript.
 - **Usage:** token usage.
   - For one exchange, returned by `Send` and `Fork`, from the JSON result's `usage` and `total_cost_usd`.
   - For the whole session, by summing `message.usage` over the session transcript (`~/.claude/projects/<cwd>/<session-id>.jsonl`), deduplicated by `message.id`. Reading the transcript does not add a turn to the session.
@@ -198,6 +198,7 @@ Decisions made for the first version. Where they differ from the sections above,
 <ideas>/<idea-id>/layout.json
 <ideas>/<idea-id>/memos/<memo-id>.json
 <ideas>/<idea-id>/agents/<agent-id>.json
+<ideas>/<idea-id>/transcripts/<agent-id>.jsonl
 ```
 
 IDs are 8 random lowercase hex characters. Files are written atomically (temp file, then rename). The types are in `store/types.go`.
@@ -221,6 +222,8 @@ func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error)     // case-in
 func (s *Store) Agents(ideaID string) ([]AgentRecord, error)          // oldest first
 func (s *Store) Agent(ideaID, agentID string) (AgentRecord, error)
 func (s *Store) SaveAgent(rec AgentRecord) (AgentRecord, error)       // sets ID and Created if empty, Updated always; returns the saved record
+func (s *Store) AppendTranscript(ideaID, agentID string, e TranscriptEntry) error
+func (s *Store) Transcript(ideaID, agentID string, offset int64) (entries []TranscriptEntry, next int64, err error)
 ```
 
 ### Memo versions
@@ -273,7 +276,17 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 
 ### Live updates
 
-`app` publishes an event per idea whenever a memo, input or agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; a small script (no library) re-fetches the page and swaps the canvas and the agents panel.
+`app` publishes an event per idea whenever a memo, input or agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; a small script (no library) re-fetches the page and swaps the canvas, the sidebar and the session bar.
+
+### Sessions and transcripts
+
+A bar at the bottom shows the idea's agents as circles: the current control agent, then the running agents, then the others, each group with the latest change first. A running agent's circle has a spinning ring. Pointing at a circle opens a tooltip with the agent's transcript, which follows along while the agent works; a click pins it. Prompts, tool inputs and tool results are collapsed, never cut.
+
+- `agents` reads `claude`'s `stream-json` output and calls `Config.OnEvent` for text, thinking, tool calls and results. While a block is being written, it sends partial events with the text so far.
+- `app` appends complete entries to the agent's transcript in the idea's folder, together with the prompts it sent and the reason a turn ended early. The entry being written is only kept in memory. Transcript changes have their own subscription per agent, so they do not make the whole page refresh.
+- `web` streams a transcript as HTML at `GET /ideas/{id}/agents/{agent}/transcript` (server-sent events `head`, `entries` and `partial`). The event ID is the offset in the transcript file, so a browser that reconnects misses and repeats nothing.
+- The stored form is our own (`store.TranscriptEntry`), one JSON object per line, not `claude`'s: it does not depend on its format and leaves out what is not shown.
+- Turns from before transcripts existed are not recorded.
 
 ### `web.Backend`
 
@@ -288,12 +301,14 @@ type Backend interface {
 	Input(ideaID, memoID, target, text string) error          // memoID "" for idea-level input
 	CancelAgent(ideaID, agentID string) error
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
+	Transcript(ideaID, agentID string, offset int64) (entries []store.TranscriptEntry, partial *store.TranscriptEntry, next int64, err error)
+	SubscribeTranscript(ideaID, agentID string) (events <-chan struct{}, cancel func())
 	Limits() (maxSubagents, rotateAt int)
 }
 func Handler(b Backend) http.Handler
 ```
 
-Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `POST /ideas/{id}/agents/{agent}/cancel`, `GET /ideas/{id}/events`, `GET /static/`.
+Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `POST /ideas/{id}/agents/{agent}/cancel`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
 
 ### Tests
 
@@ -303,6 +318,7 @@ Tests do not call the real `claude`. `agents` tests use a fake `claude` (the tes
 
 - `total_cost_usd` is cumulative for the session, also after `--resume`; a fork starts from the original's total.
 - On SIGINT, `claude -p` exits 0 within about a second with `is_error: true`, `subtype: "error_during_execution"`, the session ID and zero usage. The partial answer stays in the transcript.
+- Thinking blocks come without their text unless the setting `showThinkingSummaries` is on; with it they hold a summary (checked with 2.1.341).
 - `--tools ""` leaves only the internal `StructuredOutput` tool.
 - An unreachable MCP server does not fail the call; it shows as `status: "failed"` in the init message.
 - Transcript folders: every character of the resolved working directory that is not a letter or digit becomes `-`; names over 200 characters get a hash suffix.

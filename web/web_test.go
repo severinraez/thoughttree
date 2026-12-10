@@ -25,6 +25,10 @@ type fakeBackend struct {
 	cancelled []string // "idea/agent"
 	started   []string
 	events    chan struct{}
+
+	transcript       []store.TranscriptEntry // of every agent; offsets count entries
+	partial          *store.TranscriptEntry
+	transcriptEvents chan struct{}
 }
 
 func (f *fakeBackend) Ideas() ([]store.Idea, error) { return f.ideas, nil }
@@ -69,6 +73,16 @@ func (f *fakeBackend) CancelAgent(ideaID, agentID string) error {
 
 func (f *fakeBackend) Subscribe(ideaID string) (<-chan struct{}, func()) {
 	return f.events, func() {}
+}
+
+func (f *fakeBackend) Transcript(ideaID, agentID string, offset int64) ([]store.TranscriptEntry, *store.TranscriptEntry, int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.transcript[offset:], f.partial, int64(len(f.transcript)), nil
+}
+
+func (f *fakeBackend) SubscribeTranscript(ideaID, agentID string) (<-chan struct{}, func()) {
+	return f.transcriptEvents, func() {}
 }
 
 func (f *fakeBackend) Limits() (int, int) { return 4, 250_000 }
@@ -142,7 +156,7 @@ func TestIdeaPage(t *testing.T) {
 		"Balcony:",    // input target
 		"2 min ago",   // relative time
 		"118k / 250k", // control agent context
-		"/agents/a3/cancel",
+		"1 / 4 subagents running",
 		"<strong>balcony alternatives</strong>", // control result
 		`<path d="M `,
 		"/static/live.js",
@@ -153,14 +167,41 @@ func TestIdeaPage(t *testing.T) {
 			t.Errorf("page lacks %q", want)
 		}
 	}
-	if strings.Contains(body, "/agents/a2/cancel") {
-		t.Error("finished agent has a cancel button")
-	}
-	if strings.Contains(body, "/agents/a4/cancel") {
-		t.Error("idle agent has a cancel button")
-	}
 	if strings.Contains(body, "alert(1)") {
 		t.Error("script in memo content was not stripped")
+	}
+}
+
+// The session bar shows the current control agent, then the running agents,
+// then the others, each group with the latest first.
+func TestSessionOrder(t *testing.T) {
+	now := time.Now()
+	agent := func(id, role, status string, age int) store.AgentRecord {
+		return store.AgentRecord{ID: id, IdeaID: "i1", Role: role, Status: status, Task: id,
+			Updated: now.Add(-time.Duration(age) * time.Minute)}
+	}
+	b := &fakeBackend{
+		ideas: []store.Idea{{ID: "i1", Title: "Idea"}},
+		agents: map[string][]store.AgentRecord{"i1": { // oldest first
+			agent("oldcontrol", store.RoleControl, store.StatusFinished, 8),
+			agent("failed", store.RoleSubagent, store.StatusFailed, 5),
+			agent("run1", store.RoleSubagent, store.StatusRunning, 4),
+			agent("control", store.RoleControl, store.StatusIdle, 9),
+			agent("idle", store.RoleSubagent, store.StatusIdle, 3),
+			agent("run2", store.RoleSubagent, store.StatusRunning, 2),
+		}},
+	}
+	body := get(t, Handler(b), "/ideas/i1").Body.String()
+	var got []string
+	for _, part := range strings.Split(body, `id="session-`)[1:] {
+		id, _, _ := strings.Cut(part, `"`)
+		if id != "tip" {
+			got = append(got, id)
+		}
+	}
+	want := "[control run2 run1 idle failed oldcontrol]"
+	if fmt.Sprint(got) != want {
+		t.Errorf("order %v, want %s", got, want)
 	}
 }
 

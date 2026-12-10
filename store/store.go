@@ -366,6 +366,9 @@ func (s *Store) memoFile(ideaID, id string) string {
 func (s *Store) agentFile(ideaID, id string) string {
 	return filepath.Join(s.ideaDir(ideaID), "agents", id+".json")
 }
+func (s *Store) transcriptFile(ideaID, agentID string) string {
+	return filepath.Join(s.ideaDir(ideaID), "transcripts", agentID+".jsonl")
+}
 
 // unusedID returns a new ID for which path(id) does not exist yet.
 func (s *Store) unusedID(path func(id string) string) (string, error) {

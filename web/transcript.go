@@ -1,0 +1,267 @@
+package web
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/severinraez/thoughttree/store"
+)
+
+// streamPause is the least time between two updates of a transcript, so that
+// text arriving word by word is sent in somewhat larger pieces.
+const streamPause = 100 * time.Millisecond
+
+// transcript streams an agent's transcript as HTML, until the client goes
+// away. The events are:
+//
+//   - head: the agent's task, status and so on; replaces the last one
+//   - entries: new entries, to be added at the end; the event ID is where to
+//     continue, so that a client that reconnects misses and repeats nothing
+//   - partial: the entry being written; replaces the last one, may be empty
+func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
+	ideaID, agentID := r.PathValue("id"), r.PathValue("agent")
+	// Subscribe before reading, so that no change falls in between.
+	ideaEvents, cancelIdea := s.b.Subscribe(ideaID)
+	defer cancelIdea()
+	events, cancel := s.b.SubscribeTranscript(ideaID, agentID)
+	defer cancel()
+
+	head, err := s.sessionHead(ideaID, agentID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	offset, err := strconv.ParseInt(r.Header.Get("Last-Event-ID"), 10, 64)
+	if err != nil || offset < 0 {
+		offset = 0
+	}
+
+	es := newEventStream(w)
+	if !es.send("head", "", head) {
+		return
+	}
+	first, lastPartial := true, ""
+	// update sends what is new in the transcript.
+	update := func() bool {
+		entries, partial, next, err := s.b.Transcript(ideaID, agentID, offset)
+		if err != nil {
+			return false
+		}
+		if len(entries) > 0 {
+			html, err := s.execute("entries", entryViews(entries))
+			if err != nil || !es.send("entries", strconv.FormatInt(next, 10), html) {
+				return false
+			}
+		}
+		offset = next
+		html := ""
+		if partial != nil {
+			v := entryViewOf(*partial)
+			v.Partial = true
+			if html, err = s.execute("entries", []entryView{v}); err != nil {
+				return false
+			}
+		}
+		// The first time, send it even if it is empty: it tells the client
+		// that it has the whole transcript.
+		if html == lastPartial && !first {
+			return true
+		}
+		first, lastPartial = false, html
+		return es.send("partial", "", html)
+	}
+	if !update() {
+		return
+	}
+
+	tick := time.NewTicker(heartbeat)
+	defer tick.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-events:
+			if !update() {
+				return
+			}
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(streamPause):
+			}
+		case <-ideaEvents:
+			h, err := s.sessionHead(ideaID, agentID)
+			if err != nil {
+				return
+			}
+			if h != head {
+				head = h
+				if !es.send("head", "", head) {
+					return
+				}
+			}
+		case <-tick.C:
+			if !es.ping() {
+				return
+			}
+		}
+	}
+}
+
+// sessionHead renders the top of an agent's transcript.
+func (s *server) sessionHead(ideaID, agentID string) (string, error) {
+	agents, err := s.b.Agents(ideaID)
+	if err != nil {
+		return "", err
+	}
+	i := slices.IndexFunc(agents, func(a store.AgentRecord) bool { return a.ID == agentID })
+	if i < 0 {
+		return "", fmt.Errorf("agent %s: %w", agentID, store.ErrNotFound)
+	}
+	memos, err := s.b.Memos(ideaID)
+	if err != nil {
+		return "", err
+	}
+	var memo *memoRef
+	for _, m := range memos {
+		if m.ID == agents[i].MemoID {
+			memo = &memoRef{ID: m.ID, Title: m.Title}
+		}
+	}
+	return s.execute("session-head", sessionHead{Agent: newAgentView(agents[i], memo), IdeaID: ideaID})
+}
+
+// sessionHead is the data for the "session-head" template.
+type sessionHead struct {
+	Agent  agentView
+	IdeaID string
+}
+
+// entryView is one transcript entry.
+type entryView struct {
+	Kind    string
+	Partial bool          // still being written
+	HTML    template.HTML // text and thinking, rendered
+	Text    string        // prompts, results and errors, as they are
+	Summary string        // Text in one line
+	Lines   int           // lines in Text
+
+	Tool    string // the tool's name, without the app's MCP prefix
+	ToolID  string
+	Arg     string // the most telling part of the tool's input, in one line
+	Input   string // the tool's whole input, indented JSON
+	IsError bool
+}
+
+func entryViews(entries []store.TranscriptEntry) []entryView {
+	vs := make([]entryView, len(entries))
+	for i, e := range entries {
+		vs[i] = entryViewOf(e)
+	}
+	return vs
+}
+
+func entryViewOf(e store.TranscriptEntry) entryView {
+	v := entryView{Kind: e.Kind, ToolID: e.ToolID, IsError: e.IsError}
+	switch e.Kind {
+	case store.EntryText, store.EntryThinking:
+		v.HTML = renderMarkdown(e.Text)
+	case store.EntryToolUse:
+		v.Tool = strings.TrimPrefix(e.Tool, "mcp__thoughttree__")
+		v.Arg = toolArg(e.Input)
+		var buf bytes.Buffer
+		if json.Indent(&buf, e.Input, "", "  ") == nil {
+			v.Input = buf.String()
+		}
+	default:
+		v.Text = strings.TrimRight(newlines.Replace(e.Text), "\n")
+		v.Summary = oneLine(v.Text)
+		if v.Text != "" {
+			v.Lines = strings.Count(v.Text, "\n") + 1
+		}
+	}
+	return v
+}
+
+// telling lists the tool inputs that say best what a call is about, the
+// best first.
+var telling = []string{"query", "url", "command", "file_path", "pattern", "task", "title", "message", "memo_id", "agent_id"}
+
+// toolArg picks what to show of a tool's input next to its name.
+func toolArg(input json.RawMessage) string {
+	var args map[string]any
+	if json.Unmarshal(input, &args) != nil || len(args) == 0 {
+		return ""
+	}
+	for _, name := range telling {
+		if s, ok := args[name].(string); ok && s != "" {
+			return oneLine(s)
+		}
+	}
+	return oneLine(string(input))
+}
+
+// oneLine returns the start of s with every run of white space as one space.
+func oneLine(s string) string {
+	const limit = 200 // more than fits; the stylesheet cuts it to the width
+	if len(s) > 4*limit {
+		s = strings.ToValidUTF8(s[:4*limit], "") // do not go through all of a long result
+	}
+	s = strings.Join(strings.Fields(s), " ")
+	if utf8.RuneCountInString(s) > limit {
+		s = string([]rune(s)[:limit]) + "…"
+	}
+	return s
+}
+
+// eventStream writes server-sent events. Its methods report whether the
+// client is still there.
+type eventStream struct {
+	w  http.ResponseWriter
+	rc *http.ResponseController
+}
+
+// newEventStream starts an event stream as the response.
+func newEventStream(w http.ResponseWriter) *eventStream {
+	es := &eventStream{w: w, rc: http.NewResponseController(w)}
+	_ = es.rc.SetWriteDeadline(time.Time{}) // the stream outlives any server write timeout
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	return es
+}
+
+// newlines turns every line ending into the one that send splits at: a lone
+// carriage return would end a line of the event too.
+var newlines = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
+// send sends an event. An empty id leaves the client's last event ID as is.
+func (es *eventStream) send(event, id, data string) bool {
+	var b strings.Builder
+	fmt.Fprintf(&b, "event: %s\n", event)
+	if id != "" {
+		fmt.Fprintf(&b, "id: %s\n", id)
+	}
+	for line := range strings.SplitSeq(newlines.Replace(data), "\n") {
+		fmt.Fprintf(&b, "data: %s\n", line)
+	}
+	b.WriteByte('\n')
+	return es.write(b.String())
+}
+
+// ping sends a comment, which the client ignores.
+func (es *eventStream) ping() bool { return es.write(": ping\n\n") }
+
+func (es *eventStream) write(s string) bool {
+	if _, err := es.w.Write([]byte(s)); err != nil {
+		return false
+	}
+	return es.rc.Flush() == nil
+}

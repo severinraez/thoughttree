@@ -3,6 +3,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"time"
 )
@@ -92,3 +93,24 @@ type AgentRecord struct {
 // Cancellable reports whether there is anything to cancel: only a running
 // agent has a turn or queued messages.
 func (r AgentRecord) Cancellable() bool { return r.Status == StatusRunning }
+
+// Transcript entry kinds.
+const (
+	EntryPrompt     = "prompt"      // a message the app sent to the agent
+	EntryText       = "text"        // text the agent wrote (Markdown)
+	EntryThinking   = "thinking"    // the agent's thinking (Markdown)
+	EntryToolUse    = "tool_use"    // a tool call
+	EntryToolResult = "tool_result" // what a tool call returned
+	EntryError      = "error"       // why a turn ended early
+)
+
+// TranscriptEntry is one thing that happened in an agent's session.
+type TranscriptEntry struct {
+	Time    time.Time       `json:"time"`
+	Kind    string          `json:"kind"`
+	Text    string          `json:"text,omitempty"`
+	Tool    string          `json:"tool,omitempty"`     // EntryToolUse: the tool's name
+	ToolID  string          `json:"tool_id,omitempty"`  // EntryToolUse, EntryToolResult: pairs a call with its result
+	Input   json.RawMessage `json:"input,omitempty"`    // EntryToolUse: the tool's input
+	IsError bool            `json:"is_error,omitempty"` // EntryToolResult: the call failed
+}
