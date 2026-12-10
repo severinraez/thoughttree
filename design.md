@@ -113,6 +113,14 @@ Styles use Tailwind CSS, built with the standalone `tailwindcss` CLI (a single b
 - Memo content uses the typography plugin's `prose` class.
 - Layout that utilities express poorly, such as canvas transforms or positions set by script, goes in plain CSS in `input.css`.
 
+### Script
+
+The browser script is TypeScript (`web/live.ts`, settings in `web/tsconfig.json`), compiled by the native `tsc` from TypeScript 7.0.2, with no npm or Node. `scripts/tsc` downloads the compiler from the npm registry to `.tools/` on its first run and checks it against a SHA-512 pinned in the script.
+
+- A `go:generate` directive in the `web` package checks the types and writes `static/live.js`; on a type error it writes nothing and fails.
+- `static/live.js` is committed, so `go build` works without the compiler.
+- There is no bundler. Add one (esbuild) once the script needs a library or several files.
+
 JavaScript libraries (for live updates, drag and drop, windowing) are not decided yet.
 
 ## Package `agents`

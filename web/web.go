@@ -4,6 +4,7 @@
 package web
 
 //go:generate ../scripts/tailwindcss -i input.css -o static/app.css --minify
+//go:generate ../scripts/tsc --project tsconfig.json
 
 import (
 	"embed"
