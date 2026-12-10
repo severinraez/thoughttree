@@ -306,7 +306,11 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 A bar at the bottom shows the idea's agents as circles: the current control agent, then the running agents, then the others, each group with the latest change first. A running agent's circle is solid and pulses. Around each circle, an arc shows the agent's context budget, filled as far as it is used; from 80% on it is amber. The budget is the context size at which the control agent is replaced (`-rotate-at`) or a subagent's conversation is compacted (400k). Pointing at a circle opens a tooltip with the agent's transcript, which follows along while the agent works; a click pins it. Prompts, tool inputs and tool results are collapsed, never cut. The bar also has the field to write to the idea.
 
 - Next to the input field, two rings show the account's 5-hour and weekly usage limits: amber from 80% on, red when used up. Pointing at them shows when they reset, how much of their time has passed, and the weekly limits of single models. `app` reads the limits (`agents.ReadLimits`) when a page starts listening for changes and then every minute, but not while no page is open. If that fails, the last reading stays for 10 minutes, then the rings disappear.
-- `agents` reads `claude`'s `stream-json` output and calls `Config.OnEvent` for text, thinking, tool calls and results, and at the start of each API call for the context size. While a block is being written, it sends partial events with the text so far.
+- Before the rings, a small graph shows how many output tokens all agents of the idea together produce per minute: a bar for each of the last 60 minutes of the clock, the running one lighter, and as a number the last 60 seconds. Pointing at it shows it larger, with the value of each minute, the busiest one and the sum. In a narrow window the bar shows only the number.
+  - `app` remembers every finished API call for an hour, with its start, its end and all four token counts (`app/rate.go`), so that the graph could count something else. This is only in memory: the graph starts empty after a restart.
+  - `web` spreads a call's output evenly over the time from the first to the last piece of the answer. The output is only known when the answer is complete, so the bars of a long answer appear afterwards. The finished calls of a cancelled turn count; the one that was cut off does not, as its usage is never reported.
+  - A change of the idea is published for each finished call. While no agent works, the change after each reading of the limits (every minute, also if it fails) moves the bars on.
+- `agents` reads `claude`'s `stream-json` output and calls `Config.OnEvent` for text, thinking, tool calls and results, at the start of each API call for the context size, and at its end for its token counts. While a block is being written, it sends partial events with the text so far.
 - `app` appends complete entries to the agent's transcript in the idea's folder, together with the prompts it sent and the reason a turn ended early. The entry being written is only kept in memory. Transcript changes have their own subscription per agent, so they do not make the whole page refresh.
 - `web` streams a transcript as HTML at `GET /ideas/{id}/agents/{agent}/transcript` (server-sent events `head`, `entries` and `partial`). The event ID is the offset in the transcript file, so a browser that reconnects misses and repeats nothing.
 - The stored form is our own (`store.TranscriptEntry`), one JSON object per line, not `claude`'s: it does not depend on its format and leaves out what is not shown.
@@ -324,6 +328,7 @@ type Backend interface {
 	Agents(ideaID string) ([]store.AgentRecord, error)
 	ContextBudget(role string) int                            // in tokens
 	Limits() agents.Limits                                    // of the user's account; empty if there are none
+	Calls(ideaID string) []agents.Call                        // the model calls of all agents that ended in the last hour
 	StartIdea(text string) (store.Idea, error)                // creates the idea and sends the text to a new control agent
 	Input(ideaID, memoID, target, text string) error          // memoID "" for idea-level input
 	CancelAgent(ideaID, agentID string) error
@@ -347,6 +352,7 @@ Tests do not call the real `claude`. `agents` tests use a fake `claude` (the tes
 
 - `total_cost_usd` is cumulative for the session, also after `--resume`; a fork starts from the original's total.
 - On SIGINT, `claude -p` exits 0 within about a second with `is_error: true`, `subtype: "error_during_execution"`, the session ID and zero usage. The partial answer stays in the transcript.
+- With `--include-partial-messages`, each API call is a `message_start`, a `message_delta` whose usage holds the final, cumulative counts, and a `message_stop`. These add up to the result's `usage`. The `assistant` lines (one per content block) and `message_start` have only a preliminary output count (checked with 2.1.341).
 - Thinking blocks come without their text unless the setting `showThinkingSummaries` is on; with it they hold a summary (checked with 2.1.341).
 - `--tools ""` leaves only the internal `StructuredOutput` tool.
 - An unreachable MCP server does not fail the call; it shows as `status: "failed"` in the init message.

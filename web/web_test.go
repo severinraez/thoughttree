@@ -31,6 +31,7 @@ type fakeBackend struct {
 	started   []string
 	events    chan struct{}
 	limits    agents.Limits
+	calls     []agents.Call
 
 	transcript       []store.TranscriptEntry // of every agent; offsets count entries
 	partial          *store.TranscriptEntry
@@ -64,6 +65,8 @@ func (f *fakeBackend) ContextBudget(role string) int {
 }
 
 func (f *fakeBackend) Limits() agents.Limits { return f.limits }
+
+func (f *fakeBackend) Calls(ideaID string) []agents.Call { return f.calls }
 
 func (f *fakeBackend) StartIdea(text string) (store.Idea, error) {
 	f.mu.Lock()

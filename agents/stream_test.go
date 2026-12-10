@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 // streamLines is what claude printed (2.1.341), shortened.
@@ -83,4 +86,80 @@ func TestStreamParserSplitWrites(t *testing.T) {
 			t.Errorf("writes of %d: %d events, want 12", size, n)
 		}
 	}
+}
+
+// callLines is what claude printed (2.1.341) for a turn of two API calls,
+// shortened. The result adds up to the calls.
+const callLines = `{"type":"stream_event","event":{"type":"message_start","message":{"usage":{"input_tokens":2,"cache_creation_input_tokens":4487,"cache_read_input_tokens":4214,"output_tokens":16}}},"parent_tool_use_id":null}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"note.txt"}}],"usage":{"input_tokens":2,"cache_creation_input_tokens":4487,"cache_read_input_tokens":4214,"output_tokens":16}},"parent_tool_use_id":null}
+{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"input_tokens":2,"cache_creation_input_tokens":4487,"cache_read_input_tokens":4214,"output_tokens":79}},"parent_tool_use_id":null}
+{"type":"stream_event","event":{"type":"message_stop"},"parent_tool_use_id":null}
+{"type":"user","message":{"content":[{"tool_use_id":"t1","type":"tool_result","content":"1\thello"}]},"parent_tool_use_id":null}
+{"type":"stream_event","event":{"type":"message_start","message":{"usage":{"input_tokens":2,"cache_creation_input_tokens":91,"cache_read_input_tokens":8701,"output_tokens":53}}},"parent_tool_use_id":null}
+{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":2,"cache_creation_input_tokens":91,"cache_read_input_tokens":8701,"output_tokens":53}},"parent_tool_use_id":null}
+{"type":"stream_event","event":{"type":"message_stop"},"parent_tool_use_id":null}
+{"type":"result","subtype":"success","session_id":"s","usage":{"input_tokens":4,"cache_creation_input_tokens":4578,"cache_read_input_tokens":12915,"output_tokens":132}}`
+
+// parseCalls feeds lines to a parser, one per second, and returns the calls.
+// It must run in a synctest bubble.
+func parseCalls(lines string) ([]Call, *streamParser) {
+	var calls []Call
+	p := &streamParser{onEvent: func(e Event) {
+		if e.Kind == EventCall {
+			calls = append(calls, *e.Call)
+		}
+	}}
+	for line := range strings.Lines(lines) {
+		time.Sleep(time.Second)
+		p.Write([]byte(line))
+	}
+	p.flush()
+	return calls, p
+}
+
+func TestCalls(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		at := func(line int) time.Time { return start.Add(time.Duration(line) * time.Second) }
+		got, p := parseCalls(callLines)
+		want := []Call{
+			{at(1), at(4), Usage{InputTokens: 2, OutputTokens: 79, CacheCreationInputTokens: 4487, CacheReadInputTokens: 4214, context: 8703}},
+			{at(6), at(8), Usage{InputTokens: 2, OutputTokens: 53, CacheCreationInputTokens: 91, CacheReadInputTokens: 8701, context: 8794}},
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("calls:\n%+v\nwant:\n%+v", got, want)
+		}
+		var sum Usage
+		for _, c := range got {
+			sum.InputTokens += c.Usage.InputTokens
+			sum.OutputTokens += c.Usage.OutputTokens
+			sum.CacheCreationInputTokens += c.Usage.CacheCreationInputTokens
+			sum.CacheReadInputTokens += c.Usage.CacheReadInputTokens
+		}
+		if turn := p.res.usage(0); sum != turn {
+			t.Errorf("calls add up to %+v, the turn's usage is %+v", sum, turn)
+		}
+	})
+}
+
+// Calls of claude's own subagents overlap with each other, usage is cumulative
+// and may be incomplete, and a call that is cut off is none.
+func TestCallsOverlap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		got, _ := parseCalls(`{"type":"stream_event","parent_tool_use_id":"a","event":{"type":"message_start","message":{"usage":{"input_tokens":1,"output_tokens":1}}}}
+{"type":"stream_event","parent_tool_use_id":"b","event":{"type":"message_start","message":{"usage":{"input_tokens":2,"output_tokens":1}}}}
+{"type":"stream_event","parent_tool_use_id":"a","event":{"type":"message_delta","usage":{"output_tokens":10}}}
+{"type":"stream_event","parent_tool_use_id":"b","event":{"type":"message_delta","usage":{"input_tokens":null,"output_tokens":20}}}
+{"type":"stream_event","parent_tool_use_id":"a","event":{"type":"message_delta","usage":{"output_tokens":30}}}
+{"type":"stream_event","parent_tool_use_id":"b","event":{"type":"message_stop"}}
+{"type":"stream_event","parent_tool_use_id":"a","event":{"type":"message_stop"}}
+{"type":"stream_event","parent_tool_use_id":"a","event":{"type":"message_stop"}}
+{"type":"stream_event","event":{"type":"message_start","message":{"usage":{"input_tokens":3,"output_tokens":1}}}}
+`)
+		if len(got) != 2 ||
+			got[0].Usage.InputTokens != 2 || got[0].Usage.OutputTokens != 20 || got[0].End.Sub(got[0].Start) != 4*time.Second ||
+			got[1].Usage.InputTokens != 1 || got[1].Usage.OutputTokens != 30 || got[1].End.Sub(got[1].Start) != 6*time.Second {
+			t.Errorf("calls = %+v", got)
+		}
+	})
 }

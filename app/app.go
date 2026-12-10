@@ -85,6 +85,7 @@ type App struct {
 
 	transcripts *transcripts
 	limits      limits
+	calls       calls
 
 	ctx    context.Context // cancelled by Close
 	cancel context.CancelFunc
@@ -226,8 +227,9 @@ func (a *App) Close() {
 }
 
 // Subscribe returns a channel that receives a value whenever a memo, its
-// position, an input or an agent record of the idea changes or the usage
-// limits were read, and a function that ends the subscription.
+// position, an input or an agent record of the idea changes, one of its agents
+// finished a model call or the usage limits were read, and a function that ends
+// the subscription.
 func (a *App) Subscribe(ideaID string) (<-chan struct{}, func()) {
 	events, cancel := a.events.subscribe(ideaID)
 	a.wakeLimits()
@@ -401,11 +403,14 @@ func (a *App) register(rec store.AgentRecord, tools []string) (*agent, error) {
 	}
 	ag := &agent{rec: rec, token: token}
 	cfg.OnEvent = func(e agents.Event) {
-		if e.Kind == agents.EventContext {
+		switch e.Kind {
+		case agents.EventContext:
 			a.setContext(ag, e.Context)
-			return
+		case agents.EventCall:
+			a.addCall(rec.IdeaID, *e.Call)
+		default:
+			a.transcripts.event(rec.IdeaID, rec.ID, e)
 		}
-		a.transcripts.event(rec.IdeaID, rec.ID, e)
 	}
 	ag.cfg = cfg
 	a.agents[key(rec.IdeaID, rec.ID)] = ag

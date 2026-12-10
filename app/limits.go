@@ -85,7 +85,8 @@ func (a *App) watchLimits() {
 			a.limits.last, a.limits.at = l, time.Now()
 			a.limits.mu.Unlock()
 		}
-		// After a failure too: the last reading may have become too old.
+		// After a failure too: the last reading may have become too old. This
+		// also moves the graph of the token rate on while no agent works.
 		a.events.publishAll()
 	}
 }

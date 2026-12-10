@@ -30,6 +30,7 @@ type ideaPage struct {
 	Active     []agentView // the other running agents, the latest first
 	Idle       []agentView // the agents not running, the latest first
 	Limits     limitsView
+	Rate       rateView
 	Width      int // canvas size in pixels
 	Height     int
 	CardHeight int // the most a memo that was not resized takes up
@@ -309,15 +310,18 @@ type navData struct {
 var funcs = template.FuncMap{
 	"sessionIn": func(a agentView, ideaID string) sessionHead { return sessionHead{a, ideaID} },
 	"nav":       func(ideas []store.Idea, current string) navData { return navData{ideas, current} },
-	// tokens formats a token count compactly, for example 112400 as "112k".
-	"tokens": func(n int) string {
-		switch {
-		case n >= 1_000_000:
-			return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
-		case n >= 1000:
-			return fmt.Sprintf("%dk", n/1000)
-		default:
-			return fmt.Sprint(n)
-		}
-	},
+	"tokens":    formatTokens,
+	"rate":      formatRate,
+}
+
+// formatTokens formats a token count compactly, for example 112400 as "112k".
+func formatTokens(n int) string {
+	switch {
+	case n >= 1_000_000:
+		return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
+	case n >= 1000:
+		return fmt.Sprintf("%dk", n/1000)
+	default:
+		return fmt.Sprint(n)
+	}
 }

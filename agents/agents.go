@@ -61,8 +61,8 @@ type Config struct {
 	Dir string
 
 	// OnEvent is called for what happens in the session while a call runs:
-	// text, thinking, tool calls and their results, and the size of the
-	// context. Calls come one at a time, in order, and the last one returns before New, Send or Fork
+	// text, thinking, tool calls and their results, the size of the context
+	// and the finished API calls. Calls come one at a time, in order, and the last one returns before New, Send or Fork
 	// does. claude waits while OnEvent runs, so it should be quick. Nil
 	// means nobody is told.
 	OnEvent func(Event)

@@ -61,8 +61,17 @@ func TestLimits(t *testing.T) {
 		mu.Lock()
 		fail = errors.New("offline")
 		mu.Unlock()
+		select {
+		case <-changed:
+		default:
+		}
 		time.Sleep(limitsEvery)
 		check("after a failure", 3, 2)
+		select {
+		case <-changed: // the graph of the token rate depends on it
+		default:
+			t.Error("no change published after a failure")
+		}
 		time.Sleep(limitsMaxAge)
 		check("after failing for long", 13, 0)
 

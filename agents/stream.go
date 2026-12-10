@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"strings"
+	"time"
 )
 
 // EventKind says what an Event is about.
@@ -16,6 +17,7 @@ const (
 	EventToolUse    EventKind = "tool_use"    // a tool call
 	EventToolResult EventKind = "tool_result" // what a tool call returned
 	EventContext    EventKind = "context"     // the size of the context, at the start of each API call
+	EventCall       EventKind = "call"        // an API call finished
 )
 
 // Event is something that happened in a session during a call.
@@ -32,6 +34,16 @@ type Event struct {
 	Input   json.RawMessage // EventToolUse: the tool's input
 	IsError bool            // EventToolResult: the call failed
 	Context int             // EventContext: input tokens, as in Usage.Context
+	Call    *Call           // EventCall: the call
+}
+
+// Call is one finished API call: a request to the model and its whole answer.
+// The usage of an exchange is the sum over its calls. A call that is cut off
+// has no final usage, so there is no event for it.
+type Call struct {
+	Start time.Time // when the answer began to arrive
+	End   time.Time // when it was complete
+	Usage Usage     // without the cost, which claude gives only per exchange
 }
 
 // streamParser reads what claude -p --output-format stream-json prints: one
@@ -44,6 +56,17 @@ type streamParser struct {
 
 	line    bytes.Buffer // the line read so far
 	partial Event        // the block being written
+
+	// calls holds the API calls under way. claude's own subagents make theirs
+	// at the same time, so the key is the parent tool use ID ("" for the
+	// session itself).
+	calls map[string]*callUnderWay
+}
+
+// callUnderWay is an API call whose answer is still arriving.
+type callUnderWay struct {
+	start time.Time
+	usage rawUsage // as last reported
 }
 
 // Write implements io.Writer. It never fails, so that claude is not stopped
@@ -140,8 +163,8 @@ func (p *streamParser) message(line []byte, fromAssistant bool) {
 	}
 }
 
-// delta handles the start of a message or a piece of a block that is still
-// being written.
+// delta handles the start and the end of a message and the pieces of a block
+// that is still being written.
 func (p *streamParser) delta(line []byte) {
 	var msg struct {
 		// Set for messages of claude's own subagents, which have a context
@@ -152,6 +175,7 @@ func (p *streamParser) delta(line []byte) {
 			Message struct {
 				Usage rawUsage `json:"usage"`
 			} `json:"message"`
+			Usage        json.RawMessage `json:"usage"` // message_delta
 			ContentBlock struct {
 				Type string `json:"type"`
 				Name string `json:"name"`
@@ -169,8 +193,26 @@ func (p *streamParser) delta(line []byte) {
 	}
 	switch msg.Event.Type {
 	case "message_start":
+		if p.calls == nil {
+			p.calls = make(map[string]*callUnderWay)
+		}
+		p.calls[msg.ParentToolUseID] = &callUnderWay{start: time.Now(), usage: msg.Event.Message.Usage}
 		if n := msg.Event.Message.Usage.context(); n > 0 && msg.ParentToolUseID == "" {
 			p.emit(Event{Kind: EventContext, Context: n})
+		}
+	case "message_delta":
+		// The output count in message_start is only the beginning. The counts
+		// here are cumulative, so they replace the earlier ones; what is left
+		// out stays as it was.
+		if c := p.calls[msg.ParentToolUseID]; c != nil && msg.Event.Usage != nil {
+			_ = json.Unmarshal(msg.Event.Usage, &c.usage)
+		}
+	case "message_stop":
+		if c := p.calls[msg.ParentToolUseID]; c != nil {
+			delete(p.calls, msg.ParentToolUseID)
+			call := &Call{Start: c.start, End: time.Now()}
+			call.Usage.add(c.usage)
+			p.emit(Event{Kind: EventCall, Call: call})
 		}
 	case "content_block_start":
 		b := msg.Event.ContentBlock

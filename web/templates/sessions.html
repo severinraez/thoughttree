@@ -16,6 +16,7 @@
     {{end}}
     {{if not (or .Control .Active .Idle)}}<span class="text-xs text-stone-400">No sessions yet.</span>{{end}}
   </div>
+  {{template "rate" .Rate}}
   {{if .Limits.Rings}}{{template "limits" .Limits}}{{end}}
   <form method="post" action="/ideas/{{.Idea.ID}}/inputs" class="w-80 max-w-1/2 shrink-0 px-4">
     <input type="text" name="text" required placeholder="Write to the idea…" aria-label="Write to the idea" autocomplete="off" data-key="text-idea"

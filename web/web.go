@@ -38,6 +38,7 @@ type Backend interface {
 	Agents(ideaID string) ([]store.AgentRecord, error)
 	ContextBudget(role string) int                   // in tokens
 	Limits() agents.Limits                           // of the user's account; empty if there are none
+	Calls(ideaID string) []agents.Call               // the model calls of all agents that ended in the last hour
 	StartIdea(text string) (store.Idea, error)       // creates the idea and sends the text to a new control agent
 	Input(ideaID, memoID, target, text string) error // memoID "" for idea-level input
 	CancelAgent(ideaID, agentID string) error
@@ -169,6 +170,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
 	p := buildIdeaPage(ideas, idea, memos, frames, agents, s.b.ContextBudget, now)
 	p.Limits = newLimitsView(s.b.Limits(), now)
+	p.Rate = newRateView(s.b.Calls(id), now)
 	s.render(w, "idea", p)
 }
 
