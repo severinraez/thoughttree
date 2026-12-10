@@ -314,7 +314,7 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 
 `app` publishes an event per idea whenever a memo, its position or size, whether it was seen, an input or an agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; a small script (no library) re-fetches the page and swaps the canvas and the session bar if they changed.
 
-The script also sends what the user writes to a memo or the idea, so that the page is not loaded again and the canvas stays where it is. If that fails, the text goes back into its field. Without the script, the forms work as plain ones.
+The script also sends what the user writes to a memo or the idea, so that the page is not loaded again and the canvas stays where it is; the memo scrolls to the new input if it is out of view. If that fails, the text goes back into its field. Without the script, the forms work as plain ones.
 
 ### Sessions and transcripts
 

@@ -64,7 +64,7 @@
 
 {{/* input: one user input. Data: inputView. */}}
 {{define "input"}}
-<li class="text-xs leading-5">
+<li data-input class="text-xs leading-5">
   <span class="rounded bg-amber-50 px-1.5 py-0.5 text-amber-900">
     {{if .Target}}<span class="font-medium">{{.Target}}:</span> {{end}}{{.Text}}
   </span>

@@ -110,34 +110,80 @@ document.addEventListener("submit", (e) => {
 // Writing to a memo or to the idea, with the forms marked data-send. The text is
 // sent in the background: loading the page again would scroll the canvas, shrink
 // a maximised memo and drop what is typed in other fields. The next refresh
-// shows the input.
-document.addEventListener("submit", async (e) => {
-    const form = e.target;
-    if (!live || !(form instanceof HTMLFormElement) || !form.matches("[data-send]"))
-        return;
-    const field = form.querySelector("[data-key]");
-    if (!field)
-        return;
-    e.preventDefault();
-    const text = field.value;
-    const body = new FormData(form);
-    field.value = ""; // right away, so that a second Enter does not send it again
-    try {
-        // The server answers with a redirect to the page, which is not needed.
-        const res = await fetch(form.action, { method: "POST", body, redirect: "manual" });
-        if (res.type !== "opaqueredirect")
-            throw new Error(await res.text());
+// shows the input, and the memo scrolls to it.
+(() => {
+    // The memos that have yet to show an input, by ID, with the number of inputs
+    // they have once they do.
+    const awaited = new Map();
+    const inputsOf = (id) => document.querySelectorAll(`#${CSS.escape(id)} [data-input]`);
+    document.addEventListener("submit", async (e) => {
+        const form = e.target;
+        if (!live || !(form instanceof HTMLFormElement) || !form.matches("[data-send]"))
+            return;
+        const field = form.querySelector("[data-key]");
+        if (!field)
+            return;
+        e.preventDefault();
+        const text = field.value;
+        const body = new FormData(form);
+        const memo = form.closest("[data-move]")?.id; // none when writing to the idea
+        field.value = ""; // right away, so that a second Enter does not send it again
+        if (memo && text.trim()) {
+            awaited.set(memo, Math.max(awaited.get(memo) ?? 0, inputsOf(memo).length) + 1);
+        }
+        try {
+            // The server answers with a redirect to the page, which is not needed.
+            const res = await fetch(form.action, { method: "POST", body, redirect: "manual" });
+            if (res.type !== "opaqueredirect")
+                throw new Error(await res.text());
+        }
+        catch (err) {
+            if (memo) {
+                const count = (awaited.get(memo) ?? 0) - 1;
+                if (count > inputsOf(memo).length)
+                    awaited.set(memo, count);
+                else
+                    awaited.delete(memo);
+            }
+            // Give the text back, before what was typed since. A refresh may have
+            // replaced the field.
+            const key = CSS.escape(field.dataset.key ?? "");
+            const now = document.querySelector(`[data-key="${key}"]`);
+            if (now)
+                now.value = now.value ? `${text} ${now.value}` : text;
+            alert(`Your text was not sent.\n\n${err instanceof Error ? err.message : err}`);
+        }
+    });
+    document.addEventListener("live:refreshed", () => {
+        for (const [memo, count] of awaited) {
+            const inputs = inputsOf(memo);
+            if (inputs.length < count)
+                continue;
+            awaited.delete(memo);
+            const last = inputs[inputs.length - 1];
+            if (last)
+                reveal(last);
+        }
+    });
+    // reveal scrolls the memo, as little as needed, until the input is in view:
+    // all of it, or its start if it is too long. scrollIntoView would scroll the
+    // canvas too. It does not glide, as the next refresh would cut that short.
+    function reveal(input) {
+        const box = input.closest("[data-scroll]");
+        if (!box)
+            return;
+        const margin = 10;
+        const view = box.getBoundingClientRect();
+        const at = input.getBoundingClientRect();
+        const scale = view.height / box.offsetHeight || 1; // the canvas may be zoomed
+        const above = (at.top - view.top) / scale - margin;
+        const below = (at.bottom - view.top) / scale + margin - box.clientHeight;
+        if (above < 0)
+            box.scrollTop += above;
+        else if (below > 0)
+            box.scrollTop += Math.min(above, below);
     }
-    catch (err) {
-        // Give the text back, before what was typed since. A refresh may have
-        // replaced the field.
-        const key = CSS.escape(field.dataset.key ?? "");
-        const now = document.querySelector(`[data-key="${key}"]`);
-        if (now)
-            now.value = now.value ? `${text} ${now.value}` : text;
-        alert(`Your text was not sent.\n\n${err instanceof Error ? err.message : err}`);
-    }
-});
+})();
 // Zooming the canvas, with the buttons or with Ctrl and the wheel (which is
 // also what a pinch on a touchpad sends). The level is kept in the browser,
 // for each idea. It is set on the canvas's view, which updates do not replace.
