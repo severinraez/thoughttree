@@ -187,6 +187,32 @@ func (s *Store) LinkMemos(ideaID, a, b string) error {
 	return nil
 }
 
+// Layout returns the positions of an idea's memos. A memo without a stored
+// position is missing from it.
+func (s *Store) Layout(ideaID string) (Layout, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if _, err := s.idea(ideaID); err != nil {
+		return nil, err
+	}
+	return s.layout(ideaID)
+}
+
+// SetPosition stores the position of one memo. It does not change the memo.
+func (s *Store) SetPosition(ideaID, memoID string, p Position) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.memo(ideaID, memoID); err != nil {
+		return err
+	}
+	l, err := s.layout(ideaID)
+	if err != nil {
+		return err
+	}
+	l[memoID] = p
+	return writeJSON(s.layoutFile(ideaID), l)
+}
+
 // AddInput adds in to the memo memoID of the idea, or to the idea itself if
 // memoID is "". It sets the input's ID and Time and returns the stored input.
 func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) {
@@ -319,8 +345,21 @@ func (s *Store) memo(ideaID, memoID string) (Memo, error) {
 	return m, nil
 }
 
+// layout reads an idea's layout; without a file it is empty. The caller
+// holds s.mu.
+func (s *Store) layout(ideaID string) (Layout, error) {
+	l := Layout{}
+	if err := readJSON(s.layoutFile(ideaID), &l); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	return l, nil
+}
+
 func (s *Store) ideaDir(id string) string  { return filepath.Join(s.dir, id) }
 func (s *Store) ideaFile(id string) string { return filepath.Join(s.ideaDir(id), "idea.json") }
+func (s *Store) layoutFile(id string) string {
+	return filepath.Join(s.ideaDir(id), "layout.json")
+}
 func (s *Store) memoFile(ideaID, id string) string {
 	return filepath.Join(s.ideaDir(ideaID), "memos", id+".json")
 }

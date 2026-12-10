@@ -13,6 +13,7 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
 
+	"github.com/severinraez/thoughttree/layout"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -33,6 +34,8 @@ type ideaPage struct {
 	RotateAt     int
 	Width        int // canvas size in pixels
 	Height       int
+	CardWidth    int // memo card size in pixels; the height is the maximum
+	CardHeight   int
 }
 
 // newPage is the data for the "new" template.
@@ -84,16 +87,12 @@ func (a agentView) Done() bool {
 type link struct{ X1, Y1, X2, Y2, C1, C2 int }
 
 const (
-	memoWidth = 320 // width of a memo card in pixels (w-80 in the templates)
-	linkY     = 22  // links meet cards this far below their top: at the title
-	// Card heights are not known on the server; leave this much room below
-	// the lowest card.
-	memoRoom = 520
+	linkY = 22 // links meet cards this far below their top: at the title
 	// canvasPadding keeps memos at stored position 0 off the canvas edge.
 	canvasPadding = 40
 )
 
-func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, agents []store.AgentRecord,
+func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, positions store.Layout, agents []store.AgentRecord,
 	maxSubagents, rotateAt int, now time.Time) ideaPage {
 	p := ideaPage{
 		Ideas:        ideas,
@@ -103,14 +102,14 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, agen
 		RotateAt:     rotateAt,
 		Width:        800,
 		Height:       600,
+		CardWidth:    layout.CardWidth,
+		CardHeight:   layout.CardHeight,
 	}
 
-	// Shift every memo by the padding; work on a copy so the caller's slice
-	// is left alone.
-	memos = slices.Clone(memos)
-	for i := range memos {
-		memos[i].X += canvasPadding
-		memos[i].Y += canvasPadding
+	// at returns where a memo is drawn.
+	at := func(id string) store.Position {
+		pos := positions[id]
+		return store.Position{X: pos.X + canvasPadding, Y: pos.Y + canvasPadding}
 	}
 
 	byID := make(map[string]store.Memo, len(memos))
@@ -134,8 +133,9 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, agen
 
 	seen := map[[2]string]bool{}
 	for _, m := range memos {
+		pos := at(m.ID)
 		v := memoView{
-			ID: m.ID, IdeaID: idea.ID, Title: m.Title, X: m.X, Y: m.Y,
+			ID: m.ID, IdeaID: idea.ID, Title: m.Title, X: pos.X, Y: pos.Y,
 			Content: renderMarkdown(m.Content),
 			Inputs:  inputViews(m.Inputs, now),
 			Working: working[m.ID],
@@ -149,12 +149,12 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, agen
 			key := [2]string{min(m.ID, id), max(m.ID, id)}
 			if !seen[key] {
 				seen[key] = true
-				p.Links = append(p.Links, connect(m, other))
+				p.Links = append(p.Links, connect(pos, at(id)))
 			}
 		}
 		p.Memos = append(p.Memos, v)
-		p.Width = max(p.Width, m.X+memoWidth+80)
-		p.Height = max(p.Height, m.Y+memoRoom)
+		p.Width = max(p.Width, pos.X+layout.CardWidth+2*canvasPadding)
+		p.Height = max(p.Height, pos.Y+layout.CardHeight+2*canvasPadding)
 	}
 
 	for _, a := range agents {
@@ -206,19 +206,19 @@ func inputViews(ins []store.Input, now time.Time) []inputView {
 	return vs
 }
 
-// connect draws a link between two memos, from the right edge of the left
+// connect draws a link between memos at a and b, from the right edge of the left
 // one to the left edge of the right one, at their titles. Memos in the same
 // column are joined by a bow on their right.
-func connect(a, b store.Memo) link {
+func connect(a, b store.Position) link {
 	if b.X < a.X || (b.X == a.X && b.Y < a.Y) {
 		a, b = b, a
 	}
 	y1, y2 := a.Y+linkY, b.Y+linkY
-	if b.X-a.X < memoWidth {
-		x1, x2 := a.X+memoWidth, b.X+memoWidth
+	if b.X-a.X < layout.CardWidth {
+		x1, x2 := a.X+layout.CardWidth, b.X+layout.CardWidth
 		return link{X1: x1, Y1: y1, X2: x2, Y2: y2, C1: x1 + 60, C2: x2 + 60}
 	}
-	x1, x2 := a.X+memoWidth, b.X
+	x1, x2 := a.X+layout.CardWidth, b.X
 	bend := (x2 - x1) / 2
 	return link{X1: x1, Y1: y1, X2: x2, Y2: y2, C1: x1 + bend, C2: x2 - bend}
 }

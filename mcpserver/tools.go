@@ -140,7 +140,7 @@ var readOnly = &mcp.ToolAnnotations{ReadOnlyHint: true}
 
 func addQueryTools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "get_idea",
+		Name:        app.ToolGetIdea,
 		Description: "Get the idea: its title, the user's inputs on the idea as a whole, and all memos (ID, title, linked memo IDs). Start here to find your way around; read single memos with get_memo.",
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, _ noInput) (ideaOutput, error) {
@@ -152,7 +152,7 @@ func addQueryTools(s *mcp.Server, a *app.App) {
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "get_memo",
+		Name:        app.ToolGetMemo,
 		Description: "Get one memo: version, title, Markdown content, linked memo IDs, and the user's inputs on it.",
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, in memoInput) (memoOutput, error) {
@@ -164,7 +164,7 @@ func addQueryTools(s *mcp.Server, a *app.App) {
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "search_memos",
+		Name:        app.ToolSearchMemos,
 		Description: "Find memos whose title or content contains the query (case-insensitive substring). Returns ID and title of each match.",
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, in searchInput) (searchOutput, error) {

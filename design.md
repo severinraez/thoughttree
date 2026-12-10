@@ -169,7 +169,8 @@ Decisions made for the first version. Where they differ from the sections above,
 
 - `agents`: drives `claude -p` (see above). Knows nothing about ideas.
 - `store`: ideas, memos and agent records on disk. Knows nothing about sessions or HTTP.
-- `app`: the orchestrator. Owns sessions, mailboxes, limits, prompts, rotation, and an event broker for live updates. Uses `agents` and `store`.
+- `layout`: card size and where new memos go on the canvas. Only computes; shared by `app` and `web`.
+- `app`: the orchestrator. Owns sessions, mailboxes, limits, prompts, rotation, and an event broker for live updates. Uses `agents`, `store` and `layout`.
 - `mcpserver`: the MCP server over HTTP (`/mcp`), authenticated per agent by bearer token. Calls `app`.
 - `web`: the UI. Defines the `web.Backend` interface it needs; `*app.App` satisfies it.
 - `main`: flags and wiring. One HTTP server serves `/mcp` and the UI.
@@ -186,6 +187,7 @@ Decisions made for the first version. Where they differ from the sections above,
 
 ```
 <ideas>/<idea-id>/idea.json
+<ideas>/<idea-id>/layout.json
 <ideas>/<idea-id>/memos/<memo-id>.json
 <ideas>/<idea-id>/agents/<agent-id>.json
 ```
@@ -203,6 +205,8 @@ func (s *Store) Memos(ideaID string) ([]Memo, error)                  // oldest 
 func (s *Store) Memo(ideaID, memoID string) (Memo, error)
 func (s *Store) CreateMemo(ideaID string, m Memo) (Memo, error)       // sets ID, Version, Created, Updated
 func (s *Store) UpdateMemo(ideaID string, m Memo) (Memo, error)       // sets Version, Updated; ErrConflict if m.Version is not the stored one
+func (s *Store) Layout(ideaID string) (Layout, error)                 // memo ID → position
+func (s *Store) SetPosition(ideaID, memoID string, p Position) error  // does not change the memo's version
 func (s *Store) LinkMemos(ideaID, a, b string) error                  // on both memos, idempotent
 func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) // memoID "" adds to the idea; sets ID, Time
 func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error)     // case-insensitive substring of title or content
@@ -217,7 +221,11 @@ Memos use optimistic locking. Every stored change to a memo (update, link, user 
 
 ### Memo layout
 
-The app places memos when they are created: a memo linked to a parent goes one column to the right of it (x + 400) and below the lowest memo already in that column (y + 360); a memo without a link goes in column 0. Positions are stored and not changed later.
+Positions are stored per idea in `layout.json` (memo ID → x, y in pixels), apart from the memos, so that moving a memo does not change its version. The app places a memo when it is created: one column to the right of its parent (the first linked memo), or in column 0 without one, level with the parent and then down to the first free spot. Memos without a stored position are placed when the app starts.
+
+Cards are 320 pixels wide and at most 440 high; longer memos scroll. `layout` holds these sizes, and `web` passes them to the stylesheet.
+
+Later: the user moves memos by dragging (a route in `web`, and `MoveMemo` in `app`).
 
 ### Content
 
@@ -266,6 +274,7 @@ type Backend interface {
 	Ideas() ([]store.Idea, error)
 	Idea(id string) (store.Idea, error)
 	Memos(ideaID string) ([]store.Memo, error)
+	Layout(ideaID string) (store.Layout, error)
 	Agents(ideaID string) ([]store.AgentRecord, error)
 	StartIdea(text string) (store.Idea, error)                // creates the idea and sends the text to a new control agent
 	Input(ideaID, memoID, target, text string) error          // memoID "" for idea-level input

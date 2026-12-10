@@ -23,4 +23,6 @@
   position: absolute;
   left: calc(var(--x) * 1px);
   top: calc(var(--y) * 1px);
+  width: var(--card-w);
+  max-height: var(--card-h);
 }

@@ -32,11 +32,19 @@ type Memo struct {
 	Title   string    `json:"title"`
 	Content string    `json:"content"`
 	Links   []string  `json:"links,omitempty"`
-	X       int       `json:"x"` // position on the canvas, in pixels
-	Y       int       `json:"y"`
 	Inputs  []Input   `json:"inputs,omitempty"`
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
+}
+
+// Layout holds where an idea's memos are on the canvas, by memo ID. It is
+// stored apart from the memos, so that moving one does not change its version.
+type Layout map[string]Position
+
+// Position is the top left corner of a memo on the canvas, in pixels.
+type Position struct {
+	X int `json:"x"`
+	Y int `json:"y"`
 }
 
 // Input is a user message on a memo or an idea. Target is what it is about

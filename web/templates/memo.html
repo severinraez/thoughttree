@@ -1,8 +1,8 @@
 {{/* memo: one memo card on the canvas. Data: memoView. */}}
 {{define "memo"}}
-<article id="{{.ID}}" class="memo-pos w-80 rounded-lg border bg-white shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}}"
+<article id="{{.ID}}" class="memo-pos flex flex-col rounded-lg border bg-white shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}}"
          style="--x: {{.X}}; --y: {{.Y}}">
-  <header class="flex items-center justify-between gap-2 border-b border-stone-100 px-4 py-2.5">
+  <header class="flex shrink-0 items-center justify-between gap-2 border-b border-stone-100 px-4 py-2.5">
     <h2 class="truncate text-sm font-semibold" title="{{.Title}}">{{.Title}}</h2>
     {{if .Working}}
       <span class="flex shrink-0 items-center gap-1.5 text-xs text-sky-700">
@@ -12,6 +12,7 @@
     {{end}}
   </header>
 
+  <div id="body-{{.ID}}" data-scroll class="min-h-0 flex-1 overflow-y-auto">
   <div class="prose prose-sm prose-stone overflow-x-auto px-4 py-3">{{.Content}}</div>
 
   {{if .Inputs}}
@@ -28,7 +29,9 @@
     </div>
   {{end}}
 
-  <form method="post" action="/ideas/{{.IdeaID}}/inputs" class="flex gap-1.5 border-t border-stone-100 p-2">
+  </div>
+
+  <form method="post" action="/ideas/{{.IdeaID}}/inputs" class="flex shrink-0 gap-1.5 border-t border-stone-100 p-2">
     <input type="hidden" name="memo" value="{{.ID}}">
     <input type="text" name="text" required placeholder="Write to this memo…" autocomplete="off" data-key="text-{{.ID}}"
            class="min-w-0 flex-1 rounded-md bg-stone-50 px-2.5 py-1.5 text-sm placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">

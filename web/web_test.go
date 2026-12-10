@@ -19,6 +19,7 @@ type fakeBackend struct {
 	mu        sync.Mutex
 	ideas     []store.Idea
 	memos     map[string][]store.Memo
+	layouts   map[string]store.Layout
 	agents    map[string][]store.AgentRecord
 	inputs    []string // "idea/memo/target/text"
 	cancelled []string // "idea/agent"
@@ -38,6 +39,8 @@ func (f *fakeBackend) Idea(id string) (store.Idea, error) {
 }
 
 func (f *fakeBackend) Memos(ideaID string) ([]store.Memo, error) { return f.memos[ideaID], nil }
+
+func (f *fakeBackend) Layout(ideaID string) (store.Layout, error) { return f.layouts[ideaID], nil }
 
 func (f *fakeBackend) Agents(ideaID string) ([]store.AgentRecord, error) {
 	return f.agents[ideaID], nil
@@ -80,17 +83,18 @@ func houseBackend() *fakeBackend {
 			Inputs: []store.Input{{ID: "n1", Text: "What does a house need?", Time: now.Add(-30 * time.Minute)}},
 		}},
 		memos: map[string][]store.Memo{"i1": {
-			{ID: "m1", Title: "What does a house need?", X: 40, Y: 40,
+			{ID: "m1", Title: "What does a house need?",
 				Content: "- Door\n- Window\n- Balcony\n\n<script>alert(1)</script>",
 				Links:   []string{"m2", "m3"},
 				Inputs:  []store.Input{{ID: "n2", Target: "Balcony", Text: "research alternatives", Time: now.Add(-2 * time.Minute)}}},
-			{ID: "m2", Title: "Balcony alternatives", X: 440, Y: 40,
+			{ID: "m2", Title: "Balcony alternatives",
 				Content: "Ways to get outdoor space:\n\n- **French balcony**\n- **Loggia**\n- **Roof terrace**",
 				Links:   []string{"m1"}},
-			{ID: "m3", Title: "Windows", X: 440, Y: 400,
+			{ID: "m3", Title: "Windows",
 				Content: "| Frame | Cost |\n|---|---|\n| PVC | low |\n| Wood-alu | high |",
 				Links:   []string{"m1"}},
 		}},
+		layouts: map[string]store.Layout{"i1": {"m1": {X: 0, Y: 0}, "m2": {X: 400, Y: 0}, "m3": {X: 400, Y: 480}}},
 		agents: map[string][]store.AgentRecord{"i1": {
 			{ID: "a1", IdeaID: "i1", Role: store.RoleControl, Status: store.StatusIdle,
 				Tokens: 412_000, Context: 118_400, Result: "I asked a subagent to research **balcony alternatives**."},
@@ -142,6 +146,8 @@ func TestIdeaPage(t *testing.T) {
 		"<strong>balcony alternatives</strong>", // control result
 		`<path d="M `,
 		"/static/live.js",
+		`style="--x: 440; --y: 520"`, // m3: its position plus the padding
+		"--card-w: 320px; --card-h: 440px",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)

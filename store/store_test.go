@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -139,7 +140,7 @@ func TestNotFoundAndInvalid(t *testing.T) {
 func TestMemos(t *testing.T) {
 	s := openTest(t)
 	idea := mustIdea(t, s, "house")
-	a := mustMemo(t, s, idea.ID, Memo{Title: "Rooms", Content: "kitchen, bath", X: 10, Y: 20})
+	a := mustMemo(t, s, idea.ID, Memo{Title: "Rooms", Content: "kitchen, bath"})
 	b := mustMemo(t, s, idea.ID, Memo{Title: "Garden", Content: "trees"})
 	if !validID(a.ID) || a.Created.IsZero() || !a.Updated.Equal(a.Created) {
 		t.Errorf("CreateMemo = %+v", a)
@@ -148,7 +149,7 @@ func TestMemos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Title != "Rooms" || got.X != 10 || got.Y != 20 || !got.Created.Equal(a.Created) {
+	if got.Title != "Rooms" || !got.Created.Equal(a.Created) {
 		t.Errorf("Memo = %+v", got)
 	}
 	memos, err := s.Memos(idea.ID)
@@ -180,7 +181,7 @@ func TestMemos(t *testing.T) {
 func TestUpdateMemo(t *testing.T) {
 	s := openTest(t)
 	idea := mustIdea(t, s, "x")
-	m := mustMemo(t, s, idea.ID, Memo{Title: "old", Content: "c", X: 400, Y: 360})
+	m := mustMemo(t, s, idea.ID, Memo{Title: "old", Content: "c"})
 	if _, err := s.AddInput(idea.ID, m.ID, Input{Text: "more"}); err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +192,7 @@ func TestUpdateMemo(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := s.Memo(idea.ID, m.ID)
-	if got.Title != "new" || got.Content != "c" || got.X != 400 || got.Y != 360 || len(got.Inputs) != 1 {
+	if got.Title != "new" || got.Content != "c" || len(got.Inputs) != 1 {
 		t.Errorf("lost fields: %+v", got)
 	}
 	if got.Created.IsZero() || got.Updated.Before(got.Created) {
@@ -284,6 +285,42 @@ func TestLinkMemos(t *testing.T) {
 		if !slices.Equal(m.Links, links) {
 			t.Errorf("memo %s links = %v; want %v", id, m.Links, links)
 		}
+	}
+}
+
+func TestLayout(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	a := mustMemo(t, s, idea.ID, Memo{Title: "a"})
+	b := mustMemo(t, s, idea.ID, Memo{Title: "b"})
+	if l, err := s.Layout(idea.ID); err != nil || l == nil || len(l) != 0 {
+		t.Errorf("new idea: Layout = %#v, %v; want an empty, non-nil layout", l, err)
+	}
+
+	for _, p := range []struct {
+		id  string
+		pos Position
+	}{{a.ID, Position{1, 2}}, {b.ID, Position{3, 4}}, {a.ID, Position{-5, 6}}} {
+		if err := s.SetPosition(idea.ID, p.id, p.pos); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.Layout(idea.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (Layout{a.ID: {-5, 6}, b.ID: {3, 4}}); !maps.Equal(got, want) {
+		t.Errorf("Layout = %v; want %v", got, want)
+	}
+	if m, _ := s.Memo(idea.ID, a.ID); m.Version != 1 {
+		t.Errorf("moving a memo changed its version to %d", m.Version)
+	}
+
+	if err := s.SetPosition(idea.ID, "00000000", Position{}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("position of a missing memo: err = %v; want ErrNotFound", err)
+	}
+	if _, err := s.Layout("00000000"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("layout of a missing idea: err = %v; want ErrNotFound", err)
 	}
 }
 

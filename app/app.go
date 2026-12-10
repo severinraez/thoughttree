@@ -36,7 +36,7 @@ const (
 )
 
 // queryTools are the MCP tools every agent may use.
-var queryTools = []string{mcpToolPrefix + "get_idea", mcpToolPrefix + "get_memo", mcpToolPrefix + "search_memos"}
+var queryTools = []string{mcpToolPrefix + ToolGetIdea, mcpToolPrefix + ToolGetMemo, mcpToolPrefix + ToolSearchMemos}
 
 // Options configure an App.
 type Options struct {
@@ -153,7 +153,8 @@ func New(opts Options) (*App, error) {
 	return a, nil
 }
 
-// restore loads the agent records of all ideas.
+// restore loads the agent records of all ideas and places memos that have no
+// position yet.
 func (a *App) restore() error {
 	ideas, err := a.st.Ideas()
 	if err != nil {
@@ -162,6 +163,9 @@ func (a *App) restore() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, idea := range ideas {
+		if err := a.placeMissing(idea.ID); err != nil {
+			return fmt.Errorf("app: restore layout of idea %s: %w", idea.ID, err)
+		}
 		recs, err := a.st.Agents(idea.ID)
 		if err != nil {
 			return fmt.Errorf("app: restore agents of idea %s: %w", idea.ID, err)
@@ -225,6 +229,9 @@ func (a *App) Idea(id string) (store.Idea, error) { return a.st.Idea(id) }
 
 // Memos returns the idea's memos, oldest first.
 func (a *App) Memos(ideaID string) ([]store.Memo, error) { return a.st.Memos(ideaID) }
+
+// Layout returns the positions of the idea's memos.
+func (a *App) Layout(ideaID string) (store.Layout, error) { return a.st.Layout(ideaID) }
 
 // Agents returns the idea's agent records, oldest first.
 func (a *App) Agents(ideaID string) ([]store.AgentRecord, error) { return a.st.Agents(ideaID) }

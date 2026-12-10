@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -481,19 +482,56 @@ func TestMemoLayout(t *testing.T) {
 	a2 := create("a2", root.ID)
 	b := create("b", a1.ID)
 	other := create("other")
-	for _, tc := range []struct {
-		m    store.Memo
-		x, y int
-	}{{root, 0, 0}, {a1, 400, 0}, {a2, 400, 360}, {b, 800, 0}, {other, 0, 360}} {
-		if tc.m.X != tc.x || tc.m.Y != tc.y {
-			t.Errorf("%s at (%d,%d), want (%d,%d)", tc.m.Title, tc.m.X, tc.m.Y, tc.x, tc.y)
-		}
+	l, err := a.Layout(c.IdeaID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := store.Layout{root.ID: {X: 0, Y: 0}, a1.ID: {X: 400, Y: 0}, a2.ID: {X: 400, Y: 480}, b.ID: {X: 800, Y: 0}, other.ID: {X: 0, Y: 480}}
+	if !maps.Equal(l, want) {
+		t.Errorf("layout = %v; want %v", l, want)
 	}
 	if !slices.Contains(a1.Links, root.ID) {
 		t.Errorf("a1 links = %v", a1.Links)
 	}
 	if _, err := a.CreateMemo(c, "bad", "", []string{"nope0000"}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("link to missing memo: %v", err)
+	}
+}
+
+// Memos without a stored position, such as those of older versions, are
+// placed when the app starts; the others stay where they are.
+func TestStartPlacesUnplacedMemos(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	idea, err := st.CreateIdea("idea")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, title := range []string{"root", "child", "moved"} {
+		m, err := st.CreateMemo(idea.ID, store.Memo{Title: title})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, m.ID)
+	}
+	if err := st.LinkMemos(idea.ID, ids[0], ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetPosition(idea.ID, ids[2], store.Position{X: 7, Y: 900}); err != nil {
+		t.Fatal(err)
+	}
+
+	a, _ := newApp(t, Options{Store: st})
+	l, err := a.Layout(idea.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := store.Layout{ids[0]: {X: 0, Y: 0}, ids[1]: {X: 400, Y: 0}, ids[2]: {X: 7, Y: 900}}
+	if !maps.Equal(l, want) {
+		t.Errorf("layout = %v; want %v", l, want)
 	}
 }
 

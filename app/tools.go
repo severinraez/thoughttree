@@ -6,14 +6,16 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/severinraez/thoughttree/layout"
 	"github.com/severinraez/thoughttree/store"
 )
 
-// Memo layout: a memo linked to a parent goes one column to the right of
-// it, below the lowest memo already in that column.
+// Names of the MCP tools every agent may use. The app pre-approves them for
+// subagents by name, so the MCP server must register them under these names.
 const (
-	columnWidth = 400
-	rowHeight   = 360
+	ToolGetIdea     = "get_idea"
+	ToolGetMemo     = "get_memo"
+	ToolSearchMemos = "search_memos"
 )
 
 // ErrNotControl is returned when a subagent calls a control agent's tool.
@@ -66,31 +68,17 @@ func (a *App) CreateMemo(c Caller, title, content string, linkTo []string) (stor
 		return store.Memo{}, err
 	}
 	m := store.Memo{Title: title, Content: content}
-	var parent *store.Memo
 	for _, id := range linkTo {
-		i := slices.IndexFunc(memos, func(m store.Memo) bool { return m.ID == id })
-		if i < 0 {
+		if !slices.ContainsFunc(memos, func(m store.Memo) bool { return m.ID == id }) {
 			return store.Memo{}, fmt.Errorf("link_to: memo %s: %w", id, store.ErrNotFound)
 		}
-		if parent == nil {
-			parent = &memos[i]
-		}
-	}
-	if parent != nil {
-		m.X, m.Y = parent.X+columnWidth, parent.Y
-	}
-	lowest, found := 0, false
-	for _, o := range memos {
-		if o.X == m.X && (!found || o.Y > lowest) {
-			lowest, found = o.Y, true
-		}
-	}
-	if found {
-		m.Y = lowest + rowHeight
 	}
 	m, err = a.st.CreateMemo(c.IdeaID, m)
 	if err != nil {
 		return store.Memo{}, err
+	}
+	if err := a.place(c.IdeaID, m.ID, linkTo); err != nil {
+		return m, err
 	}
 	for _, id := range linkTo {
 		if err := a.st.LinkMemos(c.IdeaID, m.ID, id); err != nil {
@@ -104,6 +92,46 @@ func (a *App) CreateMemo(c Caller, title, content string, linkTo []string) (stor
 	}
 	a.events.publish(c.IdeaID)
 	return m, nil
+}
+
+// place puts a memo on the canvas, next to the first of the linked memos
+// that has a position. The caller holds a.layoutMu.
+func (a *App) place(ideaID, memoID string, links []string) error {
+	l, err := a.st.Layout(ideaID)
+	if err != nil {
+		return err
+	}
+	var parent string
+	for _, id := range links {
+		if _, ok := l[id]; ok {
+			parent = id
+			break
+		}
+	}
+	return a.st.SetPosition(ideaID, memoID, layout.Place(l, parent))
+}
+
+// placeMissing places the idea's memos that have no position, oldest first.
+func (a *App) placeMissing(ideaID string) error {
+	a.layoutMu.Lock()
+	defer a.layoutMu.Unlock()
+	memos, err := a.st.Memos(ideaID)
+	if err != nil {
+		return err
+	}
+	l, err := a.st.Layout(ideaID)
+	if err != nil {
+		return err
+	}
+	for _, m := range memos {
+		if _, ok := l[m.ID]; ok {
+			continue
+		}
+		if err := a.place(ideaID, m.ID, m.Links); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // UpdateMemo changes a memo's title and/or content; nil leaves a field
