@@ -10,6 +10,18 @@ The maintainer is learning Go. When they use a Go concept or term wrongly, or on
 
 This covers terminology (module, package, command, subpackage, type, method, interface, ...) as well as ideas such as where code should live, error handling, naming, visibility (exported vs unexported) and project layout. Don't correct things that are only a matter of style preference.
 
+## Feature requests
+
+Implement each new feature request in its own git worktree under `.claude/worktrees/`, not in the main checkout.
+
+When it's done, start the app from that worktree, leave it running and give the maintainer the URL so they can try the feature. Pick a free port in 8080-8089 and a throwaway ideas directory, so it doesn't clash with an app that is already running:
+
+```sh
+go run . -ideas "$TMPDIR/ideas" -addr localhost:8081 -launcher ''
+```
+
+`-launcher ''` is needed inside nclaude, where the subagent sandbox can't be nested.
+
 ## Headless browser
 
 Inside nclaude, use `scripts/chrome` to look at pages: it runs headless Chrome with a throwaway profile. Arguments are passed through to Chrome, for example:
