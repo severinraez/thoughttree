@@ -1,7 +1,7 @@
 {{/* memo: one memo card on the canvas. Data: memoView. */}}
 {{define "memo"}}
 <article id="{{.ID}}" class="memo-pos group/memo flex flex-col rounded-lg border bg-white shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}}"
-         style="--x: {{.X}}; --y: {{.Y}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position">
+         style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-resize="/ideas/{{.IdeaID}}/memos/{{.ID}}/size">
   {{/* The header is the handle to drag the memo by; see live.ts. */}}
   <header data-drag class="flex cursor-grab touch-none select-none shrink-0 items-center justify-between gap-2 border-b border-stone-100 px-4 py-2.5">
     <h2 class="min-w-0 flex-1 truncate text-sm font-semibold" title="{{.Title}}">{{.Title}}</h2>
@@ -51,6 +51,12 @@
     <input type="text" name="text" required placeholder="Write to this memo…" autocomplete="off" data-key="text-{{.ID}}"
            class="min-w-0 flex-1 rounded-md bg-stone-50 px-2.5 py-1.5 text-sm placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
   </form>
+
+  {{/* The handle to resize the memo by; see live.ts. It sits on the corner, half
+       outside, so that it covers little of the form. */}}
+  <div data-grip title="Drag to resize" class="absolute -right-1.5 -bottom-1.5 flex size-5 cursor-nwse-resize touch-none select-none items-center justify-center text-stone-400 hover:text-stone-900 group-data-maximised/memo:hidden">
+    <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" aria-hidden="true"><path d="M10 2 2 10M10 7l-3 3"/></svg>
+  </div>
 </article>
 {{end}}
 

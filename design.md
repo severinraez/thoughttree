@@ -188,7 +188,7 @@ Decisions made for the first version. Where they differ from the sections above,
 
 - `agents`: drives `claude -p` (see above). Knows nothing about ideas.
 - `store`: ideas, memos and agent records on disk. Knows nothing about sessions or HTTP.
-- `layout`: card size and where new memos go on the canvas. Only computes; shared by `app` and `web`.
+- `layout`: card sizes and where new memos go on the canvas. Only computes; shared by `app` and `web`.
 - `app`: the orchestrator. Owns sessions, mailboxes, limits, prompts, rotation, and an event broker for live updates. Uses `agents`, `store` and `layout`.
 - `mcpserver`: the MCP server over HTTP (`/mcp`), authenticated per agent by bearer token. Calls `app`.
 - `web`: the UI. Defines the `web.Backend` interface it needs; `*app.App` satisfies it.
@@ -225,9 +225,10 @@ func (s *Store) Memos(ideaID string) ([]Memo, error)                  // oldest 
 func (s *Store) Memo(ideaID, memoID string) (Memo, error)
 func (s *Store) CreateMemo(ideaID string, m Memo) (Memo, error)       // sets ID, Version, Created, Updated
 func (s *Store) UpdateMemo(ideaID string, m Memo) (Memo, error)       // sets Version, Updated; ErrConflict if m.Version is not the stored one
-func (s *Store) Layout(ideaID string) (Layout, error)                 // memo ID → position
+func (s *Store) Layout(ideaID string) (Layout, error)                 // memo ID → position and size
 func (s *Store) SetPosition(ideaID, memoID string, p Position) error  // does not change the memo's version
-func (s *Store) SetLayout(ideaID string, l Layout) error              // replaces all positions
+func (s *Store) SetSize(ideaID, memoID string, size Size) error       // neither does this
+func (s *Store) SetLayout(ideaID string, l Layout) error              // replaces all positions and sizes
 func (s *Store) LinkMemos(ideaID, a, b string) error                  // on both memos, idempotent
 func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) // memoID "" adds to the idea; sets ID, Time
 func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error)     // case-insensitive substring of title or content
@@ -244,11 +245,13 @@ Memos use optimistic locking. Every stored change to a memo (update, link, user 
 
 ### Memo layout
 
-Positions are stored per idea in `layout.json` (memo ID → x, y in pixels), apart from the memos, so that moving a memo does not change its version. The app places a memo when it is created: one column to the right of its parent (the first linked memo), or in column 0 without one, level with the parent and then down to the first free spot. Memos without a stored position are placed when the app starts.
+Positions and sizes are stored per idea in `layout.json` (memo ID → x, y and, once resized, w, h in pixels), apart from the memos, so that moving or resizing a memo does not change its version. The app places a memo when it is created: one column to the right of its parent (the first linked memo), or in column 0 without one, level with the parent and then down to the first free spot, going by the sizes of the other memos. Memos without a stored position are placed when the app starts.
 
-Cards are 320 pixels wide and at most 440 high; longer memos scroll. `layout` holds these sizes, and `web` passes them to the stylesheet.
+Cards are 320 pixels wide and as high as their content, up to 440; longer memos scroll. A memo the user resized has a fixed width and height instead, at least 200 by 120. `layout` holds these sizes, and `web` passes them to the page.
 
-The user moves a memo by dragging its header; Escape cancels. The script moves the card and its links, then posts the position to `web`, which calls `MoveMemo` in `app`. Live updates wait until the drop is stored. Memos may overlap, but not go past the top or left edge of the canvas. "Reset layout" drops all positions and places the memos again, oldest first, by the rules above (`ResetLayout`).
+The user moves a memo by dragging its header; Escape cancels. The script moves the card and its links, then posts the position to `web`, which calls `MoveMemo` in `app`. Live updates wait until the drop is stored. Memos may overlap, but not go past the top or left edge of the canvas. "Reset layout" drops all positions and sizes and places the memos again, oldest first, by the rules above (`ResetLayout`).
+
+Dragging the grip in a memo's bottom right corner resizes it. This is the same gesture in `live.ts` with the same rules; only what it changes and where it is posted differ (`ResizeMemo`). Also, the canvas scrolls at an edge of the view only once the pointer has moved towards that edge: the grip is often near one to begin with, and the memo must not grow by itself.
 
 A button in a memo's header maximises it over the canvas, which stays visible around it; the button or Escape shrinks it again. Text keeps a readable width, while images may grow to the width of the memo. This is only in the browser and is gone after a reload.
 
@@ -256,7 +259,7 @@ Dragging an empty part of the canvas pans it, as far as it scrolls.
 
 The canvas zooms from 25% to 200%, with the buttons next to "Reset layout" or with Ctrl and the wheel (or a pinch on a touchpad) around the pointer; "Reset zoom" goes back to 100%. Only the canvas zooms, with the CSS property `zoom`, not the bars. Stored positions do not depend on it. The level is a matter of the browser: `live.ts` keeps it in `localStorage` for each idea.
 
-A link's curve is computed in two places: in `view.go` for the page and in `live.ts` during a drag. Change both together.
+A link's curve is computed in two places: in `view.go` for the page and in `live.ts` while a memo is dragged or resized. Change both together.
 
 ### Content
 
@@ -296,7 +299,7 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 
 ### Live updates
 
-`app` publishes an event per idea whenever a memo, its position, an input or an agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; a small script (no library) re-fetches the page and swaps the canvas and the session bar if they changed.
+`app` publishes an event per idea whenever a memo, its position or size, an input or an agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; a small script (no library) re-fetches the page and swaps the canvas and the session bar if they changed.
 
 ### Sessions and transcripts
 
@@ -325,7 +328,8 @@ type Backend interface {
 	Input(ideaID, memoID, target, text string) error          // memoID "" for idea-level input
 	CancelAgent(ideaID, agentID string) error
 	MoveMemo(ideaID, memoID string, p store.Position) error
-	ResetLayout(ideaID string) error                          // places all memos automatically
+	ResizeMemo(ideaID, memoID string, size store.Size) error
+	ResetLayout(ideaID string) error                          // drops all sizes and places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	Transcript(ideaID, agentID string, offset int64) (entries []store.TranscriptEntry, partial *store.TranscriptEntry, next int64, err error)
 	SubscribeTranscript(ideaID, agentID string) (events <-chan struct{}, cancel func())
@@ -333,7 +337,7 @@ type Backend interface {
 func Handler(b Backend) http.Handler
 ```
 
-Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
+Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
 
 ### Tests
 

@@ -26,6 +26,7 @@ type fakeBackend struct {
 	inputs    []string // "idea/memo/target/text"
 	cancelled []string // "idea/agent"
 	moved     []string // "idea/memo/x,y"
+	resized   []string // "idea/memo/w,h"
 	reset     []string // idea
 	started   []string
 	events    chan struct{}
@@ -89,6 +90,13 @@ func (f *fakeBackend) MoveMemo(ideaID, memoID string, p store.Position) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.moved = append(f.moved, fmt.Sprintf("%s/%s/%d,%d", ideaID, memoID, p.X, p.Y))
+	return nil
+}
+
+func (f *fakeBackend) ResizeMemo(ideaID, memoID string, size store.Size) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.resized = append(f.resized, fmt.Sprintf("%s/%s/%d,%d", ideaID, memoID, size.W, size.H))
 	return nil
 }
 
@@ -184,9 +192,10 @@ func TestIdeaPage(t *testing.T) {
 		`data-key="text-idea"`, // the field to write to the idea
 		` d="M `,
 		"/static/live.js",
-		`style="--x: 440; --y: 520"`, // m3: its position plus the padding
-		"--card-w: 320px; --card-h: 440px",
+		`style="--x: 440; --y: 520; --w: 320"`, // m3: its position plus the padding
+		"--card-h: 440px",
 		`data-move="/ideas/i1/memos/m3/position"`,
+		`data-resize="/ideas/i1/memos/m3/size"`,
 		`data-from="m1" data-to="m3"`,
 		`action="/ideas/i1/layout/reset"`,
 		`id="zoom-reset"`,
@@ -377,6 +386,42 @@ func TestMove(t *testing.T) {
 	}
 	if want := []string{"i1/m3/400,-10"}; !slices.Equal(b.moved, want) {
 		t.Errorf("moved %q, want %q", b.moved, want)
+	}
+}
+
+func TestResize(t *testing.T) {
+	b := houseBackend()
+	h := Handler(b)
+	w := post(t, h, "/ideas/i1/memos/m3/size", url.Values{"w": {"500"}, "h": {"30"}})
+	if w.Code != http.StatusNoContent {
+		t.Errorf("status %d, want 204", w.Code)
+	}
+	for _, form := range []url.Values{nil, {"w": {"1"}}, {"w": {"1.5"}, "h": {"2"}}} {
+		if w := post(t, h, "/ideas/i1/memos/m3/size", form); w.Code != http.StatusBadRequest {
+			t.Errorf("%v: status %d, want 400", form, w.Code)
+		}
+	}
+	if want := []string{"i1/m3/500,30"}; !slices.Equal(b.resized, want) {
+		t.Errorf("resized %q, want %q", b.resized, want)
+	}
+}
+
+// A resized memo is drawn at its size, the canvas has room for it, and links
+// start at its edge.
+func TestResizedMemo(t *testing.T) {
+	b := houseBackend()
+	b.layouts["i1"] = store.Layout{"m1": {W: 500, H: 900}, "m2": {X: 700}, "m3": {X: 400, Y: 1000, W: 600, H: 800}}
+	body := get(t, Handler(b), "/ideas/i1").Body.String()
+	for _, want := range []string{
+		`style="--x: 40; --y: 40; --w: 500; --h: 900"`,
+		`style="--x: 740; --y: 40; --w: 320"`,
+		"--canvas-w: 1140px; --canvas-h: 1920px",
+		`d="M 540 62 C 640 62, 640 62, 740 62"`,        // m1 to m2, side by side
+		`d="M 540 62 C 1100 62, 1100 1062, 1040 1062"`, // m1 to m3, which starts left of m1's right edge
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page does not contain %q", want)
+		}
 	}
 }
 

@@ -220,67 +220,97 @@ const zoom = (() => {
   });
 })();
 
-// Dragging a memo by its header. The server stores where it is dropped; if
-// that fails or the drag is cancelled, the next refresh puts it back.
+// Dragging a memo by its header moves it, dragging the grip in its corner
+// resizes it. The server stores the result when the memo is dropped; if that
+// fails or the drag is cancelled, the next refresh puts the memo back.
 (() => {
   const start = 4; // pixels the pointer moves before a press becomes a drag
   const edge = 48; // dragging this close to the edge of the view scrolls it
 
+  // A press on a header or a grip: where, and in which memo.
+  interface Press {
+    pointer: number;
+    id: string;
+    resize: boolean;
+    x: number;
+    y: number;
+  }
+
   interface Drag {
     pointer: number;
+    resize: boolean;
     memo: HTMLElement;
     canvas: HTMLElement;
     view: HTMLElement; // scrolls the canvas
-    // Where the pointer is in the window, and where it holds the memo, in
-    // pixels of the canvas.
+    // Where the pointer was pressed and where it is, in the window.
+    startX: number;
+    startY: number;
     x: number;
     y: number;
+    // Where the pointer holds the memo, in pixels of the canvas: from its top
+    // left corner, or from its bottom right corner when resizing.
     grabX: number;
     grabY: number;
     frame: number;
     release: () => void;
   }
 
-  // A press on a header: where, and in which memo.
-  let press: { pointer: number; id: string; x: number; y: number } | undefined;
+  let press: Press | undefined;
   let drag: Drag | undefined;
 
   const prop = (el: HTMLElement, name: string) => Number.parseFloat(el.style.getPropertyValue(name));
 
-  function begin(e: PointerEvent, id: string, x: number, y: number): void {
+  // widthOf returns the width of a memo, heightOf the most it takes up.
+  const widthOf = (memo: HTMLElement) => prop(memo, "--w");
+  const heightOf = (canvas: HTMLElement, memo: HTMLElement) =>
+    prop(memo, "--h") || prop(canvas, "--card-h"); // without --h, its content sets the height
+
+  function begin(e: PointerEvent, { id, resize, x, y }: Press): void {
     const memo = document.getElementById(id);
     const canvas = memo?.closest<HTMLElement>(".canvas");
     const view = memo?.closest<HTMLElement>("main");
     if (!live || !memo || !canvas || !view) return;
     const at = memo.getBoundingClientRect();
     memo.setPointerCapture(e.pointerId);
-    memo.toggleAttribute("data-dragging", true);
+    memo.toggleAttribute(resize ? "data-resizing" : "data-dragging", true);
     drag = {
       pointer: e.pointerId,
+      resize,
       memo,
       canvas,
       view,
+      startX: x,
+      startY: y,
       x: e.clientX,
       y: e.clientY,
-      grabX: (x - at.left) / zoom.level(),
-      grabY: (y - at.top) / zoom.level(),
+      grabX: (x - (resize ? at.right : at.left)) / zoom.level(),
+      grabY: (y - (resize ? at.bottom : at.top)) / zoom.level(),
       frame: requestAnimationFrame(scroll),
       release: live.hold(),
     };
   }
 
-  // move puts the memo under the pointer. The memo's place on the canvas
-  // also changes when the canvas scrolls below a pointer at rest.
+  // move puts the memo, or its corner, under the pointer. Its place on the
+  // canvas also changes when the canvas scrolls below a pointer at rest.
   function move(d: Drag): void {
     const origin = d.canvas.getBoundingClientRect();
-    const min = Number(d.canvas.dataset.padding);
-    const x = Math.max(min, Math.round((d.x - origin.left) / zoom.level() - d.grabX));
-    const y = Math.max(min, Math.round((d.y - origin.top) / zoom.level() - d.grabY));
-    d.memo.style.setProperty("--x", String(x));
-    d.memo.style.setProperty("--y", String(y));
+    const padding = Number(d.canvas.dataset.padding);
+    const x = Math.round((d.x - origin.left) / zoom.level() - d.grabX);
+    const y = Math.round((d.y - origin.top) / zoom.level() - d.grabY);
+    if (d.resize) {
+      const width = Math.max(Number(d.canvas.dataset.minW), x - prop(d.memo, "--x"));
+      const height = Math.max(Number(d.canvas.dataset.minH), y - prop(d.memo, "--y"));
+      d.memo.style.setProperty("--w", String(width));
+      d.memo.style.setProperty("--h", String(height));
+    } else {
+      d.memo.style.setProperty("--x", String(Math.max(padding, x)));
+      d.memo.style.setProperty("--y", String(Math.max(padding, y)));
+    }
     // Make room; the server sets the final size.
-    const w = Math.max(prop(d.canvas, "--canvas-w"), x + prop(d.canvas, "--card-w") + 2 * min);
-    const h = Math.max(prop(d.canvas, "--canvas-h"), y + prop(d.canvas, "--card-h") + 2 * min);
+    const right = prop(d.memo, "--x") + widthOf(d.memo);
+    const bottom = prop(d.memo, "--y") + heightOf(d.canvas, d.memo);
+    const w = Math.max(prop(d.canvas, "--canvas-w"), right + 2 * padding);
+    const h = Math.max(prop(d.canvas, "--canvas-h"), bottom + 2 * padding);
     d.canvas.style.setProperty("--canvas-w", `${w}px`);
     d.canvas.style.setProperty("--canvas-h", `${h}px`);
     const id = CSS.escape(d.memo.id);
@@ -293,21 +323,19 @@ const zoom = (() => {
 
   // connect returns the path of a link, like connect in view.go.
   function connect(canvas: HTMLElement, from: HTMLElement, to: HTMLElement): string {
-    const width = prop(canvas, "--card-w");
     const linkY = Number(canvas.dataset.linkY);
-    let a = { x: prop(from, "--x"), y: prop(from, "--y") + linkY };
-    let b = { x: prop(to, "--x"), y: prop(to, "--y") + linkY };
+    const end = (m: HTMLElement) => ({ x: prop(m, "--x"), y: prop(m, "--y") + linkY, w: widthOf(m) });
+    let a = end(from);
+    let b = end(to);
     if (b.x < a.x || (b.x === a.x && b.y < a.y)) [a, b] = [b, a];
-    const x1 = a.x + width;
+    const x1 = a.x + a.w;
     let x2 = b.x;
-    let c1 = (x1 + x2) / 2;
-    let c2 = c1;
-    if (b.x - a.x < width) {
-      x2 = b.x + width;
-      c1 = x1 + 60;
-      c2 = x2 + 60;
+    let c = (x1 + x2) / 2;
+    if (x2 < x1) {
+      x2 += b.w;
+      c = Math.max(x1, x2) + 60;
     }
-    return `M ${x1} ${a.y} C ${c1} ${a.y}, ${c2} ${b.y}, ${x2} ${b.y}`;
+    return `M ${x1} ${a.y} C ${c} ${a.y}, ${c} ${b.y}, ${x2} ${b.y}`;
   }
 
   // scroll runs on every frame of a drag and scrolls while the pointer is
@@ -317,8 +345,14 @@ const zoom = (() => {
     const box = drag.view.getBoundingClientRect();
     const near = (distance: number) => Math.max(0, edge - Math.max(0, distance));
     const speed = (p: number, lo: number, hi: number) => Math.trunc((near(hi - p) - near(p - lo)) / 3);
-    const dx = speed(drag.x, box.left, box.right);
-    const dy = speed(drag.y, box.top, box.bottom);
+    let dx = speed(drag.x, box.left, box.right);
+    let dy = speed(drag.y, box.top, box.bottom);
+    if (drag.resize) {
+      // A grip is often near an edge to begin with. The memo must not grow
+      // or shrink on its own until the pointer goes towards that edge.
+      if (dx * (drag.x - drag.startX) <= 0) dx = 0;
+      if (dy * (drag.y - drag.startY) <= 0) dy = 0;
+    }
     if (dx || dy) {
       drag.view.scrollBy(dx, dy);
       move(drag);
@@ -332,15 +366,16 @@ const zoom = (() => {
     if (!d) return;
     drag = undefined;
     cancelAnimationFrame(d.frame);
-    d.memo.toggleAttribute("data-dragging", false);
+    d.memo.toggleAttribute(d.resize ? "data-resizing" : "data-dragging", false);
+    const { move, resize } = d.memo.dataset;
+    const value = (name: string) => String(prop(d.memo, name));
     try {
       if (drop) {
-        await fetch(d.memo.dataset.move ?? "", {
+        await fetch((d.resize ? resize : move) ?? "", {
           method: "POST",
-          body: new URLSearchParams({
-            x: String(prop(d.memo, "--x")),
-            y: String(prop(d.memo, "--y")),
-          }),
+          body: new URLSearchParams(
+            d.resize ? { w: value("--w"), h: value("--h") } : { x: value("--x"), y: value("--y") },
+          ),
           keepalive: true, // also when the user leaves the page right away
         });
       }
@@ -353,12 +388,16 @@ const zoom = (() => {
 
   document.addEventListener("pointerdown", (e) => {
     if (drag || !e.isPrimary || e.button !== 0 || !(e.target instanceof Element)) return;
-    const memo = e.target.closest("[data-drag]")?.closest<HTMLElement>("[data-move]:not([data-maximised])");
-    press = memo ? { pointer: e.pointerId, id: memo.id, x: e.clientX, y: e.clientY } : undefined;
+    const handle = e.target.closest("[data-drag], [data-grip]");
+    const memo = handle?.closest<HTMLElement>("[data-move]:not([data-maximised])");
+    press =
+      handle && memo
+        ? { pointer: e.pointerId, id: memo.id, resize: handle.matches("[data-grip]"), x: e.clientX, y: e.clientY }
+        : undefined;
   });
   document.addEventListener("pointermove", (e) => {
     if (press?.pointer === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) >= start) {
-      begin(e, press.id, press.x, press.y);
+      begin(e, press);
       press = undefined;
     }
     if (drag?.pointer !== e.pointerId) return;

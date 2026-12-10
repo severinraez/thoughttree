@@ -187,8 +187,8 @@ func (s *Store) LinkMemos(ideaID, a, b string) error {
 	return nil
 }
 
-// Layout returns the positions of an idea's memos. A memo without a stored
-// position is missing from it.
+// Layout returns the positions and sizes of an idea's memos. A memo without a
+// stored position is missing from it.
 func (s *Store) Layout(ideaID string) (Layout, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -198,8 +198,20 @@ func (s *Store) Layout(ideaID string) (Layout, error) {
 	return s.layout(ideaID)
 }
 
-// SetPosition stores the position of one memo. It does not change the memo.
+// SetPosition stores the position of one memo and keeps its size. It does not
+// change the memo.
 func (s *Store) SetPosition(ideaID, memoID string, p Position) error {
+	return s.setFrame(ideaID, memoID, func(f *Frame) { f.X, f.Y = p.X, p.Y })
+}
+
+// SetSize stores the size of one memo and keeps its position. It does not
+// change the memo.
+func (s *Store) SetSize(ideaID, memoID string, size Size) error {
+	return s.setFrame(ideaID, memoID, func(f *Frame) { f.W, f.H = size.W, size.H })
+}
+
+// setFrame changes the frame of one memo in the stored layout.
+func (s *Store) setFrame(ideaID, memoID string, change func(*Frame)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, err := s.memo(ideaID, memoID); err != nil {
@@ -209,12 +221,14 @@ func (s *Store) SetPosition(ideaID, memoID string, p Position) error {
 	if err != nil {
 		return err
 	}
-	l[memoID] = p
+	f := l[memoID]
+	change(&f)
+	l[memoID] = f
 	return writeJSON(s.layoutFile(ideaID), l)
 }
 
-// SetLayout replaces the positions of all of the idea's memos. Memos that are
-// not in l have no position afterwards.
+// SetLayout replaces the positions and sizes of all of the idea's memos. Memos
+// that are not in l have neither afterwards.
 func (s *Store) SetLayout(ideaID string, l Layout) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -9,7 +9,7 @@
   <main class="h-full overflow-auto">
     <div id="canvas" data-live class="h-full">
       {{if .Memos}}
-        <div class="canvas" data-padding="{{.Padding}}" data-link-y="{{.LinkY}}" style="--canvas-w: {{.Width}}px; --canvas-h: {{.Height}}px; --card-w: {{.CardWidth}}px; --card-h: {{.CardHeight}}px">
+        <div class="canvas" data-padding="{{.Padding}}" data-link-y="{{.LinkY}}" data-min-w="{{.MinWidth}}" data-min-h="{{.MinHeight}}" style="--canvas-w: {{.Width}}px; --canvas-h: {{.Height}}px; --card-h: {{.CardHeight}}px">
           <svg class="canvas-links" width="{{.Width}}" height="{{.Height}}">
             {{range .Links}}
               <path data-from="{{.From}}" data-to="{{.To}}" d="M {{.X1}} {{.Y1}} C {{.C1}} {{.Y1}}, {{.C2}} {{.Y2}}, {{.X2}} {{.Y2}}"
@@ -42,7 +42,7 @@
         <button type="button" id="zoom-in" aria-label="Zoom in" class="cursor-pointer px-3 py-1.5 hover:bg-stone-50 hover:text-stone-900">+</button>
         <button type="button" id="zoom-reset" class="cursor-pointer rounded-r-md border-l border-stone-200 px-3 py-1.5 hover:bg-stone-50 hover:text-stone-900">Reset zoom</button>
       </div>
-      <form method="post" action="/ideas/{{.Idea.ID}}/layout/reset" data-confirm="Arrange all memos automatically? Where you put them is lost.">
+      <form method="post" action="/ideas/{{.Idea.ID}}/layout/reset" data-confirm="Arrange all memos automatically? Where you put them and the sizes you gave them are lost.">
         <button type="submit" class="cursor-pointer rounded-md border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-600 shadow-sm hover:bg-stone-50 hover:text-stone-900">Reset layout</button>
       </form>
     {{end}}

@@ -38,15 +38,25 @@ type Memo struct {
 	Updated time.Time `json:"updated"`
 }
 
-// Layout holds where an idea's memos are on the canvas, by memo ID. It is
-// stored apart from the memos, so that moving one does not change its version.
-type Layout map[string]Position
+// Layout holds where an idea's memos are on the canvas and how large, by memo
+// ID. It is stored apart from the memos, so that moving or resizing one does
+// not change its version.
+type Layout map[string]Frame
 
-// Position is the top left corner of a memo on the canvas, in pixels.
-type Position struct {
+// Frame is the area of a memo on the canvas, in pixels: its top left corner
+// and its size. W and H are 0 for a memo that was never resized.
+type Frame struct {
 	X int `json:"x"`
 	Y int `json:"y"`
+	W int `json:"w,omitempty"`
+	H int `json:"h,omitempty"`
 }
+
+// Position is the top left corner of a memo on the canvas, in pixels.
+type Position struct{ X, Y int }
+
+// Size is the width and height of a memo on the canvas, in pixels.
+type Size struct{ W, H int }
 
 // Input is a user message on a memo or an idea. Target is what it is about
 // within the memo, for example a list item; empty for the whole memo.

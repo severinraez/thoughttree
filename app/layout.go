@@ -5,7 +5,7 @@ import (
 	"github.com/severinraez/thoughttree/store"
 )
 
-// Layout returns the positions of the idea's memos.
+// Layout returns the positions and sizes of the idea's memos.
 func (a *App) Layout(ideaID string) (store.Layout, error) { return a.st.Layout(ideaID) }
 
 // MoveMemo puts a memo at p on the canvas. The canvas has no negative
@@ -21,8 +21,21 @@ func (a *App) MoveMemo(ideaID, memoID string, p store.Position) error {
 	return nil
 }
 
-// ResetLayout forgets where the idea's memos are and places them all anew,
-// oldest first.
+// ResizeMemo gives a memo a size on the canvas. One below the least size of a
+// card is raised to it.
+func (a *App) ResizeMemo(ideaID, memoID string, size store.Size) error {
+	a.layoutMu.Lock()
+	defer a.layoutMu.Unlock()
+	size = store.Size{W: max(size.W, layout.MinWidth), H: max(size.H, layout.MinHeight)}
+	if err := a.st.SetSize(ideaID, memoID, size); err != nil {
+		return err
+	}
+	a.events.publish(ideaID)
+	return nil
+}
+
+// ResetLayout forgets where the idea's memos are and how large, and places
+// them all anew, oldest first.
 func (a *App) ResetLayout(ideaID string) error {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()

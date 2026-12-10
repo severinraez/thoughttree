@@ -11,8 +11,8 @@
   }
 }
 
-/* Canvas layout: memo positions come from the app, and from live.ts while
-   a memo is dragged, so they are custom properties set on each memo rather
+/* Canvas layout: memo positions and sizes come from the app, and from live.ts
+   while a memo is dragged or resized, so they are custom properties set on each memo rather
    than utility classes. */
 .canvas {
   position: relative;
@@ -35,7 +35,7 @@
 .canvas-links {
   position: absolute;
   inset: 0;
-  overflow: visible; /* links follow a memo dragged past the edge */
+  overflow: visible; /* links follow a memo past the edge */
   pointer-events: none;
 }
 
@@ -43,18 +43,25 @@
   position: absolute;
   left: calc(var(--x) * 1px);
   top: calc(var(--y) * 1px);
-  width: var(--card-w);
-  max-height: var(--card-h);
+  width: calc(var(--w) * 1px);
+  /* Only a resized memo has --h. The height of the others follows from their
+     content (without --h, this declaration has no effect), up to --card-h. */
+  height: calc(var(--h) * 1px);
+  max-height: max(var(--card-h), var(--h, 0) * 1px);
   cursor: auto;
   user-select: text;
 }
 
-.memo-pos[data-dragging] {
+.memo-pos[data-dragging],
+.memo-pos[data-resizing] {
   z-index: 10;
   box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.15);
 }
 .memo-pos[data-dragging] > [data-drag] {
   cursor: grabbing;
+}
+.memo-pos[data-resizing] {
+  cursor: nwse-resize;
 }
 
 /* A maximised memo (live.ts sets data-maximised) covers the canvas but for
@@ -66,6 +73,7 @@
   z-index: 30;
   zoom: calc(1 / var(--zoom, 1));
   width: auto;
+  height: auto;
   max-height: none;
   box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.15);
   --text-w: 42rem;

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/severinraez/thoughttree/agents"
+	"github.com/severinraez/thoughttree/layout"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -501,7 +502,7 @@ func TestMemoLayout(t *testing.T) {
 	}
 }
 
-func TestMoveMemoAndResetLayout(t *testing.T) {
+func TestMoveResizeAndResetLayout(t *testing.T) {
 	st, err := store.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -544,6 +545,20 @@ func TestMoveMemoAndResetLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("move off the canvas", store.Layout{ids[0]: {X: 700, Y: 300}, ids[1]: {X: 0, Y: 50}})
+	if err := a.ResizeMemo(idea.ID, ids[0], store.Size{W: 500, H: 900}); err != nil {
+		t.Fatal(err)
+	}
+	check("resize", store.Layout{ids[0]: {X: 700, Y: 300, W: 500, H: 900}, ids[1]: {X: 0, Y: 50}})
+	if err := a.ResizeMemo(idea.ID, ids[1], store.Size{W: -1, H: 1}); err != nil {
+		t.Fatal(err)
+	}
+	check("resize below the least size", store.Layout{
+		ids[0]: {X: 700, Y: 300, W: 500, H: 900}, ids[1]: {X: 0, Y: 50, W: layout.MinWidth, H: layout.MinHeight}})
+	if err := a.MoveMemo(idea.ID, ids[0], store.Position{X: 10, Y: 20}); err != nil {
+		t.Fatal(err)
+	}
+	check("move a resized memo", store.Layout{
+		ids[0]: {X: 10, Y: 20, W: 500, H: 900}, ids[1]: {X: 0, Y: 50, W: layout.MinWidth, H: layout.MinHeight}})
 	if err := a.ResetLayout(idea.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -551,6 +566,9 @@ func TestMoveMemoAndResetLayout(t *testing.T) {
 
 	if err := a.MoveMemo(idea.ID, "nope0000", store.Position{}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("move a missing memo: %v", err)
+	}
+	if err := a.ResizeMemo(idea.ID, "nope0000", store.Size{}); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("resize a missing memo: %v", err)
 	}
 	if err := a.ResetLayout("nope0000"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("reset a missing idea: %v", err)

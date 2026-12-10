@@ -32,8 +32,9 @@ type ideaPage struct {
 	Limits     limitsView
 	Width      int // canvas size in pixels
 	Height     int
-	CardWidth  int // memo card size in pixels; the height is the maximum
-	CardHeight int
+	CardHeight int // the most a memo that was not resized takes up
+	MinWidth   int // the least size of a memo
+	MinHeight  int
 	Padding    int // the least distance of a memo from the canvas's top and left edge
 	LinkY      int // where links meet cards, below their top
 }
@@ -49,6 +50,8 @@ type memoView struct {
 	Title   string
 	Content template.HTML
 	X, Y    int // position on the canvas, in pixels
+	W       int // width in pixels
+	H       int // height in pixels; 0 if it follows from the content
 	Inputs  []inputView
 	Working bool // an agent is running on this memo
 	Links   []memoRef
@@ -134,22 +137,25 @@ const (
 	canvasPadding = 40
 )
 
-func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, positions store.Layout, agents []store.AgentRecord, budget func(role string) int, now time.Time) ideaPage {
+func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, frames store.Layout, agents []store.AgentRecord, budget func(role string) int, now time.Time) ideaPage {
 	p := ideaPage{
 		Ideas:      ideas,
 		Idea:       idea,
 		Width:      800,
 		Height:     600,
-		CardWidth:  layout.CardWidth,
 		CardHeight: layout.CardHeight,
+		MinWidth:   layout.MinWidth,
+		MinHeight:  layout.MinHeight,
 		Padding:    canvasPadding,
 		LinkY:      linkY,
 	}
 
 	// at returns where a memo is drawn.
-	at := func(id string) store.Position {
-		pos := positions[id]
-		return store.Position{X: pos.X + canvasPadding, Y: pos.Y + canvasPadding}
+	at := func(id string) store.Frame {
+		f := frames[id]
+		f.X += canvasPadding
+		f.Y += canvasPadding
+		return f
 	}
 
 	byID := make(map[string]store.Memo, len(memos))
@@ -173,9 +179,9 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, posi
 
 	seen := map[[2]string]bool{}
 	for _, m := range memos {
-		pos := at(m.ID)
+		f, size := at(m.ID), layout.Size(frames[m.ID])
 		v := memoView{
-			ID: m.ID, IdeaID: idea.ID, Title: m.Title, X: pos.X, Y: pos.Y,
+			ID: m.ID, IdeaID: idea.ID, Title: m.Title, X: f.X, Y: f.Y, W: size.W, H: f.H,
 			Content: renderMarkdown(m.Content),
 			Inputs:  inputViews(m.Inputs, now),
 			Working: working[m.ID],
@@ -189,14 +195,14 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, posi
 			key := [2]string{min(m.ID, id), max(m.ID, id)}
 			if !seen[key] {
 				seen[key] = true
-				l := connect(pos, at(id))
+				l := connect(f, at(id))
 				l.From, l.To = m.ID, id
 				p.Links = append(p.Links, l)
 			}
 		}
 		p.Memos = append(p.Memos, v)
-		p.Width = max(p.Width, pos.X+layout.CardWidth+2*canvasPadding)
-		p.Height = max(p.Height, pos.Y+layout.CardHeight+2*canvasPadding)
+		p.Width = max(p.Width, f.X+size.W+2*canvasPadding)
+		p.Height = max(p.Height, f.Y+size.H+2*canvasPadding)
 	}
 
 	// Agents are oldest first, so the last control agent is the current one.
@@ -241,18 +247,19 @@ func inputViews(ins []store.Input, now time.Time) []inputView {
 
 // connect draws a link between memos at a and b, from the right edge of the left
 // one to the left edge of the right one, at their titles. Memos in the same
-// column are joined by a bow on their right. live.ts does the same for a memo
-// that is being dragged.
-func connect(a, b store.Position) link {
+// column are joined by a bow to the right of both. live.ts does the same for a
+// memo that is being dragged or resized.
+func connect(a, b store.Frame) link {
 	if b.X < a.X || (b.X == a.X && b.Y < a.Y) {
 		a, b = b, a
 	}
 	y1, y2 := a.Y+linkY, b.Y+linkY
-	if b.X-a.X < layout.CardWidth {
-		x1, x2 := a.X+layout.CardWidth, b.X+layout.CardWidth
-		return link{X1: x1, Y1: y1, X2: x2, Y2: y2, C1: x1 + 60, C2: x2 + 60}
+	x1, x2 := a.X+layout.Size(a).W, b.X
+	if x2 < x1 {
+		x2 += layout.Size(b).W
+		bow := max(x1, x2) + 60
+		return link{X1: x1, Y1: y1, X2: x2, Y2: y2, C1: bow, C2: bow}
 	}
-	x1, x2 := a.X+layout.CardWidth, b.X
 	bend := (x2 - x1) / 2
 	return link{X1: x1, Y1: y1, X2: x2, Y2: y2, C1: x1 + bend, C2: x2 - bend}
 }

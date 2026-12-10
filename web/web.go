@@ -42,7 +42,8 @@ type Backend interface {
 	Input(ideaID, memoID, target, text string) error // memoID "" for idea-level input
 	CancelAgent(ideaID, agentID string) error
 	MoveMemo(ideaID, memoID string, p store.Position) error
-	ResetLayout(ideaID string) error // places all memos automatically
+	ResizeMemo(ideaID, memoID string, size store.Size) error
+	ResetLayout(ideaID string) error // drops all sizes and places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	// Transcript returns what happened in the agent's session from offset on,
 	// the entry being written (nil if none) and the offset to continue from.
@@ -69,7 +70,8 @@ type server struct {
 //	GET  /ideas/{id}                       an idea's memos and agents
 //	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text")
 //	POST /ideas/{id}/memos/{memo}/position move a memo (form fields "x", "y": pixels on the canvas)
-//	POST /ideas/{id}/layout/reset          place all memos automatically
+//	POST /ideas/{id}/memos/{memo}/size     resize a memo (form fields "w", "h": pixels on the canvas)
+//	POST /ideas/{id}/layout/reset          drop all sizes and place all memos automatically
 //	POST /ideas/{id}/agents/{agent}/cancel cancel an agent
 //	GET  /ideas/{id}/agents/{agent}/transcript server-sent events with the agent's transcript
 //	GET  /ideas/{id}/events                server-sent events, one "change" per update
@@ -93,6 +95,7 @@ func Handler(b Backend) http.Handler {
 	mux.HandleFunc("GET /ideas/{id}", s.idea)
 	mux.HandleFunc("POST /ideas/{id}/inputs", s.input)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/position", s.move)
+	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/size", s.resize)
 	mux.HandleFunc("POST /ideas/{id}/layout/reset", s.resetLayout)
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.cancel)
 	mux.HandleFunc("GET /ideas/{id}/agents/{agent}/transcript", s.transcript)
@@ -153,7 +156,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	positions, err := s.b.Layout(id)
+	frames, err := s.b.Layout(id)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -164,7 +167,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now()
-	p := buildIdeaPage(ideas, idea, memos, positions, agents, s.b.ContextBudget, now)
+	p := buildIdeaPage(ideas, idea, memos, frames, agents, s.b.ContextBudget, now)
 	p.Limits = newLimitsView(s.b.Limits(), now)
 	s.render(w, "idea", p)
 }
@@ -198,6 +201,22 @@ func (s *server) move(w http.ResponseWriter, r *http.Request) {
 	}
 	p := store.Position{X: x - canvasPadding, Y: y - canvasPadding}
 	if err := s.b.MoveMemo(r.PathValue("id"), r.PathValue("memo"), p); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// resize stores the size the user gave a memo. Like move, it answers without
+// a page.
+func (s *server) resize(w http.ResponseWriter, r *http.Request) {
+	width, errW := strconv.Atoi(r.FormValue("w"))
+	height, errH := strconv.Atoi(r.FormValue("h"))
+	if err := errors.Join(errW, errH); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := s.b.ResizeMemo(r.PathValue("id"), r.PathValue("memo"), store.Size{W: width, H: height}); err != nil {
 		s.fail(w, err)
 		return
 	}

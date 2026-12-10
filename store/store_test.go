@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -309,20 +310,38 @@ func TestLayout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (Layout{a.ID: {-5, 6}, b.ID: {3, 4}}); !maps.Equal(got, want) {
+	if want := (Layout{a.ID: {X: -5, Y: 6}, b.ID: {X: 3, Y: 4}}); !maps.Equal(got, want) {
 		t.Errorf("Layout = %v; want %v", got, want)
 	}
+
+	// A memo keeps its position when it is resized, and its size when moved.
+	if err := s.SetSize(idea.ID, a.ID, Size{500, 600}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetPosition(idea.ID, a.ID, Position{7, 8}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetSize(idea.ID, b.ID, Size{300, 200}); err != nil {
+		t.Fatal(err)
+	}
+	want := Layout{a.ID: {X: 7, Y: 8, W: 500, H: 600}, b.ID: {X: 3, Y: 4, W: 300, H: 200}}
+	if got, err := s.Layout(idea.ID); err != nil || !maps.Equal(got, want) {
+		t.Errorf("after SetSize: Layout = %v, %v; want %v", got, err, want)
+	}
 	if m, _ := s.Memo(idea.ID, a.ID); m.Version != 1 {
-		t.Errorf("moving a memo changed its version to %d", m.Version)
+		t.Errorf("moving and resizing a memo changed its version to %d", m.Version)
 	}
 
 	if err := s.SetPosition(idea.ID, "00000000", Position{}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("position of a missing memo: err = %v; want ErrNotFound", err)
 	}
-	if err := s.SetLayout(idea.ID, Layout{b.ID: {7, 8}}); err != nil {
+	if err := s.SetSize(idea.ID, "00000000", Size{}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("size of a missing memo: err = %v; want ErrNotFound", err)
+	}
+	if err := s.SetLayout(idea.ID, Layout{b.ID: {X: 7, Y: 8}}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Layout(idea.ID); err != nil || !maps.Equal(got, Layout{b.ID: {7, 8}}) {
+	if got, err := s.Layout(idea.ID); err != nil || !maps.Equal(got, Layout{b.ID: {X: 7, Y: 8}}) {
 		t.Errorf("after SetLayout: Layout = %v, %v", got, err)
 	}
 	if err := s.SetLayout("00000000", Layout{}); !errors.Is(err, ErrNotFound) {
@@ -330,6 +349,28 @@ func TestLayout(t *testing.T) {
 	}
 	if _, err := s.Layout("00000000"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("layout of a missing idea: err = %v; want ErrNotFound", err)
+	}
+}
+
+// A layout file written before memos could be resized has only positions. It
+// still loads, and memos that were not resized are stored the same way.
+func TestLayoutWithoutSizes(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	m := mustMemo(t, s, idea.ID, Memo{Title: "a"})
+	old := fmt.Sprintf("{\n  %q: {\n    \"x\": 1,\n    \"y\": 2\n  }\n}\n", m.ID)
+	if err := os.WriteFile(s.layoutFile(idea.ID), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	l, err := s.Layout(idea.ID)
+	if want := (Layout{m.ID: {X: 1, Y: 2}}); err != nil || !maps.Equal(l, want) {
+		t.Errorf("Layout = %v, %v; want %v", l, err, want)
+	}
+	if err := s.SetLayout(idea.ID, l); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(s.layoutFile(idea.ID)); err != nil || string(got) != old {
+		t.Errorf("stored again as %s, %v; want %s", got, err, old)
 	}
 }
 
