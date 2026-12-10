@@ -348,4 +348,4 @@ Tests do not call the real `claude`. `agents` tests use a fake `claude` (the tes
 - An unreachable MCP server does not fail the call; it shows as `status: "failed"` in the init message.
 - The control request `get_usage` is answered without a prompt (checked with 2.1.341). It was found in the binary, not in the documentation, so it may change.
 - Transcript folders: every character of the resolved working directory that is not a letter or digit becomes `-`; names over 200 characters get a hash suffix.
-- `scripts/nagent` cannot run inside the `nclaude` sandbox (nested nono cannot bind its proxy); when the app itself runs in `nclaude`, start it with `-launcher ''`.
+- `scripts/nagent` cannot run inside the `nclaude` sandbox (nested nono cannot bind its proxy); when the app itself runs in `nclaude`, start it with `-launcher ''`. `nthoughttree` does that: it runs the app in the same sandbox as `nclaude` (`nono/sandbox.sh`), and the subagents inherit it.

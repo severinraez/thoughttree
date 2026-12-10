@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Run thoughttree inside the same nono sandbox as nclaude, to develop
+# thoughttree with thoughttree: subagents work on this checkout.
+# Policy: nono/sandbox.sh. Extra arguments are passed through to thoughttree
+# and override the defaults below.
+set -euo pipefail
+
+source "$(dirname "$(readlink -f "$0")")/nono/sandbox.sh"
+
+# -launcher '': scripts/nagent cannot start a sandbox inside this one. The
+# subagents' claude processes inherit this sandbox instead.
+exec nono run "${args[@]}" -- go run . -ideas "$ideas" -launcher '' "$@"

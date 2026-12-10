@@ -4,7 +4,7 @@ thoughttree is for working on ideas together with agents. An idea grows as a gra
 
 ## First-time setup
 
-The sandbox scripts (`nclaude`, `scripts/nagent`) need Linux: they rely on Landlock.
+The sandbox scripts (`nclaude`, `nthoughttree`, `scripts/nagent`) need Linux: they rely on Landlock.
 
 ### Run the app
 
@@ -54,3 +54,18 @@ The sandbox can read and write `~/ideas` (`nclaude` creates it if missing), so t
 ```sh
 go run . -ideas ~/ideas -launcher ''
 ```
+
+### Develop with thoughttree itself
+
+`./nthoughttree` runs the app in the same sandbox as `nclaude` (both use `nono/sandbox.sh`), with subagents working on this repository. Do the setup steps above first; the language server is not needed. Then start it outside any sandbox:
+
+```sh
+./nthoughttree
+```
+
+It keeps its ideas in `~/ideas` and listens on <http://localhost:8080>. Arguments are passed on to thoughttree, for example `-addr localhost:8089`. The sandbox opens only ports 8080-8089, and only `~/ideas`, the repository and the temp dir are suitable for `-ideas`.
+
+Things to know:
+
+- All agents share this one sandbox, so unlike with `scripts/nagent`, subagents can write to `~/ideas` and reach only the domains in `nono/claude.json`. Web research on other sites is blocked.
+- The app runs the code it was started with. Restart it to use what the agents have changed; that interrupts agents that are still working.

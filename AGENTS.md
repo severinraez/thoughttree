@@ -10,6 +10,10 @@ The maintainer is learning Go. When they use a Go concept or term wrongly, or on
 
 This covers terminology (module, package, command, subpackage, type, method, interface, ...) as well as ideas such as where code should live, error handling, naming, visibility (exported vs unexported) and project layout. Don't correct things that are only a matter of style preference.
 
+## Sandbox
+
+You usually run in a nono sandbox, started either by `nclaude` or by `nthoughttree` (as a subagent of thoughttree). Both have the same policy, `nono/sandbox.sh`, so what is said about nclaude below holds for both.
+
 ## Feature requests
 
 Implement each new feature request in its own git worktree under `.claude/worktrees/`, not in the main checkout.
@@ -17,8 +21,10 @@ Implement each new feature request in its own git worktree under `.claude/worktr
 When it's done, start the app from that worktree, leave it running and give the maintainer the URL so they can try the feature. Pick a free port in 8080-8089 and a throwaway ideas directory, so it doesn't clash with an app that is already running:
 
 ```sh
-go run . -ideas "$TMPDIR/ideas" -addr localhost:8081 -launcher ''
+setsid nohup go run . -ideas "$TMPDIR/ideas" -addr localhost:8081 -launcher '' >"$TMPDIR/app.log" 2>&1 &
 ```
+
+`setsid nohup` keeps the app running after your turn ends. Never stop an app you did not start: it may be the one you are running in.
 
 `-launcher ''` is needed inside nclaude, where the subagent sandbox can't be nested.
 
