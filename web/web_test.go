@@ -262,6 +262,22 @@ func TestInput(t *testing.T) {
 	}
 }
 
+// Enter submits a form without a submit button only if the form has a single
+// text field.
+func TestFormsSubmitOnEnter(t *testing.T) {
+	body := get(t, Handler(houseBackend()), "/ideas/i1").Body.String()
+	forms := strings.Split(body, "<form")[1:]
+	if len(forms) == 0 {
+		t.Fatal("page has no forms")
+	}
+	for _, form := range forms {
+		form, _, _ = strings.Cut(form, "</form>")
+		if strings.Count(form, `type="text"`) > 1 && !strings.Contains(form, `type="submit"`) {
+			t.Errorf("Enter does not submit this form:\n<form%s", form)
+		}
+	}
+}
+
 func TestCancel(t *testing.T) {
 	b := houseBackend()
 	w := post(t, Handler(b), "/ideas/i1/agents/a3/cancel", nil)
