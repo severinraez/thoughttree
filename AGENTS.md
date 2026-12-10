@@ -28,3 +28,7 @@ After changing `web/input.css` or the classes in `web/templates`, run `go genera
 ## Script
 
 The browser script is TypeScript in `web/live.ts`. After changing it, run `go generate ./web` and keep the rebuilt `web/static/live.js`; never edit that file by hand. Type errors make the command fail. It uses `scripts/tsc`, which downloads a pinned TypeScript compiler to `.tools/` on its first run. If the sandbox blocks that download, ask the maintainer to run `scripts/tsc --version` once outside it.
+
+## Commits
+
+Commits are normally signed, but the signing key is out of reach inside nclaude. Committing unsigned is fine there: use `git commit --no-gpg-sign`. Pushing over SSH is blocked too, so ask the maintainer to push.
