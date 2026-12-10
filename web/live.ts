@@ -109,6 +109,33 @@ document.addEventListener("submit", (e) => {
   if (question && !confirm(question)) e.preventDefault();
 });
 
+// Writing to a memo or to the idea, with the forms marked data-send. The text is
+// sent in the background: loading the page again would scroll the canvas, shrink
+// a maximised memo and drop what is typed in other fields. The next refresh
+// shows the input.
+document.addEventListener("submit", async (e) => {
+  const form = e.target;
+  if (!live || !(form instanceof HTMLFormElement) || !form.matches("[data-send]")) return;
+  const field = form.querySelector<HTMLInputElement>("[data-key]");
+  if (!field) return;
+  e.preventDefault();
+  const text = field.value;
+  const body = new FormData(form);
+  field.value = ""; // right away, so that a second Enter does not send it again
+  try {
+    // The server answers with a redirect to the page, which is not needed.
+    const res = await fetch(form.action, { method: "POST", body, redirect: "manual" });
+    if (res.type !== "opaqueredirect") throw new Error(await res.text());
+  } catch (err) {
+    // Give the text back, before what was typed since. A refresh may have
+    // replaced the field.
+    const key = CSS.escape(field.dataset.key ?? "");
+    const now = document.querySelector<HTMLInputElement>(`[data-key="${key}"]`);
+    if (now) now.value = now.value ? `${text} ${now.value}` : text;
+    alert(`Your text was not sent.\n\n${err instanceof Error ? err.message : err}`);
+  }
+});
+
 // Zooming the canvas, with the buttons or with Ctrl and the wheel (which is
 // also what a pinch on a touchpad sends). The level is kept in the browser,
 // for each idea. It is set on the canvas's view, which updates do not replace.

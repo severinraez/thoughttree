@@ -314,6 +314,8 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 
 `app` publishes an event per idea whenever a memo, its position or size, whether it was seen, an input or an agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; a small script (no library) re-fetches the page and swaps the canvas and the session bar if they changed.
 
+The script also sends what the user writes to a memo or the idea, so that the page is not loaded again and the canvas stays where it is. If that fails, the text goes back into its field. Without the script, the forms work as plain ones.
+
 ### Sessions and transcripts
 
 A bar at the bottom shows the idea's agents as circles: the current control agent, then the running agents, then the others, each group with the latest change first. A running agent's circle is solid and pulses. Around each circle, an arc shows the agent's context budget, filled as far as it is used; from 80% on it is amber. The budget is the context size at which the control agent is replaced (`-rotate-at`) or a subagent's conversation is compacted (400k). Pointing at a circle opens a tooltip with the agent's transcript, which follows along while the agent works; a click pins it. Prompts, tool inputs and tool results are collapsed, never cut. The bar also has the field to write to the idea.

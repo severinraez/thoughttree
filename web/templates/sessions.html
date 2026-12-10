@@ -18,7 +18,7 @@
   </div>
   {{template "rate" .Rate}}
   {{if .Limits.Rings}}{{template "limits" .Limits}}{{end}}
-  <form method="post" action="/ideas/{{.Idea.ID}}/inputs" class="w-80 max-w-1/2 shrink-0 px-4">
+  <form data-send method="post" action="/ideas/{{.Idea.ID}}/inputs" class="w-80 max-w-1/2 shrink-0 px-4">
     <input type="text" name="text" required placeholder="Write to the idea…" aria-label="Write to the idea" autocomplete="off" data-key="text-idea"
            class="w-full rounded-md bg-stone-50 px-2.5 py-1.5 text-sm placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
   </form>

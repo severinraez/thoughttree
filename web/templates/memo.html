@@ -48,7 +48,7 @@
 
   </div>
 
-  <form method="post" action="/ideas/{{.IdeaID}}/inputs" class="memo-text flex shrink-0 gap-1.5 border-t border-stone-100 p-2">
+  <form data-send method="post" action="/ideas/{{.IdeaID}}/inputs" class="memo-text flex shrink-0 gap-1.5 border-t border-stone-100 p-2">
     <input type="hidden" name="memo" value="{{.ID}}">
     <input type="text" name="text" required placeholder="Write to this memo…" autocomplete="off" data-key="text-{{.ID}}"
            class="min-w-0 flex-1 rounded-md bg-stone-50 px-2.5 py-1.5 text-sm placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
