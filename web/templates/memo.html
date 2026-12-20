@@ -54,7 +54,7 @@
        view at the bottom of the card. Nothing inside it may scroll sideways
        on its own, except for code in an input; what isn't content sticks to
        the left edge. */}}
-  <div id="body-{{.ID}}" data-live data-scroll class="min-h-0 flex-1 overflow-auto">
+  <div id="body-{{.ID}}" data-live data-scroll data-quotable class="min-h-0 flex-1 overflow-auto">
   {{/* live.ts flows it into columns: see data-cols in input.css. In flowing
        columns it scrolls sideways itself; data-scroll keeps its place over
        updates. */}}

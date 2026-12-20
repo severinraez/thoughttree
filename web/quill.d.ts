@@ -11,6 +11,7 @@ declare class Quill {
 
   readonly root: HTMLElement; // the editable element
   readonly history: { clear(): void; cutoff(): void };
+  readonly clipboard: { convert(content: { html: string }): QuillDelta };
   readonly uploader: { upload(range: QuillRange, files: Iterable<File>): void };
   readonly theme: { tooltip: QuillTooltip };
 
@@ -20,6 +21,8 @@ declare class Quill {
   format(name: string, value: unknown, source?: QuillSource): void;
   getContents(): QuillDelta;
   getFormat(index: number): Record<string, unknown>;
+  getLength(): number; // with the "\n" that always ends the text
+  getLine(index: number): [{ length(): number } | null, number]; // the line and the offset in it
   getSelection(focus: true): QuillRange;
   getSelection(): QuillRange | null;
   on(event: "text-change", handler: (change: QuillDelta) => void): void;
@@ -66,7 +69,7 @@ interface QuillOptions {
 declare class QuillDelta {
   ops: import("./markdown.js").Op[];
   insert(content: string | Record<string, unknown>, attributes?: Record<string, unknown>): this;
-  retain(length: number): this;
+  retain(length: number, attributes?: Record<string, unknown>): this;
   delete(length: number): this;
   transformPosition(index: number): number;
 }

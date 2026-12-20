@@ -337,11 +337,162 @@ function compose(form) {
         e.preventDefault();
         void send();
     }, { capture: true });
+    // quote adds a part of the memo, given as HTML, as a quote at the end of the
+    // draft, and puts the cursor on a line of its own after it.
+    quoters.set(form, (html) => {
+        if (paused || sending)
+            return;
+        const lines = quoteLines(quill.clipboard.convert({ html }));
+        if (lines.length === 0)
+            return;
+        const end = quill.getLength() - 1; // before the "\n" that ends the last line
+        const [last] = quill.getLine(end);
+        const empty = !last || last.length() <= 1;
+        const change = new Delta().retain(end);
+        // End the last line where it is not empty, and keep it apart from a quote
+        // before it, which it would otherwise continue.
+        if (!empty)
+            change.insert("\n", lineFormat(quill.getFormat(end)));
+        const above = empty ? (end > 0 ? quill.getFormat(end - 1) : {}) : quill.getFormat(end);
+        if (above.blockquote)
+            change.insert("\n");
+        for (const ops of lines) {
+            for (const op of ops)
+                change.insert(op.insert, op.attributes);
+            change.insert("\n", { blockquote: true });
+        }
+        change.retain(1, { blockquote: null, list: null, indent: null, "code-block": null });
+        quill.history.cutoff(); // a step of its own for undo
+        quill.updateContents(change, "user");
+        quill.history.cutoff();
+        // Not scrolled by Quill, which would scroll the canvas by distances in the
+        // window; see scrollRectIntoView above.
+        quill.focus({ preventScroll: true });
+        quill.setSelection(quill.getLength() - 1, 0, "silent");
+        quill.root.scrollTop = quill.root.scrollHeight;
+        form.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
     if (paused)
         pause(true);
     if (startsIdea)
         quill.focus();
 }
+// lineFormat returns the formats of a whole line among formats.
+function lineFormat(formats) {
+    const names = ["blockquote", "list", "indent", "code-block"];
+    return Object.fromEntries(Object.entries(formats).filter(([name]) => names.includes(name)));
+}
+// The function that quotes into a composer, by its form.
+const quoters = new WeakMap();
+// quoteLines returns the lines of a quote, without their line formats and
+// without empty lines. The text of a code block becomes code.
+function quoteLines(delta) {
+    const lines = [];
+    let line = [];
+    let text = "";
+    for (const { insert, attributes } of delta.ops) {
+        if (typeof insert !== "string") {
+            if (insert)
+                line.push({ insert, attributes });
+            continue;
+        }
+        insert.split("\n").forEach((part, i) => {
+            if (i > 0) {
+                if (attributes?.["code-block"]) {
+                    for (const op of line)
+                        if (typeof op.insert === "string")
+                            op.attributes = { code: true };
+                }
+                if (text.trim() !== "" || line.some((op) => typeof op.insert !== "string"))
+                    lines.push(line);
+                line = [];
+                text = "";
+            }
+            if (part) {
+                line.push({ insert: part, attributes });
+                text += part;
+            }
+        });
+    }
+    if (text.trim() !== "" || line.some((op) => typeof op.insert !== "string"))
+        lines.push(line);
+    return lines;
+}
+// The button to quote what is selected in a memo, which shows next to the
+// selection; see idea.html. The selection may be anywhere in the memo's body
+// (data-quotable), and goes to the composer of the memo.
+(() => {
+    const button = document.querySelector("#quote-selection");
+    if (!button)
+        return;
+    let pressed = false; // while the pointer is down, the selection is still being made
+    let target = null;
+    // quotable returns the composer that the selection may be quoted into, and
+    // the range, or null.
+    function quotable() {
+        const selection = document.getSelection();
+        if (!selection || selection.isCollapsed || selection.rangeCount === 0)
+            return null;
+        const range = selection.getRangeAt(0);
+        const at = (node) => (node instanceof Element ? node : node.parentElement)?.closest("[data-quotable]");
+        const body = at(range.startContainer);
+        if (!body || body !== at(range.endContainer) || selection.toString().trim() === "")
+            return null;
+        const form = body.closest("[data-memo]")?.querySelector("form[data-composer]");
+        return form ? { form, range } : null;
+    }
+    function update() {
+        const found = pressed ? null : quotable();
+        const rects = found ? [...found.range.getClientRects()].filter((r) => r.width > 0 || r.height > 0) : [];
+        if (!found || rects.length === 0) {
+            button.hidden = true;
+            target = null;
+            return;
+        }
+        const div = document.createElement("div");
+        div.append(found.range.cloneContents());
+        target = { form: found.form, html: div.innerHTML };
+        button.hidden = false;
+        // Below the end of the selection, or above its start if there is no room.
+        const first = rects[0];
+        const last = rects[rects.length - 1];
+        const { offsetWidth: w, offsetHeight: h } = button;
+        let top = last.bottom + 6;
+        if (top + h > innerHeight - 4)
+            top = first.top - h - 6;
+        const left = Math.min(Math.max(4, last.right - w / 2), innerWidth - w - 4);
+        button.style.left = `${left}px`;
+        button.style.top = `${Math.min(Math.max(4, top), innerHeight - h - 4)}px`;
+    }
+    document.addEventListener("selectionchange", update);
+    document.addEventListener("pointerdown", (e) => {
+        if (e.target === button || !e.isPrimary)
+            return;
+        pressed = true;
+        update();
+    });
+    document.addEventListener("pointerup", () => {
+        if (!pressed)
+            return;
+        pressed = false;
+        setTimeout(update); // after the browser has settled the selection
+    });
+    document.addEventListener("pointercancel", () => (pressed = false));
+    document.addEventListener("scroll", update, { capture: true, passive: true });
+    window.addEventListener("resize", update);
+    document.addEventListener("live:refreshed", update);
+    // Pressing the button must not lose the selection.
+    button.addEventListener("pointerdown", (e) => e.preventDefault());
+    button.addEventListener("mousedown", (e) => e.preventDefault());
+    button.addEventListener("click", () => {
+        if (!target)
+            return;
+        const { form, html } = target;
+        button.hidden = true;
+        target = null;
+        quoters.get(form)?.(html);
+    });
+})();
 // prepare returns the image to send for a file: a smaller version if it is
 // larger than needed. GIFs are left alone, as they may be animated.
 async function prepare(file, limits) {
