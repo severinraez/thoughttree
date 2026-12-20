@@ -19,6 +19,7 @@ import (
 	"github.com/yuin/goldmark/util"
 
 	"github.com/severinraez/thoughttree/layout"
+	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -31,9 +32,10 @@ type ideaPage struct {
 	Idea         store.Idea
 	Memos        []memoView
 	Links        []link
-	Control      *agentView  // the current control agent; nil before the first input
-	Active       []agentView // the other running agents, the latest first
-	Idle         []agentView // the agents not running, the latest first
+	Legend       []runnerView // the agent bar's legend; empty if only host is configured
+	Control      *agentView   // the current control agent; nil before the first input
+	Active       []agentView  // the other running agents, the latest first
+	Idle         []agentView  // the agents not running, the latest first
 	Limits       limitsView
 	Rate         rateView
 	Suspended    suspendedView
@@ -163,6 +165,14 @@ type agentView struct {
 
 	Sessions int       // how many sessions it had: one more than its handovers
 	Notes    []memoRef // the agent memos it works with, only in the tooltip
+
+	// Runner is the runner it runs on, and Waiting is set while its turn
+	// waits for the runner to start. RunnerColor is the runner's colour
+	// once the bar is colour-coded by runner (byRunner, see setLegend).
+	Runner      string
+	Waiting     bool
+	RunnerColor runners.Color
+	byRunner    bool
 }
 
 // gauge shows how much of an agent's context budget is used, in tokens.
@@ -195,6 +205,11 @@ func newAgentView(a store.AgentRecord, memo *memoRef, budget int) agentView {
 		Cancellable: a.Cancellable(),
 		Sessions:    a.Handovers + 1,
 		HandOver:    canHandOver(a),
+		Runner:      store.RunnerOrHost(a.Runner),
+		Waiting:     a.Waiting,
+	}
+	if v.Control {
+		v.Runner = store.HostRunner // control agents always run on host
 	}
 	if v.Control {
 		v.Task = "Control agent"

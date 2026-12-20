@@ -166,6 +166,9 @@ func (s *server) sessionHead(ideaID, agentID string, read []string) (string, err
 		v.Cancellable = false
 	}
 	v.Prunable = slices.Contains(s.b.Prunable(ideaID), agentID)
+	if rs, err := s.b.IdeaRunnerStates(ideaID); err == nil {
+		v.colour(rs)
+	}
 	if _, resetting := s.b.Resetting(ideaID); resetting {
 		v.HandOver = false
 	}

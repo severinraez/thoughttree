@@ -141,6 +141,7 @@ type App struct {
 	summaries map[string]string     // ideaID → summary of the last rotated-out control agent
 	resetting map[string]bool       // ideaID → the user is resetting its agents
 	warm      map[string]*warmTimer // ideaID → the timer of the control agent's warm handover
+	stopping  map[string]bool       // runner name → the user's Stop runner is running its stop command
 	// layoutMu serializes changes to layouts. Whoever holds it must not take
 	// mu; mu may be held when taking it.
 	layoutMu sync.Mutex

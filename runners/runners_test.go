@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -222,6 +223,15 @@ func TestColors(t *testing.T) {
 	golden(t, "colors.golden", b.String())
 }
 
+// TestPaletteOrder pins the hue order decided in 81ed729a: pink second, so
+// that host and the second runner stay apart under deuteranopia.
+func TestPaletteOrder(t *testing.T) {
+	want := []string{"sky", "pink", "violet", "lime", "indigo", "orange", "teal"}
+	if !slices.Equal(paletteOrder, want) {
+		t.Errorf("paletteOrder = %v, want %v", paletteOrder, want)
+	}
+}
+
 // TestHues checks that every hue's classes are complete and name that hue,
 // and that the palette only uses known hues.
 func TestHues(t *testing.T) {
@@ -229,7 +239,7 @@ func TestHues(t *testing.T) {
 		if c.Hue != name {
 			t.Errorf("%s: Hue = %q", name, c.Hue)
 		}
-		for _, cls := range []string{c.Active, c.Inactive, c.InactiveText, c.Text, c.Stroke} {
+		for _, cls := range []string{c.Active, c.Inactive, c.InactiveText, c.Text, c.Stroke, c.Border} {
 			if !strings.Contains(cls, "-"+name+"-") {
 				t.Errorf("%s: class %q is of another hue", name, cls)
 			}

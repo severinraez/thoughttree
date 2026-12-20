@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -42,7 +43,9 @@ func testRunners(t *testing.T) *runners.Config {
 type fakeExecutor struct {
 	connect chan error
 	mu      sync.Mutex
-	exists  int // calls to SessionExists
+	exists  int        // calls to SessionExists
+	stops   int        // calls to Stop
+	stop    chan error // if set, Stop waits for its error
 }
 
 func (f *fakeExecutor) Connect(ctx context.Context) error {
@@ -70,10 +73,26 @@ func (f *fakeExecutor) SessionExists(dir, id string) bool {
 
 func (f *fakeExecutor) SessionCost(dir, id string) (float64, error) { return 0, nil }
 
+func (f *fakeExecutor) Stop(ctx context.Context) error {
+	f.mu.Lock()
+	f.stops++
+	stop := f.stop
+	f.mu.Unlock()
+	if stop != nil {
+		select {
+		case err := <-stop:
+			return err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
+}
+
 // runnerApp returns an app with the test runners and the executor ex for
 // devvm, and an idea that allows host and devvm, with devvm as default; its
 // control agent's first turn is running.
-func runnerApp(t *testing.T, st *store.Store, ex *fakeExecutor) (*App, *fakeStarter, string, turn) {
+func runnerApp(t *testing.T, st *store.Store, ex RunnerExecutor) (*App, *fakeStarter, string, turn) {
 	t.Helper()
 	if st == nil {
 		var err error
@@ -605,5 +624,100 @@ func TestRunnerStatus(t *testing.T) {
 	}
 	if a.RunnerConfig() != a.opts.Runners {
 		t.Error("RunnerConfig is not the configuration")
+	}
+}
+
+// The legend lists the runners the idea allows, in config order, with their
+// state, and runners its agents still run on after being disallowed.
+func TestIdeaRunnerStates(t *testing.T) {
+	ex := &statusExecutor{status: runners.Status{State: runners.StateConnected, Version: "v1", ClaudeVersion: "2.1.353"}}
+	a, f, ideaID, ctl := runnerApp(t, nil, ex)
+	c := ctl.caller(t, a)
+	if _, err := a.SpawnAgent(c, Spawn{Task: "code", Note: "build it"}); err != nil {
+		t.Fatal(err)
+	}
+	ctl.answer("ok")
+	sub := f.next(t) // the devvm agent's turn runs
+
+	got, err := a.IdeaRunnerStates(ideaID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []runners.IdeaRunner{
+		{Name: "host", Description: "the user's machine, in its sandbox", Color: got[0].Color, Host: true, Configured: true, Allowed: true},
+		{Name: "devvm", Description: "the VM", Color: got[1].Color, Configured: true, Allowed: true, Default: true,
+			Status: ex.status, Stoppable: true, Running: 1},
+	}
+	if !slices.EqualFunc(got, want, func(a, b runners.IdeaRunner) bool { return a == b }) {
+		t.Errorf("runners =\n%+v\nwant\n%+v", got, want)
+	}
+	if got[0].Color.Hue != "sky" || got[1].Color.Hue != "pink" {
+		t.Errorf("colours %s, %s; want sky, pink", got[0].Color.Hue, got[1].Color.Hue)
+	}
+
+	sub.answer("built")
+	f.next(t).answer("ok")
+	if err := a.SetIdeaRunners(ideaID, []string{"host"}, "host"); err != nil {
+		t.Fatal(err)
+	}
+	got, err = a.IdeaRunnerStates(ideaID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Name != "host" || !got[0].Default || got[1].Name != "devvm" || got[1].Allowed || got[1].Running != 0 {
+		t.Errorf("after devvm was disallowed: %+v; want host (default), then devvm, not allowed, for its agent", got)
+	}
+}
+
+func TestIdeaRunnerStatesHostOnly(t *testing.T) {
+	a, _ := newApp(t, Options{})
+	idea, err := a.st.CreateIdea("idea")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.IdeaRunnerStates(idea.ID); err != nil || got != nil {
+		t.Errorf("without runners.json: %v, %v; want no legend", got, err)
+	}
+}
+
+// Stop runner stops only runners with an executor, and marks the runner as
+// stopping while its stop command runs.
+func TestStopRunner(t *testing.T) {
+	ex := &fakeExecutor{stop: make(chan error)}
+	a, _, ideaID, ctl := runnerApp(t, nil, ex)
+	defer ctl.answer("ok")
+
+	for _, name := range []string{"host", "other", "nope"} {
+		if err := a.StopRunner(name); !errors.Is(err, runners.ErrNoSuchRunner) {
+			t.Errorf("StopRunner(%s) = %v, want ErrNoSuchRunner", name, err)
+		}
+	}
+
+	done := make(chan error)
+	go func() { done <- a.StopRunner("devvm") }()
+	stopping := func() bool {
+		rs, err := a.IdeaRunnerStates(ideaID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rs[1].Stopping
+	}
+	for !stopping() {
+		runtime.Gosched()
+	}
+	if err := a.StopRunner("devvm"); err != nil { // a second click while it runs
+		t.Errorf("second StopRunner: %v", err)
+	}
+	ex.stop <- errors.New("virsh failed")
+	if err := <-done; err == nil || !strings.Contains(err.Error(), "runner devvm: stop: virsh failed") {
+		t.Errorf("StopRunner = %v, want the stop command's error", err)
+	}
+	if stopping() {
+		t.Error("still stopping after Stop returned")
+	}
+	ex.mu.Lock()
+	defer ex.mu.Unlock()
+	if ex.stops != 1 {
+		t.Errorf("Stop called %d times, want 1", ex.stops)
 	}
 }
