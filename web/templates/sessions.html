@@ -207,9 +207,11 @@
 
 {{/* entry-time: the column on the left of a transcript entry with the time
      it was recorded, and its day if that is not today. Empty for an entry
-     still being written, which has no time yet. Data: *entryTime. */}}
+     still being written, which has no time yet. It sticks to the top of the
+     tooltip while the rest of a long entry is scrolled through.
+     Data: *entryTime. */}}
 {{define "entry-time"}}
-<span class="w-13 shrink-0 pt-px text-[11px] leading-4 text-stone-400 not-italic tabular-nums">
+<span class="sticky top-1 w-13 shrink-0 self-start pt-px text-[11px] leading-4 text-stone-400 not-italic tabular-nums">
   {{- with .}}<time datetime="{{.Datetime}}" title="{{.Full}}">{{with .Day}}<span class="block">{{.}}</span>{{end}}{{.Clock}}</time>{{end -}}
 </span>
 {{end}}
