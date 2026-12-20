@@ -103,8 +103,9 @@
     padding-inline: max(1.5rem, calc((100% - var(--text-w)) / 2));
   }
   /* An image starts at the left of the column. One wider than the column is
-     centred on it, up to the width of the memo. */
-  .memo-text.prose > p img {
+     centred on it, up to the width of the memo. The :where keeps this below
+     the rule for images in columns, which must win over it. */
+  .memo-text.prose > :where(p) :where(img) {
     display: block;
     max-width: calc(100cqw - 2rem);
     translate: min(0px, calc(min(var(--text-w), 100cqw - 3rem) / 2 - 50%));
