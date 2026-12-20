@@ -342,3 +342,8 @@ form[data-paused] .composer {
 form[data-paused] .composer [data-pick] {
   cursor: not-allowed;
 }
+
+/* Images in a memo can be clicked to enlarge them: see data-zoom in memo.html. */
+.memo-pos [data-scroll] img {
+  cursor: zoom-in;
+}

@@ -700,6 +700,49 @@ document.addEventListener("click", async (e) => {
         text?.blur();
     });
 })();
+// Enlarging an image of a memo: a click on it shows it as large as the card
+// allows, over the whole card (data-zoom in memo.html), until the x, a click
+// on the enlarged image or around it, or Escape closes it again. Escape
+// closes it before it shrinks a maximised memo. Images in the composer and
+// in links are left alone.
+(() => {
+    const close = (zoom) => {
+        zoom.hidden = true;
+        zoom.querySelector("img")?.removeAttribute("src");
+    };
+    document.addEventListener("click", (e) => {
+        if (!(e.target instanceof Element))
+            return;
+        const open = e.target.closest("[data-zoom]");
+        if (open) {
+            close(open);
+            return;
+        }
+        if (!(e.target instanceof HTMLImageElement) || e.target.closest("a, [data-editor]") || !e.target.closest("[data-scroll]"))
+            return;
+        const zoom = e.target.closest("[data-memo]")?.querySelector(":scope > [data-zoom]");
+        const img = zoom?.querySelector("[data-zoom-img]");
+        if (!zoom || !img)
+            return;
+        img.src = e.target.currentSrc || e.target.src;
+        img.alt = e.target.alt;
+        zoom.hidden = false;
+        zoom.focus({ preventScroll: true }); // for Escape, without a ring on the x
+    });
+    // Before the other listeners for Escape, which would shrink the memo.
+    window.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape" || e.isComposing)
+            return;
+        const zooms = [...document.querySelectorAll("[data-zoom]:not([hidden])")];
+        if (zooms.length === 0)
+            return;
+        // One that has the focus, or else all.
+        const focused = zooms.filter((z) => z.contains(document.activeElement));
+        for (const zoom of focused.length ? focused : zooms)
+            close(zoom);
+        e.stopPropagation();
+    }, { capture: true });
+})();
 // Columns: a memo's text flows into as few columns as it needs to be seen
 // without scrolling, and as many as fit side by side, which input.css shows
 // from the memo's data-cols. Text too long for those flows on into columns to
