@@ -20,6 +20,7 @@ const (
 	EventContext    EventKind = "context"     // the size of the context, at the start of each API call
 	EventCall       EventKind = "call"        // an API call finished
 	EventSession    EventKind = "session"     // the session's ID, when claude has started
+	EventLimits     EventKind = "limits"      // the account's usage limits, after an API call's response headers
 )
 
 // Event is something that happened in a session during a call.
@@ -38,6 +39,7 @@ type Event struct {
 	Context int             // EventContext: input tokens, as in Usage.Context
 	Call    *Call           // EventCall: the call
 	Session string          // EventSession: the session ID
+	Limits  *Limits         // EventLimits: the five-hour and seven-day limits
 }
 
 // Call is one finished API call: a request to the model and its whole answer.
@@ -124,6 +126,10 @@ func (p *streamParser) flush() {
 		p.message(line, head.Type == "assistant")
 	case "stream_event":
 		p.delta(line)
+	case "rate_limit_event":
+		if l, ok := parseLimitsEvent(line); ok {
+			p.emit(Event{Kind: EventLimits, Limits: &l})
+		}
 	}
 }
 

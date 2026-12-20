@@ -72,6 +72,10 @@ func TestParseLimits(t *testing.T) {
 			t.Errorf("%s: %+v, %v", name, l, err)
 		}
 	}
+	failed := answer(`{"subscription_type":"max","rate_limits_available":true,"rate_limits":null}`)
+	if _, err := parseLimits(failed); err == nil || !strings.Contains(err.Error(), "could not fetch") {
+		t.Errorf("fetch failed: error %v", err)
+	}
 	refused := `{"type":"control_response","response":{"subtype":"error","error":"not supported"}}`
 	if _, err := parseLimits([]byte(refused)); err == nil || !strings.Contains(err.Error(), "not supported") {
 		t.Errorf("refused: error %v", err)

@@ -37,9 +37,9 @@ type Backend interface {
 	Layout(ideaID string) (store.Layout, error)
 	Unread(ideaID string) (store.Unread, error) // the agents' changes the user has not seen
 	Agents(ideaID string) ([]store.AgentRecord, error)
-	ContextBudget(role string) int     // in tokens
-	Limits() agents.Limits             // of the user's account; empty if there are none
-	Calls(ideaID string) []agents.Call // the model calls of all agents that ended in the last hour
+	ContextBudget(role string) int      // in tokens
+	Limits() (agents.Limits, time.Time) // of the user's account, empty if there are none, and when they were read; zero if never
+	Calls(ideaID string) []agents.Call  // the model calls of all agents that ended in the last hour
 	// StartIdea creates an idea and sends the text, which is Markdown, to a new
 	// control agent. The text refers to the images that come with it by their
 	// keys in images, which the app replaces by the images' URLs.
@@ -66,7 +66,7 @@ type Backend interface {
 	SeeMemo(ideaID, memoID string, version int) error
 	ArchiveMemo(ideaID, memoID string) error   // it cannot be changed until it is unarchived
 	UnarchiveMemo(ideaID, memoID string) error // back on the canvas, placed like a new memo
-	ResetLayout(ideaID string) error         // drops all sizes and places all memos automatically
+	ResetLayout(ideaID string) error           // drops all sizes and places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	// Transcript returns what happened in the agent's session from offset on,
 	// the entry being written (nil if none) and the offset to continue from.
@@ -221,7 +221,8 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	}
 	now := s.now()
 	p := buildIdeaPage(ideas, idea, memos, frames, unread, agents, s.b.ContextBudget, now)
-	p.Limits = newLimitsView(s.b.Limits(), now)
+	limits, read := s.b.Limits()
+	p.Limits = newLimitsView(limits, read, now)
 	p.Rate = newRateView(s.b.Calls(id), now)
 	p.Suspended = newSuspendedView(id, agents, s.b.CannotResume)
 	p.ResetWaiting, p.Resetting = s.b.Resetting(id)
