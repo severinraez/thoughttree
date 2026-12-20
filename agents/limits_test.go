@@ -9,11 +9,6 @@ import (
 	"time"
 )
 
-// What claude 2.1.341 prints for a usage request, shortened.
-const limitsLines = `{"type":"system","subtype":"init"}
-{"type":"control_response","response":{"subtype":"success","request_id":"limits","response":{"subscription_type":"max","rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":20,"utilization_precise":19.8,"resets_at":"2026-12-10T20:40:00.004784+00:00"},"seven_day":{"utilization":38,"resets_at":"2026-12-10T21:00:00+00:00"},"seven_day_opus":null,"model_scoped":[{"display_name":"Fable","utilization":46,"resets_at":null}]},"behaviors":null}}}
-`
-
 func TestReadLimits(t *testing.T) {
 	cfg, seen := fake(t, "limits")
 	got, err := ReadLimits(context.Background(), cfg)

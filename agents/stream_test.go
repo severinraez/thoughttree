@@ -8,34 +8,9 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-)
 
-// streamLines is what claude printed (2.1.341), shortened.
-const streamLines = `{"type":"system","subtype":"init","session_id":"sess-new"}
-{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1797779400,"rateLimitType":"five_hour","unifiedWindows":{"five_hour":{"utilization":0.55,"resetsAt":1797779400,"status":"allowed"},"seven_day":{"utilization":0.05,"resetsAt":1798146000,"status":"allowed"}},"usageScopes":{"others":{}}}}
-{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}
-{"type":"stream_event","event":{"type":"message_start","message":{"content":[],"usage":{"input_tokens":2,"cache_creation_input_tokens":30,"cache_read_input_tokens":400,"output_tokens":5}}}}
-{"type":"stream_event","parent_tool_use_id":"t0","event":{"type":"message_start","message":{"content":[],"usage":{"input_tokens":9}}}}
-{"type":"stream_event","event":{"type":"message_start","message":{"content":[]}}}
-{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}}
-{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Two files."}}}
-{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"CAQ"}}}
-{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"Two files.","signature":"CAQ"}]}}
-{"type":"stream_event","event":{"type":"content_block_stop","index":0}}
-{"type":"stream_event","event":{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}}
-{"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Reading"}}}
-{"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" it."}}}
-{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Reading it."}]}}
-{"type":"stream_event","event":{"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"t1","name":"Read","input":{}}}}
-{"type":"stream_event","event":{"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{\"file"}}}
-{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"a.txt"}}]}}
-{"type":"user","message":{"role":"user","content":[{"tool_use_id":"t1","type":"tool_result","content":"1\thello"}]}}
-{"type":"user","message":{"role":"user","content":[{"tool_use_id":"t2","type":"tool_result","is_error":true,"content":[{"type":"text","text":"no"},{"type":"image","source":{}}]}]}}
-{"type":"user","message":{"role":"user","content":"a plain string"}}
-{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}
-{"type":"something_new"}
-not json
-`
+	"github.com/severinraez/thoughttree/internal/fakeclaude"
+)
 
 func TestEvents(t *testing.T) {
 	cfg, _ := fake(t, "stream")
@@ -77,7 +52,7 @@ func TestStreamParserSplitWrites(t *testing.T) {
 	count := func(size int) int {
 		n := 0
 		p := &streamParser{onEvent: func(Event) { n++ }}
-		for b := []byte(streamLines + `{"type":"result","session_id":"s"}`); len(b) > 0; {
+		for b := []byte(fakeclaude.StreamLines + `{"type":"result","session_id":"s"}`); len(b) > 0; {
 			k := min(size, len(b))
 			p.Write(b[:k])
 			b = b[k:]
