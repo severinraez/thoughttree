@@ -113,11 +113,11 @@ func (f *fakeBackend) Image(ideaID, name string) (store.Image, error) {
 	return f.st.Image(ideaID, name)
 }
 
-func (f *fakeBackend) InputAfterHandover(ideaID, text string, images map[string][]byte) error {
+func (f *fakeBackend) InputAfterHandover(ideaID, memoID, target, text string, images map[string][]byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.images = images
-	f.inputs = append(f.inputs, ideaID+"//handover/"+text)
+	f.inputs = append(f.inputs, ideaID+"/"+memoID+"/handover/"+text)
 	return nil
 }
 

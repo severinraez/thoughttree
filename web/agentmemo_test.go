@@ -55,7 +55,10 @@ func TestHandOverAndInputAfterHandover(t *testing.T) {
 	if w := post(t, h, "/ideas/i1/inputs", url.Values{"text": {"roof"}, "handover": {"1"}}); w.Code != http.StatusNoContent {
 		t.Errorf("input: %d %s", w.Code, w.Body)
 	}
-	if len(b.inputs) != 1 || b.inputs[0] != "i1//handover/roof" {
+	if w := post(t, h, "/ideas/i1/inputs", url.Values{"text": {"tiles"}, "memo": {"m1"}, "handover": {"1"}}); w.Code != http.StatusNoContent {
+		t.Errorf("input on a memo: %d %s", w.Code, w.Body)
+	}
+	if len(b.inputs) != 2 || b.inputs[0] != "i1//handover/roof" || b.inputs[1] != "i1/m1/handover/tiles" {
 		t.Errorf("inputs = %q", b.inputs)
 	}
 }

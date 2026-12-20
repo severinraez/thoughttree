@@ -23,6 +23,10 @@ func inputHeader(in store.Input, m *store.Memo) string {
 	return h + "]"
 }
 
+// handoverFirstNote follows the header of an input on a memo that the user
+// sent with "Hand over first".
+const handoverFirstNote = `[the user ticked "Hand over first": the subagent you pass this input on to hands over first, so set handover: true on send_to_agent. A new agent needs no handover.]`
+
 // noteHeader introduces the control agent's own text in a prompt that
 // passes on user inputs.
 const noteHeader = "[note from the control agent]"

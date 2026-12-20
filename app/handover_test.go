@@ -260,7 +260,7 @@ func TestInputAfterHandover(t *testing.T) {
 	old := ctl.caller(t, a)
 	ctl.answer("ok")
 	waitStatus(t, a, idea.ID, old.AgentID, store.StatusIdle)
-	if err := a.InputAfterHandover(idea.ID, "Now the roof.", nil); err != nil {
+	if err := a.InputAfterHandover(idea.ID, "", "", "Now the roof.", nil); err != nil {
 		t.Fatal(err)
 	}
 	ho := f.next(t)
@@ -271,6 +271,33 @@ func TestInputAfterHandover(t *testing.T) {
 		t.Errorf("no successor: %+v", next)
 	}
 	wantContains(t, "successor's prompt", next.prompt, "Roof is next.", "Now the roof.")
+	next.answer("ok")
+}
+
+// On a memo, "Hand over first" doesn't rotate the control agent: it asks it
+// to pass the input on with handover: true.
+func TestInputAfterHandoverOnMemo(t *testing.T) {
+	a, f := newApp(t, Options{})
+	idea, err := a.StartIdea("idea", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	old := ctl.caller(t, a)
+	ctl.answer("ok")
+	waitStatus(t, a, idea.ID, old.AgentID, store.StatusIdle)
+	m, err := a.st.CreateMemo(idea.ID, store.Memo{Title: "Doors"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.InputAfterHandover(idea.ID, m.ID, "", "Steel instead.", nil); err != nil {
+		t.Fatal(err)
+	}
+	next := f.next(t)
+	if next.caller(t, a).AgentID != old.AgentID || next.isNew {
+		t.Errorf("the control agent rotated: %+v", next)
+	}
+	wantContains(t, "control agent's message", next.prompt, m.ID, "Hand over first", "handover: true", "Steel instead.")
 	next.answer("ok")
 }
 
