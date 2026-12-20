@@ -93,6 +93,23 @@
   }
 }
 
+/* An archived memo shown in the archive sidebar from a memo reference to it
+   (live.ts sets data-flash) flashes too. */
+@keyframes archived-flash {
+  50% {
+    background-color: var(--color-emerald-50);
+  }
+}
+[data-archived][data-flash] {
+  animation: archived-flash 0.7s ease-in-out 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-archived][data-flash] {
+    animation: none;
+    background-color: var(--color-emerald-50);
+  }
+}
+
 /* Linking memos (see live.ts). A memo shows a connector dot on each edge
    where links meet it while it is hovered; while a link is dragged out of one,
    the canvas has data-linking and every memo it can go to shows its dots. */

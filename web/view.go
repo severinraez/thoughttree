@@ -365,9 +365,9 @@ var (
 	sanitizer = func() *bluemonday.Policy {
 		p := bluemonday.UGCPolicy()
 		// The chips of memo references (memoref.go).
-		p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-ref( memo-ref-archived)?$`)).OnElements("a", "span")
-		p.AllowAttrs("data-jump").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("a")
-		p.AllowAttrs("title").OnElements("a", "span") // a memo's title, which may have any character
+		p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-ref( memo-ref-archived)?$`)).OnElements("a")
+		p.AllowAttrs("data-jump", "data-archived-ref").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("a")
+		p.AllowAttrs("title").OnElements("a") // a memo's title, which may have any character
 		return p
 	}()
 )

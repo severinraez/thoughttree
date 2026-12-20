@@ -19,7 +19,7 @@ func TestMemoRefs(t *testing.T) {
 		{"title escaped", "c49122e3",
 			`<p><a href="#c49122e3" data-jump="c49122e3" class="memo-ref" title="UX &lt;b&gt;" rel="nofollow"><code>c49122e3</code>UX &lt;b&gt;</a></p>`},
 		{"archived", "28efd907",
-			`<p><span class="memo-ref memo-ref-archived" title="Old (archived)"><code>28efd907</code>Old</span></p>`},
+			`<p><a href="#archive" data-archived-ref="28efd907" class="memo-ref memo-ref-archived" title="Old (archived)" rel="nofollow"><code>28efd907</code>Old</a></p>`},
 		{"two and a line break", "be42a04b\nc49122e3x", "<p>" + chip + "\nc49122e3x</p>"},
 		{"unknown ID", "commit 80b72de1", "<p>commit 80b72de1</p>"},
 		{"part of a longer hash", "abe42a04b be42a04b0 be42a04b_", "<p>abe42a04b be42a04b0 be42a04b_</p>"},
@@ -38,8 +38,8 @@ func TestMemoRefsSanitized(t *testing.T) {
 	if got := string(renderMarkdown("be42a04b")); got != "<p>be42a04b</p>\n" {
 		t.Errorf("without refs: got %q", got)
 	}
-	got := string(sanitizer.Sanitize(`<a href="#x" class="evil" data-jump="javascript:x">a</a>`))
-	if strings.Contains(got, "evil") || strings.Contains(got, "data-jump") {
+	got := string(sanitizer.Sanitize(`<a href="#x" class="evil" data-jump="javascript:x" data-archived-ref="x">a</a>`))
+	if strings.Contains(got, "evil") || strings.Contains(got, "data-jump") || strings.Contains(got, "data-archived-ref") {
 		t.Errorf("sanitizer kept %q", got)
 	}
 }

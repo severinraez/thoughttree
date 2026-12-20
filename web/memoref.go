@@ -139,8 +139,8 @@ func wordByte(source []byte, i int) bool {
 	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= utf8.RuneSelf
 }
 
-// refRenderer renders refNodes as chips. A chip of an archived memo isn't a
-// link, as the memo isn't on the canvas.
+// refRenderer renders refNodes as chips. A chip of an archived memo, which
+// isn't on the canvas, shows it in the archive sidebar (live.ts).
 type refRenderer struct{}
 
 func (refRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
@@ -151,7 +151,7 @@ func (refRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 		ref := n.(*refNode).Ref
 		id, title := template.HTMLEscapeString(ref.ID), template.HTMLEscapeString(ref.Title)
 		if ref.Archived {
-			_, _ = w.WriteString(`<span class="memo-ref memo-ref-archived" title="` + title + ` (archived)">`)
+			_, _ = w.WriteString(`<a href="#archive" data-archived-ref="` + id + `" class="memo-ref memo-ref-archived" title="` + title + ` (archived)">`)
 		} else {
 			_, _ = w.WriteString(`<a href="#` + id + `" data-jump="` + id + `" class="memo-ref" title="` + title + `">`)
 		}
@@ -159,11 +159,7 @@ func (refRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 		if short := shortTitle(ref.Title); short != "" {
 			_, _ = w.WriteString(template.HTMLEscapeString(short))
 		}
-		if ref.Archived {
-			_, _ = w.WriteString(`</span>`)
-		} else {
-			_, _ = w.WriteString(`</a>`)
-		}
+		_, _ = w.WriteString(`</a>`)
 		return ast.WalkSkipChildren, nil
 	})
 }
