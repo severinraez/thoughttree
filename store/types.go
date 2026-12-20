@@ -48,7 +48,46 @@ type Idea struct {
 	// until the first handover. Control agents change ID at each handover, so
 	// the reference lives on the idea.
 	ControlHandover string `json:"control_handover,omitempty"`
+	// Runners are the runners the idea's subagents may run on, and the one
+	// they run on unless told otherwise. Zero means host only.
+	Runners IdeaRunners `json:"runners,omitzero"` // omitzero: omitempty never leaves out a struct
+	// Instructions is the user's guidance for the idea's control agent, in
+	// Markdown; empty if there is none.
+	Instructions string `json:"instructions,omitempty"`
 }
+
+// HostRunner is the runner that starts agents on the user's machine, as the
+// app always did. The control agent always runs there. An empty runner name
+// anywhere in the store means HostRunner.
+const HostRunner = "host"
+
+// RunnerOrHost returns name, or HostRunner if name is empty.
+func RunnerOrHost(name string) string {
+	if name == "" {
+		return HostRunner
+	}
+	return name
+}
+
+// IdeaRunners are the runners an idea allows, by name, and its default
+// runner. The store does not check them against the configured runners or
+// each other; the app does when the user changes them.
+type IdeaRunners struct {
+	Allowed []string `json:"allowed,omitempty"`
+	Default string   `json:"default,omitempty"`
+}
+
+// AllowedOrHost returns the allowed runners, or just HostRunner if none are
+// stored.
+func (r IdeaRunners) AllowedOrHost() []string {
+	if len(r.Allowed) == 0 {
+		return []string{HostRunner}
+	}
+	return slices.Clone(r.Allowed)
+}
+
+// DefaultOrHost returns the default runner, or HostRunner if none is stored.
+func (r IdeaRunners) DefaultOrHost() string { return RunnerOrHost(r.Default) }
 
 // PrunedAgent is an agent the user pruned: its ID and task.
 type PrunedAgent struct {
@@ -88,6 +127,9 @@ func (c LinkChange) joins(a, b string) bool {
 // Kind is empty for a normal memo, which is for the user, and KindHandover or
 // KindNotes for an agent memo: agents' working notes, shown as a compact card
 // that only has a header. Agent memos have no status, questions or inputs.
+//
+// Runner is the runner of the agent that wrote the memo; empty means
+// HostRunner.
 type Memo struct {
 	ID             string    `json:"id"`
 	Version        int       `json:"version"`
@@ -97,6 +139,7 @@ type Memo struct {
 	Status         string    `json:"status,omitempty"`
 	Questions      string    `json:"questions,omitempty"`
 	Kind           string    `json:"kind,omitempty"`
+	Runner         string    `json:"runner,omitempty"`
 	Links          []Link    `json:"links,omitempty"`
 	Inputs         []Input   `json:"inputs,omitempty"`
 	Created        time.Time `json:"created"`
@@ -190,13 +233,15 @@ type Size struct{ W, H int }
 // Input is a user message on a memo or an idea. Text is Markdown. Target is
 // what it is about within the memo, for example a list item; empty for the
 // whole memo. Version is the memo's version once the input was added; 0 on
-// the idea's inputs and on inputs added before the field existed.
+// the idea's inputs and on inputs added before the field existed. Runner is
+// the runner the user chose for the message; empty means HostRunner.
 type Input struct {
 	ID      string    `json:"id"`
 	Target  string    `json:"target,omitempty"`
 	Text    string    `json:"text"`
 	Time    time.Time `json:"time"`
 	Version int       `json:"version,omitempty"`
+	Runner  string    `json:"runner,omitempty"`
 }
 
 // Agent roles.
@@ -258,11 +303,13 @@ type MemoChange struct {
 // what the agent still has to do, so that it outlives the app. Tools are the built-in tools a
 // subagent was given when it was spawned: empty if it got none, nil if they
 // are unknown because the record was stored before Tools existed. A control
-// agent has none, and Tools is nil.
+// agent has none, and Tools is nil. Runner is the runner the agent runs on,
+// which it keeps; empty means HostRunner, where control agents always run.
 type AgentRecord struct {
 	ID        string       `json:"id"`
 	IdeaID    string       `json:"idea_id"`
 	Role      string       `json:"role"`
+	Runner    string       `json:"runner,omitempty"`
 	SessionID string       `json:"session_id,omitempty"`
 	Task      string       `json:"task"`
 	Status    string       `json:"status"`

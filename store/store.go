@@ -414,6 +414,46 @@ func (s *Store) SetControlHandover(ideaID, memoID string) error {
 	return writeJSON(s.ideaFile(ideaID), idea)
 }
 
+// SetIdeaRunners stores the runners an idea allows and its default runner,
+// as given: checking them is up to the caller. It reports whether they
+// changed.
+func (s *Store) SetIdeaRunners(ideaID string, r IdeaRunners) (bool, error) {
+	return s.changeIdea(ideaID, func(idea *Idea) bool {
+		if slices.Equal(idea.Runners.Allowed, r.Allowed) && idea.Runners.Default == r.Default {
+			return false
+		}
+		idea.Runners = IdeaRunners{Allowed: slices.Clone(r.Allowed), Default: r.Default}
+		return true
+	})
+}
+
+// SetIdeaInstructions stores the user's instructions for an idea's control
+// agent. It reports whether they changed.
+func (s *Store) SetIdeaInstructions(ideaID, instructions string) (bool, error) {
+	return s.changeIdea(ideaID, func(idea *Idea) bool {
+		if idea.Instructions == instructions {
+			return false
+		}
+		idea.Instructions = instructions
+		return true
+	})
+}
+
+// changeIdea applies change to the stored idea and writes it back if change
+// reports that it changed anything. It reports what change did.
+func (s *Store) changeIdea(ideaID string, change func(*Idea) bool) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idea, err := s.idea(ideaID)
+	if err != nil {
+		return false, err
+	}
+	if !change(&idea) {
+		return false, nil
+	}
+	return true, writeJSON(s.ideaFile(ideaID), idea)
+}
+
 // Layout returns the positions and sizes of an idea's memos. A memo without a
 // stored position is missing from it.
 func (s *Store) Layout(ideaID string) (Layout, error) {
