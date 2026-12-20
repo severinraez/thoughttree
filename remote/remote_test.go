@@ -26,6 +26,11 @@ import (
 // The runner runs a fake claude: the test binary itself, re-executed as
 // fakeclaude.Main.
 func TestMain(m *testing.M) {
+	// The fake connect of executor_test.go runs the test binary as
+	// "thoughttree runner".
+	if os.Getenv(testRunnerEnv) != "" && len(os.Args) > 1 && os.Args[1] == "runner" {
+		os.Exit(testRunner())
+	}
 	if mode := os.Getenv(fakeclaude.ModeEnv); mode != "" {
 		os.Exit(fakeclaude.Main(mode))
 	}
