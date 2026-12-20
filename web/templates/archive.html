@@ -20,14 +20,12 @@
 {{end}}
 
 {{/* archive-toggle: the button in the header that shows or hides the
-     sidebar, with the number of archived memos; live.ts marks it pressed
-     while the sidebar is open. Data: archiveView. */}}
+     sidebar; live.ts marks it pressed while the sidebar is open. */}}
 {{define "archive-toggle"}}
-<div id="archive-toggle" data-live class="shrink-0">
+<div id="archive-toggle" class="shrink-0">
   <button type="button" data-sidebar-toggle="archive" aria-controls="archive" title="Archived memos"
-          class="flex cursor-pointer items-center gap-1.5 rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
+          class="cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
     Archive
-    {{with len .Rows}}<span class="rounded-full bg-stone-100 px-1.5 text-xs tabular-nums text-stone-500">{{.}}</span>{{end}}
   </button>
 </div>
 {{end}}

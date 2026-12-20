@@ -372,8 +372,7 @@ func renderMarkdown(src string) template.HTML {
 type navData struct {
 	Ideas   []store.Idea
 	Current string       // ID of the idea shown, "new" on the new-idea page
-	Updates *updatesView // on an idea's page, for the button of the updates sidebar
-	Archive *archiveView // on an idea's page, for the button of the archive sidebar
+	Updates *updatesView // on an idea's page, for the buttons of the updates and archive sidebars
 }
 
 var funcs = template.FuncMap{
@@ -385,7 +384,7 @@ var funcs = template.FuncMap{
 	"sessionIn": func(a agentView, ideaID string) sessionHead { return sessionHead{Agent: a, IdeaID: ideaID} },
 	"nav":       func(ideas []store.Idea, current string) navData { return navData{Ideas: ideas, Current: current} },
 	"navIdea": func(p ideaPage) navData {
-		return navData{Ideas: p.Ideas, Current: p.Idea.ID, Updates: &p.Updates, Archive: &p.Archive}
+		return navData{Ideas: p.Ideas, Current: p.Idea.ID, Updates: &p.Updates}
 	},
 	"tokens": formatTokens,
 	"rate":   formatRate,

@@ -47,7 +47,7 @@ func TestPageShowsArchive(t *testing.T) {
 	body := get(t, Handler(b), "/ideas/i1").Body.String()
 	for _, want := range []string{
 		`id="archive-list" data-live`,
-		`id="archive-toggle" data-live`,
+		`id="archive-toggle"`,
 		`data-sidebar-toggle="archive"`,
 		`data-sidebar-toggle="updates"`,
 		`data-unarchive="/ideas/i1/memos/m4/unarchive" data-restore="m4"`,
