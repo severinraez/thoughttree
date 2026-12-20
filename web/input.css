@@ -510,3 +510,19 @@ a.memo-ref:hover {
   opacity: 0.6;
   text-decoration: line-through;
 }
+
+/* Highlighted code (highlight.go), on the dark background that the prose
+   styles give code blocks. */
+.hl-k { color: var(--color-violet-300); }
+.hl-y { color: var(--color-sky-300); }
+.hl-f { color: var(--color-blue-300); }
+.hl-b { color: var(--color-cyan-300); }
+.hl-s { color: var(--color-lime-300); }
+.hl-n { color: var(--color-orange-300); }
+.hl-c { color: var(--color-stone-400); font-style: italic; }
+.hl-p { color: var(--color-pink-300); }
+.hl-t { color: var(--color-rose-300); }
+.hl-a { color: var(--color-amber-200); }
+.hl-i { color: var(--color-green-300); }
+.hl-d { color: var(--color-red-300); }
+.hl-h { color: var(--color-stone-50); font-weight: 600; }

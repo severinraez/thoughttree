@@ -361,15 +361,16 @@ var (
 	markdown = goldmark.New(
 		goldmark.WithExtensions(extension.GFM),
 		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(refTransformer{}, 1000))),
-		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(refRenderer{}, 1000))),
+		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(refRenderer{}, 1000), util.Prioritized(codeRenderer{}, 100))),
 	)
 	// sanitizer is safe for concurrent use once set up.
 	sanitizer = newSanitizer()
 )
 
 // newSanitizer returns the policy for rendered Markdown: what users may write
-// on the web, the chips of memo references, and the language of a code block,
-// which says which code blocks diagram.ts shows as diagrams.
+// on the web, the chips of memo references, the language of a code block,
+// which says which code blocks diagram.ts shows as diagrams, and the tokens
+// of highlighted code (highlight.go).
 func newSanitizer() *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
 	// The chips of memo references (memoref.go).
@@ -377,6 +378,7 @@ func newSanitizer() *bluemonday.Policy {
 	p.AllowAttrs("data-jump", "data-archived-ref").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("a")
 	p.AllowAttrs("title").OnElements("a") // a memo's title, which may have any character
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^language-[\w+#.-]+$`)).OnElements("code")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^hl-[a-z]$`)).OnElements("span")
 	return p
 }
 
