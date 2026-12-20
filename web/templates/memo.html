@@ -107,21 +107,22 @@
   {{end}}
 
   {{if .Links}}
-    <div class="memo-text sticky left-0 flex flex-wrap gap-1 px-4 pb-2.5">
+    {{/* The link chips look like memo references in the text (memoref.go,
+         .memo-ref in input.css): the ID, then the start of the title. */}}
+    <div class="memo-text sticky left-0 flex flex-wrap gap-1 px-4 pb-2.5 text-sm">
       {{range .Links}}
         {{if .Archived}}
           {{/* A link to an archived memo: live.ts posts it, and the update
                draws the memo back on the canvas and shows it. */}}
-          <button type="button" data-unarchive="/ideas/{{$.IdeaID}}/memos/{{.ID}}/unarchive" data-restore="{{.ID}}" title="Archived. Click to restore it to the canvas." class="flex cursor-pointer items-center gap-1 rounded-full border border-dashed border-stone-300 px-2 py-0.5 text-xs text-stone-400 italic hover:border-stone-400 hover:bg-stone-50 hover:text-stone-600 focus-visible:outline-2 focus-visible:outline-emerald-500">
-            <svg viewBox="0 0 16 16" class="size-3 shrink-0 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12v3H2zM3 6v7h10V6M6.5 9h3"/></svg>
-            <span class="sr-only">Archived memo, click to restore:</span>{{.Title}}
+          <button type="button" data-unarchive="/ideas/{{$.IdeaID}}/memos/{{.ID}}/unarchive" data-restore="{{.ID}}" title="{{.Title}} (archived). Click to restore it to the canvas." class="memo-ref memo-ref-archived cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-500">
+            <span class="sr-only">Archived memo, click to restore:</span><code>{{.ID}}</code>{{shortTitle .Title}}
           </button>
         {{else}}
           {{/* live.ts posts the button, and marks the link on the canvas
                while the chip is hovered. */}}
-          <span data-chip="{{.ID}}" class="group/chip flex items-center rounded-full bg-stone-100 text-xs text-stone-600 hover:bg-stone-200">
-            <a href="#{{.ID}}" class="py-0.5 pl-2 pr-2 group-hover/chip:pr-0.5 group-focus-within/chip:pr-0.5 pointer-coarse:pr-0.5">→ {{.Title}}</a>
-            <button type="button" data-unlink-to="{{.ID}}" title="Unlink" class="mr-0.5 hidden cursor-pointer rounded-full p-0.5 text-stone-500 group-hover/chip:block group-focus-within/chip:block pointer-coarse:block hover:bg-rose-600 hover:text-white focus-visible:block focus-visible:outline-2 focus-visible:outline-emerald-500">
+          <span data-chip="{{.ID}}" class="memo-ref memo-link group/chip">
+            <a href="#{{.ID}}" title="{{.Title}}" class="focus-visible:outline-2 focus-visible:outline-emerald-500"><code>{{.ID}}</code>{{shortTitle .Title}}</a>
+            <button type="button" data-unlink-to="{{.ID}}" title="Unlink" class="ml-0.5 hidden shrink-0 cursor-pointer rounded-full p-0.5 text-stone-500 group-hover/chip:block group-focus-within/chip:block pointer-coarse:block hover:bg-rose-600 hover:text-white focus-visible:block focus-visible:outline-2 focus-visible:outline-emerald-500">
               <span class="sr-only">Unlink “{{.Title}}”</span>
               <svg viewBox="0 0 16 16" class="size-2.5 fill-none stroke-current stroke-2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
             </button>
@@ -250,8 +251,8 @@
   <div id="body-{{.ID}}" data-live data-scroll class="hidden min-h-0 flex-1 overflow-auto bg-white group-data-maximised/memo:block">
     <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 py-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">{{.Content}}</div>
     {{if .Links}}
-      <div class="memo-text sticky left-0 flex flex-wrap gap-1 px-4 pb-2.5">
-        {{range .Links}}{{if not .Archived}}<a href="#{{.ID}}" data-jump="{{.ID}}" class="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600 hover:bg-stone-200">→ {{.Title}}</a>{{end}}{{end}}
+      <div class="memo-text sticky left-0 flex flex-wrap gap-1 px-4 pb-2.5 text-sm">
+        {{range .Links}}{{if not .Archived}}<a href="#{{.ID}}" data-jump="{{.ID}}" title="{{.Title}}" class="memo-ref"><code>{{.ID}}</code>{{shortTitle .Title}}</a>{{end}}{{end}}
       </div>
     {{end}}
   </div>

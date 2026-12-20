@@ -248,11 +248,10 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 	}
 
 	byID := make(map[string]store.Memo, len(memos))
-	refs := make(memoRefs, len(memos))
 	for _, m := range memos {
 		byID[m.ID] = m
-		refs[m.ID] = memoRef{ID: m.ID, Title: m.DisplayTitle(), Archived: m.Archived()}
 	}
+	refs := refsOf(memos)
 	ref := func(id string) *memoRef {
 		m, ok := byID[id]
 		if !ok {
@@ -492,8 +491,9 @@ var funcs = template.FuncMap{
 	"navIdea": func(p ideaPage) navData {
 		return navData{Ideas: p.Ideas, Current: p.Idea.ID, Updates: &p.Updates}
 	},
-	"tokens": formatTokens,
-	"rate":   formatRate,
+	"shortTitle": shortTitle, // for link chips, like memo references (memoref.go)
+	"tokens":     formatTokens,
+	"rate":       formatRate,
 
 	// The instance's label (see WithLabel); Handler replaces this one.
 	"label": func() string { return "" },
