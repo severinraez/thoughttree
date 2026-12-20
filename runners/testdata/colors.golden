@@ -1,0 +1,24 @@
+# file order
+host sky bg-sky-500 bg-sky-200 text-sky-900 text-sky-700 stroke-sky-500
+a violet bg-violet-500 bg-violet-200 text-violet-900 text-violet-700 stroke-violet-500
+b pink bg-pink-500 bg-pink-200 text-pink-900 text-pink-700 stroke-pink-500
+c lime bg-lime-600 bg-lime-200 text-lime-900 text-lime-700 stroke-lime-600
+d indigo bg-indigo-500 bg-indigo-200 text-indigo-900 text-indigo-700 stroke-indigo-500
+e orange bg-orange-500 bg-orange-200 text-orange-900 text-orange-700 stroke-orange-500
+f teal bg-teal-500 bg-teal-200 text-teal-900 text-teal-700 stroke-teal-500
+g violet bg-violet-500 bg-violet-200 text-violet-900 text-violet-700 stroke-violet-500
+h pink bg-pink-500 bg-pink-200 text-pink-900 text-pink-700 stroke-pink-500
+
+# explicit colours are skipped
+host sky bg-sky-500 bg-sky-200 text-sky-900 text-sky-700 stroke-sky-500
+a pink bg-pink-500 bg-pink-200 text-pink-900 text-pink-700 stroke-pink-500
+b violet bg-violet-500 bg-violet-200 text-violet-900 text-violet-700 stroke-violet-500
+c lime bg-lime-600 bg-lime-200 text-lime-900 text-lime-700 stroke-lime-600
+d red bg-red-500 bg-red-200 text-red-900 text-red-700 stroke-red-500
+e indigo bg-indigo-500 bg-indigo-200 text-indigo-900 text-indigo-700 stroke-indigo-500
+
+# spec example
+host sky bg-sky-500 bg-sky-200 text-sky-900 text-sky-700 stroke-sky-500
+devvm pink bg-pink-500 bg-pink-200 text-pink-900 text-pink-700 stroke-pink-500
+otherproj-vm violet bg-violet-500 bg-violet-200 text-violet-900 text-violet-700 stroke-violet-500
+

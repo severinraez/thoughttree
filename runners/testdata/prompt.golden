@@ -1,0 +1,29 @@
+# devvm default
+**Runners.** Every subagent runs on a runner; pass `runner` to `spawn_agent`, otherwise `devvm` is used.
+- `devvm` (default): Ubuntu VM with the code under /home/srz/dev/melt, devcontainers, full network. For: editing code, builds, tests, git, test apps.
+- `host`: the user's machine, in its sandbox. For: web research, reading docs and code.
+
+# host default, all three
+**Runners.** Every subagent runs on a runner; pass `runner` to `spawn_agent`, otherwise `host` is used.
+- `host` (default): the user's machine, in its sandbox. For: web research, reading docs and code.
+- `devvm`: Ubuntu VM with the code under /home/srz/dev/melt, devcontainers, full network. For: editing code, builds, tests, git, test apps.
+- `otherproj-vm`
+
+# only host
+**Runners.** Every subagent runs on a runner; pass `runner` to `spawn_agent`, otherwise `host` is used.
+- `host` (default): the user's machine, in its sandbox. For: web research, reading docs and code.
+
+# not configured left out
+**Runners.** Every subagent runs on a runner; pass `runner` to `spawn_agent`, otherwise `host` is used.
+- `host` (default): the user's machine, in its sandbox. For: web research, reading docs and code.
+
+# none configured
+
+# default not configured
+**Runners.** Every subagent runs on a runner; pass `runner` to `spawn_agent`.
+- `host`: the user's machine, in its sandbox. For: web research, reading docs and code.
+- `devvm`: Ubuntu VM with the code under /home/srz/dev/melt, devcontainers, full network. For: editing code, builds, tests, git, test apps.
+
+# no runners.json
+**Runners.** Every subagent runs on a runner; pass `runner` to `spawn_agent`, otherwise `host` is used.
+- `host` (default): the user's machine, in its sandbox.
