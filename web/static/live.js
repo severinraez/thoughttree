@@ -322,6 +322,31 @@ const zoom = (() => {
         view.toggleAttribute("data-panning", false);
     });
 })();
+// Pressing a memo anywhere, or moving the focus into it, brings it to the front
+// of the others, which keep their order. The order is the memos' z-index; it
+// lasts as long as the page and is set again after each refresh, which takes
+// over the memos' style from the server.
+(() => {
+    const order = []; // IDs of the memos brought to the front, the frontmost last
+    function apply() {
+        const memos = order.map((id) => document.getElementById(id));
+        order.splice(0, order.length, ...order.filter((_, i) => memos[i])); // forget archived memos
+        memos.filter((memo) => memo !== null).forEach((memo, i) => (memo.style.zIndex = String(i + 1)));
+    }
+    function raise(target) {
+        const memo = target instanceof Element ? target.closest("[data-memo]") : null;
+        if (!memo || (order.at(-1) === memo.id && memo.style.zIndex))
+            return;
+        const i = order.indexOf(memo.id);
+        if (i >= 0)
+            order.splice(i, 1);
+        order.push(memo.id);
+        apply();
+    }
+    document.addEventListener("pointerdown", (e) => raise(e.target));
+    document.addEventListener("focusin", (e) => raise(e.target));
+    document.addEventListener("live:refreshed", apply);
+})();
 // dragged reports whether the last press on the page became a drag of a memo.
 // The browser sends a click after one too.
 let dragged = false;
