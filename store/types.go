@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -129,7 +128,7 @@ const HandoverPrefix = "Handover: "
 // DisplayTitle is the memo's title as the user and the agents see it: a
 // handover memo's starts with HandoverPrefix.
 func (m Memo) DisplayTitle() string {
-	if m.Kind == KindHandover && !strings.HasPrefix(m.Title, HandoverPrefix) {
+	if m.Kind == KindHandover {
 		return HandoverPrefix + m.Title
 	}
 	return m.Title

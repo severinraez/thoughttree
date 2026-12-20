@@ -60,11 +60,6 @@ func TestSubagentHandoverOnRequest(t *testing.T) {
 	if m.Title != "Doors" || m.DisplayTitle() != "Handover: Doors" || len(m.LinkIDs(false)) != 1 || m.LinkIDs(false)[0] != task.ID {
 		t.Errorf("handover memo = %+v", m)
 	}
-	// A title the agent sets keeps the prefix out of the store.
-	retitle := "Handover: Doors and windows"
-	if got, err := w.a.EditMemo(sc, m.ID, &retitle, nil, MemoReport{}); err != nil || got.Title != "Doors and windows" || got.DisplayTitle() != retitle {
-		t.Errorf("retitled handover memo = %+v, %v", got, err)
-	}
 	if _, err := w.a.EditMemo(sc, m.ID, nil, []Replacement{{Old: "## Goal\n", New: "## Goal\n\nList the windows.\n"}}, MemoReport{}); err != nil {
 		t.Fatal(err)
 	}

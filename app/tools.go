@@ -299,15 +299,10 @@ func setTitle(m *store.Memo, title *string) error {
 	if title == nil {
 		return nil
 	}
-	t := *title
-	if m.Kind == store.KindHandover {
-		// The app shows the prefix from the kind; don't store it twice.
-		t = strings.TrimPrefix(t, store.HandoverPrefix)
-	}
-	if strings.TrimSpace(t) == "" {
+	if strings.TrimSpace(*title) == "" {
 		return errors.New("title is empty")
 	}
-	m.Title = t
+	m.Title = *title
 	return nil
 }
 
