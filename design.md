@@ -112,7 +112,7 @@ Memos changed:
 - A subagent can only write during a turn; after a cancel its calls are refused.
 - If the user leaves a suspended subagent stopped, the list is in the message that says so.
 - A reset of the agents drops the list: nobody is told.
-- The user sees no marker for who changed a memo; changed memos are marked unread as before.
+- Changed memos are marked unread as before. Who changed a memo, with the status the subagent reported, is in the memo activity log, which the updates sidebar and the agent's tooltip show (see Memo activity).
 
 ## Web UI
 
@@ -242,6 +242,7 @@ Decisions made for the first version. Where they differ from the sections above,
 <ideas>/<idea-id>/idea.json
 <ideas>/<idea-id>/layout.json
 <ideas>/<idea-id>/unread.json
+<ideas>/<idea-id>/activity.jsonl
 <ideas>/<idea-id>/memos/<memo-id>.json
 <ideas>/<idea-id>/images/<image-id>.<png|jpeg|gif|webp>
 <ideas>/<idea-id>/agents/<agent-id>.json
@@ -283,6 +284,8 @@ func (s *Store) Agents(ideaID string) ([]AgentRecord, error)          // oldest 
 func (s *Store) Agent(ideaID, agentID string) (AgentRecord, error)
 func (s *Store) SaveAgent(rec AgentRecord) (AgentRecord, error)       // sets ID and Created if empty, Updated always; returns the saved record
 func (s *Store) AppendTranscript(ideaID, agentID string, e TranscriptEntry) error
+func (s *Store) AppendActivity(ideaID string, a Activity) error       // sets Time if empty
+func (s *Store) Activities(ideaID string) ([]Activity, error)         // oldest first; none before the file existed
 func (s *Store) Transcript(ideaID, agentID string, offset int64) (entries []TranscriptEntry, next int64, err error)
 func (s *Store) SetResetting(ideaID string, on bool) error            // Idea.Resetting
 func (s *Store) ArchiveAgents(ideaID string) (dir string, err error) // moves agents/ and transcripts/ to dropped/<time>/
@@ -359,6 +362,17 @@ A memo that an agent created, or whose title or text it changed, has a violet bo
 - The marks are stored per idea in `unread.json`, apart from the memos, because seeing a memo must not change its version. Memos from before there was this file count as seen.
 - A mark holds the memo's version after the change. The page sends the version it shows with the click, so a change that was not on the page yet stays unread.
 - `live.ts` removes the mark at once and leaves the memo exactly as the server will send it. Otherwise the refresh that follows would replace its header and undo what the click did there, such as selecting a word.
+
+### Memo activity
+
+Every change an agent makes to a memo is recorded, so that the user can see what happened lately and who did it.
+
+- `app` appends a `store.Activity` to the idea's `activity.jsonl` where it marks a memo unread: when an agent creates a memo, when it changes a memo's title or text (not for links or updates that change nothing), and when the control agent archives one (`archive_memos`). Each holds the time, memo, version after the change, kind (`created`, `updated`, `archived`), the agent's ID and role, and a subagent's reported status and `questions_for_user`. The user's own archiving is not recorded. A failure to append is only logged, like a failure to mark a memo unread.
+- The log is one JSON object per line and only grows; a line cut short by a crash is skipped, as in transcripts. A reset of the agents keeps it. There is no migration: an idea from before has an empty log, and nothing is reconstructed.
+- **Updates sidebar** (`web/templates/updates.html`): the Updates button with the canvas tools shows or hides it; a violet dot on the button says that memos on the canvas are unread. Whether it is open is kept in `localStorage` for each idea, as the zoom is. It is 320 pixels wide right of the canvas, which gets narrower; below Tailwind's `lg` width it lies over the canvas instead. Only its list is `data-live`. It shows the latest 100 rows, the latest first. Activities by the same agent on the same memo that follow each other make one row ("created, updated 3×"), with the latest time and the latest reported status ("waiting for you", "questions" in amber). The latest row of an unread memo has a violet dot. Archived memos are struck through.
+- A row's title shows the memo (see below); its agent chip opens the agent's tooltip, pinned, above its circle in the session bar. An agent whose record went with a reset has a dashed chip, "Former agent", that does nothing.
+- **Agent tooltip:** its head lists, folded into one line ("Memos: changed 2 · read 3"), the memos the agent changed (from the log, one row per memo) and those it read but did not change, the latest first. Read means a `get_memo` call in its transcript; lists from `get_idea` and `search_memos` do not count, or every agent would have read every memo. The memo the agent was spawned for is named in the head already and not listed again as read. The transcript stream collects the reads from the entries it sends anyway and sends the head again when there are new ones; a client that reconnects with `Last-Event-ID` has the transcript before that offset read for them once. `live.ts` keeps the list open or closed when the head is replaced.
+- **Showing a memo:** links marked `data-jump` (in the sidebar, the tooltip, and the memo an agent concerns in its tooltip's head) scroll the canvas until the memo is in the middle of the view, or its top if it is higher, bring it to the front and let it flash (`data-flash`, an outline, as box shadows are taken by the ring). A maximised memo is shrunk first. It does not zoom and does not mark the memo as seen: that still takes a click on the memo. A click with a modifier key is left to the browser, which follows the `#id` link.
 
 ### Content
 
@@ -451,7 +465,7 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 
 `app` publishes an event per idea whenever a memo, its position or size, whether it was seen, an input or an agent record changes. `web` serves them as server-sent events at `GET /ideas/{id}/events`; `live.ts` fetches the page again and takes over what changed:
 
-- Elements marked `data-live` (the link lines, the head and body of each memo card, the banner about suspended agents, the circles, graph and rings of the session bar, the buttons on the canvas) are replaced as a whole if they differ. They keep their scroll position, also that of elements marked `data-scroll` in them, and images that are already loaded.
+- Elements marked `data-live` (the link lines, the head and body of each memo card, the banner about suspended agents, the circles, graph and rings of the session bar, the buttons on the canvas, the list of the updates sidebar) are replaced as a whole if they differ. They keep their scroll position, also that of elements marked `data-scroll` in them, and images that are already loaded.
 - Memo cards, marked `data-memo`, are matched by the memo's ID. An existing card gets its new position, size and border, and stays maximised if it was; new cards are added, and cards of memos that are gone are removed.
 - The composers are never replaced, so drafts, the cursor, the focus and undo survive. Anything that holds a composer must not be `data-live`.
 - While a memo is dragged or resized, updates wait.
@@ -460,7 +474,7 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 
 ### Sessions and transcripts
 
-A bar at the bottom shows the idea's agents as circles: the current control agent, then the running agents, then the others, each group with the latest change first. A running agent's circle is solid and pulses. Around each circle, an arc shows the agent's context budget, filled as far as it is used; from 80% on it is amber. The budget is the context size at which the control agent is replaced (`-rotate-at`) or a subagent's conversation is compacted (400k). Pointing at a circle opens a tooltip with the agent's transcript, which follows along while the agent works; a click pins it. Prompts, tool inputs and tool results are collapsed, never cut. Where a control agent passed user inputs on by ID, its transcript shows each input below the call, shortened to its first line (about 80 characters); pointing at it shows all of it. The call's input shown when expanded leaves the IDs out. The bar also has the field to write to the idea.
+A bar at the bottom shows the idea's agents as circles: the current control agent, then the running agents, then the others, each group with the latest change first. A running agent's circle is solid and pulses. Around each circle, an arc shows the agent's context budget, filled as far as it is used; from 80% on it is amber. The budget is the context size at which the control agent is replaced (`-rotate-at`) or a subagent's conversation is compacted (400k). Pointing at a circle opens a tooltip with the agent's transcript, which follows along while the agent works; a click pins it. Its head lists the memos the agent changed and read (see Memo activity). Prompts, tool inputs and tool results are collapsed, never cut. Where a control agent passed user inputs on by ID, its transcript shows each input below the call, shortened to its first line (about 80 characters); pointing at it shows all of it. The call's input shown when expanded leaves the IDs out. The bar also has the field to write to the idea.
 
 - Next to the input field, two rings show the account's 5-hour and weekly usage limits: amber from 80% on, red when used up. Pointing at them shows when they reset, how much of their time has passed, and the weekly limits of single models. `app` reads the limits (`agents.ReadLimits`) when a page starts listening for changes and then every minute, but not while no page is open. If that fails, the last reading stays for 10 minutes, then the rings disappear.
 - Before the rings, a small graph shows how many output tokens all agents of the idea together produce per minute: a bar for each of the last 60 minutes of the clock, the running one lighter, and as a number the last 60 seconds. Pointing at it shows it larger, with the value of each minute, the busiest one and the sum. In a narrow window the bar shows only the number.
@@ -483,6 +497,7 @@ type Backend interface {
 	Memos(ideaID string) ([]store.Memo, error)
 	Layout(ideaID string) (store.Layout, error)
 	Unread(ideaID string) (store.Unread, error)              // the agents' changes the user has not seen
+	Activities(ideaID string) ([]store.Activity, error)      // what agents did to memos, the oldest first
 	Agents(ideaID string) ([]store.AgentRecord, error)
 	ContextBudget(role string) int                            // in tokens
 	Limits() agents.Limits                                    // of the user's account; empty if there are none

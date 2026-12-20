@@ -73,6 +73,26 @@
   cursor: nwse-resize;
 }
 
+/* A memo shown from the updates sidebar or an agent's tooltip (live.ts sets
+   data-flash) flashes, so that the eye finds it. An outline, because the
+   memo's ring and shadow are box shadows. */
+@keyframes memo-flash {
+  50% {
+    outline-color: var(--color-emerald-400);
+  }
+}
+.memo-pos[data-flash] {
+  outline: 4px solid transparent;
+  outline-offset: 3px;
+  animation: memo-flash 0.7s ease-in-out 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .memo-pos[data-flash] {
+    animation: none;
+    outline-color: var(--color-emerald-400);
+  }
+}
+
 /* A maximised memo (live.ts sets data-maximised) covers the canvas but for
    a margin, at 100% whatever the zoom. What is behind it cannot be used, also
    not with the Tab key. */

@@ -118,6 +118,7 @@ const live = (() => {
     "data-cols-flow",
     "data-has-toc",
     "data-toc-open",
+    "data-flash",
   ];
   function copyAttributes(el: Element, next: Element): void {
     for (const name of el.getAttributeNames()) {
@@ -350,6 +351,7 @@ const zoom = (() => {
   }
 
   document.addEventListener("pointerdown", (e) => raise(e.target));
+  document.addEventListener("memo:raise", (e) => raise(e.target));
   document.addEventListener("focusin", (e) => raise(e.target));
   document.addEventListener("live:refreshed", apply);
 })();
@@ -638,7 +640,7 @@ document.addEventListener("click", async (e) => {
     // A link to another memo, which is behind this one: maximise that one instead, and
     // have the canvas show it once it is shrunk.
     const open = maximised();
-    const link = e.target.closest<HTMLAnchorElement>('a[href^="#"]');
+    const link = e.target.closest<HTMLAnchorElement>('a[href^="#"]:not([data-jump])');
     if (!open || !link || typing(e) || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const next = document.getElementById(link.hash.slice(1));
     if (!next?.matches("[data-move]") || next === open) return;
@@ -966,7 +968,11 @@ document.addEventListener("click", async (e) => {
     shown = circle.id;
     stream = new EventSource(circle.dataset.session ?? "");
     stream.addEventListener("head", (e: MessageEvent<string>) => {
+      // The list of the agent's memos stays open or closed.
+      const open = head!.querySelector<HTMLDetailsElement>("[data-tip-memos]")?.open ?? false;
       head!.innerHTML = e.data;
+      const memos = head!.querySelector<HTMLDetailsElement>("[data-tip-memos]");
+      if (memos) memos.open = open;
       tip!.hidden = false;
       place();
     });
@@ -1039,6 +1045,17 @@ document.addEventListener("click", async (e) => {
     if (!pinned && shown) hiding ??= window.setTimeout(hide, 250);
   });
   document.addEventListener("click", (e) => {
+    // An agent named in the updates sidebar: show its transcript, pinned,
+    // above its circle.
+    const chip = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-open-session]") : null;
+    const named = chip ? document.getElementById(chip.dataset.openSession ?? "") : null;
+    if (named?.matches("[data-session]")) {
+      named.scrollIntoView({ block: "nearest", inline: "nearest" });
+      show(named);
+      pin(true);
+      place();
+      return;
+    }
     const circle = circleAt(e.target);
     if (circle) {
       const unpin = pinned && shown === circle.id;
@@ -1068,4 +1085,73 @@ document.addEventListener("click", async (e) => {
     if (shown && !document.getElementById(shown)) hide();
     place();
   });
+})();
+
+// Showing a memo from a link marked data-jump, in the updates sidebar or in an
+// agent's tooltip: the canvas scrolls until the memo is in the middle of the
+// view (its top, if it is higher than the view), brings it to the front and
+// lets it flash. A maximised memo is shrunk first. A click with a modifier key
+// is left to the browser.
+(() => {
+  const view = document.querySelector<HTMLElement>("main");
+  let flashing: number | undefined;
+
+  document.addEventListener("click", (e) => {
+    const link = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-jump]") : null;
+    if (!link || !view || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const memo = document.getElementById(link.dataset.jump ?? "");
+    if (!memo?.matches("[data-memo]")) return;
+    e.preventDefault();
+    const open = document.querySelector("[data-maximised]");
+    if (open && open !== memo) open.toggleAttribute("data-maximised", false);
+    const box = view.getBoundingClientRect();
+    const at = memo.getBoundingClientRect();
+    const margin = 24;
+    const dx = at.left + at.width / 2 - (box.left + box.width / 2);
+    const dy = at.height + 2 * margin > box.height ? at.top - box.top - margin : at.top + at.height / 2 - (box.top + box.height / 2);
+    view.scrollBy({ left: dx, top: dy, behavior: "smooth" });
+    memo.dispatchEvent(new Event("memo:raise", { bubbles: true }));
+    for (const other of document.querySelectorAll("[data-flash]")) other.removeAttribute("data-flash");
+    void memo.offsetWidth; // start the animation again if it was running
+    memo.toggleAttribute("data-flash", true);
+    clearTimeout(flashing);
+    flashing = window.setTimeout(() => memo.removeAttribute("data-flash"), 1600);
+  });
+})();
+
+// The updates sidebar, shown or hidden with the Updates button on the canvas
+// or the button in the sidebar. The choice is kept in the browser, for each
+// idea. The button is replaced when the page updates, so it is marked again
+// then.
+(() => {
+  const sidebar = document.getElementById("updates");
+  if (!sidebar) return;
+  const key = `updates:${location.pathname}`;
+  let open = false;
+  try {
+    open = localStorage.getItem(key) !== null;
+  } catch {
+    // Storage is off.
+  }
+
+  function show(): void {
+    sidebar!.hidden = !open;
+    for (const button of document.querySelectorAll("#canvas-tools [data-updates-toggle]")) {
+      button.setAttribute("aria-pressed", String(open));
+    }
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!(e.target instanceof Element && e.target.closest("[data-updates-toggle]"))) return;
+    open = !open;
+    try {
+      if (open) localStorage.setItem(key, "");
+      else localStorage.removeItem(key);
+    } catch {
+      // Storage is off or full: the choice lasts until the page is left.
+    }
+    show();
+  });
+  document.addEventListener("live:refreshed", show);
+  show();
 })();

@@ -33,6 +33,7 @@ type ideaPage struct {
 	Limits       limitsView
 	Rate         rateView
 	Suspended    suspendedView
+	Updates      updatesView
 	Resetting    bool // the agents are being reset
 	ResetWaiting int  // agents the reset waits for
 	Width        int  // canvas size in pixels

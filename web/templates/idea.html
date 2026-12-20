@@ -6,8 +6,11 @@
   {{template "header" (nav .Ideas .Idea.ID)}}
   {{template "suspended" .Suspended}}
 
+  {{/* The canvas, and the sidebar of updates to its right, or over it in a
+       narrow window. */}}
+  <div class="relative flex min-h-0 flex-1">
   {{/* contain-layout: a maximised memo, which is fixed, fills this box. */}}
-  <div class="relative min-h-0 flex-1 contain-layout">
+  <div class="relative min-w-0 flex-1 contain-layout">
   <main class="h-full overflow-auto">
     <div id="canvas" {{if .Memos}}class="canvas" data-padding="{{.Padding}}" data-link-y="{{.LinkY}}" data-min-w="{{.MinWidth}}" data-min-h="{{.MinHeight}}" style="--canvas-w: {{.Width}}px; --canvas-h: {{.Height}}px; --card-h: {{.CardHeight}}px"{{else}}class="h-full"{{end}}>
       <div id="backdrop" data-live {{if not .Memos}}class="h-full"{{end}}>
@@ -36,6 +39,10 @@
     </div>
   </main>
   <div id="canvas-tools" data-live class="absolute right-5 bottom-5 z-20 flex items-center gap-2">
+    <button type="button" data-updates-toggle aria-controls="updates" title="Latest updates by the agents"
+            class="relative cursor-pointer rounded-md border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-600 shadow-sm hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:text-emerald-800">
+      Updates{{with .Updates.Unread}}<span title="{{.}} not seen yet" class="absolute -top-1 -right-1 size-2.5 rounded-full bg-violet-500 ring-2 ring-white"></span>{{end}}
+    </button>
     {{if .Memos}}
       {{/* live.ts handles these and fills in the level. */}}
       <div role="group" aria-label="Zoom" class="flex items-center rounded-md border border-stone-200 bg-white text-sm text-stone-600 shadow-sm">
@@ -49,6 +56,8 @@
       </form>
     {{end}}
   </div>
+  </div>
+  {{template "updates" .}}
   </div>
 
   {{template "sessions" .}}

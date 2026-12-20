@@ -1,0 +1,115 @@
+{{/* updates: the sidebar of the latest changes by agents. live.ts shows or
+     hides it (the user's choice, kept in the browser) and handles the rows:
+     data-jump shows the memo on the canvas, data-open-session the agent's
+     transcript. Only the list is live, so that the sidebar stays open or
+     closed across updates. Data: ideaPage. */}}
+{{define "updates"}}
+<aside id="updates" hidden aria-label="Latest updates"
+       class="absolute inset-y-0 right-0 z-30 flex w-80 max-w-[85vw] flex-col border-l border-stone-200 bg-white shadow-xl lg:static lg:shadow-none [&[hidden]]:hidden">
+  <div class="flex h-10 shrink-0 items-center justify-between border-b border-stone-200 pr-2 pl-4">
+    <h2 class="text-sm font-medium">Latest updates</h2>
+    <button type="button" data-updates-toggle aria-label="Hide the updates" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
+  </div>
+  <ol id="updates-list" data-live class="min-h-0 flex-1 divide-y divide-stone-100 overflow-y-auto overscroll-contain">
+    {{range .Updates.Rows}}<li>{{template "update-row" .}}</li>{{end}}
+    {{if not .Updates.Rows}}<li class="px-4 py-3 text-xs text-stone-400">No updates yet. Changes agents make to memos appear here.</li>{{end}}
+  </ol>
+</aside>
+{{end}}
+
+{{/* update-row: what an agent did to a memo, with a button to show the memo
+     and one to show the agent's transcript. Data: updateView. */}}
+{{define "update-row"}}
+<div class="px-4 py-2.5 text-xs">
+  <div class="flex items-start gap-2">
+    {{if .Memo.Archived}}
+      <span title="Archived" class="min-w-0 flex-1 truncate text-sm text-stone-400 line-through">{{.Memo.Title}}</span>
+    {{else}}
+      <a href="#{{.Memo.ID}}" data-jump="{{.Memo.ID}}" title="Show this memo" class="min-w-0 flex-1 truncate text-sm font-medium text-stone-800 hover:text-emerald-700">{{.Memo.Title}}</a>
+    {{end}}
+    {{if .Unread}}<span title="Not seen yet" class="mt-1.5 size-2 shrink-0 rounded-full bg-violet-500"></span>{{end}}
+  </div>
+  <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-stone-500">
+    <span>{{.Label}}</span>
+    <time title="{{.Time}}" class="text-stone-400">{{.When}}</time>
+    {{template "memo-status" .}}
+  </div>
+  <div class="mt-1.5">{{template "agent-chip" .Agent}}</div>
+</div>
+{{end}}
+
+{{/* agent-chip: the agent that made a change; a button that shows its
+     transcript if it still has a circle in the session bar. Data: agentChip. */}}
+{{define "agent-chip"}}
+{{if .Known}}
+<button type="button" data-open-session="session-{{.ID}}" title="Show this agent's transcript"
+        class="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 px-2 py-0.5 text-stone-600 hover:border-stone-300 hover:bg-stone-50 hover:text-stone-900">
+  {{template "agent-chip-inner" .}}
+</button>
+{{else}}
+<span title="Its transcript went with a reset of the agents" class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-dashed border-stone-200 px-2 py-0.5 text-stone-400">
+  {{template "agent-chip-inner" .}}
+</span>
+{{end}}
+{{end}}
+
+{{define "agent-chip-inner"}}
+{{if .Running}}<span title="Working" class="size-1.5 shrink-0 animate-pulse rounded-full bg-sky-500 motion-reduce:animate-none"></span>{{end}}
+{{if .Control}}<svg viewBox="0 0 20 20" class="size-3 shrink-0 fill-current" aria-hidden="true"><path d="M10 1l2.2 6.8L19 10l-6.8 2.2L10 19l-2.2-6.8L1 10l6.8-2.2z"/></svg>{{end}}
+<span class="truncate">{{.Label}}</span>
+{{end}}
+
+{{/* memo-status: what a subagent said about a memo it wrote. Data:
+     updateView. Each class list is written out in full so the Tailwind CLI
+     finds it. */}}
+{{define "memo-status"}}
+{{if eq .Status "answer"}}<span class="rounded-full bg-emerald-50 px-1.5 py-px font-medium text-emerald-700">answer</span>
+{{else if eq .Status "options"}}<span class="rounded-full bg-sky-50 px-1.5 py-px font-medium text-sky-700">options</span>
+{{else if eq .Status "built"}}<span class="rounded-full bg-indigo-50 px-1.5 py-px font-medium text-indigo-700">built</span>
+{{else if eq .Status "waiting for user"}}<span class="rounded-full bg-amber-100 px-1.5 py-px font-medium text-amber-800">waiting for you</span>
+{{end}}
+{{if .Questions}}<span title="The memo has questions for you" class="rounded-full bg-amber-100 px-1.5 py-px font-medium text-amber-800">questions</span>{{end}}
+{{end}}
+
+{{/* agent-memos: in an agent's tooltip, the memos it changed and those it
+     read, folded into one line. live.ts keeps it open or closed when the
+     head is replaced. Data: agentMemos. */}}
+{{define "agent-memos"}}
+{{if .Any}}
+<details data-tip-memos class="group/memos mt-2 text-xs">
+  <summary class="cursor-pointer text-stone-500 hover:text-stone-900">
+    Memos: {{with .Changed}}changed {{len .}}{{end}}{{if and .Changed .Read}} · {{end}}{{with .Read}}read {{len .}}{{end}}
+  </summary>
+  <div class="mt-1.5 max-h-48 space-y-2 overflow-y-auto overscroll-contain">
+    {{with .Changed}}
+      <ul class="space-y-1">
+        {{range .}}
+          <li class="flex items-center gap-2">
+            {{template "memo-jump" .Memo}}
+            {{if .Unread}}<span title="Not seen yet" class="size-2 shrink-0 rounded-full bg-violet-500"></span>{{end}}
+            <span class="shrink-0 text-stone-400">{{.Label}}</span>
+            {{template "memo-status" .}}
+          </li>
+        {{end}}
+      </ul>
+    {{end}}
+    {{with .Read}}
+      <div>
+        <p class="text-stone-400">Read</p>
+        <ul class="mt-0.5 space-y-1">{{range .}}<li class="flex">{{template "memo-jump" .}}</li>{{end}}</ul>
+      </div>
+    {{end}}
+  </div>
+</details>
+{{end}}
+{{end}}
+
+{{/* memo-jump: a memo's title that shows it on the canvas, or struck
+     through if it is archived. Data: memoRef. */}}
+{{define "memo-jump"}}
+{{if .Archived}}
+  <span title="Archived" class="min-w-0 truncate text-stone-400 line-through">{{.Title}}</span>
+{{else}}
+  <a href="#{{.ID}}" data-jump="{{.ID}}" title="Show this memo" class="min-w-0 truncate text-stone-700 hover:text-emerald-700">{{.Title}}</a>
+{{end}}
+{{end}}
