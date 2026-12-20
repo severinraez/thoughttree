@@ -91,7 +91,7 @@
     <section data-asked class="mb-3 space-y-3">
       {{with .Status}}<div class="flex"><span title="Status" class="rounded-full px-2 py-0.5 text-xs font-medium {{if eq . "answer"}}bg-emerald-50 text-emerald-700{{else if eq . "options"}}bg-sky-50 text-sky-700{{else if eq . "built"}}bg-teal-50 text-teal-700{{else}}bg-amber-100 text-amber-800{{end}}">{{if eq . "waiting for user"}}waiting for your answer{{else}}{{.}}{{end}}</span></div>{{end}}
       {{with .Questions}}
-        <div class="break-inside-avoid rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+        <div data-questions class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
           <h3>Questions for you</h3>
           <div class="prose prose-sm prose-stone max-w-none">{{.}}</div>
         </div>

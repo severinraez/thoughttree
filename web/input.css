@@ -343,6 +343,18 @@
   color: var(--color-amber-900);
 }
 
+/* The questions may break across columns: kept whole, a box taller than a
+   column would be pushed into the next one and leave the status alone in the
+   first. Each part gets its own border and padding, and the heading stays
+   with what follows it. */
+.memo-content > [data-asked] [data-questions] {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.memo-content > [data-asked] h3 {
+  break-after: avoid;
+}
+
 /* The content after them starts as at the top of the text. */
 .memo-content > [data-asked] + * {
   margin-top: 0;
