@@ -50,7 +50,7 @@ func TestResetWaitsForTurnsAndArchives(t *testing.T) {
 	}
 	ctl := f.next(t)
 	c := ctl.caller(t, a)
-	sub, err := a.SpawnAgent(c, Spawn{Task: "parts", Prompt: "List the parts."})
+	sub, err := a.SpawnAgent(c, Spawn{Task: "parts", Note: "List the parts."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,10 +79,10 @@ func TestResetWaitsForTurnsAndArchives(t *testing.T) {
 	if ctl.session != "session-1" || !strings.Contains(ctl.prompt, "door, window") || !strings.Contains(ctl.prompt, "resetting the agents") {
 		t.Errorf("control turn during reset: session %s, prompt %q", ctl.session, ctl.prompt)
 	}
-	if _, err := a.SpawnAgent(c, Spawn{Task: "x", Prompt: "y"}); err == nil || !strings.Contains(err.Error(), "resetting") {
+	if _, err := a.SpawnAgent(c, Spawn{Task: "x", Note: "y"}); err == nil || !strings.Contains(err.Error(), "resetting") {
 		t.Errorf("spawn during reset: %v", err)
 	}
-	if err := a.SendToAgent(c, sub, "more"); err == nil || !strings.Contains(err.Error(), "resetting") {
+	if err := a.SendToAgent(c, sub, nil, "more"); err == nil || !strings.Contains(err.Error(), "resetting") {
 		t.Errorf("send_to_agent during reset: %v", err)
 	}
 	if _, ok := a.Resetting(idea.ID); !ok {
@@ -115,7 +115,7 @@ func TestResetWaitsForTurnsAndArchives(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctl = f.next(t)
-	if !ctl.isNew || ctl.prompt != "[input on the idea]\nagain" {
+	if !ctl.isNew || anonInputs(ctl.prompt) != "[input ID on the idea]\nagain" {
 		t.Errorf("new control agent: new=%v prompt=%q", ctl.isNew, ctl.prompt)
 	}
 	ctl.answer("ok")
@@ -161,7 +161,7 @@ func TestForceCancel(t *testing.T) {
 	}
 	ctl := f.next(t)
 	c := ctl.caller(t, a)
-	sub, err := a.SpawnAgent(c, Spawn{Task: "slow", Prompt: "take long"})
+	sub, err := a.SpawnAgent(c, Spawn{Task: "slow", Note: "take long"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestResetContinuesAfterRestart(t *testing.T) {
 	}
 	ctl := f.next(t)
 	c := ctl.caller(t, a)
-	sub, err := a.SpawnAgent(c, Spawn{Task: "slow", Prompt: "take long"})
+	sub, err := a.SpawnAgent(c, Spawn{Task: "slow", Note: "take long"})
 	if err != nil {
 		t.Fatal(err)
 	}

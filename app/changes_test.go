@@ -19,7 +19,7 @@ func startSubagent(t *testing.T, a *App, f *fakeStarter) (Caller, turn, Caller) 
 	}
 	ctl := f.next(t)
 	c := ctl.caller(t, a)
-	if _, err := a.SpawnAgent(c, Spawn{Task: "work", Prompt: "do it"}); err != nil {
+	if _, err := a.SpawnAgent(c, Spawn{Task: "work", Note: "do it"}); err != nil {
 		t.Fatal(err)
 	}
 	ctl.answer("ok")
@@ -78,7 +78,7 @@ Nothing else.`, sc.AgentID, created.ID, root.ID, root.ID)
 	}
 
 	// A follow-up reports only its own changes.
-	if err := a.SendToAgent(c, sc.AgentID, "more"); err != nil {
+	if err := a.SendToAgent(c, sc.AgentID, nil, "more"); err != nil {
 		t.Fatal(err)
 	}
 	f.next(t).answer("No changes needed.")

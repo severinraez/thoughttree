@@ -37,14 +37,14 @@ func TestTranscript(t *testing.T) {
 		if p != nil {
 			partial = show([]store.TranscriptEntry{*p})
 		}
-		if show(es) != want || partial != wantPartial {
-			t.Errorf("got %q, partial %q; want %q, %q", show(es), partial, want, wantPartial)
+		if got := anonInputs(show(es)); got != want || partial != wantPartial {
+			t.Errorf("got %q, partial %q; want %q, %q", got, partial, want, wantPartial)
 		}
 		return next
 	}
 	on := tr.cfg.OnEvent
 
-	next := check(0, "prompt:[new idea; input on the idea]\nhello", "")
+	next := check(0, "prompt:[new idea] [input ID on the idea]\nhello", "")
 	changed, cancel := a.SubscribeTranscript(idea.ID, id)
 	defer cancel()
 	ideaChanged, cancelIdea := a.Subscribe(idea.ID)
@@ -92,5 +92,5 @@ func TestTranscript(t *testing.T) {
 		es, _, _, _ := a.Transcript(idea.ID, id, next)
 		return len(es) == 2
 	})
-	check(next, "prompt:[input on the idea]\nagain|error:boom", "")
+	check(next, "prompt:[input ID on the idea]\nagain|error:boom", "")
 }

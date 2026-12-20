@@ -36,6 +36,7 @@ type link struct {
 }
 
 type input struct {
+	ID     string    `json:"id" jsonschema:"pass it in inputs of spawn_agent or send_to_agent to pass the input on verbatim"`
 	Target string    `json:"target,omitempty" jsonschema:"what the input is about within the memo, for example a list item"`
 	Text   string    `json:"text"`
 	Time   time.Time `json:"time"`
@@ -135,7 +136,8 @@ type archiveOutput struct {
 
 type spawnInput struct {
 	Task   string   `json:"task" jsonschema:"short label shown in the UI, for example 'balcony alternatives'"`
-	Prompt string   `json:"prompt" jsonschema:"the subagent's complete instructions; it does not see your conversation"`
+	Inputs []string `json:"inputs,omitempty" jsonschema:"IDs of the user's inputs to pass on, from their headers ([input <id> on ...]) or from get_memo and get_idea: the current input, and earlier ones the subagent needs, such as decisions or answers to its questions. The app puts each into the prompt verbatim, with what it was written on; do not repeat their text in the note"`
+	Note   string   `json:"note,omitempty" jsonschema:"your text for the subagent, after the inputs: context it cannot find itself and what to return. It does not see your conversation. Without inputs, this is the whole prompt"`
 	Tools  []string `json:"tools,omitempty" jsonschema:"built-in tools it may use: WebSearch, WebFetch, Read, Glob, Grep, Write, Edit, Bash"`
 	MemoID string   `json:"memo_id,omitempty" jsonschema:"the memo the task concerns, if any"`
 }
@@ -145,8 +147,9 @@ type spawnOutput struct {
 }
 
 type sendInput struct {
-	AgentID string `json:"agent_id" jsonschema:"the subagent to continue"`
-	Message string `json:"message" jsonschema:"the next prompt for the subagent"`
+	AgentID string   `json:"agent_id" jsonschema:"the subagent to continue"`
+	Inputs  []string `json:"inputs,omitempty" jsonschema:"IDs of the user's inputs to pass on, from their headers ([input <id> on ...]) or from get_memo and get_idea: the current input, and earlier ones the subagent needs, such as decisions or answers to its questions. The app puts each into the prompt verbatim, with what it was written on; do not repeat their text in the note"`
+	Note    string   `json:"note,omitempty" jsonschema:"your text for the subagent, after the inputs: context it cannot find itself and what to return. It does not see your conversation. Without inputs, this is the whole prompt"`
 }
 
 type agentInput struct {
@@ -174,7 +177,7 @@ type finishInput struct {
 func inputs(ins []store.Input) []input {
 	out := make([]input, 0, len(ins))
 	for _, in := range ins {
-		out = append(out, input{Target: in.Target, Text: in.Text, Time: in.Time})
+		out = append(out, input{ID: in.ID, Target: in.Target, Text: in.Text, Time: in.Time})
 	}
 	return out
 }
@@ -364,14 +367,15 @@ func addControlTools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "spawn_agent",
 		Description: "Delegate a piece of work to a new subagent. This is the only way to get research or other work done. " +
-			"The subagent runs in its own session; it sees only your prompt and can read the idea with get_idea, get_memo, search_memos and get_image. " +
+			"The subagent runs in its own session; it sees only its prompt and can read the idea with get_idea, get_memo, search_memos and get_image. " +
+			"Its prompt is the user's inputs you name in inputs, verbatim, followed by your note. Give at least one of the two. " +
 			"It writes its result into memos itself, with create_memo and update_memo; pass memo_id so that it knows which memo the task concerns. " +
-			"If the task is about an image, put its Markdown reference into the prompt. " +
+			"If the task is about an image that is not in one of the inputs, put its Markdown reference into the note. " +
 			"Give it the built-in tools it needs (for research usually WebSearch and WebFetch). " +
 			"Returns the agent ID at once; the subagent's result arrives later as a separate message, with the memos it changed, so end your turn instead of waiting. " +
 			"Refused when too many subagents are running: then wait for results or reuse an agent with send_to_agent.",
 	}, tool(func(c app.Caller, in spawnInput) (spawnOutput, error) {
-		id, err := a.SpawnAgent(c, app.Spawn{Task: in.Task, Prompt: in.Prompt, Tools: in.Tools, MemoID: in.MemoID})
+		id, err := a.SpawnAgent(c, app.Spawn{Task: in.Task, Inputs: in.Inputs, Note: in.Note, Tools: in.Tools, MemoID: in.MemoID})
 		if err != nil {
 			return spawnOutput{}, err
 		}
@@ -381,9 +385,10 @@ func addControlTools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "send_to_agent",
 		Description: "Continue an existing subagent's session with a new message, for a follow-up that needs the context it already has. " +
+			"The message is the user's inputs you name in inputs, verbatim, followed by your note. Give at least one of the two. " +
 			"Returns at once; the answer arrives later as a separate message. If the agent is busy, the message is queued.",
 	}, okTool(func(c app.Caller, in sendInput) (string, error) {
-		if err := a.SendToAgent(c, in.AgentID, in.Message); err != nil {
+		if err := a.SendToAgent(c, in.AgentID, in.Inputs, in.Note); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("queued for agent %s; its answer will reach you as a message", in.AgentID), nil

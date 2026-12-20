@@ -49,6 +49,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	first, lastPartial := true, ""
+	inputs := &inputIndex{b: s.b, ideaID: ideaID}
 	// update sends what is new in the transcript.
 	update := func() bool {
 		entries, partial, next, err := s.b.Transcript(ideaID, agentID, offset)
@@ -56,7 +57,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		if len(entries) > 0 {
-			html, err := s.execute("entries", entryViews(entries, s.now()))
+			html, err := s.execute("entries", entryViews(entries, s.now(), inputs.find))
 			if err != nil || !es.send("entries", strconv.FormatInt(next, 10), html) {
 				return false
 			}
@@ -64,7 +65,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		offset = next
 		html := ""
 		if partial != nil {
-			v := entryViewOf(*partial, s.now())
+			v := entryViewOf(*partial, s.now(), inputs.find)
 			v.Partial = true
 			if html, err = s.execute("entries", []entryView{v}); err != nil {
 				return false
@@ -163,8 +164,9 @@ type entryView struct {
 
 	Tool    string // the tool's name, without the app's MCP prefix
 	ToolID  string
-	Arg     string // the most telling part of the tool's input, in one line
-	Input   string // the tool's whole input, indented JSON
+	Arg     string        // the most telling part of the tool's input, in one line
+	Input   string        // the tool's whole input, indented JSON, without Inputs
+	Inputs  []passedInput // the user inputs a control agent passed on, by their IDs
 	IsError bool
 
 	When *entryTime // when the entry was recorded; nil while it is being written
@@ -198,15 +200,15 @@ func newEntryTime(t, now time.Time) *entryTime {
 	return w
 }
 
-func entryViews(entries []store.TranscriptEntry, now time.Time) []entryView {
+func entryViews(entries []store.TranscriptEntry, now time.Time, find findInput) []entryView {
 	vs := make([]entryView, len(entries))
 	for i, e := range entries {
-		vs[i] = entryViewOf(e, now)
+		vs[i] = entryViewOf(e, now, find)
 	}
 	return vs
 }
 
-func entryViewOf(e store.TranscriptEntry, now time.Time) entryView {
+func entryViewOf(e store.TranscriptEntry, now time.Time, find findInput) entryView {
 	v := entryView{Kind: e.Kind, ToolID: e.ToolID, IsError: e.IsError, When: newEntryTime(e.Time, now)}
 	switch e.Kind {
 	case store.EntryText, store.EntryThinking:
@@ -214,8 +216,12 @@ func entryViewOf(e store.TranscriptEntry, now time.Time) entryView {
 	case store.EntryToolUse:
 		v.Tool = strings.TrimPrefix(e.Tool, "mcp__thoughttree__")
 		v.Arg = toolArg(e.Input)
+		input := e.Input
+		if v.Tool == "spawn_agent" || v.Tool == "send_to_agent" {
+			input = passedInputs(&v, e.Input, find)
+		}
 		var buf bytes.Buffer
-		if json.Indent(&buf, e.Input, "", "  ") == nil {
+		if json.Indent(&buf, input, "", "  ") == nil {
 			v.Input = buf.String()
 		}
 	default:
@@ -230,7 +236,7 @@ func entryViewOf(e store.TranscriptEntry, now time.Time) entryView {
 
 // telling lists the tool inputs that say best what a call is about, the
 // best first.
-var telling = []string{"query", "url", "command", "file_path", "pattern", "task", "title", "message", "memo_id", "agent_id"}
+var telling = []string{"query", "url", "command", "file_path", "pattern", "task", "title", "message", "note", "memo_id", "agent_id"}
 
 // toolArg picks what to show of a tool's input next to its name.
 func toolArg(input json.RawMessage) string {
@@ -244,6 +250,88 @@ func toolArg(input json.RawMessage) string {
 		}
 	}
 	return oneLine(string(input))
+}
+
+// passedInput is a user input that a control agent passed on to a subagent.
+type passedInput struct {
+	Short string // its first line, shortened
+	Full  string // all of it; the ID if the input is not known
+}
+
+// findInput returns the text of the idea's input with the given ID.
+type findInput func(id string) (text string, ok bool)
+
+// inputIndex finds the inputs of an idea by their ID. It reads the idea
+// again when it does not know an ID, since inputs are added but never
+// changed.
+type inputIndex struct {
+	b      Backend
+	ideaID string
+	texts  map[string]string
+}
+
+func (x *inputIndex) find(id string) (string, bool) {
+	if t, ok := x.texts[id]; ok {
+		return t, true
+	}
+	idea, err := x.b.Idea(x.ideaID)
+	if err != nil {
+		return "", false
+	}
+	memos, err := x.b.Memos(x.ideaID)
+	if err != nil {
+		return "", false
+	}
+	x.texts = map[string]string{}
+	for _, in := range idea.Inputs {
+		x.texts[in.ID] = in.Text
+	}
+	for _, m := range memos {
+		for _, in := range m.Inputs {
+			x.texts[in.ID] = in.Text
+		}
+	}
+	t, ok := x.texts[id]
+	return t, ok
+}
+
+// passedInputs sets v.Inputs to the inputs that a call of spawn_agent or
+// send_to_agent passes on, and returns the call's input without their IDs.
+func passedInputs(v *entryView, input json.RawMessage, find findInput) json.RawMessage {
+	var args map[string]json.RawMessage
+	if json.Unmarshal(input, &args) != nil {
+		return input
+	}
+	var ids []string
+	if json.Unmarshal(args["inputs"], &ids) != nil || len(ids) == 0 {
+		return input
+	}
+	for _, id := range ids {
+		text, ok := find(id)
+		if !ok {
+			text = "input " + id + " (unknown)"
+		}
+		v.Inputs = append(v.Inputs, passedInput{Short: shortInput(text), Full: text})
+	}
+	delete(args, "inputs")
+	if out, err := json.Marshal(args); err == nil {
+		return out
+	}
+	return input
+}
+
+// shortInput returns the first line of an input, cut to about 80 characters.
+func shortInput(text string) string {
+	const limit = 80
+	line, rest, _ := strings.Cut(strings.TrimSpace(newlines.Replace(text)), "\n")
+	line = strings.TrimSpace(line)
+	if utf8.RuneCountInString(line) > limit {
+		return strings.TrimSpace(string([]rune(line)[:limit])) + "…"
+	}
+	if strings.TrimSpace(rest) != "" {
+		return line + " …"
+	}
+	return line
 }
 
 // oneLine returns the start of s with every run of white space as one space.
