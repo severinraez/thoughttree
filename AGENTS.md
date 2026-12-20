@@ -29,7 +29,7 @@ It runs the app in its own session (`setsid nohup`), so it keeps running after y
 
 It also passes `-label` with the worktree's name, which marks every page as a test instance: the tab title starts with `[name]` and the header is amber with the name in it. That way the maintainer can tell it from the real app, and from other test apps. Pass your own `-label` among the extra arguments to override the name. When you start the app another way, pass `-label` yourself.
 
-`scripts/testapp list` shows the test apps that are running, `scripts/testapp stop PORT` stops one. Never stop an app you did not start: it may be the one you are running in.
+`scripts/testapp list` shows the test apps that are running, `scripts/testapp stop PORT` stops one. Never stop an app you did not start: it may be the one you are running in. The one exception is a test app whose feature is already merged. If no port is free, you may stop such an app and start yours in its place. `scripts/testapp list` shows the worktree each app runs in. The feature counts as merged if that worktree's branch is listed by `git branch --merged <working branch>`. Stop it only with `scripts/testapp stop`, never an app that `list` doesn't show.
 
 Apps started under an earlier sandbox can't be stopped from yours, even if you started them: Landlock only lets a sandbox signal its own processes, and every restart of nthoughttree or nclaude makes a new sandbox. `stop` then fails with "Operation not permitted". Don't try other ways around it; tell the maintainer that nthoughttree offers to stop old test apps when it starts, or that `scripts/testapp prune` does it outside the sandbox. Start your app on another port meanwhile.
 
