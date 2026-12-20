@@ -403,16 +403,11 @@ func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byt
 	return a.InputWith(ideaID, memoID, target, text, images, InputOptions{})
 }
 
-// InputOptions are the choices the user made with an input.
-type InputOptions struct {
-	// Handover is "Hand over first" (see InputAfterHandover).
-	Handover bool
-	// Runner is the runner the user chose for the work on the input; empty
-	// means the memo's runner, or the idea's default for an input on the
-	// idea. It must be one the idea allows (else ErrRunnerNotAllowed). The
-	// control agent is told when it differs from that.
-	Runner string
-}
+// InputOptions are the choices the user made with an input. Handover is
+// "Hand over first" (see InputAfterHandover). Runner must be one the idea
+// allows (else ErrRunnerNotAllowed); the control agent is told when it
+// differs from the memo's runner, or the idea's default.
+type InputOptions = store.InputOptions
 
 // InputWith stores a user input, like Input, with the user's choices.
 func (a *App) InputWith(ideaID, memoID, target, text string, images map[string][]byte, o InputOptions) error {

@@ -1,6 +1,7 @@
 // The composers: the forms to write a message to an idea or a memo. Each has a
 // Quill editor, whose text is sent as Markdown together with its images.
 import { toMarkdown } from "./markdown.js";
+import { resetRunner } from "./runner.js";
 
 // Claude sees nothing more in an image with a longer edge than this.
 const maxImageEdge = 1568;
@@ -408,10 +409,13 @@ function compose(form: HTMLFormElement): void {
 
       quill.setContents(new Delta());
       quill.history.clear();
-      // Options for this one message, such as "Hand over first". They may
-      // stand outside the form, tied to it by their form attribute.
+      // Options for this one message, such as "Hand over first" and the
+      // runner. They may stand outside the form, tied to it by their form
+      // attribute.
       for (const el of form.elements) {
-        if (el instanceof HTMLInputElement && el.hasAttribute("data-once")) el.checked = false;
+        if (!el.hasAttribute("data-once")) continue;
+        if (el instanceof HTMLInputElement) el.checked = false;
+        else if (el instanceof HTMLSelectElement) resetRunner(el); // back to its preset
       }
       if (startsIdea) location.assign(res.url); // where the server redirected to
       unlock(selection && { index: 0, length: 0 });

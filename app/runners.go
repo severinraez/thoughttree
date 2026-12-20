@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -28,7 +27,11 @@ type RunnerExecutor interface {
 
 // ErrRunnerNotAllowed is returned for a runner the idea does not allow, or
 // that is not configured.
-var ErrRunnerNotAllowed = errors.New("runner not allowed")
+var ErrRunnerNotAllowed = store.ErrRunnerNotAllowed
+
+// RunnerConfig returns the runner configuration: without a runners.json,
+// only host.
+func (a *App) RunnerConfig() *runners.Config { return a.runnersCfg() }
 
 // runnersCfg returns the runner configuration; without one, only host.
 func (a *App) runnersCfg() *runners.Config {
