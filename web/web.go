@@ -55,9 +55,11 @@ type Backend interface {
 	// once, a running one after its current turn. A subagent then continues
 	// in a fresh session; a control agent hands over to a new one.
 	HandOver(ideaID, agentID string) error
-	// InputAfterHandover sends a message on the idea, as Input does, after
-	// the control agent has handed over to a new one, for the message.
-	InputAfterHandover(ideaID, text string, images map[string][]byte) error
+	// InputAfterHandover sends an input, as Input does, with "Hand over
+	// first": on the idea (memoID empty), the control agent hands over to a
+	// new one for it first; on a memo, the control agent is asked to have the
+	// agent that continues on it hand over first.
+	InputAfterHandover(ideaID, memoID, target, text string, images map[string][]byte) error
 	// ResetAgents starts a reset of the idea's agents: those working finish
 	// their turn, then all are archived and the next input starts a new
 	// control agent. The idea takes no input meanwhile.
@@ -297,8 +299,8 @@ func (s *server) input(w http.ResponseWriter, r *http.Request) {
 	if m.text != "" {
 		target := strings.TrimSpace(r.FormValue("target"))
 		var err error
-		if memo == "" && r.FormValue("handover") != "" {
-			err = s.b.InputAfterHandover(id, m.text, m.images)
+		if r.FormValue("handover") != "" {
+			err = s.b.InputAfterHandover(id, memo, target, m.text, m.images)
 		} else {
 			err = s.b.Input(id, memo, target, m.text, m.images)
 		}

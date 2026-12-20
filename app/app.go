@@ -386,11 +386,13 @@ func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byt
 	return a.input(ideaID, memoID, target, text, images, false)
 }
 
-// InputAfterHandover stores a user input on the idea, like Input, and has the
-// control agent hand over first: it writes its handover for the input, and a
-// new control agent gets the input.
-func (a *App) InputAfterHandover(ideaID, text string, images map[string][]byte) error {
-	return a.input(ideaID, "", "", text, images, true)
+// InputAfterHandover stores a user input, like Input, with "Hand over
+// first". On the idea (memoID empty), the control agent hands over first: it
+// writes its handover for the input, and a new control agent gets the input.
+// On a memo, the message to the control agent asks it to have the agent that
+// continues on the input hand over first (send_to_agent with handover).
+func (a *App) InputAfterHandover(ideaID, memoID, target, text string, images map[string][]byte) error {
+	return a.input(ideaID, memoID, target, text, images, true)
 }
 
 func (a *App) input(ideaID, memoID, target, text string, images map[string][]byte, handover bool) error {
@@ -432,7 +434,10 @@ func (a *App) input(ideaID, memoID, target, text string, images map[string][]byt
 	defer a.mu.Unlock()
 	a.events.publish(ideaID)
 	msg := store.Message{Text: inputHeader(in, memo) + "\n" + text, Input: true}
-	if ctl := a.control[ideaID]; handover && ctl != nil && !ctl.retired && !ctl.finishRequested && (ctl.rec.SessionID != "" || ctl.sess != nil) {
+	if handover && memo != nil {
+		msg.Text = inputHeader(in, memo) + "\n" + handoverFirstNote + "\n" + text
+	}
+	if ctl := a.control[ideaID]; handover && memo == nil && ctl != nil && !ctl.retired && !ctl.finishRequested && (ctl.rec.SessionID != "" || ctl.sess != nil) {
 		ctl.finishRequested = true
 		a.enqueueLocked(ctl, store.Message{Handover: true, FinishWork: true, Text: "The user asked for it, with the message below.", HandoverFor: msg.Text})
 	}
