@@ -1,6 +1,6 @@
 // The idea page: live updates, the canvas with its memos, and the session bar
 // with its transcripts.
-import { composeAll } from "./composer.js";
+import { composeAll, pauseComposers } from "./composer.js";
 
 // Live updates: on each "change" event from the server, fetch the page again
 // and take over what changed. Elements marked data-live are replaced as a
@@ -72,6 +72,10 @@ const live = (() => {
       canvas!.append(card);
       composeAll(card);
     }
+
+    // The composers are not replaced, so they learn from the session bar
+    // whether the agents are being reset.
+    pauseComposers(document.querySelector("[data-resetting]") !== null);
 
     if (focusID && document.activeElement === document.body) {
       document.getElementById(focusID)?.focus({ preventScroll: true });
@@ -698,5 +702,9 @@ document.addEventListener("click", (e) => {
     if (e.key === "Escape" && shown) hide();
   });
   window.addEventListener("resize", place);
-  document.addEventListener("live:refreshed", place);
+  document.addEventListener("live:refreshed", () => {
+    // The agent is gone, for example after a reset of the agents.
+    if (shown && !document.getElementById(shown)) hide();
+    place();
+  });
 })();

@@ -12,6 +12,11 @@ import (
 // exist.
 var ErrNotFound = errors.New("not found")
 
+// ErrResetting is returned for input to an idea whose agents are being
+// reset. The store does not return it; it marks the state that
+// Idea.Resetting records.
+var ErrResetting = errors.New("the agents are being reset")
+
 // ErrConflict is returned when a memo was changed since the caller read it.
 var ErrConflict = errors.New("version conflict")
 
@@ -22,6 +27,9 @@ type Idea struct {
 	Title   string    `json:"title"`
 	Inputs  []Input   `json:"inputs,omitempty"`
 	Created time.Time `json:"created"`
+	// Resetting is set while the user resets the idea's agents: the app waits
+	// for them to finish and then archives them.
+	Resetting bool `json:"resetting,omitempty"`
 }
 
 // Memo is one linked part of an idea. Content is Markdown. Links are the IDs
@@ -90,6 +98,7 @@ type Message struct {
 	Text       string `json:"text,omitempty"`        // empty if the message is not known any more
 	FinishWork bool   `json:"finish_work,omitempty"` // the app asks a control agent to wrap up
 	CutOff     bool   `json:"cut_off,omitempty"`     // the app stopped during the turn
+	Input      bool   `json:"input,omitempty"`       // user input, not a report from the app or a subagent
 }
 
 // AgentRecord is the app's entry for an agent. Current, Queue and Note hold

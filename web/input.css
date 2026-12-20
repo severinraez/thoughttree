@@ -198,3 +198,12 @@ main:has([data-maximised]) ~ #canvas-tools {
 .input-text :where(img) {
   max-height: 10rem;
 }
+
+/* A composer while the agents are being reset (composer.ts). */
+form[data-paused] .composer {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+form[data-paused] .composer [data-pick] {
+  cursor: not-allowed;
+}

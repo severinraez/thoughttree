@@ -73,6 +73,23 @@ function indent(by: string) {
   };
 }
 
+// The composers on the page, each with a function that pauses or resumes it.
+const pausers = new Set<(on: boolean) => void>();
+
+// paused is whether the composers take no messages, as while the agents of the
+// idea are being reset. live.ts changes it with pauseComposers.
+let paused = document.querySelector("[data-resetting]") !== null;
+
+const pausedLabel = "Paused while the agents are reset…";
+
+// pauseComposers disables all composers, also those added later, or enables
+// them again. Drafts stay.
+export function pauseComposers(on: boolean): void {
+  if (on === paused) return;
+  paused = on;
+  for (const pause of pausers) pause(on);
+}
+
 // composeAll sets up the composers in root.
 export function composeAll(root: ParentNode): void {
   for (const form of root.querySelectorAll<HTMLFormElement>("form[data-composer]")) compose(form);
@@ -171,6 +188,16 @@ function compose(form: HTMLFormElement): void {
     scrollRectIntoView({ left, right, top: top - moved, bottom: bottom - moved });
   };
 
+  // pause makes the editor read-only and keeps it from sending, or undoes that.
+  const pick = form.querySelector<HTMLButtonElement>("[data-pick]")!;
+  function pause(on: boolean): void {
+    form.toggleAttribute("data-paused", on);
+    quill.enable(!on && !sending);
+    quill.root.dataset.placeholder = on ? pausedLabel : label;
+    pick.disabled = on;
+  }
+  pausers.add(pause);
+
   function say(text: string): void {
     notice.textContent = text;
     notice.hidden = text === "";
@@ -187,6 +214,7 @@ function compose(form: HTMLFormElement): void {
   // Images are added one after the other. Sending waits for them.
   let adding = Promise.resolve();
   function add(range: QuillRange, files: Iterable<File>): void {
+    if (paused) return;
     const all = [...files]; // the browser may empty the list
     if (all.length === 0) return;
     say("");
@@ -230,7 +258,7 @@ function compose(form: HTMLFormElement): void {
   // Quill calls this for files that are pasted or dropped. Its own version
   // skips files of other types without a word.
   quill.uploader.upload = add;
-  form.querySelector("[data-pick]")!.addEventListener("click", () => picker.click());
+  pick.addEventListener("click", () => picker.click());
   picker.addEventListener("change", () => {
     add(quill.getSelection(true), picker.files ?? []);
     picker.value = "";
@@ -240,7 +268,8 @@ function compose(form: HTMLFormElement): void {
   // back if it was there and the user has not gone elsewhere. It does not scroll
   // to the cursor, as the canvas must stay where it is.
   function unlock(selection: QuillRange | null): void {
-    quill.enable(true);
+    quill.enable(!paused);
+    if (paused) return;
     const active = document.activeElement;
     if (!selection || (active && active !== document.body && !form.contains(active))) return;
     quill.focus({ preventScroll: true });
@@ -254,7 +283,7 @@ function compose(form: HTMLFormElement): void {
 
   let sending = false;
   async function send(): Promise<void> {
-    if (sending) return;
+    if (sending || paused) return;
     sending = true;
     const selection = quill.getSelection();
     try {
@@ -319,6 +348,7 @@ function compose(form: HTMLFormElement): void {
     { capture: true }, // before Quill
   );
 
+  if (paused) pause(true);
   if (startsIdea) quill.focus();
 }
 

@@ -26,6 +26,9 @@ type fakeBackend struct {
 	inputs    []string          // "idea/memo/target/text"
 	images    map[string][]byte // the images of the last message
 	cancelled []string          // "idea/agent"
+	forced    []string          // "idea/agent"
+	resetting map[string]int    // idea → agents the reset waits for
+	resetAgts []string          // idea
 	resumed   []string          // "idea/agent"
 	left      []string          // "idea/agent"
 	blocked   map[string]string // agent → why it cannot be resumed
@@ -107,6 +110,27 @@ func (f *fakeBackend) CancelAgent(ideaID, agentID string) error {
 	defer f.mu.Unlock()
 	f.cancelled = append(f.cancelled, ideaID+"/"+agentID)
 	return nil
+}
+
+func (f *fakeBackend) ForceCancelAgent(ideaID, agentID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.forced = append(f.forced, ideaID+"/"+agentID)
+	return nil
+}
+
+func (f *fakeBackend) ResetAgents(ideaID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.resetAgts = append(f.resetAgts, ideaID)
+	return nil
+}
+
+func (f *fakeBackend) Resetting(ideaID string) (int, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n, ok := f.resetting[ideaID]
+	return n, ok
 }
 
 func (f *fakeBackend) ResumeAgents(ideaID, agentID string) error {
@@ -407,7 +431,7 @@ func TestComposers(t *testing.T) {
 		count := 0
 		for _, form := range strings.Split(body, "<form")[1:] {
 			form, _, _ = strings.Cut(form, "</form>")
-			if strings.Contains(form, "/layout/reset") {
+			if strings.Contains(form, "/layout/reset") || strings.Contains(form, "/agents/reset") {
 				continue
 			}
 			count++

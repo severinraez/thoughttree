@@ -23,23 +23,25 @@ import (
 
 // ideaPage is the data for the "idea" template.
 type ideaPage struct {
-	Ideas      []store.Idea // for the navigation
-	Idea       store.Idea
-	Memos      []memoView
-	Links      []link
-	Control    *agentView  // the current control agent; nil before the first input
-	Active     []agentView // the other running agents, the latest first
-	Idle       []agentView // the agents not running, the latest first
-	Limits     limitsView
-	Rate       rateView
-	Suspended  suspendedView
-	Width      int // canvas size in pixels
-	Height     int
-	CardHeight int // the most a memo that was not resized takes up
-	MinWidth   int // the least size of a memo
-	MinHeight  int
-	Padding    int // the least distance of a memo from the canvas's top and left edge
-	LinkY      int // where links meet cards, below their top
+	Ideas        []store.Idea // for the navigation
+	Idea         store.Idea
+	Memos        []memoView
+	Links        []link
+	Control      *agentView  // the current control agent; nil before the first input
+	Active       []agentView // the other running agents, the latest first
+	Idle         []agentView // the agents not running, the latest first
+	Limits       limitsView
+	Rate         rateView
+	Suspended    suspendedView
+	Resetting    bool // the agents are being reset
+	ResetWaiting int  // agents the reset waits for
+	Width        int  // canvas size in pixels
+	Height       int
+	CardHeight   int // the most a memo that was not resized takes up
+	MinWidth     int // the least size of a memo
+	MinHeight    int
+	Padding      int // the least distance of a memo from the canvas's top and left edge
+	LinkY        int // where links meet cards, below their top
 }
 
 // newPage is the data for the "new" template.
@@ -93,7 +95,8 @@ type agentView struct {
 	Context gauge
 	Error   string
 
-	Cancellable bool
+	Cancellable      bool
+	ForceCancellable bool // the agents are being reset, and this one keeps the reset waiting
 }
 
 // gauge shows how much of an agent's context budget is used, in tokens.
@@ -333,7 +336,7 @@ var funcs = template.FuncMap{
 	"maxImages":    func() int { return maxImages },
 	"maxImageSize": func() int { return store.MaxImageSize },
 
-	"sessionIn": func(a agentView, ideaID string) sessionHead { return sessionHead{a, ideaID} },
+	"sessionIn": func(a agentView, ideaID string) sessionHead { return sessionHead{Agent: a, IdeaID: ideaID} },
 	"nav":       func(ideas []store.Idea, current string) navData { return navData{ideas, current} },
 	"tokens":    formatTokens,
 	"rate":      formatRate,

@@ -5,7 +5,7 @@
      tooltip from the agent's transcript stream. Data: ideaPage. */}}
 {{define "sessions"}}
 <footer class="relative z-10 flex h-14 shrink-0 items-center border-t border-stone-200 bg-white">
-  <div id="sessions" data-live class="flex h-full min-w-0 flex-1 items-center gap-3 overflow-x-auto px-4">
+  <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex h-full min-w-0 flex-1 items-center gap-3 overflow-x-auto px-4">
     {{with .Control}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
     {{if .Active}}
       <span class="h-6 w-px shrink-0 bg-stone-200"></span>
@@ -16,6 +16,7 @@
       {{range .Idle}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
     {{end}}
     {{if not (or .Control .Active .Idle)}}<span class="text-xs text-stone-400">No sessions yet.</span>{{end}}
+    {{template "reset" .}}
   </div>
   {{/* Always there, so that live.ts can add the limits later. */}}
   <div id="usage" data-live class="flex h-full shrink-0">
@@ -67,6 +68,24 @@
 {{end}}
 {{end}}
 
+{{/* reset: the button that resets the idea's agents, at the end of their
+     circles, or while a reset runs, what it waits for. #sessions, which holds
+     it, carries data-resetting then, which live.ts passes on to the
+     composers. Data: ideaPage. */}}
+{{define "reset"}}
+{{if .Resetting}}
+  <span role="status" class="ml-auto flex shrink-0 items-center gap-2 pl-2 text-xs whitespace-nowrap text-amber-800">
+    <span class="size-2 animate-pulse rounded-full bg-amber-500 motion-reduce:animate-none"></span>
+    Resetting… {{if eq .ResetWaiting 0}}almost done{{else if eq .ResetWaiting 1}}waiting for 1 agent{{else}}waiting for {{.ResetWaiting}} agents{{end}}
+  </span>
+{{else if or .Control .Active .Idle}}
+  <form data-stay method="post" action="/ideas/{{.Idea.ID}}/agents/reset" class="ml-auto shrink-0 pl-2"
+        data-confirm="Start over with new agents? Agents that are working finish their current turn, and the control agent puts their results into memos. Until then you can't write to this idea. Memos stay.">
+    <button type="submit" class="cursor-pointer rounded-md border border-stone-200 px-2.5 py-1 text-xs whitespace-nowrap text-stone-500 hover:bg-stone-50 hover:text-stone-900">Reset agents</button>
+  </form>
+{{end}}
+{{end}}
+
 {{/* session-head: the top of the tooltip. Data: sessionHead. */}}
 {{define "session-head"}}
 {{with .Agent}}
@@ -78,8 +97,13 @@
   <span class="shrink-0 tabular-nums">{{tokens .Context.Used}} of {{tokens .Context.Budget}} context</span>
   {{with .Memo}}<a href="#{{.ID}}" class="truncate hover:text-stone-900">↳ {{.Title}}</a>{{end}}
   {{if .Cancellable}}
-    <form method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/cancel" class="ml-auto">
+    <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/cancel" class="ml-auto">
       <button type="submit" class="cursor-pointer text-stone-400 hover:text-red-600">Cancel</button>
+    </form>
+  {{else if .ForceCancellable}}
+    <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/force-cancel" class="ml-auto"
+          data-confirm="End this agent now? What it is doing is lost, and the control agent is not told.">
+      <button type="submit" title="Ends it now, so that the reset need not wait for it. Its work is lost." class="cursor-pointer font-medium text-red-600 hover:text-red-800">Force cancel</button>
     </form>
   {{end}}
 </div>

@@ -136,7 +136,14 @@ func (s *server) sessionHead(ideaID, agentID string) (string, error) {
 			memo = &memoRef{ID: m.ID, Title: m.Title}
 		}
 	}
-	return s.execute("session-head", sessionHead{Agent: newAgentView(agents[i], memo, s.b.ContextBudget(agents[i].Role)), IdeaID: ideaID})
+	v := newAgentView(agents[i], memo, s.b.ContextBudget(agents[i].Role))
+	if _, resetting := s.b.Resetting(ideaID); resetting {
+		// Cancelling would tell the control agent, which only makes the reset
+		// take longer.
+		v.ForceCancellable = agents[i].Status == store.StatusRunning || agents[i].Status == store.StatusSuspended
+		v.Cancellable = false
+	}
+	return s.execute("session-head", sessionHead{Agent: v, IdeaID: ideaID})
 }
 
 // sessionHead is the data for the "session-head" template.

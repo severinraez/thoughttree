@@ -207,6 +207,9 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 	if a.closed {
 		return "", errClosed
 	}
+	if a.resetting[c.IdeaID] {
+		return "", errResettingTool
+	}
 	if err := a.checkLimitLocked(); err != nil {
 		return "", err
 	}
@@ -272,6 +275,9 @@ func (a *App) SendToAgent(c Caller, agentID, text string) error {
 	}
 	if a.closed {
 		return errClosed
+	}
+	if a.resetting[c.IdeaID] {
+		return errResettingTool
 	}
 	if ag.rec.Status == store.StatusSuspended {
 		return errSuspended(agentID)

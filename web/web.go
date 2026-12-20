@@ -49,6 +49,15 @@ type Backend interface {
 	Input(ideaID, memoID, target, text string, images map[string][]byte) error
 	Image(ideaID, name string) (store.Image, error)
 	CancelAgent(ideaID, agentID string) error
+	// ResetAgents starts a reset of the idea's agents: those working finish
+	// their turn, then all are archived and the next input starts a new
+	// control agent. The idea takes no input meanwhile.
+	ResetAgents(ideaID string) error
+	// Resetting reports whether the idea's agents are being reset, and how
+	// many agents (working or suspended) the reset waits for.
+	Resetting(ideaID string) (waiting int, ok bool)
+	// ForceCancelAgent ends an agent at once during a reset, telling nobody.
+	ForceCancelAgent(ideaID, agentID string) error
 	ResumeAgents(ideaID, agentID string) error  // agentID "" for all suspended agents that can be resumed
 	LeaveStopped(ideaID, agentID string) error  // agentID "" for all suspended agents
 	CannotResume(ideaID, agentID string) string // why a suspended agent cannot be resumed now; "" if it can
@@ -87,6 +96,8 @@ type server struct {
 //	POST /ideas/{id}/memos/{memo}/seen     mark a memo as seen (form field "version")
 //	POST /ideas/{id}/layout/reset          drop all sizes and place all memos automatically
 //	POST /ideas/{id}/agents/{agent}/cancel cancel an agent
+//	POST /ideas/{id}/agents/{agent}/force-cancel end an agent at once during a reset
+//	POST /ideas/{id}/agents/reset          reset the idea's agents
 //	POST /ideas/{id}/agents/{agent}/resume let a suspended agent continue
 //	POST /ideas/{id}/agents/{agent}/leave  leave a suspended agent stopped
 //	POST /ideas/{id}/suspended/resume      let all suspended agents continue
@@ -118,6 +129,8 @@ func Handler(b Backend) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/seen", s.see)
 	mux.HandleFunc("POST /ideas/{id}/layout/reset", s.resetLayout)
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.onAgent(b.CancelAgent))
+	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/force-cancel", s.onAgent(b.ForceCancelAgent))
+	mux.HandleFunc("POST /ideas/{id}/agents/reset", s.onAgent(func(ideaID, _ string) error { return b.ResetAgents(ideaID) }))
 	// Without {agent}, these are about all suspended agents.
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/resume", s.onAgent(b.ResumeAgents))
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/leave", s.onAgent(b.LeaveStopped))
@@ -205,6 +218,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	p.Limits = newLimitsView(s.b.Limits(), now)
 	p.Rate = newRateView(s.b.Calls(id), now)
 	p.Suspended = newSuspendedView(id, agents, s.b.CannotResume)
+	p.ResetWaiting, p.Resetting = s.b.Resetting(id)
 	s.render(w, "idea", p)
 }
 
@@ -365,6 +379,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		http.Error(w, "An image was not a PNG, JPEG, GIF or WebP image.", http.StatusUnsupportedMediaType)
 	case errors.Is(err, store.ErrImageSize):
 		http.Error(w, fmt.Sprintf("An image was larger than %d MB.", store.MaxImageSize>>20), http.StatusRequestEntityTooLarge)
+	case errors.Is(err, store.ErrResetting):
+		http.Error(w, "The agents are being reset. Write again when that is done.", http.StatusConflict)
 	case errors.As(err, &bad):
 		http.Error(w, bad.text, bad.status)
 	default:

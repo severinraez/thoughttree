@@ -164,6 +164,7 @@ func (a *App) LeaveStopped(ideaID, agentID string) error {
 	if err != nil {
 		return err
 	}
+	defer a.finishResetLocked(ideaID)
 	var subs []*agent
 	var told []string
 	for _, ag := range ags {

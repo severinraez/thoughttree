@@ -102,6 +102,7 @@ type App struct {
 	tokens    map[string]*agent // bearer token → agent
 	control   map[string]*agent // ideaID → current control agent
 	summaries map[string]string // ideaID → summary of the last rotated-out control agent
+	resetting map[string]bool   // ideaID → the user is resetting its agents
 	layoutMu  sync.Mutex        // serializes changes to layouts
 }
 
@@ -152,6 +153,7 @@ func New(opts Options) (*App, error) {
 		tokens:      make(map[string]*agent),
 		control:     make(map[string]*agent),
 		summaries:   make(map[string]string),
+		resetting:   make(map[string]bool),
 	}
 	if err := a.restore(); err != nil {
 		cancel()
@@ -215,6 +217,10 @@ func (a *App) restore() error {
 			if err := a.adoptLocked(idea.ID, orphaned); err != nil {
 				return err
 			}
+		}
+		if idea.Resetting {
+			a.resetting[idea.ID] = true
+			a.finishResetLocked(idea.ID)
 		}
 	}
 	return nil
@@ -314,7 +320,7 @@ func (a *App) StartIdea(text string, images map[string][]byte) (store.Idea, erro
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if err := a.toControlLocked(idea.ID, "[new idea; input on the idea]\n"+text); err != nil {
+	if err := a.toControlMsgLocked(idea.ID, store.Message{Text: "[new idea; input on the idea]\n" + text, Input: true}); err != nil {
 		return idea, err
 	}
 	a.events.publish(idea.ID)
@@ -331,6 +337,9 @@ func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byt
 	}
 	if err := checkImages(images); err != nil {
 		return fmt.Errorf("app: input: %w", err)
+	}
+	if _, resetting := a.Resetting(ideaID); resetting {
+		return ErrResetting
 	}
 	header := "[input on the idea"
 	if memoID != "" {
@@ -356,7 +365,7 @@ func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byt
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.events.publish(ideaID)
-	if err := a.toControlLocked(ideaID, header+"\n"+text); err != nil {
+	if err := a.toControlMsgLocked(ideaID, store.Message{Text: header + "\n" + text, Input: true}); err != nil {
 		return err
 	}
 	// The user wants an answer, so this resumes a suspended control agent.
@@ -379,6 +388,7 @@ func (a *App) CancelAgent(ideaID, agentID string) error {
 	if !a.cancelLocked(ag) {
 		return nil
 	}
+	defer a.finishResetLocked(ideaID)
 	if ag.rec.Role == store.RoleSubagent {
 		return a.toControlLocked(ideaID, fmt.Sprintf("[agent %s was cancelled by the user, task %q]", ag.rec.ID, ag.rec.Task))
 	}
@@ -526,6 +536,11 @@ func (a *App) newAgentLocked(rec store.AgentRecord) (*agent, error) {
 // toControlLocked queues a message to the idea's control agent, creating
 // one if there is none. A suspended one does not start.
 func (a *App) toControlLocked(ideaID, text string) error {
+	return a.toControlMsgLocked(ideaID, store.Message{Text: text})
+}
+
+// toControlMsgLocked is toControlLocked for a message with flags.
+func (a *App) toControlMsgLocked(ideaID string, msg store.Message) error {
 	ag := a.control[ideaID]
 	if ag == nil || ag.retired {
 		var err error
@@ -538,7 +553,7 @@ func (a *App) toControlLocked(ideaID, text string) error {
 		}
 		a.control[ideaID] = ag
 	}
-	a.enqueueLocked(ag, store.Message{Text: text})
+	a.enqueueLocked(ag, msg)
 	return nil
 }
 
@@ -593,6 +608,7 @@ func (a *App) mailbox(ag *agent) {
 			if ag.rec.Role == store.RoleSubagent && len(a.runningSubagentsLocked()) == a.opts.MaxSubagents-1 {
 				a.events.publishAll() // suspended agents can be resumed again, in any idea
 			}
+			a.finishResetLocked(ag.rec.IdeaID)
 			return
 		}
 		msg := ag.rec.Queue[0]
@@ -640,6 +656,9 @@ func (a *App) promptLocked(ag *agent, msg store.Message) string {
 	}
 	if ag.rec.Role == store.RoleControl {
 		prompt += a.suspendedNoteLocked(ag)
+		if a.resetting[ag.rec.IdeaID] {
+			prompt += resettingNote
+		}
 	}
 	return prompt
 }
@@ -713,7 +732,8 @@ func (a *App) endTurnLocked(ag *agent, msg store.Message, sess Session, answer s
 		a.retireLocked(ag, answer)
 		return
 	}
-	if rec.Context >= a.opts.RotateAt && !ag.finishRequested {
+	// No rotation during a reset: this agent is about to end anyway.
+	if rec.Context >= a.opts.RotateAt && !ag.finishRequested && !a.resetting[rec.IdeaID] {
 		ag.finishRequested = true
 		a.enqueueLocked(ag, store.Message{Text: finishWorkPrompt, FinishWork: true})
 	}

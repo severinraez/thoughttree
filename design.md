@@ -223,6 +223,8 @@ Decisions made for the first version. Where they differ from the sections above,
 <ideas>/<idea-id>/images/<image-id>.<png|jpeg|gif|webp>
 <ideas>/<idea-id>/agents/<agent-id>.json
 <ideas>/<idea-id>/transcripts/<agent-id>.jsonl
+<ideas>/<idea-id>/dropped/<time>/agents/<agent-id>.json        (after a reset of the agents)
+<ideas>/<idea-id>/dropped/<time>/transcripts/<agent-id>.jsonl
 ```
 
 IDs are 8 random lowercase hex characters. Files are written atomically (temp file, then rename). The types are in `store/types.go`.
@@ -255,6 +257,8 @@ func (s *Store) Agent(ideaID, agentID string) (AgentRecord, error)
 func (s *Store) SaveAgent(rec AgentRecord) (AgentRecord, error)       // sets ID and Created if empty, Updated always; returns the saved record
 func (s *Store) AppendTranscript(ideaID, agentID string, e TranscriptEntry) error
 func (s *Store) Transcript(ideaID, agentID string, offset int64) (entries []TranscriptEntry, next int64, err error)
+func (s *Store) SetResetting(ideaID string, on bool) error            // Idea.Resetting
+func (s *Store) ArchiveAgents(ideaID string) (dir string, err error) // moves agents/ and transcripts/ to dropped/<time>/
 
 func CheckImage(data []byte) error // whether AddImage would refuse data
 func ImageTypes() []string         // the media types an image may have
@@ -328,6 +332,16 @@ The three places to write a message (the new-idea page, the bottom bar, each mem
 - Cancel: cancels the context of the agent's running call (SIGINT) and drops its queued messages; status `cancelled`.
 - A subagent's built-in tools are stored in its record (`tools`) when it is spawned, so it has the same ones after a restart. On start, stored tools that a subagent may not get are dropped and logged, so an edited record grants no more than `spawn_agent` does. Records from before tools were stored have no `tools` field, unlike those of agents spawned without tools, which have an empty list. Such agents are still shown, but `send_to_agent` refuses to continue them and tells the control agent to spawn a new one: running them without tools would only fail later and look like a setting, and their tools cannot be guessed.
 
+### Resetting the agents
+
+The code is in `app/reset.go`. "Reset agents" at the end of the circles in the session bar starts over with new agents for one idea. Memos, inputs, images and the layout stay.
+
+- **Start** (`ResetAgents`): `Idea.Resetting` is set in `idea.json`, so that a stop or crash continues the reset after the restart. Subagents' queued messages are dropped; the control agent keeps its queued reports but drops queued user inputs (`Message.Input`) and "finish work". Turns in progress go on. Suspended agents stay suspended: the banner decides about them as usual.
+- **During:** subagents' results and failures reach the old control agent as usual, which puts them into memos. Each of its messages ends with a note that the agents are being reset. `spawn_agent` and `send_to_agent` are refused, input to the idea gets `store.ErrResetting` (409 in `web`), and the control agent is not rotated.
+- **End** (`finishResetLocked`, called whenever an agent may have become done): once no agent of the idea has a mailbox running, is `running` or is `suspended`, all its records and transcripts are moved to `dropped/<time>/`, the agents and their tokens are forgotten, as is the last rotation summary, and `Resetting` is cleared. The next input starts a new control agent with its first prompt.
+- **Force cancel** (`ForceCancelAgent`), only during a reset: in an agent's tooltip it takes the place of Cancel, for running and suspended agents, the control agent included. It interrupts the turn and drops the queue like Cancel, but tells nobody, so the reset need not wait for another turn of the control agent. What the agent was doing is lost.
+- **UI:** while it runs, the button becomes "Resetting… waiting for N agents" (agents running or suspended), and `#sessions` carries `data-resetting`. After each live update `live.ts` passes that on to `composer.ts` (`pauseComposers`), which makes every composer read-only, also those of cards added later: no sending, no images, and the placeholder says why. Drafts stay.
+
 ### Stopping and restarting
 
 The code is in `app/suspend.go`.
@@ -371,7 +385,7 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 - Memo cards, marked `data-memo`, are matched by the memo's ID. An existing card gets its new position, size and border, and stays maximised if it was; new cards are added, and cards of memos that are gone are removed.
 - The composers are never replaced, so drafts, the cursor, the focus and undo survive. Anything that holds a composer must not be `data-live`.
 - While a memo is dragged or resized, updates wait.
-- Forms marked `data-stay` (the buttons in the banner about suspended agents) are sent through `fetch`, as loading the page again would lose the drafts. The update that follows shows what they did. If sending fails, the reason is shown in a dialog.
+- Forms marked `data-stay` (the buttons in the banner about suspended agents, "Reset agents", and Cancel and Force cancel in the tooltip) are sent through `fetch`, as loading the page again would lose the drafts. The update that follows shows what they did. If sending fails, the reason is shown in a dialog.
 - When the user has sent an input to a memo, the memo scrolls to it once an update shows it, if it is out of view. The canvas stays where it is.
 
 ### Sessions and transcripts
@@ -408,6 +422,9 @@ type Backend interface {
 	Input(ideaID, memoID, target, text string, images map[string][]byte) error                // memoID "" for idea-level input
 	Image(ideaID, name string) (store.Image, error)
 	CancelAgent(ideaID, agentID string) error
+	ResetAgents(ideaID string) error                          // see Resetting the agents
+	Resetting(ideaID string) (waiting int, ok bool)           // waiting: agents running or suspended
+	ForceCancelAgent(ideaID, agentID string) error            // only during a reset
 	ResumeAgents(ideaID, agentID string) error                // suspended agents; agentID "" for all
 	LeaveStopped(ideaID, agentID string) error                // likewise
 	CannotResume(ideaID, agentID string) string               // why not; "" if it can be resumed
@@ -422,7 +439,7 @@ type Backend interface {
 func Handler(b Backend) http.Handler
 ```
 
-Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
+Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
 
 ### Tests
 
