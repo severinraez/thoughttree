@@ -1543,8 +1543,8 @@ document.addEventListener("click", async (e) => {
   });
 })();
 
-// Showing a memo from a link marked data-jump, in the updates sidebar or in an
-// agent's tooltip, or one just restored from the archive: the canvas scrolls
+// Showing a memo from a link marked data-jump, in the updates sidebar, in an
+// agent's tooltip or a memo reference in a text, or one just restored from the archive: the canvas scrolls
 // until the memo is in the middle of the view (its top, if it is higher than
 // the view), brings it to the front and lets it flash. A maximised memo is
 // shrunk first. A click with a modifier key is left to the browser.
@@ -1576,6 +1576,15 @@ const showMemo = (() => {
     const memo = document.getElementById(link.dataset.jump ?? "");
     if (!memo?.matches("[data-memo]")) return;
     e.preventDefault();
+    // A reference to another memo in a maximised one (memoref.go) maximises
+    // that memo in its place.
+    const open = document.querySelector("[data-maximised]");
+    if (link.matches(".memo-ref") && open && open !== memo) {
+      open.toggleAttribute("data-maximised", false);
+      memo.scrollIntoView();
+      memo.toggleAttribute("data-maximised", true);
+      return;
+    }
     show(memo);
   });
   return show;
@@ -1605,11 +1614,8 @@ const showMemo = (() => {
     }
   }
 
-  document.addEventListener("click", (e) => {
-    const button = e.target instanceof Element ? e.target.closest("[data-sidebar-toggle]") : null;
-    if (!button) return;
-    const name = button.getAttribute("data-sidebar-toggle") ?? "";
-    open = open === name ? "" : name;
+  function choose(name: string): void {
+    open = name;
     try {
       if (open) localStorage.setItem(key, open);
       else localStorage.removeItem(key);
@@ -1617,6 +1623,31 @@ const showMemo = (() => {
       // Storage is off or full: the choice lasts until the page is left.
     }
     show();
+  }
+
+  let flashing: number | undefined;
+  document.addEventListener("click", (e) => {
+    if (!(e.target instanceof Element)) return;
+    const button = e.target.closest("[data-sidebar-toggle]");
+    if (button) {
+      const name = button.getAttribute("data-sidebar-toggle") ?? "";
+      choose(open === name ? "" : name);
+      return;
+    }
+    // A memo reference to an archived memo (memoref.go) opens the archive
+    // and lets the memo's row flash there.
+    const ref = e.target.closest<HTMLElement>("[data-archived-ref]");
+    if (!ref || !names.includes("archive") || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    choose("archive");
+    const row = document.querySelector<HTMLElement>(`#archive-list [data-archived="${ref.dataset.archivedRef ?? ""}"]`);
+    if (!row) return;
+    row.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    for (const other of document.querySelectorAll("[data-archived][data-flash]")) other.removeAttribute("data-flash");
+    void row.offsetWidth; // start the animation again if it was running
+    row.toggleAttribute("data-flash", true);
+    clearTimeout(flashing);
+    flashing = window.setTimeout(() => row.removeAttribute("data-flash"), 1600);
   });
   document.addEventListener("live:refreshed", show);
   show();

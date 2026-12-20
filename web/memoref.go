@@ -1,0 +1,185 @@
+package web
+
+import (
+	"bytes"
+	"html/template"
+	"regexp"
+	"unicode/utf8"
+
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/renderer"
+	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
+)
+
+// Memo references: where a memo of the idea is named by its ID in Markdown,
+// in text or as the whole of a code span, renderMarkdownRefs shows a chip
+// with the ID and the start of the memo's title, which jumps to the memo.
+// Only IDs of memos in the idea count, so that other hex strings, such as
+// commit hashes, stay text.
+
+// refTitleLen is how many characters of a memo's title a chip shows.
+const refTitleLen = 30
+
+// memoRefs are the memos that a text may refer to, by ID.
+type memoRefs map[string]memoRef
+
+var (
+	refsKey = parser.NewContextKey()
+
+	// refID matches what may be a memo ID: 8 lowercase hex characters. Whether
+	// it stands alone is checked against the characters around it.
+	refID = regexp.MustCompile(`[0-9a-f]{8}`)
+
+	kindMemoRef = ast.NewNodeKind("MemoRef")
+)
+
+// refNode is a reference to a memo, in place of its ID.
+type refNode struct {
+	ast.BaseInline
+	Ref memoRef
+}
+
+func (n *refNode) Kind() ast.NodeKind { return kindMemoRef }
+
+func (n *refNode) Dump(source []byte, level int) {
+	ast.DumpHelper(n, source, level, map[string]string{"ID": n.Ref.ID}, nil)
+}
+
+// refTransformer replaces memo IDs in the parsed text by refNodes. The memos
+// are in the parser's context; without them it does nothing.
+type refTransformer struct{}
+
+func (refTransformer) Transform(doc *ast.Document, reader text.Reader, pc parser.Context) {
+	refs, _ := pc.Get(refsKey).(memoRefs)
+	if len(refs) == 0 {
+		return
+	}
+	source := reader.Source()
+	var texts []*ast.Text
+	var codes []*ast.CodeSpan
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch n := n.(type) {
+		case *ast.Link, *ast.AutoLink, *ast.Image, *ast.RawHTML:
+			return ast.WalkSkipChildren, nil
+		case *ast.CodeSpan:
+			codes = append(codes, n)
+			return ast.WalkSkipChildren, nil
+		case *ast.Text:
+			if !n.IsRaw() {
+				texts = append(texts, n)
+			}
+		}
+		return ast.WalkContinue, nil
+	})
+
+	for _, c := range codes {
+		var id []byte
+		for t := c.FirstChild(); t != nil; t = t.NextSibling() {
+			if t, ok := t.(*ast.Text); ok {
+				id = append(id, t.Segment.Value(source)...)
+			}
+		}
+		if ref, ok := refs[string(bytes.TrimSpace(id))]; ok {
+			c.Parent().ReplaceChild(c.Parent(), c, &refNode{Ref: ref})
+		}
+	}
+	for _, t := range texts {
+		splitRefs(t, source, refs)
+	}
+}
+
+// splitRefs splits text node t around the memo IDs in it.
+func splitRefs(t *ast.Text, source []byte, refs memoRefs) {
+	seg := t.Segment
+	value := seg.Value(source)
+	parent := t.Parent()
+	var pieces []ast.Node
+	from := 0 // where the text not yet in pieces starts, in value
+	for _, m := range refID.FindAllIndex(value, -1) {
+		start, stop := seg.Start+m[0], seg.Start+m[1]
+		if wordByte(source, start-1) || wordByte(source, stop) {
+			continue
+		}
+		ref, ok := refs[string(value[m[0]:m[1]])]
+		if !ok {
+			continue
+		}
+		if m[0] > from {
+			pieces = append(pieces, ast.NewTextSegment(text.NewSegment(seg.Start+from, start)))
+		}
+		pieces = append(pieces, &refNode{Ref: ref})
+		from = m[1]
+	}
+	if len(pieces) == 0 {
+		return
+	}
+	// The rest keeps the text's line break, empty if the ID ends the line.
+	rest := ast.NewTextSegment(text.NewSegment(seg.Start+from, seg.Stop))
+	rest.SetSoftLineBreak(t.SoftLineBreak())
+	rest.SetHardLineBreak(t.HardLineBreak())
+	pieces = append(pieces, rest)
+	for _, p := range pieces {
+		parent.InsertBefore(parent, t, p)
+	}
+	parent.RemoveChild(parent, t)
+}
+
+// wordByte reports whether source has a letter, digit or underscore at i,
+// which would make a hex string there part of a longer word.
+func wordByte(source []byte, i int) bool {
+	if i < 0 || i >= len(source) {
+		return false
+	}
+	b := source[i]
+	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= utf8.RuneSelf
+}
+
+// refRenderer renders refNodes as chips. A chip of an archived memo, which
+// isn't on the canvas, shows it in the archive sidebar (live.ts).
+type refRenderer struct{}
+
+func (refRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
+	reg.Register(kindMemoRef, func(w util.BufWriter, _ []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		ref := n.(*refNode).Ref
+		id, title := template.HTMLEscapeString(ref.ID), template.HTMLEscapeString(ref.Title)
+		if ref.Archived {
+			_, _ = w.WriteString(`<a href="#archive" data-archived-ref="` + id + `" class="memo-ref memo-ref-archived" title="` + title + ` (archived)">`)
+		} else {
+			_, _ = w.WriteString(`<a href="#` + id + `" data-jump="` + id + `" class="memo-ref" title="` + title + `">`)
+		}
+		_, _ = w.WriteString(`<code>` + id + `</code>`)
+		if short := shortTitle(ref.Title); short != "" {
+			_, _ = w.WriteString(template.HTMLEscapeString(short))
+		}
+		_, _ = w.WriteString(`</a>`)
+		return ast.WalkSkipChildren, nil
+	})
+}
+
+// shortTitle returns title cut to refTitleLen characters.
+func shortTitle(title string) string {
+	runes := []rune(title)
+	if len(runes) <= refTitleLen {
+		return title
+	}
+	return string(runes[:refTitleLen-1]) + "…"
+}
+
+// renderMarkdownRefs is renderMarkdown, with references to the memos in refs
+// shown as chips.
+func renderMarkdownRefs(src string, refs memoRefs) template.HTML {
+	if len(refs) == 0 {
+		return renderMarkdown(src)
+	}
+	ctx := parser.NewContext()
+	ctx.Set(refsKey, refs)
+	return render(src, parser.WithContext(ctx))
+}

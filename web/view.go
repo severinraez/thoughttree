@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +14,9 @@ import (
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/renderer"
+	"github.com/yuin/goldmark/util"
 
 	"github.com/severinraez/thoughttree/layout"
 	"github.com/severinraez/thoughttree/store"
@@ -191,8 +195,10 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 	}
 
 	byID := make(map[string]store.Memo, len(memos))
+	refs := make(memoRefs, len(memos))
 	for _, m := range memos {
 		byID[m.ID] = m
+		refs[m.ID] = memoRef{ID: m.ID, Title: m.Title, Archived: m.Archived()}
 	}
 	ref := func(id string) *memoRef {
 		m, ok := byID[id]
@@ -217,13 +223,13 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		f, size := at(m.ID), layout.Size(frames[m.ID])
 		v := memoView{
 			ID: m.ID, IdeaID: idea.ID, Title: m.Title, X: f.X, Y: f.Y, W: size.W, H: f.H,
-			Content: renderMarkdown(m.Content),
+			Content: renderMarkdownRefs(m.Content, refs),
 			Status:  m.Status,
-			Inputs:  inputViews(m.Inputs, now),
+			Inputs:  inputViews(m.Inputs, now, refs),
 			Working: working[m.ID],
 		}
 		if m.Questions != "" {
-			v.Questions = renderMarkdown(m.Questions)
+			v.Questions = renderMarkdownRefs(m.Questions, refs)
 		}
 		if c, ok := unread[m.ID]; ok {
 			v.Unread = newUnreadView(c, now)
@@ -282,10 +288,10 @@ func (p ideaPage) Working() bool {
 	return len(p.Active) > 0 || (p.Control != nil && p.Control.Status == store.StatusRunning)
 }
 
-func inputViews(ins []store.Input, now time.Time) []inputView {
+func inputViews(ins []store.Input, now time.Time, refs memoRefs) []inputView {
 	var vs []inputView
 	for _, in := range ins {
-		vs = append(vs, inputView{Target: in.Target, Text: renderMarkdown(in.Text), When: ago(now, in.Time)})
+		vs = append(vs, inputView{Target: in.Target, Text: renderMarkdownRefs(in.Text, refs), When: ago(now, in.Time)})
 	}
 	return vs
 }
@@ -350,18 +356,33 @@ func ago(now, t time.Time) string {
 }
 
 var (
-	markdown = goldmark.New(goldmark.WithExtensions(extension.GFM))
+	markdown = goldmark.New(
+		goldmark.WithExtensions(extension.GFM),
+		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(refTransformer{}, 1000))),
+		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(refRenderer{}, 1000))),
+	)
 	// sanitizer is safe for concurrent use once set up.
-	sanitizer = bluemonday.UGCPolicy()
+	sanitizer = func() *bluemonday.Policy {
+		p := bluemonday.UGCPolicy()
+		// The chips of memo references (memoref.go).
+		p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-ref( memo-ref-archived)?$`)).OnElements("a")
+		p.AllowAttrs("data-jump", "data-archived-ref").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("a")
+		p.AllowAttrs("title").OnElements("a") // a memo's title, which may have any character
+		return p
+	}()
 )
 
 // renderMarkdown turns Markdown into sanitized HTML.
 func renderMarkdown(src string) template.HTML {
+	return render(src)
+}
+
+func render(src string, opts ...parser.ParseOption) template.HTML {
 	if src == "" {
 		return ""
 	}
 	var buf bytes.Buffer
-	if err := markdown.Convert([]byte(src), &buf); err != nil {
+	if err := markdown.Convert([]byte(src), &buf, opts...); err != nil {
 		log.Printf("web: render markdown: %v", err)
 		return template.HTML(template.HTMLEscapeString(src))
 	}
