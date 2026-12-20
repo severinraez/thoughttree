@@ -35,7 +35,7 @@ func (a *App) ResizeMemo(ideaID, memoID string, size store.Size) error {
 }
 
 // ResetLayout forgets where the idea's memos are and how large, and lays out
-// those that are not archived anew, as trees (see layout.Tree).
+// those that are not archived anew, in rings around the most central memos (see layout.Rings).
 func (a *App) ResetLayout(ideaID string) error {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
@@ -43,7 +43,7 @@ func (a *App) ResetLayout(ideaID string) error {
 	if err != nil {
 		return err
 	}
-	if err := a.st.SetLayout(ideaID, layout.Tree(memos)); err != nil {
+	if err := a.st.SetLayout(ideaID, layout.Rings(memos)); err != nil {
 		return err
 	}
 	a.events.publish(ideaID)

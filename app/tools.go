@@ -75,8 +75,8 @@ func (a *App) SearchMemos(c Caller, query string, archived bool) ([]store.Memo, 
 }
 
 // CreateMemo creates a memo linked to the memos in linkTo and places it on
-// the canvas: below the first linked memo, or at the first free place from
-// the top left without one (see layout.Place). A
+// the canvas: as near to the memos it links to as there is room, or at the
+// first free place from the top left without any (see layout.Place). A
 // subagent must give a report, which reaches the control agent when its turn
 // ends; the control agent's report is ignored.
 func (a *App) CreateMemo(c Caller, title, content string, linkTo []string, r MemoReport) (store.Memo, error) {

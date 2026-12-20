@@ -539,8 +539,8 @@ func TestResizedMemo(t *testing.T) {
 		`style="--x: 40; --y: 40; --w: 500; --h: 900"`,
 		`style="--x: 740; --y: 40; --w: 320"`,
 		"--canvas-w: 1140px; --canvas-h: 1920px",
-		`d="M 540 62 C 640 62, 640 62, 740 62"`,        // m1 to m2, side by side
-		`d="M 540 62 C 1100 62, 1100 1062, 1040 1062"`, // m1 to m3, which starts left of m1's right edge
+		`d="M 540 62 C 640 62, 640 62, 740 62"`,      // m1 to m2, side by side
+		`d="M 290 940 C 290 990, 740 990, 740 1040"`, // m1 to m3, below it: bottom edge to top edge
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page does not contain %q", want)

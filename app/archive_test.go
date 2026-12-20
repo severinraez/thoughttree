@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/severinraez/thoughttree/layout"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -317,7 +318,7 @@ func TestUnarchiveMemo(t *testing.T) {
 	if err := a.ArchiveMemo(idea.ID, child.ID); err != nil {
 		t.Fatal(err)
 	}
-	// Something else takes the child's old place.
+	// The root moves away from the child's old place.
 	l, _ := a.Layout(idea.ID)
 	old := l[child.ID]
 	if err := a.MoveMemo(idea.ID, root.ID, store.Position{X: 1000, Y: 0}); err != nil {
@@ -338,8 +339,8 @@ func TestUnarchiveMemo(t *testing.T) {
 	}
 	l, _ = a.Layout(idea.ID)
 	r, ch := l[root.ID], l[child.ID]
-	if ch.X != r.X || ch.Y <= r.Y || ch == old {
-		t.Errorf("child at %+v, root at %+v (child was at %+v); want it under root", ch, r, old)
+	if want := (store.Frame{X: r.X + layout.CardWidth + layout.ColumnGap, Y: r.Y}); ch != want || ch == old {
+		t.Errorf("child at %+v, root at %+v (child was at %+v); want it beside root, at %+v", ch, r, old, want)
 	}
 	if _, memos, _ := a.GetIdea(c, false); len(memos) != 2 {
 		t.Errorf("GetIdea = %v; want both", memoIDs(memos))
