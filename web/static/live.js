@@ -700,7 +700,7 @@ document.addEventListener("click", async (e) => {
     }
     const parts = (memo) => {
         const content = memo.querySelector("[data-content]");
-        const body = content?.closest("[data-scroll]");
+        const body = content?.parentElement?.closest("[data-scroll]");
         const toc = memo.querySelector("[data-toc]");
         return content && body && toc ? { content, body, toc } : undefined;
     };
@@ -747,8 +747,10 @@ document.addEventListener("click", async (e) => {
             cols++;
             height = next;
         }
-        if (height > space)
+        if (height > space) {
             memo.toggleAttribute("data-cols-flow", true);
+            content.scrollLeft = edge(content, content.scrollLeft); // the columns may have moved
+        }
     }
     // fill lists the headings of the text in the contents.
     function fill(memo, content, toc) {
@@ -788,18 +790,37 @@ document.addEventListener("click", async (e) => {
             maxHeight: `${body.clientHeight - tocMargin}px`,
         });
     }
-    // go scrolls the body to the heading: down to it, and in flowing columns
-    // across to its column.
-    function go(memo, heading, body) {
-        const view = body.getBoundingClientRect();
+    const flowing = (memo) => memo.matches("[data-cols-flow]:not([data-columns-off])");
+    // In flowing columns, the text scrolls sideways itself. step returns how
+    // far apart its columns are, edge the scroll position nearest to x that
+    // starts with a whole column (or ends with one, at the end).
+    function step(content) {
+        const style = getComputedStyle(content);
+        const cols = Number(content.closest("[data-memo]")?.getAttribute("data-cols")) || 1;
+        const gap = Number.parseFloat(style.columnGap) || 0;
+        const width = content.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+        return (width + gap) / cols;
+    }
+    function edge(content, x) {
+        const by = step(content);
+        const end = content.scrollWidth - content.clientWidth;
+        return Math.max(0, Math.min(end, by > 0 ? Math.round(x / by) * by : x));
+    }
+    // go scrolls to the heading: down to it, or in flowing columns across to
+    // its column.
+    function go(memo, heading, content, body) {
         const at = heading.getBoundingClientRect();
-        const scale = view.width / body.offsetWidth || 1; // the canvas may be zoomed
-        const flow = memo.hasAttribute("data-cols-flow") && !memo.hasAttribute("data-columns-off");
-        body.scrollTo({
-            top: body.scrollTop + (at.top - view.top) / scale - tocMargin,
-            left: flow ? body.scrollLeft + (at.left - view.left) / scale - 16 : body.scrollLeft,
-            behavior: "smooth",
-        });
+        if (flowing(memo)) {
+            const view = content.getBoundingClientRect();
+            const scale = view.width / content.offsetWidth || 1; // the canvas may be zoomed
+            const pad = Number.parseFloat(getComputedStyle(content).paddingLeft);
+            body.scrollTo({ top: 0, behavior: "smooth" });
+            content.scrollTo({ left: edge(content, content.scrollLeft + (at.left - view.left) / scale - pad), behavior: "smooth" });
+            return;
+        }
+        const view = body.getBoundingClientRect();
+        const scale = view.height / body.offsetHeight || 1;
+        body.scrollTo({ top: body.scrollTop + (at.top - view.top) / scale - tocMargin, behavior: "smooth" });
     }
     // update lays out the memos whose text or size changed, or all of them.
     function update(all = false) {
@@ -845,7 +866,7 @@ document.addEventListener("click", async (e) => {
             const heading = p && entry ? headingsOf(p.content)[Number(entry.dataset.tocEntry)] : undefined;
             if (!p || !heading)
                 return;
-            go(memo, heading, p.body);
+            go(memo, heading, p.content, p.body);
             // Floating contents cover the text: out of the way once used.
             if (p.toc.hasAttribute("data-float")) {
                 tocOpen.set(memo, false);
@@ -853,32 +874,57 @@ document.addEventListener("click", async (e) => {
             }
         }
     });
-    // Over flowing columns, the wheel scrolls sideways through them, and down to
-    // what is below them at the end. What scrolls on its own inside them, such
-    // as a high table, scrolls first.
+    // Over flowing columns, the wheel scrolls sideways through them, a column at
+    // a time, and down to what is below them at the end. What scrolls on its
+    // own inside them, such as a high table, scrolls first. However the text is
+    // scrolled, it comes to rest at the edge of a column.
+    const aims = new WeakMap(); // where a text is scrolling to
+    const wheeled = new WeakMap(); // pixels not yet scrolled
     document.addEventListener("wheel", (e) => {
         if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY))
             return;
-        if (!(e.target instanceof Element) || !e.target.closest("[data-content]"))
-            return;
-        const body = e.target.closest("[data-scroll]");
-        if (!body?.closest("[data-cols-flow]:not([data-columns-off])"))
+        const content = e.target instanceof Element ? e.target.closest("[data-content]") : null;
+        const memo = content?.closest("[data-memo]");
+        if (!content || !memo || !flowing(memo))
             return;
         const down = e.deltaY > 0;
-        for (let el = e.target; el && el !== body; el = el.parentElement) {
+        for (let el = e.target; el && el !== content; el = el.parentElement) {
             const y = getComputedStyle(el).overflowY;
             if (y !== "auto" && y !== "scroll")
                 continue;
             if (down ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0)
                 return;
         }
-        const end = body.scrollWidth - body.clientWidth;
-        if (down ? body.scrollLeft >= end - 1 : body.scrollLeft <= 0)
+        const from = aims.get(content) ?? content.scrollLeft;
+        const end = content.scrollWidth - content.clientWidth;
+        if (down ? from >= end - 1 : from <= 1)
             return;
         e.preventDefault();
-        const line = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 40 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? body.clientWidth : 1;
-        body.scrollLeft += e.deltaY * line;
+        const line = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 40 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 400 : 1;
+        // A touchpad sends many small amounts, a mouse wheel larger ones.
+        const pixels = (wheeled.get(content) ?? 0) + e.deltaY * line;
+        if (Math.abs(pixels) < 40) {
+            wheeled.set(content, pixels);
+            return;
+        }
+        wheeled.set(content, 0);
+        const to = edge(content, from + Math.sign(pixels) * step(content));
+        aims.set(content, to);
+        content.scrollTo({ left: to, behavior: "smooth" });
     }, { passive: false });
+    // Scroll events do not bubble.
+    document.addEventListener("scrollend", (e) => {
+        const content = e.target instanceof HTMLElement && e.target.matches("[data-content]") ? e.target : null;
+        const memo = content?.closest("[data-memo]");
+        if (!content || !memo)
+            return;
+        aims.delete(content);
+        if (!flowing(memo))
+            return;
+        const to = edge(content, content.scrollLeft);
+        if (Math.abs(to - content.scrollLeft) > 1)
+            content.scrollTo({ left: to, behavior: "smooth" });
+    }, true);
     // Images have no height until they are loaded. Load events do not bubble.
     document.addEventListener("load", (e) => {
         const memo = e.target instanceof HTMLImageElement ? e.target.closest("[data-memo]") : null;
