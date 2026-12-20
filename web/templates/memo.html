@@ -32,6 +32,29 @@
         <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h4.5v10H2zM9.5 3H14v10H9.5z"/></svg>
       </span>
     </button>
+    {{/* live.ts opens the menu and copies; data-markdown is where it gets the
+         memo's Markdown from. */}}
+    <div data-copy-menu data-markdown="/ideas/{{.IdeaID}}/memos/{{.ID}}/markdown" class="relative -my-1 shrink-0">
+      <button type="button" id="copy-{{.ID}}" data-copy-toggle aria-haspopup="menu" aria-expanded="false" title="Copy" class="cursor-pointer rounded-md p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500 aria-expanded:bg-stone-100 aria-expanded:text-stone-900">
+        <span class="sr-only">Copy the memo's ID, link or content</span>
+        <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3"/></svg>
+      </button>
+      <div role="menu" hidden aria-labelledby="copy-{{.ID}}" class="absolute right-0 top-full z-30 mt-1 w-64 cursor-default rounded-md border border-stone-200 bg-white py-1 text-xs font-normal shadow-lg">
+        <button type="button" role="menuitem" data-copy="id" class="flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-1.5 text-left text-stone-700 hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none">
+          <span data-copy-label>Copy ID</span><code class="rounded bg-stone-100 px-1 font-mono text-[11px] text-stone-500">{{.ID}}</code>
+        </button>
+        <button type="button" role="menuitem" data-copy="link" class="flex w-full cursor-pointer items-center px-3 py-1.5 text-left text-stone-700 hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none">
+          <span data-copy-label>Copy link</span>
+        </button>
+        <div role="separator" class="my-1 border-t border-stone-100"></div>
+        <button type="button" role="menuitem" data-copy="content" class="flex w-full cursor-pointer flex-col items-start px-3 py-1.5 text-left text-stone-700 hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none">
+          <span data-copy-label>Copy content</span><span class="text-stone-400">As Markdown and as formatted text, with links to the images</span>
+        </button>
+        <button type="button" role="menuitem" data-copy="images" class="flex w-full cursor-pointer flex-col items-start px-3 py-1.5 text-left text-stone-700 hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none">
+          <span data-copy-label>Copy content with images</span><span class="text-stone-400">The images go along, for Docs, Word or mail</span>
+        </button>
+      </div>
+    </div>
     {{/* live.ts asks for confirmation and posts it; the update removes the card. */}}
     <button type="button" id="archive-{{.ID}}" data-archive="/ideas/{{.IdeaID}}/memos/{{.ID}}/archive" title="Archive" class="-my-1 shrink-0 cursor-pointer rounded-md p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
       <span class="sr-only">Archive memo</span>
