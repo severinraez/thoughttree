@@ -4,11 +4,16 @@
 #
 #   scripts/testapp start [PORT] [ARGS...]  start the app from the current
 #                                           directory, on PORT or the first free
-#                                           port in 8080-8089; ARGS go to the app
+#                                           port in 8080-8089, labelled with the
+#                                           directory's name; ARGS go to the app
 #   scripts/testapp list                    list the test apps still running
 #   scripts/testapp stop PORT               stop the test app on PORT
 #   scripts/testapp prune                   offer to stop every test app; run by
 #                                           nthoughttree outside the sandbox
+#
+# The app is started with -label set to the name of the current directory
+# (the worktree's name), so its pages are marked as a test instance; a -label
+# in ARGS overrides it.
 #
 # Each app runs in its own session (setsid), so it outlives the agent's turn,
 # and is recorded in $TMPDIR/testapps/<pid>. The record lets nthoughttree find
@@ -92,7 +97,7 @@ start)
 	fi
 	ideas="${TMPDIR:-/tmp}/ideas-$port"
 	log="${TMPDIR:-/tmp}/app-$port.log"
-	setsid nohup go run . -ideas "$ideas" -addr "localhost:$port" -launcher '' "$@" >"$log" 2>&1 </dev/null &
+	setsid nohup go run . -ideas "$ideas" -addr "localhost:$port" -launcher '' -label "${PWD##*/}" "$@" >"$log" 2>&1 </dev/null &
 	pid=$!
 	echo "$(starttime "$pid") $port $(date +%FT%T) $PWD" >"$dir/$pid"
 	echo "started the test app on http://localhost:$port/ (pid $pid, log $log, ideas $ideas)"
@@ -133,7 +138,7 @@ prune)
 	done
 	;;
 *)
-	sed -n '2,11s/^# \{0,1\}//p' "$0" >&2
+	sed -n '2,12s/^# \{0,1\}//p' "$0" >&2
 	exit 2
 	;;
 esac

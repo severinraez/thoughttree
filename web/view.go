@@ -352,6 +352,9 @@ var funcs = template.FuncMap{
 	"nav":       func(ideas []store.Idea, current string) navData { return navData{ideas, current} },
 	"tokens":    formatTokens,
 	"rate":      formatRate,
+
+	// The instance's label (see WithLabel); Handler replaces this one.
+	"label": func() string { return "" },
 }
 
 // formatTokens formats a token count compactly, for example 112400 as "112k".

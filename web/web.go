@@ -85,6 +85,20 @@ type server struct {
 	now  func() time.Time
 }
 
+// An Option changes how Handler serves the web UI.
+type Option func(*options)
+
+type options struct {
+	label string
+}
+
+// WithLabel marks every page with label, in the browser tab's title and in
+// the header, so that a test instance can be told apart from the real one.
+// An empty label leaves the pages unmarked.
+func WithLabel(label string) Option {
+	return func(o *options) { o.label = label }
+}
+
 // Handler returns the web UI's HTTP handler, which serves these routes:
 //
 //	GET  /                                 redirect to the newest idea, or to the new-idea page
@@ -109,10 +123,15 @@ type server struct {
 //	GET  /ideas/{id}/agents/{agent}/transcript server-sent events with the agent's transcript
 //	GET  /ideas/{id}/events                server-sent events, one "change" per update
 //	GET  /static/                          stylesheet and scripts
-func Handler(b Backend) http.Handler {
+func Handler(b Backend, opts ...Option) http.Handler {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
+	label := template.FuncMap{"label": func() string { return o.label }}
 	s := &server{
 		b:    b,
-		tmpl: template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html")),
+		tmpl: template.Must(template.New("").Funcs(funcs).Funcs(label).ParseFS(templateFS, "templates/*.html")),
 		now:  time.Now,
 	}
 	static, err := fs.Sub(staticFS, "static")

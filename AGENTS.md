@@ -27,6 +27,8 @@ scripts/testapp start 8083   # or a given one; extra arguments go to the app
 
 It runs the app in its own session (`setsid nohup`), so it keeps running after your turn ends, with a throwaway ideas directory and `-launcher ''` (the subagent sandbox can't be nested inside nclaude). It prints the URL, the log file and the PID, and records the app so it can be found again.
 
+It also passes `-label` with the worktree's name, which marks every page as a test instance: the tab title starts with `[name]` and the header is amber with the name in it. That way the maintainer can tell it from the real app, and from other test apps. Pass your own `-label` among the extra arguments to override the name. When you start the app another way, pass `-label` yourself.
+
 `scripts/testapp list` shows the test apps that are running, `scripts/testapp stop PORT` stops one. Never stop an app you did not start: it may be the one you are running in.
 
 Apps started under an earlier sandbox can't be stopped from yours, even if you started them: Landlock only lets a sandbox signal its own processes, and every restart of nthoughttree or nclaude makes a new sandbox. `stop` then fails with "Operation not permitted". Don't try other ways around it; tell the maintainer that nthoughttree offers to stop old test apps when it starts, or that `scripts/testapp prune` does it outside the sandbox. Start your app on another port meanwhile.

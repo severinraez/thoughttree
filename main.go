@@ -39,6 +39,7 @@ func run() error {
 	rotateAt := flag.Int("rotate-at", app.DefaultRotateAt, "context size in tokens at which the control agent hands over to a new one")
 	model := flag.String("model", "", "model for all agents; empty means claude's default")
 	migrateTo := flag.Int("migrate-to", -1, "migrate the ideas directory to this schema version, then exit without starting the app; -1 means don't")
+	label := flag.String("label", "", "mark every page with this label and an amber header, to tell a test instance apart; empty leaves the pages unmarked")
 	force := flag.Bool("force", false, "with -migrate-to: let a migration down lose data it cannot convert")
 	flag.Parse()
 
@@ -111,7 +112,7 @@ func run() error {
 
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", mcpserver.Handler(a))
-	mux.Handle("/", web.Handler(a))
+	mux.Handle("/", web.Handler(a, web.WithLabel(*label)))
 	srv := &http.Server{Handler: mux}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
