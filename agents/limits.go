@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os/exec"
 	"strings"
 	"time"
@@ -95,6 +96,7 @@ func parseLimits(out []byte) (Limits, error) {
 				Subtype  string `json:"subtype"`
 				Error    string `json:"error"`
 				Response struct {
+					Available  bool `json:"rate_limits_available"`
 					RateLimits *struct {
 						FiveHour    *limit `json:"five_hour"`
 						SevenDay    *limit `json:"seven_day"`
@@ -120,6 +122,11 @@ func parseLimits(out []byte) (Limits, error) {
 		}
 		raw := msg.Response.Response.RateLimits
 		if raw == nil {
+			if msg.Response.Response.Available {
+				// The subscription has limits, but claude could not fetch
+				// them; the usage endpoint often refuses with 429.
+				return Limits{}, errors.New("claude could not fetch them")
+			}
 			return Limits{}, nil // no subscription
 		}
 		l := Limits{FiveHour: convert(raw.FiveHour), SevenDay: convert(raw.SevenDay)}
@@ -131,4 +138,39 @@ func parseLimits(out []byte) (Limits, error) {
 		return l, nil
 	}
 	return Limits{}, errors.New("claude did not answer")
+}
+
+// parseLimitsEvent reads the limits from a rate_limit_event line, which
+// claude prints in a session for the response headers of each API call. They
+// have the five-hour and the seven-day limit only, and no model's.
+func parseLimitsEvent(line []byte) (Limits, bool) {
+	type window struct {
+		Utilization *float64 `json:"utilization"` // a fraction, not percent
+		ResetsAt    int64    `json:"resetsAt"`    // in Unix seconds
+	}
+	var msg struct {
+		Info struct {
+			Windows struct {
+				FiveHour *window `json:"five_hour"`
+				SevenDay *window `json:"seven_day"`
+			} `json:"unifiedWindows"`
+		} `json:"rate_limit_info"`
+	}
+	if json.Unmarshal(line, &msg) != nil {
+		return Limits{}, false
+	}
+	convert := func(w *window) *Limit {
+		if w == nil || w.Utilization == nil {
+			return nil
+		}
+		// Rounded to hundredths of a percent: 0.29 times 100 is a little
+		// less than 29, and the percentage is cut for display.
+		l := &Limit{Percent: math.Round(10000**w.Utilization) / 100}
+		if w.ResetsAt > 0 {
+			l.Resets = time.Unix(w.ResetsAt, 0)
+		}
+		return l
+	}
+	l := Limits{FiveHour: convert(msg.Info.Windows.FiveHour), SevenDay: convert(msg.Info.Windows.SevenDay)}
+	return l, l.FiveHour != nil || l.SevenDay != nil
 }

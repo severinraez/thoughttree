@@ -12,6 +12,8 @@ import (
 
 // streamLines is what claude printed (2.1.341), shortened.
 const streamLines = `{"type":"system","subtype":"init","session_id":"sess-new"}
+{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1797779400,"rateLimitType":"five_hour","unifiedWindows":{"five_hour":{"utilization":0.55,"resetsAt":1797779400,"status":"allowed"},"seven_day":{"utilization":0.05,"resetsAt":1798146000,"status":"allowed"}},"usageScopes":{"others":{}}}}
+{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}
 {"type":"stream_event","event":{"type":"message_start","message":{"content":[],"usage":{"input_tokens":2,"cache_creation_input_tokens":30,"cache_read_input_tokens":400,"output_tokens":5}}}}
 {"type":"stream_event","parent_tool_use_id":"t0","event":{"type":"message_start","message":{"content":[],"usage":{"input_tokens":9}}}}
 {"type":"stream_event","event":{"type":"message_start","message":{"content":[]}}}
@@ -48,6 +50,10 @@ func TestEvents(t *testing.T) {
 	}
 	want := []Event{
 		{Kind: EventSession, Session: "sess-new"},
+		{Kind: EventLimits, Limits: &Limits{
+			FiveHour: &Limit{Percent: 55, Resets: time.Unix(1797779400, 0)},
+			SevenDay: &Limit{Percent: 5, Resets: time.Unix(1798146000, 0)},
+		}},
 		{Kind: EventContext, Context: 432},
 		{Kind: EventThinking, Partial: true},
 		{Kind: EventThinking, Partial: true, Text: "Two files."},
@@ -83,8 +89,8 @@ func TestStreamParserSplitWrites(t *testing.T) {
 		return n
 	}
 	for _, size := range []int{1, 7, 1 << 20} {
-		if n := count(size); n != 13 {
-			t.Errorf("writes of %d: %d events, want 13", size, n)
+		if n := count(size); n != 14 {
+			t.Errorf("writes of %d: %d events, want 14", size, n)
 		}
 	}
 }

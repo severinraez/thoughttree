@@ -38,9 +38,9 @@ type Backend interface {
 	Unread(ideaID string) (store.Unread, error)         // the agents' changes the user has not seen
 	Activities(ideaID string) ([]store.Activity, error) // what agents did to memos, the oldest first
 	Agents(ideaID string) ([]store.AgentRecord, error)
-	ContextBudget(role string) int     // in tokens
-	Limits() agents.Limits             // of the user's account; empty if there are none
-	Calls(ideaID string) []agents.Call // the model calls of all agents that ended in the last hour
+	ContextBudget(role string) int      // in tokens
+	Limits() (agents.Limits, time.Time) // of the user's account, empty if there are none, and when they were read; zero if never
+	Calls(ideaID string) []agents.Call  // the model calls of all agents that ended in the last hour
 	// StartIdea creates an idea and sends the text, which is Markdown, to a new
 	// control agent. The text refers to the images that come with it by their
 	// keys in images, which the app replaces by the images' URLs.
@@ -228,7 +228,8 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
 	p := buildIdeaPage(ideas, idea, memos, frames, unread, agents, s.b.ContextBudget, now)
 	p.Updates = newUpdatesView(acts, memos, agents, unread, now)
-	p.Limits = newLimitsView(s.b.Limits(), now)
+	limits, read := s.b.Limits()
+	p.Limits = newLimitsView(limits, read, now)
 	p.Rate = newRateView(s.b.Calls(id), now)
 	p.Suspended = newSuspendedView(id, agents, s.b.CannotResume)
 	p.ResetWaiting, p.Resetting = s.b.Resetting(id)

@@ -2,10 +2,10 @@
      agents' gauges. Pointing at them or focusing them shows the details.
      live.ts gives the focus back by the ID after an update. Data: limitsView. */}}
 {{define "limits"}}
-<div id="limits" tabindex="0" role="group" aria-label="Usage limits"
+<div id="limits" tabindex="0" role="group" aria-label="Usage limits{{if .Stale}}, outdated: read {{.Age}} ago{{end}}"
      class="group relative flex h-full shrink-0 items-center gap-2 border-l border-stone-200 px-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">
   {{range .Rings}}
-  <span class="relative flex size-11 items-center justify-center">
+  <span class="relative flex size-11 items-center justify-center{{if $.Stale}} opacity-40{{end}}">
     <svg viewBox="0 0 48 48" class="absolute inset-0 size-11 fill-none stroke-3" aria-hidden="true">
       <g transform="rotate(135 24 24)" stroke-linecap="round">
         <circle cx="24" cy="24" r="21.5" pathLength="360" stroke-dasharray="{{.Arc}} 360" class="stroke-stone-200"/>
@@ -18,8 +18,13 @@
     </span>
   </span>
   {{end}}
+  {{if .Stale}}<span class="flex flex-col items-center leading-none text-stone-500" title="Outdated: read {{.Age}} ago">
+    <span class="text-xs font-semibold tabular-nums">{{.Age}}</span>
+    <span class="mt-0.5 text-[9px]">ago</span>
+  </span>{{end}}
   <div class="invisible absolute right-2 bottom-full z-50 pb-2 group-hover:visible group-focus:visible">
     <div class="w-72 space-y-3.5 rounded-xl border border-stone-200 bg-white p-4 text-xs shadow-xl">
+      {{if .Stale}}<p class="rounded-lg bg-amber-50 px-2.5 py-2 text-amber-800">Outdated: read {{.Age}} ago, {{.Read}}. No newer reading could be had since; claude's usage service often refuses.</p>{{end}}
       {{range .All}}
       <div>
         <div class="mb-2 flex justify-between">

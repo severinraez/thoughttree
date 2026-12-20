@@ -65,4 +65,37 @@ func TestLimitsInSessionBar(t *testing.T) {
 	if n := strings.Count(body, "<svg"); n != 2 {
 		t.Errorf("%d rings, want 2", n)
 	}
+	if strings.Contains(body, "Outdated") {
+		t.Error("a fresh reading shown as outdated")
+	}
+
+	b.limitsRead = time.Now().Add(-12*time.Minute - time.Second)
+	body = get(t, Handler(b), "/ideas/i1").Body.String()
+	_, body, _ = strings.Cut(body, `id="limits"`)
+	body, _, _ = strings.Cut(body, "<form")
+	for _, want := range []string{"opacity-40", ">12 min<", "Outdated: read 12 min ago, at "} {
+		if !strings.Contains(body, want) {
+			t.Errorf("outdated limits lack %q", want)
+		}
+	}
+}
+
+func TestLimitsAge(t *testing.T) {
+	now := time.Date(2026, 12, 10, 18, 50, 0, 0, time.UTC)
+	for age, want := range map[time.Duration]string{
+		9 * time.Minute:  "",
+		10 * time.Minute: "10 min",
+		59 * time.Minute: "59 min",
+		3 * time.Hour:    "3 h",
+		47 * time.Hour:   "47 h",
+		72 * time.Hour:   "3 days",
+	} {
+		v := newLimitsView(agents.Limits{}, now.Add(-age), now)
+		if v.Age != want || v.Stale != (want != "") {
+			t.Errorf("%v old: age %q, stale %v; want %q", age, v.Age, v.Stale, want)
+		}
+	}
+	if v := newLimitsView(agents.Limits{}, time.Time{}, now); v.Stale {
+		t.Error("never read: stale")
+	}
 }

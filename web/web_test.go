@@ -45,6 +45,7 @@ type fakeBackend struct {
 	st         *store.Store // has the images
 	events     chan struct{}
 	limits     agents.Limits
+	limitsRead time.Time // when limits were read
 	calls      []agents.Call
 
 	transcript       []store.TranscriptEntry // of every agent; offsets count entries
@@ -78,7 +79,7 @@ func (f *fakeBackend) ContextBudget(role string) int {
 	return 400_000
 }
 
-func (f *fakeBackend) Limits() agents.Limits { return f.limits }
+func (f *fakeBackend) Limits() (agents.Limits, time.Time) { return f.limits, f.limitsRead }
 
 func (f *fakeBackend) Calls(ideaID string) []agents.Call { return f.calls }
 

@@ -453,6 +453,8 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 			a.addCall(rec.IdeaID, c)
 		case agents.EventSession:
 			a.setSession(ag, e.Session)
+		case agents.EventLimits:
+			a.sessionLimits(*e.Limits)
 		default:
 			a.transcripts.event(rec.IdeaID, rec.ID, e)
 		}
