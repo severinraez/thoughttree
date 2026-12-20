@@ -9,6 +9,12 @@ import { prepareFolds, stripFolds, unfoldTo } from "./fold.js";
 // whole, data-memo marks the memo cards. The composers are never touched, so
 // drafts, their undo history, the cursor and the focus stay.
 //
+// Only a visible page listens for changes. Over HTTP/1.1, which is all a
+// browser speaks to http://localhost, it allows six connections to the app,
+// for all its tabs together. Each event stream holds one for good, so with six
+// tabs open the fetch of the page would wait forever and updates would stop.
+// A page that becomes visible again catches up, as on any reconnect.
+//
 // hold stops the updates, so that nothing on the page changes, until the
 // function it returns is called.
 const live = (() => {
@@ -23,12 +29,25 @@ const live = (() => {
     const schedule = () => {
         clearTimeout(timer);
         // One after the other, so that an older page never replaces a newer one.
-        timer = window.setTimeout(() => (refreshing = refreshing.then(refresh)), 200);
+        // A refresh that fails must not stop the ones after it.
+        timer = window.setTimeout(() => (refreshing = refreshing.then(refresh).catch((err) => console.error("live update:", err))), 200);
     };
-    const events = new EventSource(url);
-    events.addEventListener("change", schedule);
-    // Connected, for the first time or again: we may have missed changes before.
-    events.addEventListener("open", schedule);
+    let events;
+    function listen(on) {
+        if (!on) {
+            events?.close();
+            events = undefined;
+            return;
+        }
+        if (events)
+            return;
+        events = new EventSource(url);
+        events.addEventListener("change", schedule);
+        // Connected, for the first time or again: we may have missed changes before.
+        events.addEventListener("open", schedule);
+    }
+    document.addEventListener("visibilitychange", () => listen(!document.hidden));
+    listen(!document.hidden);
     function hold() {
         holds++;
         held++;
@@ -43,12 +62,20 @@ const live = (() => {
         const before = held;
         let doc;
         try {
-            const res = await fetch(location.pathname, { headers: { Accept: "text/html" } });
+            // Should the fetch hang all the same, a later one gets its turn.
+            const res = await fetch(location.pathname, {
+                headers: { Accept: "text/html" },
+                signal: AbortSignal.timeout(10_000),
+            });
             if (!res.ok)
                 return;
             doc = new DOMParser().parseFromString(await res.text(), "text/html");
         }
-        catch {
+        catch (err) {
+            // The app is gone: the event stream reconnects once it is back, and
+            // that refreshes. A timeout gets no such second chance, so try again.
+            if (err instanceof DOMException && err.name === "TimeoutError" && !document.hidden)
+                schedule();
             return;
         }
         if (before !== held)
@@ -1517,6 +1544,23 @@ document.addEventListener("click", async (e) => {
             hide();
     });
     window.addEventListener("resize", place);
+    // A hidden page gives up the transcript stream, for the same reason as the
+    // live updates (see live above), and opens it again when it is shown.
+    let away;
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+            if (shown)
+                away = { id: shown, pinned };
+            hide();
+            return;
+        }
+        const circle = away && document.getElementById(away.id);
+        if (circle && away.pinned) {
+            show(circle);
+            pin(true);
+        }
+        away = undefined;
+    });
     document.addEventListener("live:refreshed", () => {
         // The agent is gone, for example after a reset of the agents.
         if (shown && !document.getElementById(shown))
