@@ -714,7 +714,8 @@ document.addEventListener("click", async (e) => {
 })();
 
 // Enlarging an image of a memo: a click on it shows it as large as the card
-// allows, over the whole card (data-zoom in memo.html), until the x, a click
+// allows, over the card below its header, which keeps showing the title
+// (data-zoom in memo.html), until the x, a click
 // on the enlarged image or around it, or Escape closes it again. Escape
 // closes it before it shrinks a maximised memo. Images in the composer and
 // in links are left alone.
@@ -732,9 +733,12 @@ document.addEventListener("click", async (e) => {
       return;
     }
     if (!(e.target instanceof HTMLImageElement) || e.target.closest("a, [data-editor]") || !e.target.closest("[data-scroll]")) return;
-    const zoom = e.target.closest("[data-memo]")?.querySelector<HTMLElement>(":scope > [data-zoom]");
+    const memo = e.target.closest<HTMLElement>("[data-memo]");
+    const zoom = memo?.querySelector<HTMLElement>(":scope > [data-zoom]");
     const img = zoom?.querySelector<HTMLImageElement>("[data-zoom-img]");
-    if (!zoom || !img) return;
+    if (!memo || !zoom || !img) return;
+    const head = memo.querySelector<HTMLElement>(":scope > [data-drag]");
+    zoom.style.top = `${head ? head.offsetTop + head.offsetHeight : 0}px`;
     img.src = e.target.currentSrc || e.target.src;
     img.alt = e.target.alt;
     zoom.hidden = false;
