@@ -15,6 +15,7 @@
       "$HOME/.local/state/claude",
       "$HOME/.local/share/claude",
       "$HOME/go/pkg/mod",
+      "$HOME/go/pkg/sumdb",
       "$HOME/.cache/gopls"
     ],
     "read": [

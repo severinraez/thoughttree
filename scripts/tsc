@@ -3,6 +3,7 @@
 # Arguments are passed through to it. The first run downloads the compiler to
 # .tools/ (not in git) and checks it against the checksums below, which are
 # the registry's dist.integrity values. To upgrade, change them with version.
+# Worktrees use the main checkout's .tools/.
 set -euo pipefail
 
 version=7.0.2
@@ -31,13 +32,19 @@ Darwin-arm64)
 esac
 
 repo=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
-dir="$repo/.tools/typescript-$version" # tsc needs the lib.*.d.ts files beside it
+# Worktrees share the main checkout's .tools/, so a tool is downloaded once.
+if common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+	tools="$(dirname "$common")/.tools"
+else
+	tools="$repo/.tools"
+fi
+dir="$tools/typescript-$version" # tsc needs the lib.*.d.ts files beside it
 
 if [ ! -x "$dir/lib/tsc" ]; then
 	name="typescript-$platform"
 	url="https://registry.npmjs.org/@typescript/$name/-/$name-$version.tgz"
-	mkdir -p "$repo/.tools"
-	tmp=$(mktemp -d "$repo/.tools/download-XXXXXX")
+	mkdir -p "$tools"
+	tmp=$(mktemp -d "$tools/download-XXXXXX")
 	trap 'rm -rf "$tmp"' EXIT
 	echo "tsc: downloading TypeScript $version" >&2
 	if ! curl -fsSL -o "$tmp/typescript.tgz" "$url"; then
