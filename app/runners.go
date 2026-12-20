@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -27,8 +26,9 @@ type RunnerExecutor interface {
 }
 
 // ErrRunnerNotAllowed is returned for a runner the idea does not allow, or
-// that is not configured.
-var ErrRunnerNotAllowed = errors.New("runner not allowed")
+// that is not configured, or for runner settings that break the rules. It is
+// store.ErrRunnerNotAllowed, so that the web UI can tell it apart.
+var ErrRunnerNotAllowed = store.ErrRunnerNotAllowed
 
 // runnersCfg returns the runner configuration; without one, only host.
 func (a *App) runnersCfg() *runners.Config {
@@ -177,6 +177,25 @@ func (a *App) waitForRunner(ctx context.Context, ag *agent, ex RunnerExecutor) e
 // the executors' change callbacks.
 func (a *App) RunnersChanged() { a.events.publishAll() }
 
+// RunnerStatuser is a RunnerExecutor that can report its runner's state for
+// the UI. Executors that cannot are shown without a state.
+type RunnerStatuser interface {
+	RunnerStatus() runners.Status
+}
+
+// Runners returns the runner configuration: only host if there is no
+// runners.json.
+func (a *App) Runners() *runners.Config { return a.runnersCfg() }
+
+// RunnerStatus returns the state of a configured runner for the UI. Host and
+// runners without an executor that reports one have StateNone.
+func (a *App) RunnerStatus(name string) runners.Status {
+	if s, ok := a.opts.Executors[name].(RunnerStatuser); ok {
+		return s.RunnerStatus()
+	}
+	return runners.Status{}
+}
+
 // remoteMCPURL is the MCP URL for agents on an ssh runner: the runner's
 // connection forwards 127.0.0.1:<port> there to the app's port, on IPv4 only,
 // so "localhost" would not do (curl and others try ::1 first).
@@ -200,27 +219,9 @@ func (a *App) SetIdeaRunners(ideaID string, allowed []string, def string) error 
 	if err != nil {
 		return err
 	}
-	if len(allowed) == 0 {
-		return fmt.Errorf("%w: allow at least one runner", ErrRunnerNotAllowed)
-	}
-	cfg := a.runnersCfg()
-	before := idea.Runners.AllowedOrHost()
-	var clean []string
-	for _, n := range allowed {
-		if slices.Contains(clean, n) {
-			continue
-		}
-		if _, ok := cfg.Get(n); !ok && !slices.Contains(before, n) {
-			return fmt.Errorf("%w: runner %q is not configured", ErrRunnerNotAllowed, n)
-		}
-		clean = append(clean, n)
-	}
-	if _, ok := cfg.Get(def); !ok || !slices.Contains(clean, def) {
-		return fmt.Errorf("%w: the default runner %q must be allowed and configured", ErrRunnerNotAllowed, def)
-	}
-	r := store.IdeaRunners{Allowed: clean, Default: def}
-	if slices.Equal(clean, []string{store.HostRunner}) && def == store.HostRunner {
-		r = store.IdeaRunners{} // the same, and leaves idea.json as it was
+	r, err := a.cleanIdeaRunners(idea.Runners.AllowedOrHost(), allowed, def)
+	if err != nil {
+		return err
 	}
 	changed, err := a.st.SetIdeaRunners(ideaID, r)
 	if err != nil || !changed {
@@ -231,6 +232,33 @@ func (a *App) SetIdeaRunners(ideaID string, allowed []string, def string) error 
 	}
 	a.events.publish(ideaID)
 	return nil
+}
+
+// cleanIdeaRunners checks runner settings by the rules of SetIdeaRunners,
+// where before are the runners the idea allowed so far, and returns them as
+// stored: without duplicates, and zero for host alone.
+func (a *App) cleanIdeaRunners(before, allowed []string, def string) (store.IdeaRunners, error) {
+	if len(allowed) == 0 {
+		return store.IdeaRunners{}, fmt.Errorf("%w: allow at least one runner", ErrRunnerNotAllowed)
+	}
+	cfg := a.runnersCfg()
+	var clean []string
+	for _, n := range allowed {
+		if slices.Contains(clean, n) {
+			continue
+		}
+		if _, ok := cfg.Get(n); !ok && !slices.Contains(before, n) {
+			return store.IdeaRunners{}, fmt.Errorf("%w: runner %q is not configured", ErrRunnerNotAllowed, n)
+		}
+		clean = append(clean, n)
+	}
+	if _, ok := cfg.Get(def); !ok || !slices.Contains(clean, def) {
+		return store.IdeaRunners{}, fmt.Errorf("%w: the default runner %q must be allowed and configured", ErrRunnerNotAllowed, def)
+	}
+	if slices.Equal(clean, []string{store.HostRunner}) && def == store.HostRunner {
+		return store.IdeaRunners{}, nil // the same, and leaves idea.json as it was
+	}
+	return store.IdeaRunners{Allowed: clean, Default: def}, nil
 }
 
 // SetIdeaInstructions sets the user's instructions for the idea's control

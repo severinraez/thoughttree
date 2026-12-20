@@ -17,7 +17,8 @@
 {{end}}
 
 {{/* header: the top bar with the ideas and, on an idea's page, the buttons
-     for the updates and archive sidebars on the right. Data: navData. */}}
+     for the updates, archive and settings sidebars on the right. Data:
+     navData. */}}
 {{define "header"}}
 {{/* With a label (a test instance), the header is amber and shows it. */}}
 {{- with label}}
@@ -46,6 +47,7 @@
     <div class="ml-auto flex shrink-0 items-center gap-2">
       {{template "updates-toggle" .Updates}}
       {{template "archive-toggle"}}
+      {{template "settings-toggle"}}
     </div>
   {{end}}
 </header>

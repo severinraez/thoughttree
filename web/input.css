@@ -2,6 +2,8 @@
 @plugin "@tailwindcss/typography";
 /* Generated and third-party files: nothing in them is a class of ours. */
 @source not "./static";
+/* The runners' colours (runners/color.go), used in the templates. */
+@source "../runners/color.go";
 
 /* A running agent's circle: slower and fainter than animate-pulse. */
 @theme {

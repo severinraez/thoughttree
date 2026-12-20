@@ -18,6 +18,12 @@ var ErrNotFound = errors.New("not found")
 // Idea.Resetting records.
 var ErrResetting = errors.New("the agents are being reset")
 
+// ErrRunnerNotAllowed is returned for a runner an idea does not allow or
+// that is not configured, and for runner settings that break the rules. Like
+// ErrResetting, the store does not return it; it lives here so that the app
+// and the web UI can both refer to it.
+var ErrRunnerNotAllowed = errors.New("runner not allowed")
+
 // ErrConflict is returned when a memo was changed since the caller read it.
 var ErrConflict = errors.New("version conflict")
 

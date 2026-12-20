@@ -540,3 +540,70 @@ func TestStartIdeaTakesNewIdeaRunners(t *testing.T) {
 	}
 	ctl.answer("ok")
 }
+
+// The new-idea form's choice of runners overrides new_idea, by the rules of
+// SetIdeaRunners, and a refused choice creates no idea.
+func TestStartIdeaWithRunners(t *testing.T) {
+	a, f := newApp(t, Options{Runners: testRunners(t), Executors: map[string]RunnerExecutor{"devvm": &fakeExecutor{}}})
+	for _, tc := range []struct {
+		allowed []string
+		def     string
+	}{
+		{nil, "host"},
+		{[]string{"host"}, "devvm"},
+		{[]string{"host", "gone"}, "host"},
+	} {
+		if _, err := a.StartIdeaWithRunners("idea", nil, store.IdeaRunners{Allowed: tc.allowed, Default: tc.def}); !errors.Is(err, ErrRunnerNotAllowed) {
+			t.Errorf("%v, default %q: err %v, want ErrRunnerNotAllowed", tc.allowed, tc.def, err)
+		}
+	}
+	if ideas, _ := a.Ideas(); len(ideas) != 0 {
+		t.Fatalf("refused choices created %d ideas", len(ideas))
+	}
+
+	idea, err := a.StartIdeaWithRunners("idea", nil, store.IdeaRunners{Allowed: []string{"other", "host", "other"}, Default: "other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(idea.Runners.Allowed, []string{"other", "host"}) || idea.Runners.Default != "other" {
+		t.Errorf("runners %+v", idea.Runners)
+	}
+	f.next(t).answer("ok")
+
+	// Host alone is stored as nothing, as before runners existed.
+	idea, err = a.StartIdeaWithRunners("idea 2", nil, store.IdeaRunners{Allowed: []string{"host"}, Default: "host"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if idea.Runners.Allowed != nil || idea.Runners.Default != "" {
+		t.Errorf("host only: runners %+v", idea.Runners)
+	}
+	f.next(t).answer("ok")
+}
+
+// statusExecutor is a fakeExecutor that reports a state.
+type statusExecutor struct {
+	fakeExecutor
+	status runners.Status
+}
+
+func (s *statusExecutor) RunnerStatus() runners.Status { return s.status }
+
+func TestRunnerStatus(t *testing.T) {
+	want := runners.Status{State: runners.StateConnected, Version: "v1", ClaudeVersion: "2.1"}
+	a, _ := newApp(t, Options{Runners: testRunners(t), Executors: map[string]RunnerExecutor{
+		"devvm": &statusExecutor{status: want},
+		"other": &fakeExecutor{},
+	}})
+	if got := a.RunnerStatus("devvm"); got != want {
+		t.Errorf("devvm: %+v, want %+v", got, want)
+	}
+	for _, name := range []string{"host", "other", "nope"} {
+		if got := a.RunnerStatus(name); got != (runners.Status{}) {
+			t.Errorf("%s: %+v, want none", name, got)
+		}
+	}
+	if a.Runners() != a.opts.Runners {
+		t.Error("Runners is not the configuration")
+	}
+}
