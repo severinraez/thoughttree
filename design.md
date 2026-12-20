@@ -212,10 +212,13 @@ Decisions made for the first version. Where they differ from the sections above,
 - `-addr` (default `localhost:8080`).
 - `-launcher <path>` (default `scripts/nagent`): runs `claude` for subagents inside a nono sandbox scoped to the workdir: `nagent <workdir> <claude args...>`. Empty means plain `claude` (no sandbox). The control agent always runs plain `claude`: it has no built-in tools.
 - `-max-subagents` (default 4), `-rotate-at` (default 250000).
+- `-migrate-to N`: migrate the ideas directory to schema version N and exit without starting the app (see Schema migrations). It still takes `-addr` first. `-force` lets a migration down lose data; it is only valid with `-migrate-to`.
 
 ### Storage layout
 
 ```
+<ideas>/schema.json
+<ideas>/.migrations/backup-v<from>-to-v<to>-<time>/
 <ideas>/<idea-id>/idea.json
 <ideas>/<idea-id>/layout.json
 <ideas>/<idea-id>/unread.json
@@ -232,7 +235,8 @@ IDs are 8 random lowercase hex characters. Files are written atomically (temp fi
 `store` API (all methods safe for concurrent use; missing things return an error wrapping `store.ErrNotFound`):
 
 ```go
-func Open(dir string) (*Store, error)
+func Open(dir string) (*Store, error)                                 // migrates up to the latest schema version first
+func Migrate(dir string, to int, force bool, logf func(format string, args ...any)) error // ErrSchemaTooNew if the folder is newer than this build
 func (s *Store) Ideas() ([]Idea, error)                               // oldest first
 func (s *Store) CreateIdea(title string) (Idea, error)
 func (s *Store) Idea(id string) (Idea, error)
@@ -263,6 +267,27 @@ func (s *Store) ArchiveAgents(ideaID string) (dir string, err error) // moves ag
 func CheckImage(data []byte) error // whether AddImage would refuse data
 func ImageTypes() []string         // the media types an image may have
 ```
+
+### Schema migrations
+
+The ideas folder has a schema version, in `<ideas>/schema.json`: `{"version": N}`. A folder without the file is at the latest version if it holds no idea folders, and at version 0 (the format from before versions) otherwise; the file is then written. A build that finds a version newer than it knows, or a field in `schema.json` it doesn't know, stops with an error (`store.ErrSchemaTooNew` for the version) and touches nothing. Builds from before schema versions have no such check.
+
+The migrations are an ordered list in `store/migrate.go`: `migrations[i]` takes the folder from version i to i+1 with `up`, and back with `down`. The latest version is the length of the list. Adding a schema change means appending a migration; existing ones never change.
+
+`store.Migrate(dir, to, force, logf)` runs the steps one at a time, in either direction. Before the first one it copies the folder (without `.migrations`) to `<ideas>/.migrations/backup-v<from>-to-v<to>-<UTC time>/`. Nothing deletes backups; restoring one means copying its contents back over the folder by hand. Before each step it writes `step_to` into `schema.json` (`{"version": 2, "step_to": 3}`), and after it the new version without `step_to`. A step that fails or is cut off therefore leaves `step_to` behind, and the next `Migrate` runs that step again before going on.
+
+- `Open` migrates up to the latest version, so a newer build brings the folder up on its own. An interrupted up step is finished there.
+- An interrupted down step makes `Open` refuse: the app does not start until `-migrate-to` is run again.
+- To go back to an older build: run the current build with `-migrate-to <old version>` (and `-force` if it says so), then start the old build.
+
+Rules for writing a migration:
+
+- Work on raw JSON (`map[string]any`, `json.RawMessage`), never on the current `Memo`, `Idea` or other types. Those keep changing; a migration has to keep doing exactly what it did when it was written.
+- Be idempotent per file: running a step again on a file it already converted leaves the file as it is. That is how an interrupted step is recovered.
+- Write files with `writeFile`/`writeJSON`, which are atomic.
+- Give both `up` and `down`.
+- A `down` that would lose data refuses with an error saying what would be lost and that `-force` accepts it, unless `force` is set. It decides before writing anything: scan every file first, then convert, so a refusal never leaves the folder half converted.
+- Test it on a folder in the old format, in both directions, and run it twice.
 
 ### Memo versions
 

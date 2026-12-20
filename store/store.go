@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,10 +23,16 @@ type Store struct {
 	mu  sync.RWMutex
 }
 
-// Open returns a Store for dir, creating the directory if it is missing.
+// Open returns a Store for dir, creating the directory if it is missing. It
+// migrates the directory up to the latest schema version first (see
+// Migrate), and fails if the directory's version is newer than this build
+// knows or a migration down did not finish.
 func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("open store: %w", err)
+	}
+	if err := openSchema(dir, log.Printf); err != nil {
+		return nil, err
 	}
 	return &Store{dir: dir}, nil
 }

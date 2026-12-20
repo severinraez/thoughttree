@@ -38,6 +38,8 @@ func run() error {
 	maxSubagents := flag.Int("max-subagents", app.DefaultMaxSubagents, "maximum number of subagents running at once")
 	rotateAt := flag.Int("rotate-at", app.DefaultRotateAt, "context size in tokens at which the control agent hands over to a new one")
 	model := flag.String("model", "", "model for all agents; empty means claude's default")
+	migrateTo := flag.Int("migrate-to", -1, "migrate the ideas directory to this schema version, then exit without starting the app; -1 means don't")
+	force := flag.Bool("force", false, "with -migrate-to: let a migration down lose data it cannot convert")
 	flag.Parse()
 
 	if *ideas == "" {
@@ -46,6 +48,12 @@ func run() error {
 	ideasDir, err := filepath.Abs(*ideas)
 	if err != nil {
 		return err
+	}
+	if *force && *migrateTo == -1 {
+		return errors.New("-force is only used with -migrate-to")
+	}
+	if *migrateTo != -1 {
+		return migrate(*addr, ideasDir, *migrateTo, *force)
 	}
 	workDir, err := filepath.Abs(*workdir)
 	if err != nil {
@@ -130,6 +138,22 @@ func run() error {
 		// Open event streams keep connections busy; close them.
 		srv.Close()
 	}
+	return nil
+}
+
+// migrate migrates the ideas directory to schema version to. Like the app,
+// it first takes addr, so that it does not change the ideas under an app
+// running there.
+func migrate(addr, ideasDir string, to int, force bool) error {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("%w (is the app running? stop it before migrating)", err)
+	}
+	defer ln.Close()
+	if err := store.Migrate(ideasDir, to, force, log.Printf); err != nil {
+		return err
+	}
+	log.Printf("ideas in %s are at schema version %d", ideasDir, to)
 	return nil
 }
 
