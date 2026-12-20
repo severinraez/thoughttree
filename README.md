@@ -69,3 +69,4 @@ Things to know:
 
 - All agents share this one sandbox, so unlike with `scripts/nagent`, subagents can write to `~/ideas` and reach only the domains in `nono/claude.json`. Web research on other sites is blocked.
 - The app runs the code it was started with. Restart it to use what the agents have changed. Agents that are still working are suspended; after the restart, a banner in each idea asks whether they continue. Stop it with Ctrl-C: `kill` ends `go run` but may not reach the app.
+- Agents leave test apps running on ports 8080-8089 for you to try their work (`scripts/testapp`). After a restart they can't stop the ones they started before, because each run is a new sandbox, so `nthoughttree` lists those apps when it starts and asks whether to stop them. `scripts/testapp prune` does the same at any time.

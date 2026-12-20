@@ -7,6 +7,11 @@ set -euo pipefail
 
 source "$(dirname "$(readlink -f "$0")")/nono/sandbox.sh"
 
+# Test apps the agents started under the previous sandbox can no longer be
+# stopped from inside the new one (Landlock scopes signals per sandbox), so
+# offer to stop them here, outside it. See scripts/testapp.
+"$repo/scripts/testapp" prune || true
+
 # -launcher '': scripts/nagent cannot start a sandbox inside this one. The
 # subagents' claude processes inherit this sandbox instead.
 exec nono run "${args[@]}" -- go run . -ideas "$ideas" -launcher '' "$@"

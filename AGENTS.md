@@ -18,15 +18,18 @@ You usually run in a nono sandbox, started either by `nclaude` or by `nthoughttr
 
 Implement each new feature request in its own git worktree under `.claude/worktrees/`, not in the main checkout.
 
-When it's done, start the app from that worktree, leave it running and give the maintainer the URL so they can try the feature. Pick a free port in 8080-8089 and a throwaway ideas directory, so it doesn't clash with an app that is already running:
+When it's done, start the app from that worktree with `scripts/testapp`, leave it running and give the maintainer the URL so they can try the feature:
 
 ```sh
-setsid nohup go run . -ideas "$TMPDIR/ideas" -addr localhost:8081 -launcher '' >"$TMPDIR/app.log" 2>&1 &
+scripts/testapp start        # first free port in 8080-8089
+scripts/testapp start 8083   # or a given one; extra arguments go to the app
 ```
 
-`setsid nohup` keeps the app running after your turn ends. Never stop an app you did not start: it may be the one you are running in.
+It runs the app in its own session (`setsid nohup`), so it keeps running after your turn ends, with a throwaway ideas directory and `-launcher ''` (the subagent sandbox can't be nested inside nclaude). It prints the URL, the log file and the PID, and records the app so it can be found again.
 
-`-launcher ''` is needed inside nclaude, where the subagent sandbox can't be nested.
+`scripts/testapp list` shows the test apps that are running, `scripts/testapp stop PORT` stops one. Never stop an app you did not start: it may be the one you are running in.
+
+Apps started under an earlier sandbox can't be stopped from yours, even if you started them: Landlock only lets a sandbox signal its own processes, and every restart of nthoughttree or nclaude makes a new sandbox. `stop` then fails with "Operation not permitted". Don't try other ways around it; tell the maintainer that nthoughttree offers to stop old test apps when it starts, or that `scripts/testapp prune` does it outside the sandbox. Start your app on another port meanwhile.
 
 ## Headless browser
 

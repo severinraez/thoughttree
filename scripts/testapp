@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Start, list and stop the test apps agents leave running for the maintainer
+# to try a feature (see AGENTS.md).
+#
+#   scripts/testapp start [PORT] [ARGS...]  start the app from the current
+#                                           directory, on PORT or the first free
+#                                           port in 8080-8089; ARGS go to the app
+#   scripts/testapp list                    list the test apps still running
+#   scripts/testapp stop PORT               stop the test app on PORT
+#   scripts/testapp prune                   offer to stop every test app; run by
+#                                           nthoughttree outside the sandbox
+#
+# Each app runs in its own session (setsid), so it outlives the agent's turn,
+# and is recorded in $TMPDIR/testapps/<pid>. The record lets nthoughttree find
+# the apps again after a restart: Landlock scopes signals to the sandbox that
+# started a process, so an agent in a new nono sandbox gets "Operation not
+# permitted" for apps started under an earlier one, and only a process outside
+# the sandbox can stop them.
+set -euo pipefail
+
+dir="${TMPDIR:-/tmp}/testapps"
+mkdir -p "$dir"
+
+die() {
+	echo "scripts/testapp: $*" >&2
+	exit 1
+}
+
+# starttime PID: the process's start time in clock ticks since boot, to tell
+# it apart from a later process that reuses the PID.
+starttime() {
+	local stat
+	stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+	stat=${stat##*) }
+	set -- $stat
+	echo "${20}"
+}
+
+# records: print "pid port dir started" for each live test app and delete the
+# records of apps that are gone.
+records() {
+	local f pid start port wd started
+	for f in "$dir"/*; do
+		[[ -f $f ]] || continue
+		pid=${f##*/}
+		read -r start port started wd <"$f" || true
+		if [[ $(starttime "$pid" || true) == "$start" ]]; then
+			echo "$pid $port $started $wd"
+		else
+			rm -f "$f"
+		fi
+	done
+}
+
+port_free() {
+	! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
+}
+
+# stop PID PORT: signal the app's process group (go run and the thoughttree
+# binary it builds).
+stop() {
+	local err
+	if err=$(LC_ALL=C; kill -TERM -- "-$1" 2>&1); then
+		rm -f "$dir/$1"
+		echo "stopped the test app on port $2 (pid $1)"
+	elif [[ $err == *"not permitted"* ]]; then
+		echo "cannot stop the test app on port $2 (pid $1): it was started under an earlier sandbox." >&2
+		echo "Ask the maintainer to restart nthoughttree and let it stop old test apps, or to run: kill -- -$1" >&2
+		return 1
+	else
+		echo "$err" >&2
+		return 1
+	fi
+}
+
+case "${1:-}" in
+start)
+	shift
+	port=
+	if [[ ${1:-} =~ ^[0-9]+$ ]]; then
+		port=$1
+		shift
+		port_free "$port" || die "port $port is in use"
+	else
+		for p in $(seq 8080 8089); do
+			if port_free "$p"; then
+				port=$p
+				break
+			fi
+		done
+		[[ -n $port ]] || die "ports 8080-8089 are all in use; scripts/testapp list shows the test apps among them"
+	fi
+	ideas="${TMPDIR:-/tmp}/ideas-$port"
+	log="${TMPDIR:-/tmp}/app-$port.log"
+	setsid nohup go run . -ideas "$ideas" -addr "localhost:$port" -launcher '' "$@" >"$log" 2>&1 </dev/null &
+	pid=$!
+	echo "$(starttime "$pid") $port $(date +%FT%T) $PWD" >"$dir/$pid"
+	echo "started the test app on http://localhost:$port/ (pid $pid, log $log, ideas $ideas)"
+	;;
+list)
+	records | while read -r pid port started wd; do
+		echo "port $port  pid $pid  started $started  in $wd"
+	done
+	;;
+stop)
+	[[ ${2:-} =~ ^[0-9]+$ ]] || die "usage: scripts/testapp stop PORT"
+	found=
+	while read -r pid port _; do
+		if [[ $port == "$2" ]]; then
+			found=1
+			stop "$pid" "$port"
+		fi
+	done < <(records)
+	[[ -n $found ]] || die "no test app recorded on port $2"
+	;;
+prune)
+	mapfile -t apps < <(records)
+	((${#apps[@]})) || exit 0
+	echo "Test apps from earlier runs are still running:"
+	for a in "${apps[@]}"; do
+		read -r pid port started wd <<<"$a"
+		echo "  port $port  pid $pid  started $started  in $wd"
+	done
+	if [[ ! -t 0 ]]; then
+		echo "Not a terminal, leaving them running. Stop them with: scripts/testapp prune"
+		exit 0
+	fi
+	read -r -p "Stop them? [y/N] " answer
+	[[ $answer == [yY]* ]] || exit 0
+	for a in "${apps[@]}"; do
+		read -r pid port _ <<<"$a"
+		stop "$pid" "$port" || true
+	done
+	;;
+*)
+	sed -n '2,11s/^# \{0,1\}//p' "$0" >&2
+	exit 2
+	;;
+esac
