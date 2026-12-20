@@ -356,6 +356,76 @@ const zoom = (() => {
   document.addEventListener("live:refreshed", apply);
 })();
 
+// redrawLinks draws the links of memo, or of all memos, anew between the
+// nearest edges of the cards as they are now. The server draws them the same
+// way (connect in view.go), but does not know how high the cards are that
+// were not resized: their content sets that.
+function redrawLinks(canvas: HTMLElement, memo?: HTMLElement): void {
+  const selector = memo ? `path[data-from="${CSS.escape(memo.id)}"], path[data-to="${CSS.escape(memo.id)}"]` : "path[data-from]";
+  for (const path of canvas.querySelectorAll(selector)) {
+    const from = document.getElementById(path.getAttribute("data-from") ?? "");
+    const to = document.getElementById(path.getAttribute("data-to") ?? "");
+    if (!from || !to) continue;
+    const d = connect(canvas, from, to);
+    if (path.getAttribute("d") !== d) path.setAttribute("d", d);
+  }
+}
+
+// connect returns the path of a link, like connect in view.go.
+function connect(canvas: HTMLElement, from: HTMLElement, to: HTMLElement): string {
+  const linkY = Number(canvas.dataset.linkY);
+  const num = (el: HTMLElement, name: string) => Number.parseFloat(el.style.getPropertyValue(name));
+  const box = (m: HTMLElement) => ({
+    x: num(m, "--x"),
+    y: num(m, "--y"),
+    w: num(m, "--w"),
+    // A maximised memo fills the view; it is drawn where it was.
+    h: m.hasAttribute("data-maximised") ? num(m, "--h") || num(canvas, "--card-h") : m.offsetHeight,
+  });
+  let a = box(from);
+  let b = box(to);
+  const gapX = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
+  const gapY = Math.max(b.y - (a.y + a.h), a.y - (b.y + b.h));
+  const path = (x1: number, y1: number, c1x: number, c1y: number, c2x: number, c2y: number, x2: number, y2: number) =>
+    `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`;
+  if (gapX < 0 && gapY < 0) {
+    const x1 = a.x + a.w;
+    const x2 = b.x + b.w;
+    const bow = Math.max(x1, x2) + 60;
+    return path(x1, a.y + linkY, bow, a.y + linkY, bow, b.y + linkY, x2, b.y + linkY);
+  }
+  if (gapY > gapX) {
+    if (b.y < a.y) [a, b] = [b, a];
+    const x1 = a.x + Math.trunc(a.w / 2);
+    const y1 = a.y + a.h;
+    const x2 = b.x + Math.trunc(b.w / 2);
+    const c = Math.trunc((y1 + b.y) / 2);
+    return path(x1, y1, x1, c, x2, c, x2, b.y);
+  }
+  if (b.x < a.x) [a, b] = [b, a];
+  const x1 = a.x + a.w;
+  const c = Math.trunc((x1 + b.x) / 2);
+  return path(x1, a.y + linkY, c, a.y + linkY, c, b.y + linkY, b.x, b.y + linkY);
+}
+
+// Links follow the cards: when the page is drawn or refreshed and when a card
+// changes its height, for example because its content grew.
+(() => {
+  const canvas = document.getElementById("canvas");
+  if (!canvas) return;
+  const heights = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      if (target instanceof HTMLElement && target.isConnected) redrawLinks(canvas, target);
+    }
+  });
+  const all = () => {
+    for (const memo of canvas.querySelectorAll<HTMLElement>("[data-memo]")) heights.observe(memo);
+    redrawLinks(canvas);
+  };
+  all();
+  document.addEventListener("live:refreshed", all);
+})();
+
 // dragged reports whether the last press on the page became a drag of a memo.
 // The browser sends a click after one too.
 let dragged = false;
@@ -454,29 +524,7 @@ let dragged = false;
     const h = Math.max(prop(d.canvas, "--canvas-h"), bottom + 2 * padding);
     d.canvas.style.setProperty("--canvas-w", `${w}px`);
     d.canvas.style.setProperty("--canvas-h", `${h}px`);
-    const id = CSS.escape(d.memo.id);
-    for (const path of d.canvas.querySelectorAll(`path[data-from="${id}"], path[data-to="${id}"]`)) {
-      const from = document.getElementById(path.getAttribute("data-from") ?? "");
-      const to = document.getElementById(path.getAttribute("data-to") ?? "");
-      if (from && to) path.setAttribute("d", connect(d.canvas, from, to));
-    }
-  }
-
-  // connect returns the path of a link, like connect in view.go.
-  function connect(canvas: HTMLElement, from: HTMLElement, to: HTMLElement): string {
-    const linkY = Number(canvas.dataset.linkY);
-    const end = (m: HTMLElement) => ({ x: prop(m, "--x"), y: prop(m, "--y") + linkY, w: widthOf(m) });
-    let a = end(from);
-    let b = end(to);
-    if (b.x < a.x || (b.x === a.x && b.y < a.y)) [a, b] = [b, a];
-    const x1 = a.x + a.w;
-    let x2 = b.x;
-    let c = (x1 + x2) / 2;
-    if (x2 < x1) {
-      x2 += b.w;
-      c = Math.max(x1, x2) + 60;
-    }
-    return `M ${x1} ${a.y} C ${c} ${a.y}, ${c} ${b.y}, ${x2} ${b.y}`;
+    redrawLinks(d.canvas, d.memo);
   }
 
   // scroll runs on every frame of a drag and scrolls while the pointer is

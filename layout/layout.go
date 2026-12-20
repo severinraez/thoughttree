@@ -3,6 +3,7 @@
 package layout
 
 import (
+	"math"
 	"slices"
 
 	"github.com/severinraez/thoughttree/store"
@@ -18,12 +19,12 @@ const (
 	RowGap     = 40
 )
 
-// Columns is how many cards wide Place and Tree fill the canvas. Nine cards
+// Columns is how many cards wide Place and Rings fill the canvas. Nine cards
 // and their gaps are 3520 pixels: with the canvas's padding they fit a 4K
 // screen (3840 pixels wide) at 100% zoom.
 const Columns = 9
 
-// The pitch of the grid that Place and Tree put cards on.
+// The pitch of the grid that Place and Rings put cards on.
 const (
 	column = CardWidth + ColumnGap
 	row    = CardHeight + RowGap
@@ -50,39 +51,80 @@ func Size(f store.Frame) store.Size {
 }
 
 // Place returns a free position for a new memo linked to the memos in links,
-// so that it overlaps no card in l. With a parent, the first of links that is
-// in l, it goes below the parent: in the row under it, as close to its column
-// as there is room, or in the rows further down. Without one it takes the
-// first free place in reading order, from the top left. Either way it keeps
-// within Columns columns, unless the parent itself is further right.
+// so that it overlaps no card in l. It aims for the average position of the
+// linked memos that are in l and takes the free place nearest to it, on a grid
+// of card places that runs through the first of them: so a memo linked to one
+// memo goes right beside it, or above or below it, and one linked to two goes
+// between them. Of places equally near it takes the lower one, then the one
+// further right. It keeps to the canvas and within Columns columns, unless a
+// linked memo itself is further right. Without linked memos in l it takes the
+// first free place in reading order, from the top left.
 func Place(l store.Layout, links ...string) store.Position {
+	var linked []store.Frame
 	for _, id := range links {
-		parent, ok := l[id]
-		if !ok {
-			continue
+		if f, ok := l[id]; ok {
+			linked = append(linked, f)
 		}
-		xs := []int{parent.X} // straight below first, then alternately right and left
-		for d := column; parent.X+d < Columns*column || parent.X-d >= 0; d += column {
-			if x := parent.X + d; x < Columns*column {
-				xs = append(xs, x)
-			}
-			if x := parent.X - d; x >= 0 {
-				xs = append(xs, x)
-			}
-		}
-		for y := parent.Y + row; ; y += row {
-			for _, x := range xs {
-				if p := (store.Position{X: x, Y: y}); free(l, p) {
-					return p
-				}
-			}
-		}
+	}
+	if len(linked) > 0 {
+		return near(l, linked)
 	}
 	for y := 0; ; y += row {
 		for x := 0; x < Columns*column; x += column {
 			if p := (store.Position{X: x, Y: y}); free(l, p) {
 				return p
 			}
+		}
+	}
+}
+
+// near returns the free place in l nearest to the average position of
+// linked, on the grid through linked[0], as described at Place.
+func near(l store.Layout, linked []store.Frame) store.Position {
+	anchor := linked[0]
+	var sumX, sumY float64
+	maxX := (Columns - 1) * column
+	for _, f := range linked {
+		sumX += float64(f.X)
+		sumY += float64(f.Y)
+		maxX = max(maxX, f.X)
+	}
+	tx, ty := sumX/float64(len(linked)), sumY/float64(len(linked))
+	// The grid place nearest the target, in columns and rows from the anchor.
+	ci := int(math.Round((tx - float64(anchor.X)) / column))
+	cj := int(math.Round((ty - float64(anchor.Y)) / row))
+	dist := func(p store.Position) float64 {
+		dx, dy := float64(p.X)-tx, float64(p.Y)-ty
+		return dx*dx + dy*dy
+	}
+	better := func(p, q store.Position) bool { // p is nearer than q, or as near and lower or further right
+		if dp, dq := dist(p), dist(q); dp != dq {
+			return dp < dq
+		}
+		if p.Y != q.Y {
+			return p.Y > q.Y
+		}
+		return p.X > q.X
+	}
+	// Search squares of places of growing radius r around (ci, cj). A place
+	// outside the square is more than r+½ places from the target, so the best
+	// in the square is the nearest of all once it is at most that far.
+	for r := 0; ; r++ {
+		var best store.Position
+		found := false
+		for j := cj - r; j <= cj+r; j++ {
+			for i := ci - r; i <= ci+r; i++ {
+				p := store.Position{X: anchor.X + i*column, Y: anchor.Y + j*row}
+				if p.X < 0 || p.Y < 0 || p.X > maxX || !free(l, p) {
+					continue
+				}
+				if !found || better(p, best) {
+					best, found = p, true
+				}
+			}
+		}
+		if reach := (float64(r) + 0.5) * column; found && dist(best) <= reach*reach {
+			return best
 		}
 	}
 }
@@ -120,80 +162,187 @@ func PlaceMissing(l store.Layout, memos []store.Memo) {
 	}
 }
 
-// Tree lays out the memos that are not archived anew, as a forest of trees
-// that grow downwards, at most Columns cards wide. memos are oldest first.
+// Rings lays out the memos that are not archived anew, each group of memos
+// linked to each other around its most central memo, on a grid at most
+// Columns cards wide. memos are oldest first.
 //
-// The oldest memo not laid out yet becomes a root. Its tree holds every memo
-// it can reach through links, each one under the memo it is first reached
-// from (breadth first, oldest first), so that it hangs as high up as it can.
-// A memo with children is centred above them; its children's subtrees are
-// packed below it, side by side and wrapping once they are Columns wide. The
-// trees are packed the same way. Packing puts each subtree, in order, where
-// its top is highest, and of those the leftmost: so smaller subtrees fill the
-// room beside taller ones and there are no large empty areas.
-func Tree(memos []store.Memo) store.Layout {
-	order := map[string]int{}
-	byID := map[string]store.Memo{}
-	for _, m := range memos {
-		if !m.Archived() {
-			order[m.ID] = len(order)
-			byID[m.ID] = m
-		}
-	}
-	children := map[string][]string{}
-	seen := map[string]bool{}
-	var roots []string
-	for _, m := range memos {
-		if m.Archived() || seen[m.ID] {
-			continue
-		}
-		roots = append(roots, m.ID)
-		seen[m.ID] = true
-		for queue := []string{m.ID}; len(queue) > 0; queue = queue[1:] {
-			id := queue[0]
-			var next []string
-			for _, other := range byID[id].LinkIDs(false) {
-				if _, ok := order[other]; ok && !seen[other] {
-					seen[other] = true
-					next = append(next, other)
-				}
-			}
-			slices.SortFunc(next, func(a, b string) int { return order[a] - order[b] })
-			children[id] = next
-			queue = append(queue, next...)
-		}
-	}
-
-	var subtree func(id string) block
-	subtree = func(id string) block {
-		if len(children[id]) == 0 {
-			return block{w: 1, h: 1, cells: map[string]cell{id: {}}}
-		}
-		var kids []block
-		for _, c := range children[id] {
-			kids = append(kids, subtree(c))
-		}
-		b := pack(kids)
-		b.cells = offset(b.cells, 0, 1)
-		b.cells[id] = cell{x: (b.w - 1) / 2}
-		b.h++
-		return b
-	}
-	var trees []block
-	for _, r := range roots {
-		trees = append(trees, subtree(r))
+// The most central memo of a group is the one with the fewest links to go to
+// the one furthest from it; of those the one with the most links, then the
+// oldest. It goes in the middle. The other memos are placed breadth first from
+// it, those reached from the same memo oldest first. Each goes on the free
+// place nearest to all the memos it links to that are placed already, and of
+// those slightly preferring places further from the middle: so a memo's
+// children fill the ring around it, and children linked to each other end up
+// side by side. The groups are then packed side by side and below each other,
+// each where its top is highest and of those leftmost, so that there are no
+// large empty areas.
+func Rings(memos []store.Memo) store.Layout {
+	ids, adj := graph(memos)
+	var blocks []block
+	for _, group := range groups(ids, adj) {
+		blocks = append(blocks, ring(group, adj))
 	}
 	l := store.Layout{}
-	for id, c := range pack(trees).cells {
+	for id, c := range pack(blocks).cells {
 		l[id] = store.Frame{X: c.x * column, Y: c.y * row}
 	}
 	return l
 }
 
+// graph returns the ids of the memos that are not archived, oldest first, and
+// the links between them, both ways and each once.
+func graph(memos []store.Memo) ([]string, map[string][]string) {
+	var ids []string
+	visible := map[string]bool{}
+	for _, m := range memos {
+		if !m.Archived() {
+			ids = append(ids, m.ID)
+			visible[m.ID] = true
+		}
+	}
+	adj := map[string][]string{}
+	add := func(a, b string) {
+		if a != b && !slices.Contains(adj[a], b) {
+			adj[a] = append(adj[a], b)
+		}
+	}
+	for _, m := range memos {
+		if !visible[m.ID] {
+			continue
+		}
+		for _, other := range m.LinkIDs(false) {
+			if visible[other] {
+				add(m.ID, other)
+				add(other, m.ID)
+			}
+		}
+	}
+	return ids, adj
+}
+
+// distances returns how many links each memo that can be reached from start
+// is away from it.
+func distances(start string, adj map[string][]string) map[string]int {
+	d := map[string]int{start: 0}
+	for queue := []string{start}; len(queue) > 0; queue = queue[1:] {
+		for _, other := range adj[queue[0]] {
+			if _, ok := d[other]; !ok {
+				d[other] = d[queue[0]] + 1
+				queue = append(queue, other)
+			}
+		}
+	}
+	return d
+}
+
+// groups splits ids into groups of memos linked to each other, directly or
+// not. Groups and the ids in them keep the order of ids.
+func groups(ids []string, adj map[string][]string) [][]string {
+	seen := map[string]bool{}
+	var out [][]string
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		reached := distances(id, adj)
+		var group []string
+		for _, m := range ids {
+			if _, ok := reached[m]; ok {
+				group = append(group, m)
+				seen[m] = true
+			}
+		}
+		out = append(out, group)
+	}
+	return out
+}
+
+// ring lays out one group as described at Rings.
+func ring(group []string, adj map[string][]string) block {
+	order := map[string]int{}
+	for i, id := range group {
+		order[id] = i
+	}
+	centre, centreEcc := "", 0
+	for _, id := range group {
+		ecc := 0
+		for _, d := range distances(id, adj) {
+			ecc = max(ecc, d)
+		}
+		if centre == "" || ecc < centreEcc || ecc == centreEcc && len(adj[id]) > len(adj[centre]) {
+			centre, centreEcc = id, ecc
+		}
+	}
+	cells := map[string]cell{centre: {}}
+	for queue := []string{centre}; len(queue) > 0; queue = queue[1:] {
+		next := slices.Clone(adj[queue[0]])
+		slices.SortFunc(next, func(a, b string) int { return order[a] - order[b] })
+		for _, id := range next {
+			if _, ok := cells[id]; !ok {
+				cells[id] = nearest(cells, adj[id])
+				queue = append(queue, id)
+			}
+		}
+	}
+	return normalise(cells)
+}
+
+// nearest returns the free cell, next to or among cells and keeping them
+// within Columns columns, with the least distance to the cells of the memos
+// in links that are placed already, in pixels from centre to centre. A
+// hundredth of the distance to the middle, cell{}, is taken off, so that of
+// cells about as near it takes one further out. Of cells equally near it takes
+// the lowest, then the leftmost: so of a memo's children the older ones go
+// left of the newer ones.
+func nearest(cells map[string]cell, links []string) cell {
+	taken := map[cell]bool{}
+	minX, minY, maxX, maxY := 0, 0, 0, 0
+	for _, c := range cells {
+		taken[c] = true
+		minX, minY = min(minX, c.x), min(minY, c.y)
+		maxX, maxY = max(maxX, c.x), max(maxY, c.y)
+	}
+	best, bestCost := cell{}, math.Inf(1)
+	for y := maxY + 1; y >= minY-1; y-- {
+		for x := minX - 1; x <= maxX+1; x++ {
+			c := cell{x, y}
+			if taken[c] || max(maxX, x)-min(minX, x) >= Columns {
+				continue
+			}
+			cost := -0.01 * pixels(c, cell{})
+			for _, id := range links {
+				if o, ok := cells[id]; ok {
+					cost += pixels(c, o)
+				}
+			}
+			if cost < bestCost {
+				best, bestCost = c, cost
+			}
+		}
+	}
+	return best
+}
+
+// pixels returns the distance between the centres of cards in cells a and b.
+func pixels(a, b cell) float64 {
+	return math.Hypot(float64((a.x-b.x)*column), float64((a.y-b.y)*row))
+}
+
+// normalise returns cells as a block, moved so that its top left cell is at
+// column and row 0.
+func normalise(cells map[string]cell) block {
+	minX, minY, maxX, maxY := math.MaxInt, math.MaxInt, math.MinInt, math.MinInt
+	for _, c := range cells {
+		minX, minY = min(minX, c.x), min(minY, c.y)
+		maxX, maxY = max(maxX, c.x), max(maxY, c.y)
+	}
+	return block{w: maxX - minX + 1, h: maxY - minY + 1, cells: offset(cells, -minX, -minY)}
+}
+
 // A cell is a place on the grid, counted in columns and rows.
 type cell struct{ x, y int }
 
-// A block is a subtree laid out on the grid: w columns wide and h rows high,
+// A block is a group of memos laid out on the grid: w columns wide and h rows high,
 // with the cell of each of its memos.
 type block struct {
 	w, h  int

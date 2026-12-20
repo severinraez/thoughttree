@@ -25,6 +25,8 @@ scripts/testapp start        # first free port in 8080-8089
 scripts/testapp start 8083   # or a given one; extra arguments go to the app
 ```
 
+When you give the URL in a memo, make it a link, so the maintainer can click it: `[test app](http://localhost:8083/)` or `<http://localhost:8083/>`. A bare `http://localhost:8083/` stays plain text (so does `127.0.0.1`): only addresses with a domain name, like `example.com`, become links by themselves.
+
 It runs the app in its own session (`setsid nohup`), so it keeps running after your turn ends, with a throwaway ideas directory and `-launcher ''` (the subagent sandbox can't be nested inside nclaude). It prints the URL, the log file and the PID, and records the app so it can be found again.
 
 It also passes `-label` with the worktree's name, which marks every page as a test instance: the tab title starts with `[name]` and the header is amber with the name in it. That way the maintainer can tell it from the real app, and from other test apps. Pass your own `-label` among the extra arguments to override the name. When you start the app another way, pass `-label` yourself.

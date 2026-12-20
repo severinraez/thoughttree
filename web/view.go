@@ -155,11 +155,11 @@ func (a agentView) Initial() string {
 	return "·"
 }
 
-// link is a curve between the memos with the IDs From and To, which runs from
-// (X1, Y1) to (X2, Y2) with control points (C1, Y1) and (C2, Y2).
+// link is a curve between the memos with the IDs From and To; D is its SVG
+// path.
 type link struct {
-	From, To               string
-	X1, Y1, X2, Y2, C1, C2 int
+	From, To string
+	D        string
 }
 
 const (
@@ -241,9 +241,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 			key := [2]string{min(m.ID, id), max(m.ID, id)}
 			if !seen[key] {
 				seen[key] = true
-				l := connect(f, at(id))
-				l.From, l.To = m.ID, id
-				p.Links = append(p.Links, l)
+				p.Links = append(p.Links, link{From: m.ID, To: id, D: connect(boxOf(f), boxOf(at(id)))})
 			}
 		}
 		p.Memos = append(p.Memos, v)
@@ -291,23 +289,46 @@ func inputViews(ins []store.Input, now time.Time) []inputView {
 	return vs
 }
 
-// connect draws a link between memos at a and b, from the right edge of the left
-// one to the left edge of the right one, at their titles. Memos in the same
-// column are joined by a bow to the right of both. live.ts does the same for a
-// memo that is being dragged or resized.
-func connect(a, b store.Frame) link {
-	if b.X < a.X || (b.X == a.X && b.Y < a.Y) {
-		a, b = b, a
-	}
-	y1, y2 := a.Y+linkY, b.Y+linkY
-	x1, x2 := a.X+layout.Size(a).W, b.X
-	if x2 < x1 {
-		x2 += layout.Size(b).W
+// A box is the place of a memo card on the canvas, in pixels.
+type box struct{ X, Y, W, H int }
+
+// boxOf returns the box of a memo drawn at f. The height of a card that was
+// not resized is the most it takes up: its content may make it shorter, which
+// live.ts corrects once it is drawn.
+func boxOf(f store.Frame) box {
+	size := layout.Size(f)
+	return box{f.X, f.Y, size.W, size.H}
+}
+
+// connect returns the SVG path of a link between the cards a and b, between
+// their nearest edges. Cards further apart side by side than above each other
+// are joined from the side edge of one to that of the other, at their titles;
+// the others from the bottom edge of the upper one to the top edge of the
+// lower one, at the middle. Cards that overlap are joined by a bow to the
+// right of both. live.ts does the same, with the heights the cards have.
+func connect(a, b box) string {
+	gapX := max(b.X-(a.X+a.W), a.X-(b.X+b.W))
+	gapY := max(b.Y-(a.Y+a.H), a.Y-(b.Y+b.H))
+	switch {
+	case gapX < 0 && gapY < 0:
+		x1, x2 := a.X+a.W, b.X+b.W
 		bow := max(x1, x2) + 60
-		return link{X1: x1, Y1: y1, X2: x2, Y2: y2, C1: bow, C2: bow}
+		return fmt.Sprintf("M %d %d C %d %d, %d %d, %d %d", x1, a.Y+linkY, bow, a.Y+linkY, bow, b.Y+linkY, x2, b.Y+linkY)
+	case gapY > gapX:
+		if b.Y < a.Y {
+			a, b = b, a
+		}
+		x1, y1, x2, y2 := a.X+a.W/2, a.Y+a.H, b.X+b.W/2, b.Y
+		c := (y1 + y2) / 2
+		return fmt.Sprintf("M %d %d C %d %d, %d %d, %d %d", x1, y1, x1, c, x2, c, x2, y2)
+	default:
+		if b.X < a.X {
+			a, b = b, a
+		}
+		x1, y1, x2, y2 := a.X+a.W, a.Y+linkY, b.X, b.Y+linkY
+		c := (x1 + x2) / 2
+		return fmt.Sprintf("M %d %d C %d %d, %d %d, %d %d", x1, y1, c, y1, c, y2, x2, y2)
 	}
-	bend := (x2 - x1) / 2
-	return link{X1: x1, Y1: y1, X2: x2, Y2: y2, C1: x1 + bend, C2: x2 - bend}
 }
 
 // ago formats t relative to now, for example "2 min ago".

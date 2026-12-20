@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"fmt"
 	"maps"
 	"testing"
 	"time"
@@ -13,28 +14,47 @@ func TestPlace(t *testing.T) {
 	tests := []struct {
 		name   string
 		layout store.Layout
-		parent string
+		links  []string
 		want   store.Position
 	}{
-		{"first memo", nil, "", store.Position{X: 0, Y: 0}},
-		{"no parent goes right", store.Layout{"a": {}}, "", store.Position{X: column, Y: 0}},
-		{"no parent fills a hole at the top", store.Layout{"a": {}, "c": {X: 2 * column}}, "", store.Position{X: column, Y: 0}},
-		{"no parent wraps", row9(), "", store.Position{X: 0, Y: row}},
-		{"below its parent", store.Layout{"a": {X: 70, Y: 90}}, "a", store.Position{X: 70, Y: 90 + row}},
-		{"right of its sibling", store.Layout{"a": {}, "b": {Y: row}}, "a", store.Position{X: column, Y: row}},
-		{"left of its parent if right is taken", store.Layout{"a": {X: column}, "b": {X: column, Y: row}, "c": {X: 2 * column, Y: row}}, "a", store.Position{X: 0, Y: row}},
-		{"next row when the row is full", fullBelow(), "a", store.Position{X: 0, Y: 2 * row}},
-		{"below a tall parent", store.Layout{"a": {H: 900}}, "a", store.Position{X: column, Y: row}},
-		{"parent beyond the columns", store.Layout{"a": {X: last + 2*column}}, "a", store.Position{X: last + 2*column, Y: row}},
-		{"unknown parent counts as none", store.Layout{"a": {}}, "gone", store.Position{X: column, Y: 0}},
+		{"first memo", nil, nil, store.Position{X: 0, Y: 0}},
+		{"no link goes right", store.Layout{"a": {}}, nil, store.Position{X: column, Y: 0}},
+		{"no link fills a hole at the top", store.Layout{"a": {}, "c": {X: 2 * column}}, nil, store.Position{X: column, Y: 0}},
+		{"no link wraps", row9(), nil, store.Position{X: 0, Y: row}},
+		{"beside the linked memo", store.Layout{"a": {X: 70, Y: 90}}, []string{"a"}, store.Position{X: 70 + column, Y: 90}},
+		{"left if right is taken", store.Layout{"a": {X: column}, "b": {X: 2 * column}}, []string{"a"}, store.Position{X: 0, Y: 0}},
+		{"below if both sides are taken", store.Layout{"a": {X: column}, "b": {}, "c": {X: 2 * column}}, []string{"a"}, store.Position{X: column, Y: row}},
+		{"below rather than above", store.Layout{"a": {X: column, Y: row}, "b": {Y: row}, "c": {X: 2 * column, Y: row}}, []string{"a"}, store.Position{X: column, Y: 2 * row}},
+		{"between two linked memos", store.Layout{"a": {}, "b": {X: 2 * column}}, []string{"a", "b"}, store.Position{X: column, Y: 0}},
+		{"near all linked memos, not just the first", store.Layout{"a": {}, "b": {X: 4 * column}, "c": {X: 4 * column, Y: 2 * row}}, []string{"a", "b", "c"}, store.Position{X: 3 * column, Y: row}},
+		{"beside a tall memo", store.Layout{"a": {H: 900}}, []string{"a"}, store.Position{X: column, Y: 0}},
+		{"below a wide memo", store.Layout{"a": {W: 700}}, []string{"a"}, store.Position{X: 0, Y: row}},
+		{"further out when all around is taken", rows(2), []string{"a"}, store.Position{X: 0, Y: 2 * row}},
+		{"not right of the columns", store.Layout{"a": {X: last}}, []string{"a"}, store.Position{X: last - column, Y: 0}},
+		{"linked memo beyond the columns", store.Layout{"a": {X: last + 2*column}}, []string{"a"}, store.Position{X: last + column, Y: 0}},
+		{"only linked memos in the layout count", store.Layout{"a": {}}, []string{"gone", "a"}, store.Position{X: column, Y: 0}},
+		{"unknown link counts as none", store.Layout{"a": {}}, []string{"gone"}, store.Position{X: column, Y: 0}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Place(tt.layout, tt.parent); got != tt.want {
+			if got := Place(tt.layout, tt.links...); got != tt.want {
 				t.Errorf("Place = %+v; want %+v", got, tt.want)
 			}
 		})
 	}
+}
+
+// rows returns a layout with the first n rows full, memo a at the top left.
+func rows(n int) store.Layout {
+	l := store.Layout{}
+	for i := range n * Columns {
+		id := "a"
+		if i > 0 {
+			id = fmt.Sprint(i)
+		}
+		l[id] = store.Frame{X: i % Columns * column, Y: i / Columns * row}
+	}
+	return l
 }
 
 // row9 returns a layout with the first row full.
@@ -42,16 +62,6 @@ func row9() store.Layout {
 	l := store.Layout{}
 	for i := range Columns {
 		l[string(rune('a'+i))] = store.Frame{X: i * column}
-	}
-	return l
-}
-
-// fullBelow returns a layout with memo a at the top left and the row below
-// it full.
-func fullBelow() store.Layout {
-	l := store.Layout{"a": {}}
-	for i := range Columns {
-		l[string(rune('b'+i))] = store.Frame{X: i * column, Y: row}
 	}
 	return l
 }
@@ -70,13 +80,13 @@ func TestPlaceMissing(t *testing.T) {
 		want   store.Layout
 	}{
 		{"all", store.Layout{}, store.Layout{
-			"root": {}, "a": {Y: row}, "b": {X: column, Y: row}, "later": {X: column, Y: 2 * row}}},
+			"root": {}, "a": {X: column}, "b": {Y: row}, "later": {X: column, Y: row}}},
 		{"keeps the others", store.Layout{"root": {X: 5, Y: 6}, "a": {X: 2000}, "later": {X: 3000}}, store.Layout{
-			"root": {X: 5, Y: 6}, "a": {X: 2000}, "later": {X: 3000}, "b": {X: 3000, Y: row}}},
+			"root": {X: 5, Y: 6}, "a": {X: 2000}, "later": {X: 3000}, "b": {X: 3000 - 4*column}}},
 		{"keeps sizes", store.Layout{"root": {W: 500, H: 600}, "a": {X: 2000}, "later": {X: 3000}}, store.Layout{
-			"root": {W: 500, H: 600}, "a": {X: 2000}, "later": {X: 3000}, "b": {X: 3000, Y: row}}},
+			"root": {W: 500, H: 600}, "a": {X: 2000}, "later": {X: 3000}, "b": {X: 3000 - 4*column}}},
 		{"archived take no room", store.Layout{"gone": {Y: row}, "root": {}}, store.Layout{
-			"gone": {Y: row}, "root": {}, "a": {Y: row}, "b": {X: column, Y: row}, "later": {X: column, Y: 2 * row}}},
+			"gone": {Y: row}, "root": {}, "a": {X: column}, "b": {Y: row}, "later": {X: column, Y: row}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -88,14 +98,7 @@ func TestPlaceMissing(t *testing.T) {
 	}
 }
 
-func TestTree(t *testing.T) {
-	link := func(ids ...string) []store.Link {
-		var l []store.Link
-		for _, id := range ids {
-			l = append(l, store.Link{ID: id})
-		}
-		return l
-	}
+func TestRings(t *testing.T) {
 	at := func(x, y int) store.Frame { return store.Frame{X: x * column, Y: y * row} }
 	tests := []struct {
 		name  string
@@ -105,47 +108,67 @@ func TestTree(t *testing.T) {
 		{"none", nil, store.Layout{}},
 		{"unlinked side by side", []store.Memo{{ID: "a"}, {ID: "b"}, {ID: "c"}},
 			store.Layout{"a": at(0, 0), "b": at(1, 0), "c": at(2, 0)}},
-		{"parent centred above its children", []store.Memo{
+		{"children around their parent, beside it first", []store.Memo{
 			{ID: "p", Links: link("a", "b", "c")}, {ID: "a", Links: link("p")}, {ID: "b", Links: link("p")}, {ID: "c", Links: link("p")}},
-			store.Layout{"p": at(1, 0), "a": at(0, 1), "b": at(1, 1), "c": at(2, 1)}},
-		{"children in order of age, not of links", []store.Memo{
-			{ID: "p", Links: link("b", "a")}, {ID: "a", Links: link("p")}, {ID: "b", Links: link("p")}},
-			store.Layout{"p": at(0, 0), "a": at(0, 1), "b": at(1, 1)}},
-		{"a small tree fills the room beside a tall one", []store.Memo{
-			{ID: "p", Links: link("c")}, {ID: "c", Links: link("p", "g")}, {ID: "g", Links: link("c")}, {ID: "x"}},
-			store.Layout{"p": at(0, 0), "c": at(0, 1), "g": at(0, 2), "x": at(1, 0)}},
-		{"reached by the shortest path", []store.Memo{ // d links to a and to the root: it hangs under the root
-			{ID: "r", Links: link("a", "d")}, {ID: "a", Links: link("r", "d")}, {ID: "d", Links: link("a", "r")}},
-			store.Layout{"r": at(0, 0), "a": at(0, 1), "d": at(1, 1)}},
+			store.Layout{"a": at(0, 0), "p": at(1, 0), "b": at(2, 0), "c": at(1, 1)}},
+		{"linked children next to each other", []store.Memo{
+			{ID: "p", Links: link("a", "b", "c", "d")}, {ID: "a", Links: link("p", "c")}, {ID: "b", Links: link("p")},
+			{ID: "c", Links: link("p", "a")}, {ID: "d", Links: link("p")}},
+			store.Layout{"a": at(0, 0), "p": at(1, 0), "b": at(2, 0), "c": at(0, 1), "d": at(1, 1)}},
+		{"the most central memo in the middle, not the oldest", []store.Memo{
+			{ID: "a", Links: link("b")}, {ID: "b", Links: link("a", "c")}, {ID: "c", Links: link("b", "d")},
+			{ID: "d", Links: link("c", "e")}, {ID: "e", Links: link("d")}},
+			store.Layout{"a": at(0, 0), "b": at(1, 0), "c": at(2, 0), "d": at(3, 0), "e": at(4, 0)}},
+		{"groups packed side by side", []store.Memo{
+			{ID: "p", Links: link("a", "b", "c")}, {ID: "a", Links: link("p")}, {ID: "b", Links: link("p")}, {ID: "c", Links: link("p")}, {ID: "x"}},
+			store.Layout{"a": at(0, 0), "p": at(1, 0), "b": at(2, 0), "c": at(1, 1), "x": at(3, 0)}},
 		{"archived left out", []store.Memo{
 			{ID: "p", Links: link("a", "b")}, {ID: "a", Links: link("p"), ArchivedAt: time.Now(), ArchivedBy: "user"}, {ID: "b", Links: link("p")}},
-			store.Layout{"p": at(0, 0), "b": at(0, 1)}},
+			store.Layout{"b": at(0, 0), "p": at(1, 0)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Tree(tt.memos); !maps.Equal(got, tt.want) {
-				t.Errorf("Tree = %v; want %v", got, tt.want)
+			if got := Rings(tt.memos); !maps.Equal(got, tt.want) {
+				t.Errorf("Rings = %v; want %v", got, tt.want)
 			}
 		})
 	}
 }
 
-func TestTreeWraps(t *testing.T) {
+// A hub with more children than fit around it fills the ring around it first,
+// stays within Columns columns and puts no two memos in one place.
+func TestRingsHub(t *testing.T) {
 	memos := []store.Memo{{ID: "p"}}
-	for i := range Columns + 2 {
-		id := string(rune('a' + i))
+	for i := range 2 * Columns {
+		id := fmt.Sprint(i)
 		memos[0].Links = append(memos[0].Links, store.Link{ID: id})
-		memos = append(memos, store.Memo{ID: id, Links: []store.Link{{ID: "p"}}})
+		memos = append(memos, store.Memo{ID: id, Links: link("p")})
 	}
-	l := Tree(memos)
-	if got, want := l["p"], (store.Frame{X: (Columns - 1) / 2 * column}); got != want {
-		t.Errorf("parent at %v; want %v", got, want)
-	}
-	for i := range Columns + 2 {
-		id := string(rune('a' + i))
-		want := store.Frame{X: i % Columns * column, Y: (1 + i/Columns) * row}
-		if l[id] != want {
-			t.Errorf("child %s at %v; want %v", id, l[id], want)
+	l := Rings(memos)
+	taken := map[store.Frame]bool{}
+	for id, f := range l {
+		if taken[f] {
+			t.Errorf("%s at %v, which is taken", id, f)
+		}
+		taken[f] = true
+		if f.X < 0 || f.Y < 0 || f.X >= Columns*column {
+			t.Errorf("%s at %v, off the canvas or beyond the columns", id, f)
 		}
 	}
+	p := l["p"]
+	for dy := -1; dy <= 1; dy++ {
+		for dx := -1; dx <= 1; dx++ {
+			if f := (store.Frame{X: p.X + dx*column, Y: p.Y + dy*row}); !taken[f] {
+				t.Errorf("%v next to the hub at %v is empty", f, p)
+			}
+		}
+	}
+}
+
+func link(ids ...string) []store.Link {
+	var l []store.Link
+	for _, id := range ids {
+		l = append(l, store.Link{ID: id})
+	}
+	return l
 }
