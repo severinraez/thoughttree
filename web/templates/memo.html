@@ -6,6 +6,8 @@
   {{/* The header is the handle to drag the memo by; see live.ts. */}}
   <header id="head-{{.ID}}" data-live data-drag class="flex cursor-grab touch-none select-none shrink-0 items-center justify-between gap-2 border-b border-stone-100 px-4 py-2.5">
     <h2 class="min-w-0 flex-1 truncate text-sm font-semibold" title="{{.Title}}">{{.Title}}</h2>
+    {{/* The status the agent gave when it last wrote the memo. */}}
+    {{with .Status}}<span title="Status" class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium {{if eq . "answer"}}bg-emerald-50 text-emerald-700{{else if eq . "options"}}bg-sky-50 text-sky-700{{else if eq . "built"}}bg-teal-50 text-teal-700{{else}}bg-amber-100 text-amber-800{{end}}">{{if eq . "waiting for user"}}waiting for you{{else}}{{.}}{{end}}</span>{{end}}
     {{/* live.ts removes the mark, with data-unread above, when the memo is clicked. */}}
     {{with .Unread}}<span data-unread-mark title="An agent wrote this. Click the memo to mark it as seen." class="flex shrink-0 items-center gap-1.5 text-xs font-medium text-violet-700"><span class="size-2 rounded-full bg-violet-500"></span>{{.Label}}</span>{{end}}
     {{if .Working}}
@@ -58,6 +60,14 @@
   {{/* live.ts flows it into columns: see data-cols in input.css. In flowing
        columns it scrolls sideways itself; data-scroll keeps its place over
        updates. */}}
+  {{with .Questions}}
+    <section class="memo-text sticky left-0 px-4 pt-3">
+      <div class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+        <h3 class="text-xs font-semibold text-amber-900">Questions for you</h3>
+        <div class="prose prose-sm prose-stone max-w-none">{{.}}</div>
+      </div>
+    </section>
+  {{end}}
   <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 py-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">{{.Content}}</div>
 
   {{if .Inputs}}

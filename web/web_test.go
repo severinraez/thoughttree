@@ -230,8 +230,10 @@ func houseBackend() *fakeBackend {
 				Links:   []store.Link{{ID: "m2"}, {ID: "m3"}},
 				Inputs:  []store.Input{{ID: "n2", Target: "Balcony", Text: "research alternatives", Time: now.Add(-2 * time.Minute)}}},
 			{ID: "m2", Title: "Balcony alternatives",
-				Content: "Ways to get outdoor space:\n\n- **French balcony**\n- **Loggia**\n- **Roof terrace**",
-				Links:   []store.Link{{ID: "m1"}}},
+				Content:   "Ways to get outdoor space:\n\n- **French balcony**\n- **Loggia**\n- **Roof terrace**",
+				Status:    store.MemoWaitingForUser,
+				Questions: "1. Which **floor**?",
+				Links:     []store.Link{{ID: "m1"}}},
 			{ID: "m3", Title: "Windows",
 				Content: "| Frame | Cost |\n|---|---|\n| PVC | low |\n| Wood-alu | high |",
 				Links:   []store.Link{{ID: "m1"}}},
@@ -295,6 +297,9 @@ func TestIdeaPage(t *testing.T) {
 		`id="zoom-reset"`,
 		"Maximise memo",
 		`data-archive="/ideas/i1/memos/m3/archive"`,
+		"waiting for you",   // m2's status
+		"Questions for you", // and its questions
+		"Which <strong>floor</strong>?",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)

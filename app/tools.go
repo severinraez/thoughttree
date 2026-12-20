@@ -19,6 +19,7 @@ const (
 	ToolGetImage    = "get_image"
 	ToolCreateMemo  = "create_memo"
 	ToolUpdateMemo  = "update_memo"
+	ToolEditMemo    = "edit_memo"
 )
 
 // ErrNotControl is returned when a subagent calls a control agent's tool.
@@ -94,7 +95,10 @@ func (a *App) CreateMemo(c Caller, title, content string, linkTo []string, r Mem
 	if err != nil {
 		return store.Memo{}, err
 	}
-	m := store.Memo{Title: title, Content: content}
+	m := store.Memo{Title: title, Content: content, Status: r.Status}
+	if r.Questions != nil {
+		m.Questions = strings.TrimSpace(*r.Questions)
+	}
 	for _, id := range linkTo {
 		i := slices.IndexFunc(memos, func(m store.Memo) bool { return m.ID == id })
 		if i < 0 {
@@ -153,39 +157,124 @@ func (a *App) place(ideaID, memoID string, links []string) error {
 // wrapping store.ErrConflict. It returns the updated memo. The report is as
 // for CreateMemo.
 func (a *App) UpdateMemo(c Caller, memoID string, version int, title, content *string, r MemoReport) (store.Memo, error) {
+	return a.writeMemo(c, memoID, version, r, func(m *store.Memo) error {
+		if content != nil {
+			m.Content = *content
+		}
+		return setTitle(m, title)
+	})
+}
+
+// Replacement replaces the text Old in a memo's content by New. Old must
+// occur exactly once; an empty Old appends New to the content.
+type Replacement struct {
+	Old, New string
+}
+
+// EditMemo changes parts of a memo's content by replacing text, in the given
+// order, and its title unless title is nil. If a replacement does not fit,
+// nothing is changed. It needs no version: it applies the replacements to the
+// memo as it is now, so that a change by the user in between does not refuse
+// it unless it touched the replaced text. The report is as for CreateMemo.
+func (a *App) EditMemo(c Caller, memoID string, title *string, edits []Replacement, r MemoReport) (store.Memo, error) {
+	return a.writeMemo(c, memoID, anyVersion, r, func(m *store.Memo) error {
+		content, err := replace(m.Content, edits)
+		if err != nil {
+			return err
+		}
+		m.Content = content
+		return setTitle(m, title)
+	})
+}
+
+// anyVersion tells writeMemo to change the memo as it is now.
+const anyVersion = -1
+
+// writeMemoTries is how often writeMemo tries a change at anyVersion when the
+// memo keeps changing in between.
+const writeMemoTries = 3
+
+// writeMemo changes a memo by change, and sets the status and questions from
+// the report: a status, if given, and questions unless they are nil. version
+// is as for UpdateMemo, or anyVersion.
+func (a *App) writeMemo(c Caller, memoID string, version int, r MemoReport, change func(*store.Memo) error) (store.Memo, error) {
 	if err := checkReport(c, r); err != nil {
 		return store.Memo{}, err
 	}
 	if err := a.checkWriter(c); err != nil {
 		return store.Memo{}, err
 	}
-	m, err := a.st.Memo(c.IdeaID, memoID)
-	if err != nil {
-		return store.Memo{}, err
-	}
-	if m.Archived() {
-		return store.Memo{}, errArchived(m.ID)
-	}
-	old := m
-	m.Version = version // the store compares it with the stored version
-	if title != nil {
-		if strings.TrimSpace(*title) == "" {
-			return store.Memo{}, errors.New("title is empty")
+	for try := 1; ; try++ {
+		m, err := a.st.Memo(c.IdeaID, memoID)
+		if err != nil {
+			return store.Memo{}, err
 		}
-		m.Title = *title
+		if m.Archived() {
+			return store.Memo{}, errArchived(m.ID)
+		}
+		old := m
+		if version != anyVersion {
+			m.Version = version // the store compares it with the stored version
+		}
+		if err := change(&m); err != nil {
+			return store.Memo{}, err
+		}
+		if r.Status != "" {
+			m.Status = r.Status
+		}
+		if r.Questions != nil {
+			m.Questions = strings.TrimSpace(*r.Questions)
+		}
+		m, err = a.st.UpdateMemo(c.IdeaID, m)
+		if errors.Is(err, store.ErrConflict) && version == anyVersion && try < writeMemoTries {
+			continue // changed since we read it: apply the change to the new state
+		}
+		if err != nil {
+			return store.Memo{}, err
+		}
+		if m.ContentVersion != old.ContentVersion {
+			a.markUnread(c.IdeaID, m, false)
+		}
+		a.events.publish(c.IdeaID)
+		a.recordChange(c, m, false, nil, r)
+		return m, nil
 	}
-	if content != nil {
-		m.Content = *content
+}
+
+// setTitle sets a memo's title unless title is nil.
+func setTitle(m *store.Memo, title *string) error {
+	if title == nil {
+		return nil
 	}
-	if m, err = a.st.UpdateMemo(c.IdeaID, m); err != nil {
-		return store.Memo{}, err
+	if strings.TrimSpace(*title) == "" {
+		return errors.New("title is empty")
 	}
-	if m.Title != old.Title || m.Content != old.Content {
-		a.markUnread(c.IdeaID, m, false)
+	m.Title = *title
+	return nil
+}
+
+// replace applies the replacements to content in order. An error says which
+// replacement did not fit and how to fix it.
+func replace(content string, edits []Replacement) (string, error) {
+	for i, e := range edits {
+		if e.Old == "" {
+			if strings.TrimSpace(content) == "" {
+				content = e.New
+			} else {
+				content = strings.TrimRight(content, "\n") + "\n\n" + e.New
+			}
+			continue
+		}
+		switch n := strings.Count(content, e.Old); n {
+		case 1:
+			content = strings.Replace(content, e.Old, e.New, 1)
+		case 0:
+			return "", fmt.Errorf("edit %d: old text not found in the memo's content (after the edits before it). Nothing was changed. Read the memo with get_memo and copy the text exactly, including Markdown", i+1)
+		default:
+			return "", fmt.Errorf("edit %d: old text occurs %d times in the memo's content. Nothing was changed. Include more of the surrounding text, so that it occurs once", i+1, n)
+		}
 	}
-	a.events.publish(c.IdeaID)
-	a.recordChange(c, m, false, nil, r)
-	return m, nil
+	return content, nil
 }
 
 // LinkMemos links two memos of the caller's idea.
