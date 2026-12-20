@@ -75,6 +75,20 @@ const bindings = {
   indent: { format: ["list", "list", "list"], handler: indent("+1") },
   outdent: { format: ["list", "list", "list"], handler: indent("-1") },
   underline: { handler() {} }, // keep the browser from doing it
+  // Backspace at the very start of the text ends a quote or a code block there.
+  // Quill does nothing then, so such a line, as a quote leaves it, could not be
+  // removed. Elsewhere Backspace joins the line to the one before, as before.
+  "unformat first line": {
+    key: "Backspace",
+    collapsed: true,
+    offset: 0,
+    format: ["blockquote", "code-block"],
+    handler(this: { quill: Quill }, range: { index: number }) {
+      if (range.index !== 0) return true; // on to Quill's own handling
+      this.quill.formatLine(0, 1, { blockquote: null, "code-block": null }, "user");
+      return false;
+    },
+  },
 };
 
 function indent(by: string) {
