@@ -202,19 +202,23 @@ func (s *Store) LinkMemos(ideaID, a, b string) error {
 	return nil
 }
 
-// ArchiveMemo archives a memo: it sets its ArchivedAt and marks its links
-// archived, on both memos that store each of them. It raises the version of
-// every memo it changes, so that an update based on what a neighbour was
-// before is refused. Archiving an archived memo does nothing.
-func (s *Store) ArchiveMemo(ideaID, memoID string) error {
+// ArchiveMemo archives a memo on behalf of by (ArchivedByUser or an agent
+// ID): it sets its ArchivedAt and ArchivedBy and marks its links archived, on
+// both memos that store each of them. It raises the version of every memo it
+// changes, so that an update based on what a neighbour was before is refused.
+// Archiving an archived memo does nothing and reports false.
+func (s *Store) ArchiveMemo(ideaID, memoID, by string) (bool, error) {
+	if by == "" {
+		return false, errors.New("archive memo: archived by nobody")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m, err := s.memo(ideaID, memoID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if m.Archived() {
-		return nil
+		return false, nil
 	}
 	t := now()
 	// The neighbours first: if one fails, the memo is not archived yet and
@@ -226,7 +230,7 @@ func (s *Store) ArchiveMemo(ideaID, memoID string) error {
 			continue
 		}
 		if err != nil {
-			return err
+			return false, err
 		}
 		for j := range other.Links {
 			if other.Links[j].ID == memoID {
@@ -236,13 +240,17 @@ func (s *Store) ArchiveMemo(ideaID, memoID string) error {
 		other.Version++
 		other.Updated = t
 		if err := writeJSON(s.memoFile(ideaID, other.ID), other); err != nil {
-			return err
+			return false, err
 		}
 	}
 	m.ArchivedAt = t
+	m.ArchivedBy = by
 	m.Version++
 	m.Updated = t
-	return writeJSON(s.memoFile(ideaID, memoID), m)
+	if err := writeJSON(s.memoFile(ideaID, memoID), m); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // SetArchiveToldAt stores up to which archive time the control agent of an

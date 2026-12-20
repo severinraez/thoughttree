@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"slices"
@@ -13,21 +14,79 @@ import (
 // and the agents see it only when they ask for archived memos. It is no longer
 // unread. The control agent is told with its next prompt.
 func (a *App) ArchiveMemo(ideaID, memoID string) error {
-	if err := a.st.ArchiveMemo(ideaID, memoID); err != nil {
+	if _, err := a.archive(ideaID, memoID, store.ArchivedByUser); err != nil {
 		return err
+	}
+	a.events.publish(ideaID)
+	return nil
+}
+
+// ArchiveMemos archives memos for the control agent, which asked for it at
+// the user's request (the archive_memos tool). It checks all IDs before it
+// archives any, so an unknown ID archives nothing. It returns the memos it
+// archived and those that already were archived, in the order given. The
+// control agent is not told about its own archiving in a later prompt.
+func (a *App) ArchiveMemos(c Caller, ids []string) (archived, already []string, err error) {
+	if err := requireControl(c); err != nil {
+		return nil, nil, err
+	}
+	if len(ids) == 0 {
+		return nil, nil, errors.New("no memos given: pass the IDs of the memos to archive")
+	}
+	var todo []string
+	for _, id := range ids {
+		if slices.Contains(todo, id) || slices.Contains(already, id) {
+			continue
+		}
+		m, err := a.st.Memo(c.IdeaID, id)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%w. Nothing was archived", err)
+		}
+		if m.Archived() {
+			already = append(already, id)
+		} else {
+			todo = append(todo, id)
+		}
+	}
+	for _, id := range todo {
+		ok, err := a.archive(c.IdeaID, id, c.AgentID)
+		if err != nil {
+			if len(archived) > 0 {
+				a.events.publish(c.IdeaID)
+				return archived, already, fmt.Errorf("%w. These memos were archived before the error: %s", err, strings.Join(archived, ", "))
+			}
+			return nil, already, err
+		}
+		if ok {
+			archived = append(archived, id)
+		} else { // archived by the user meanwhile
+			already = append(already, id)
+		}
+	}
+	if len(archived) > 0 {
+		a.events.publish(c.IdeaID)
+	}
+	return archived, already, nil
+}
+
+// archive archives a memo on behalf of by and marks it seen. It reports
+// whether the memo was archived now rather than before.
+func (a *App) archive(ideaID, memoID, by string) (bool, error) {
+	ok, err := a.st.ArchiveMemo(ideaID, memoID, by)
+	if err != nil || !ok {
+		return ok, err
 	}
 	if m, err := a.st.Memo(ideaID, memoID); err != nil {
 		log.Printf("app: read archived memo %s: %v", memoID, err)
 	} else if _, err := a.st.MarkSeen(ideaID, memoID, m.Version); err != nil {
 		log.Printf("app: mark archived memo %s seen: %v", memoID, err)
 	}
-	a.events.publish(ideaID)
-	return nil
+	return true, nil
 }
 
 // errArchived refuses a change to an archived memo, in words for an agent.
 func errArchived(memoID string) error {
-	return fmt.Errorf("memo %s: %w: the user archived it, so it cannot be changed, linked to or worked on any more", memoID, store.ErrArchived)
+	return fmt.Errorf("memo %s: %w, so it cannot be changed, linked to or worked on any more", memoID, store.ErrArchived)
 }
 
 // withoutArchived returns the memos that are not archived, unless archived is
@@ -41,7 +100,8 @@ func withoutArchived(memos []store.Memo, archived bool) []store.Memo {
 
 // archivedNoteLocked tells a control agent which memos the user archived since
 // a control agent of the idea was last told, to be put after a message. It is
-// empty if there are none. It notes that they have been told.
+// empty if there are none. It notes that they have been told. Memos a control
+// agent archived are left out: it knows, and its successor has its summary.
 func (a *App) archivedNoteLocked(ideaID string) string {
 	idea, err := a.st.Idea(ideaID)
 	if err != nil {
@@ -53,7 +113,9 @@ func (a *App) archivedNoteLocked(ideaID string) string {
 		log.Printf("app: archived memos: %v", err)
 		return ""
 	}
-	memos = slices.DeleteFunc(memos, func(m store.Memo) bool { return !m.ArchivedAt.After(idea.ArchiveToldAt) })
+	memos = slices.DeleteFunc(memos, func(m store.Memo) bool {
+		return !m.ArchivedAt.After(idea.ArchiveToldAt) || m.ArchivedBy != store.ArchivedByUser
+	})
 	if len(memos) == 0 {
 		return ""
 	}

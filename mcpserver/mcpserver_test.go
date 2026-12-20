@@ -161,7 +161,7 @@ func TestControlTools(t *testing.T) {
 	a, f, h, idea := setup(t)
 	cs := connect(t, h, f.token(t, 0))
 
-	want := []string{"cancel_agent", "create_memo", "finish_work", "get_idea", "get_image", "get_memo", "link_memos",
+	want := []string{"archive_memos", "cancel_agent", "create_memo", "finish_work", "get_idea", "get_image", "get_memo", "link_memos",
 		"list_agents", "search_memos", "send_to_agent", "spawn_agent", "update_memo"}
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Errorf("control tools = %v", got)
@@ -434,5 +434,51 @@ func TestArchivedMemos(t *testing.T) {
 	}
 	if res := call(t, cs, "link_memos", map[string]any{"a": root.MemoID, "b": gone.MemoID}, nil); !res.IsError {
 		t.Errorf("link_memos to an archived memo: %s", text(res))
+	}
+}
+
+func TestArchiveMemosTool(t *testing.T) {
+	a, f, h, idea := setup(t)
+	cs := connect(t, h, f.token(t, 0))
+	var root, gone, old struct {
+		MemoID string `json:"memo_id"`
+	}
+	call(t, cs, "create_memo", map[string]any{"title": "Root", "content": "x"}, &root)
+	call(t, cs, "create_memo", map[string]any{"title": "Gone", "content": "x", "link_to": []string{root.MemoID}}, &gone)
+	call(t, cs, "create_memo", map[string]any{"title": "Old", "content": "x"}, &old)
+	if err := a.ArchiveMemo(idea.ID, old.MemoID); err != nil {
+		t.Fatal(err)
+	}
+
+	if res := call(t, cs, "archive_memos", map[string]any{"memo_ids": []string{gone.MemoID, "00000000"}}, nil); !res.IsError || !strings.Contains(text(res), "Nothing was archived") {
+		t.Errorf("archive_memos with an unknown ID: %s", text(res))
+	}
+	var out struct {
+		Archived        []string `json:"archived"`
+		AlreadyArchived []string `json:"already_archived"`
+	}
+	if res := call(t, cs, "archive_memos", map[string]any{"memo_ids": []string{gone.MemoID, old.MemoID}}, &out); res.IsError {
+		t.Fatalf("archive_memos: %s", text(res))
+	}
+	if !slices.Equal(out.Archived, []string{gone.MemoID}) || !slices.Equal(out.AlreadyArchived, []string{old.MemoID}) {
+		t.Errorf("archive_memos = %+v", out)
+	}
+	var memo struct {
+		ArchivedAt time.Time `json:"archived_at"`
+		ArchivedBy string    `json:"archived_by"`
+	}
+	call(t, cs, "get_memo", map[string]any{"memo_id": gone.MemoID}, &memo)
+	if memo.ArchivedAt.IsZero() || memo.ArchivedBy == "" || memo.ArchivedBy == "user" {
+		t.Errorf("get_memo(gone) = %+v; want archived by the control agent", memo)
+	}
+	memo.ArchivedBy = ""
+	call(t, cs, "get_memo", map[string]any{"memo_id": old.MemoID}, &memo)
+	if memo.ArchivedBy != "user" {
+		t.Errorf("get_memo(old) archived_by = %q; want user", memo.ArchivedBy)
+	}
+	// Again: nothing archived now, no error.
+	out.Archived, out.AlreadyArchived = nil, nil
+	if res := call(t, cs, "archive_memos", map[string]any{"memo_ids": []string{gone.MemoID}}, &out); res.IsError || out.Archived == nil || len(out.Archived) != 0 {
+		t.Errorf("archive_memos again = %+v, %s", out, text(res))
 	}
 }

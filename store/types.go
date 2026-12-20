@@ -41,8 +41,9 @@ type Idea struct {
 // Memo is one linked part of an idea. Content is Markdown. A link is stored
 // on both memos. Version counts the stored changes, whatever they touch: the
 // store refuses an update based on an older version (optimistic locking).
-// ArchivedAt is when the user archived the memo, zero if not: an archived memo
-// cannot be changed any more.
+// ArchivedAt is when the memo was archived, zero if not: an archived memo
+// cannot be changed any more. ArchivedBy is who archived it: ArchivedByUser
+// or the ID of the control agent that did.
 type Memo struct {
 	ID         string    `json:"id"`
 	Version    int       `json:"version"`
@@ -53,7 +54,11 @@ type Memo struct {
 	Created    time.Time `json:"created"`
 	Updated    time.Time `json:"updated"`
 	ArchivedAt time.Time `json:"archived_at,omitzero"` // omitzero: omitempty never leaves out a struct
+	ArchivedBy string    `json:"archived_by,omitempty"`
 }
+
+// ArchivedByUser is Memo.ArchivedBy for a memo the user archived.
+const ArchivedByUser = "user"
 
 // Link is a memo's link to the memo with the given ID. It is archived when
 // either memo is.
@@ -62,7 +67,7 @@ type Link struct {
 	Archived bool   `json:"archived,omitempty"`
 }
 
-// Archived reports whether the user archived the memo.
+// Archived reports whether the memo is archived.
 func (m Memo) Archived() bool { return !m.ArchivedAt.IsZero() }
 
 // LinkIDs returns the IDs of the linked memos, without those of archived

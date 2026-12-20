@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -194,4 +195,109 @@ func TestSuccessorToldOfArchivedMemos(t *testing.T) {
 		t.Errorf("successor prompt = %q; want only %s", next.prompt, g.ID)
 	}
 	next.answer("ok")
+}
+
+// The control agent archives memos with ArchiveMemos: all or nothing on
+// unknown IDs, already archived ones are reported, and it is recorded as the
+// one who archived them.
+func TestArchiveMemos(t *testing.T) {
+	a, f := newApp(t, Options{})
+	idea, err := a.StartIdea("idea", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	defer ctl.answer("ok")
+	c := ctl.caller(t, a)
+	root, _ := a.CreateMemo(c, "root", "", nil)
+	x, _ := a.CreateMemo(c, "x", "", []string{root.ID})
+	y, _ := a.CreateMemo(c, "y", "", nil)
+	old, _ := a.CreateMemo(c, "old", "", nil)
+	if err := a.ArchiveMemo(idea.ID, old.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := a.ArchiveMemos(c, nil); err == nil {
+		t.Error("no IDs: no error")
+	}
+	if _, _, err := a.ArchiveMemos(c, []string{x.ID, "00000000"}); !errors.Is(err, store.ErrNotFound) || !strings.Contains(err.Error(), "Nothing was archived") {
+		t.Errorf("unknown ID: err = %v; want ErrNotFound, nothing archived", err)
+	}
+	if m, _ := a.GetMemo(c, x.ID); m.Archived() {
+		t.Error("x archived despite the unknown ID")
+	}
+
+	events, cancel := a.Subscribe(idea.ID)
+	defer cancel()
+	archived, already, err := a.ArchiveMemos(c, []string{x.ID, old.ID, y.ID, x.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(archived) != fmt.Sprint([]string{x.ID, y.ID}) || fmt.Sprint(already) != fmt.Sprint([]string{old.ID}) {
+		t.Errorf("ArchiveMemos = %v, %v; want [x y], [old]", archived, already)
+	}
+	select {
+	case <-events:
+	case <-time.After(timeout):
+		t.Error("no event")
+	}
+	for id, by := range map[string]string{x.ID: c.AgentID, y.ID: c.AgentID, old.ID: store.ArchivedByUser} {
+		if m, _ := a.GetMemo(c, id); !m.Archived() || m.ArchivedBy != by {
+			t.Errorf("memo %s: archived %v by %q; want by %q", id, m.Archived(), m.ArchivedBy, by)
+		}
+	}
+	if r, _ := a.GetMemo(c, root.ID); !slices.Equal(r.Links, []store.Link{{ID: x.ID, Archived: true}}) {
+		t.Errorf("root links = %v; want x archived", r.Links)
+	}
+	if u, _ := a.Unread(idea.ID); u[x.ID] != (store.Change{}) || u[y.ID] != (store.Change{}) {
+		t.Errorf("archived memos still unread: %v", u)
+	}
+}
+
+// The control agent is not told about the memos it archived itself, but
+// still about those the user archived around the same time.
+func TestControlAgentNotToldOfOwnArchiving(t *testing.T) {
+	a, f := newApp(t, Options{})
+	idea, err := a.StartIdea("idea", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	c := ctl.caller(t, a)
+	mine, _ := a.CreateMemo(c, "Mine", "", nil)
+	users, _ := a.CreateMemo(c, "Users", "", nil)
+	mine2, _ := a.CreateMemo(c, "Mine too", "", nil)
+	keep, _ := a.CreateMemo(c, "Kitchen", "", nil)
+	if _, _, err := a.ArchiveMemos(c, []string{mine.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ArchiveMemo(idea.ID, users.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.ArchiveMemos(c, []string{mine2.ID}); err != nil {
+		t.Fatal(err)
+	}
+	ctl.answer("ok")
+	waitStatus(t, a, idea.ID, c.AgentID, store.StatusIdle)
+
+	if err := a.Input(idea.ID, keep.ID, "", "more", nil); err != nil {
+		t.Fatal(err)
+	}
+	ctl = f.next(t)
+	want := fmt.Sprintf("The user archived these memos since your last message: %s \"Users\".", users.ID)
+	if !strings.Contains(ctl.prompt, want) || strings.Contains(ctl.prompt, mine.ID) || strings.Contains(ctl.prompt, mine2.ID) {
+		t.Errorf("prompt = %q; want only %s in the note", ctl.prompt, users.ID)
+	}
+	ctl.answer("ok")
+	waitStatus(t, a, idea.ID, c.AgentID, store.StatusIdle)
+
+	// Only its own since: no note.
+	if err := a.Input(idea.ID, keep.ID, "", "again", nil); err != nil {
+		t.Fatal(err)
+	}
+	ctl = f.next(t)
+	if strings.Contains(ctl.prompt, archivedNote) {
+		t.Errorf("told again: %q", ctl.prompt)
+	}
+	ctl.answer("ok")
 }

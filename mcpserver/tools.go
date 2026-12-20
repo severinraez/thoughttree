@@ -26,7 +26,8 @@ type memoRef struct {
 	ID         string    `json:"id"`
 	Title      string    `json:"title"`
 	Links      []link    `json:"links,omitempty" jsonschema:"linked memos"`
-	ArchivedAt time.Time `json:"archived_at,omitzero" jsonschema:"when the user archived the memo; missing if not archived"`
+	ArchivedAt time.Time `json:"archived_at,omitzero" jsonschema:"when the memo was archived; missing if not archived"`
+	ArchivedBy string    `json:"archived_by,omitempty" jsonschema:"who archived the memo: user, or the ID of the control agent that did; missing if not archived"`
 }
 
 type link struct {
@@ -58,7 +59,8 @@ type memoOutput struct {
 	Content    string    `json:"content" jsonschema:"Markdown"`
 	Links      []link    `json:"links,omitempty" jsonschema:"linked memos"`
 	Inputs     []input   `json:"inputs,omitempty" jsonschema:"the user's inputs on this memo, oldest first"`
-	ArchivedAt time.Time `json:"archived_at,omitzero" jsonschema:"when the user archived the memo; missing if not archived. An archived memo cannot be changed"`
+	ArchivedAt time.Time `json:"archived_at,omitzero" jsonschema:"when the memo was archived; missing if not archived. An archived memo cannot be changed"`
+	ArchivedBy string    `json:"archived_by,omitempty" jsonschema:"who archived the memo: user, or the ID of the control agent that did; missing if not archived"`
 }
 
 type searchInput struct {
@@ -99,6 +101,15 @@ type updateMemoOutput struct {
 type linkInput struct {
 	A string `json:"a" jsonschema:"ID of one memo"`
 	B string `json:"b" jsonschema:"ID of the other memo"`
+}
+
+type archiveInput struct {
+	MemoIDs []string `json:"memo_ids" jsonschema:"IDs of the memos to archive"`
+}
+
+type archiveOutput struct {
+	Archived        []string `json:"archived" jsonschema:"the memos archived now"`
+	AlreadyArchived []string `json:"already_archived,omitempty" jsonschema:"the memos that were archived before"`
 }
 
 type spawnInput struct {
@@ -162,18 +173,20 @@ func links(m store.Memo, archived bool) []link {
 func memoRefs(ms []store.Memo, archived bool) []memoRef {
 	out := make([]memoRef, 0, len(ms))
 	for _, m := range ms {
-		out = append(out, memoRef{ID: m.ID, Title: m.Title, Links: links(m, archived), ArchivedAt: m.ArchivedAt})
+		out = append(out, memoRef{ID: m.ID, Title: m.Title, Links: links(m, archived), ArchivedAt: m.ArchivedAt, ArchivedBy: m.ArchivedBy})
 	}
 	return out
 }
 
 var readOnly = &mcp.ToolAnnotations{ReadOnlyHint: true}
 
+func ptr[T any](v T) *T { return &v }
+
 func addQueryTools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: app.ToolGetIdea,
 		Description: "Get the idea: its title, the user's inputs on the idea as a whole, and all memos (ID, title, linked memos). Start here to find your way around; read single memos with get_memo. " +
-			"Memos the user archived are left out, and so are links to them, unless you pass archived: true. Archived memos cannot be changed.",
+			"Archived memos are left out, and so are links to them, unless you pass archived: true. Archived memos cannot be changed.",
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, in archivedInput) (ideaOutput, error) {
 		idea, memos, err := a.GetIdea(c, in.Archived)
@@ -193,13 +206,13 @@ func addQueryTools(s *mcp.Server, a *app.App) {
 		if err != nil {
 			return memoOutput{}, err
 		}
-		return memoOutput{ID: m.ID, Version: m.Version, Title: m.Title, Content: m.Content, Links: links(m, in.Archived), Inputs: inputs(m.Inputs), ArchivedAt: m.ArchivedAt}, nil
+		return memoOutput{ID: m.ID, Version: m.Version, Title: m.Title, Content: m.Content, Links: links(m, in.Archived), Inputs: inputs(m.Inputs), ArchivedAt: m.ArchivedAt, ArchivedBy: m.ArchivedBy}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: app.ToolSearchMemos,
 		Description: "Find memos whose title or content contains the query (case-insensitive substring). Returns ID and title of each match. " +
-			"Memos the user archived are left out, and so are links to them, unless you pass archived: true. Archived memos cannot be changed.",
+			"Archived memos are left out, and so are links to them, unless you pass archived: true. Archived memos cannot be changed.",
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, in searchInput) (searchOutput, error) {
 		ms, err := a.SearchMemos(c, in.Query, in.Archived)
@@ -270,6 +283,23 @@ func addControlTools(s *mcp.Server, a *app.App) {
 			return "", err
 		}
 		return "ok", nil
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name: "archive_memos",
+		Description: "Archive memos, when the user asked for it. An archived memo leaves the canvas, can no longer be changed, linked to or worked on, and the questions in it are hidden from the user. This cannot be undone. " +
+			"Its links are marked archived, which raises the versions of the memos linked to it. " +
+			"If an ID is unknown, nothing is archived. Memos that were archived already are listed as already_archived; that is no error.",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), IdempotentHint: true},
+	}, tool(func(c app.Caller, in archiveInput) (archiveOutput, error) {
+		archived, already, err := a.ArchiveMemos(c, in.MemoIDs)
+		if err != nil {
+			return archiveOutput{}, err
+		}
+		if archived == nil {
+			archived = []string{}
+		}
+		return archiveOutput{Archived: archived, AlreadyArchived: already}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{

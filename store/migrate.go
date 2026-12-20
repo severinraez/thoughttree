@@ -30,6 +30,7 @@ type migration struct {
 // ones never change. It is a variable so that tests can swap it.
 var migrations = []migration{
 	linksAsRecords, // 0 -> 1, in migrate_links.go
+	archivedBy,     // 1 -> 2, in migrate_archived_by.go
 }
 
 // latest returns the latest schema version this build knows.

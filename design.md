@@ -5,7 +5,7 @@ thoughttree is for working on ideas together with agents. An idea grows as a gra
 ## Concepts
 
 - **Idea:** what is being worked on, for example "building a house". It consists of memos.
-- **Memo:** one linked part of an idea. It has content (text, lists, images) and links to other memos. The user can archive a memo: it leaves the canvas, nobody can change it any more, and agents see it only when they ask for archived memos. Archiving cannot be undone.
+- **Memo:** one linked part of an idea. It has content (text, lists, images) and links to other memos. The user, or the control agent at the user's request, can archive a memo: it leaves the canvas, nobody can change it any more, and agents see it only when they ask for archived memos. Archiving cannot be undone.
 - **App:** the system of record. It stores ideas and memos, owns all agent sessions, serves the MCP server that agents use, and shows everything (memos, agents, their state) in the web UI. Only the app changes the idea, when agents ask it to through tool calls.
 - **Input:** a user message on a memo or on the idea as a whole, written as rich text and kept as Markdown. Input is per memo for now; finer targets (an item in a list, a text selection) may come later.
 - **Image:** a picture that the user adds to an input. It belongs to the idea, and any Markdown in the idea (inputs, memos, prompts to agents) can refer to it.
@@ -65,7 +65,7 @@ The token identifies the calling agent, so the app knows who made each call and 
 
 - **Control agent:**
   - Query: `get_idea`, `get_memo`, `search_memos`, `get_image`
-  - Memos: `create_memo`, `update_memo`, `link_memos`
+  - Memos: `create_memo`, `update_memo`, `link_memos`, `archive_memos`
   - Agents: `spawn_agent`, `send_to_agent`, `list_agents`, `cancel_agent`
   - Lifecycle: `finish_work`
 - **Subagents:** query tools only. They report results; the control agent decides the changes.
@@ -252,7 +252,7 @@ func (s *Store) Unread(ideaID string) (Unread, error)                 // memo ID
 func (s *Store) MarkUnread(ideaID string, m Memo, isNew bool) error   // does not change the memo's version
 func (s *Store) MarkSeen(ideaID, memoID string, version int) (bool, error) // keeps a later change unseen; reports whether anything changed
 func (s *Store) LinkMemos(ideaID, a, b string) error                  // on both memos, idempotent
-func (s *Store) ArchiveMemo(ideaID, memoID string) error              // marks the memo and its links on both sides; raises the versions of all memos it writes; idempotent
+func (s *Store) ArchiveMemo(ideaID, memoID, by string) (bool, error)  // by: ArchivedByUser or an agent ID; marks the memo and its links on both sides; raises the versions of all memos it writes; idempotent, false if it was archived already
 func (s *Store) SetArchiveToldAt(ideaID string, t time.Time) error    // up to which archive time the control agent has been told
 func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) // memoID "" adds to the idea; sets ID, Time
 func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error)     // case-insensitive substring of title or content
@@ -302,13 +302,15 @@ Archiving a memo raises the versions of its neighbours too, because it marks the
 
 ### Archived memos
 
-- A memo's `archived_at` is when the user archived it; the field is missing while it is not. Links are records, `{"id": ..., "archived": true}`, stored on both memos as before; archiving a memo marks each of its links on both sides.
+- A memo's `archived_at` is when it was archived, and `archived_by` who did: `"user"` (`store.ArchivedByUser`) or the ID of the control agent that did; both fields are missing while it is not archived. Links are records, `{"id": ..., "archived": true}`, stored on both memos as before; archiving a memo marks each of its links on both sides.
 - Migration 1, "links as records" (`store/migrate_links.go`), brings older folders over: up turns each string in a memo's `links` into `{"id": ...}`. Down turns link records back into ID strings and removes `archived_at` from memos and `archive_told_at` from `idea.json`; if any memo is archived it refuses without `-force`, since the archive would be lost.
+- Migration 2, "archived by" (`store/migrate_archived_by.go`): up sets `archived_by: "user"` on every archived memo without one, since until then only the user could archive. Down removes `archived_by`; if a memo was archived by an agent it refuses without `-force`, since it would then look as if the user had archived it.
 - The store refuses every change to an archived memo with `store.ErrArchived`: `UpdateMemo`, `LinkMemos` (either side), `AddInput`, `SetPosition`, `SetSize`. Reading still returns it; filtering is up to the callers. Its frame stays in `layout.json`, unused.
 - The app refuses `update_memo`, `link_memos`, `create_memo` with an archived memo in `link_to`, `spawn_agent` with an archived `memo_id`, and the user's input on it, with an error that tells the agent the memo is archived. Subagents already working on it go on; their results reach the control agent as usual.
-- `App.ArchiveMemo` is for the user only (there is no tool for it). It clears the memo's unread mark and publishes an event.
+- `App.ArchiveMemo` is the user's way (the Archive button). `App.ArchiveMemos`, behind the `archive_memos` tool, is the control agent's: it checks all IDs first, so an unknown ID archives nothing; it skips duplicates, returns the memos it archived and those that were archived already, and records the agent's ID as `archived_by`. A store error partway names the memos archived before it. Neither is blocked while agents are being reset or the app is stopping. Both clear each memo's unread mark and publish one event per call.
+- The control agent's prompt allows archiving only when the user asked for it, but then right away, without asking for confirmation (the user's decision). If choosing the memos takes judgment, a subagent draws up the list first; afterwards the control agent says in a memo what it archived and why.
 - The page leaves out archived memos and archived links. Each card has an Archive button in its header, which asks for confirmation and posts to `POST /ideas/{id}/memos/{memo}/archive`; the update that follows removes the card.
-- The control agent is told with its next prompt, without a turn being started for it: `promptLocked` appends a note listing the memos archived after the idea's `archive_told_at`, oldest first, and moves `archive_told_at` to the latest one listed (not to now, so a memo archived meanwhile comes with the following prompt). The marker is on the idea, so a successor is not told again what its predecessor heard, but is told about memos archived while no control agent ran. Subagents are never told, nor is a control agent asked to finish work, which would only pass it on.
+- The control agent is told with its next prompt, without a turn being started for it: `promptLocked` appends a note listing the memos the user archived after the idea's `archive_told_at`, oldest first (memos a control agent archived are left out: it knows, and a successor has its summary), and moves `archive_told_at` to the latest one listed (not to now, so a memo archived meanwhile comes with the following prompt). The marker is on the idea, so a successor is not told again what its predecessor heard, but is told about memos archived while no control agent ran. Subagents are never told, nor is a control agent asked to finish work, which would only pass it on.
 
 ### Memo layout
 
@@ -405,13 +407,14 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 
 | Tool | Input | Output | Who |
 |---|---|---|---|
-| `get_idea` | `archived` (optional) | title, idea inputs, memos (id, title, links, `archived_at`) | all |
-| `get_memo` | `memo_id`, `archived` (optional) | the memo (version, Markdown content, links, inputs, `archived_at`), archived or not | all |
-| `search_memos` | `query`, `archived` (optional) | matching memos (id, title, links, `archived_at`) | all |
+| `get_idea` | `archived` (optional) | title, idea inputs, memos (id, title, links, `archived_at`, `archived_by`) | all |
+| `get_memo` | `memo_id`, `archived` (optional) | the memo (version, Markdown content, links, inputs, `archived_at`, `archived_by`), archived or not | all |
+| `search_memos` | `query`, `archived` (optional) | matching memos (id, title, links, `archived_at`, `archived_by`) | all |
 | `get_image` | `name` (or the whole URL) | the image | all |
 | `create_memo` | `title`, `content`, `link_to` (memo IDs, optional) | `memo_id`, `version` | control |
 | `update_memo` | `memo_id`, `version`, `title` (optional), `content` (optional) | new `version`; refused if the memo changed since `version` | control |
 | `link_memos` | `a`, `b` | ok | control |
+| `archive_memos` | `memo_ids` | `archived`, `already_archived` (IDs); nothing is archived if an ID is unknown | control |
 | `spawn_agent` | `task` (short label), `prompt`, `tools` (built-ins), `memo_id` (optional) | `agent_id` | control |
 | `send_to_agent` | `agent_id`, `message` | ok | control |
 | `list_agents` | — | records (id, task, status, memo, context) | control |

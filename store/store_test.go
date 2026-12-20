@@ -570,8 +570,8 @@ func TestArchiveMemo(t *testing.T) {
 		before[id], _ = s.Memo(idea.ID, id)
 	}
 
-	if err := s.ArchiveMemo(idea.ID, b.ID); err != nil {
-		t.Fatal(err)
+	if ok, err := s.ArchiveMemo(idea.ID, b.ID, "c0ffee00"); err != nil || !ok {
+		t.Fatalf("ArchiveMemo = %v, %v; want true", ok, err)
 	}
 	after := map[string]Memo{}
 	for _, id := range []string{a.ID, b.ID, c.ID, d.ID} {
@@ -601,16 +601,23 @@ func TestArchiveMemo(t *testing.T) {
 		t.Errorf("d's version changed: %d → %d", before[d.ID].Version, after[d.ID].Version)
 	}
 
-	// Archiving again does nothing.
-	if err := s.ArchiveMemo(idea.ID, b.ID); err != nil {
-		t.Fatal(err)
+	if by := after[b.ID].ArchivedBy; by != "c0ffee00" {
+		t.Errorf("ArchivedBy = %q; want c0ffee00", by)
+	}
+
+	// Archiving again does nothing, whoever asks.
+	if ok, err := s.ArchiveMemo(idea.ID, b.ID, ArchivedByUser); err != nil || ok {
+		t.Fatalf("ArchiveMemo again = %v, %v; want false", ok, err)
 	}
 	if again, _ := s.Memo(idea.ID, b.ID); !reflect.DeepEqual(again, after[b.ID]) {
 		t.Errorf("archiving again changed b: %+v → %+v", after[b.ID], again)
 	}
 
-	if err := s.ArchiveMemo(idea.ID, "00000000"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.ArchiveMemo(idea.ID, "00000000", ArchivedByUser); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown memo: err = %v; want ErrNotFound", err)
+	}
+	if _, err := s.ArchiveMemo(idea.ID, d.ID, ""); err == nil {
+		t.Error("archived by nobody: no error")
 	}
 }
 
@@ -625,7 +632,7 @@ func TestArchiveMemoConflictsWithOldUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	old, _ := s.Memo(idea.ID, a.ID)
-	if err := s.ArchiveMemo(idea.ID, b.ID); err != nil {
+	if _, err := s.ArchiveMemo(idea.ID, b.ID, ArchivedByUser); err != nil {
 		t.Fatal(err)
 	}
 	old.Content = "changed"
@@ -639,7 +646,7 @@ func TestArchivedMemoCannotChange(t *testing.T) {
 	idea := mustIdea(t, s, "x")
 	a := mustMemo(t, s, idea.ID, Memo{Title: "a"})
 	live := mustMemo(t, s, idea.ID, Memo{Title: "live"})
-	if err := s.ArchiveMemo(idea.ID, a.ID); err != nil {
+	if _, err := s.ArchiveMemo(idea.ID, a.ID, ArchivedByUser); err != nil {
 		t.Fatal(err)
 	}
 	a, _ = s.Memo(idea.ID, a.ID)

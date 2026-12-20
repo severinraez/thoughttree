@@ -266,6 +266,9 @@ func TestSpawnResultReachesControlAgent(t *testing.T) {
 	if _, err := a.CreateMemo(sc, "x", "y", nil); !errors.Is(err, ErrNotControl) {
 		t.Errorf("subagent CreateMemo: %v", err)
 	}
+	if _, _, err := a.ArchiveMemos(sc, []string{"00000000"}); !errors.Is(err, ErrNotControl) {
+		t.Errorf("subagent ArchiveMemos: %v", err)
+	}
 	sub.answer("door, window, balcony")
 
 	ctl = f.next(t)
