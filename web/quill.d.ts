@@ -19,6 +19,7 @@ declare class Quill {
   focus(options?: { preventScroll?: boolean }): void;
   hasFocus(): boolean;
   format(name: string, value: unknown, source?: QuillSource): void;
+  formatLine(index: number, length: number, formats: Record<string, unknown>, source?: QuillSource): void;
   getContents(): QuillDelta;
   getFormat(index: number): Record<string, unknown>;
   getLength(): number; // with the "\n" that always ends the text
