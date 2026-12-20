@@ -1,0 +1,53 @@
+{{/* archive: the sidebar of the idea's archived memos, the latest archived
+     first, each with a button to restore it to the canvas. It takes the same
+     place as the updates sidebar; live.ts shows at most one of them (the
+     user's choice, kept in the browser) and handles the buttons, which are
+     marked data-unarchive like the link chips of archived memos. Only the
+     list is live, so that the sidebar stays open or closed across updates.
+     Data: archiveView. */}}
+{{define "archive"}}
+<aside id="archive" hidden aria-label="Archived memos"
+       class="absolute inset-y-0 right-0 z-30 flex w-80 max-w-[85vw] flex-col border-l border-stone-200 bg-white shadow-xl lg:static lg:shadow-none [&[hidden]]:hidden">
+  <div class="flex h-10 shrink-0 items-center justify-between border-b border-stone-200 pr-2 pl-4">
+    <h2 class="text-sm font-medium">Archived memos</h2>
+    <button type="button" data-sidebar-toggle="archive" aria-label="Hide the archive" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
+  </div>
+  <ol id="archive-list" data-live class="min-h-0 flex-1 divide-y divide-stone-100 overflow-y-auto overscroll-contain">
+    {{range .Rows}}<li>{{template "archive-row" .}}</li>{{end}}
+    {{if not .Rows}}<li class="px-4 py-3 text-xs text-stone-400">No archived memos. A memo you archive with the button in its header is listed here, and can be restored from here.</li>{{end}}
+  </ol>
+</aside>
+{{end}}
+
+{{/* archive-toggle: the button in the header that shows or hides the
+     sidebar, with the number of archived memos; live.ts marks it pressed
+     while the sidebar is open. Data: archiveView. */}}
+{{define "archive-toggle"}}
+<div id="archive-toggle" data-live class="shrink-0">
+  <button type="button" data-sidebar-toggle="archive" aria-controls="archive" title="Archived memos"
+          class="flex cursor-pointer items-center gap-1.5 rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
+    Archive
+    {{with len .Rows}}<span class="rounded-full bg-stone-100 px-1.5 text-xs tabular-nums text-stone-500">{{.}}</span>{{end}}
+  </button>
+</div>
+{{end}}
+
+{{/* archive-row: an archived memo, with when and by whom it was archived
+     and a button to restore it. Data: archivedView. */}}
+{{define "archive-row"}}
+<div class="px-4 py-2.5 text-xs">
+  <div class="flex items-start gap-2">
+    <div class="min-w-0 flex-1">
+      <p class="truncate text-sm font-medium text-stone-800" title="{{.Title}}">{{.Title}}</p>
+      {{with .Excerpt}}<p class="mt-0.5 line-clamp-2 text-stone-500">{{.}}</p>{{end}}
+    </div>
+    <button type="button" data-unarchive="/ideas/{{.IdeaID}}/memos/{{.ID}}/unarchive" data-restore="{{.ID}}" title="Restore it to the canvas"
+            class="shrink-0 cursor-pointer rounded-md border border-stone-200 px-2 py-1 text-xs text-stone-600 hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-800 focus-visible:outline-2 focus-visible:outline-emerald-500">
+      Unarchive
+    </button>
+  </div>
+  <p class="mt-1 text-stone-400">
+    Archived{{with .By}} by {{.}}{{end}} <time title="{{.Time}}">{{.When}}</time>
+  </p>
+</div>
+{{end}}

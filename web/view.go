@@ -34,6 +34,7 @@ type ideaPage struct {
 	Rate         rateView
 	Suspended    suspendedView
 	Updates      updatesView
+	Archive      archiveView
 	Resetting    bool // the agents are being reset
 	ResetWaiting int  // agents the reset waits for
 	Width        int  // canvas size in pixels
@@ -372,6 +373,7 @@ type navData struct {
 	Ideas   []store.Idea
 	Current string       // ID of the idea shown, "new" on the new-idea page
 	Updates *updatesView // on an idea's page, for the button of the updates sidebar
+	Archive *archiveView // on an idea's page, for the button of the archive sidebar
 }
 
 var funcs = template.FuncMap{
@@ -382,8 +384,8 @@ var funcs = template.FuncMap{
 
 	"sessionIn": func(a agentView, ideaID string) sessionHead { return sessionHead{Agent: a, IdeaID: ideaID} },
 	"nav":       func(ideas []store.Idea, current string) navData { return navData{Ideas: ideas, Current: current} },
-	"navUpdates": func(ideas []store.Idea, current string, u updatesView) navData {
-		return navData{Ideas: ideas, Current: current, Updates: &u}
+	"navIdea": func(p ideaPage) navData {
+		return navData{Ideas: p.Ideas, Current: p.Idea.ID, Updates: &p.Updates, Archive: &p.Archive}
 	},
 	"tokens": formatTokens,
 	"rate":   formatRate,

@@ -256,6 +256,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
 	p := buildIdeaPage(ideas, idea, memos, frames, unread, agents, s.b.ContextBudget, now)
 	p.Updates = newUpdatesView(acts, memos, agents, unread, now)
+	p.Archive = newArchiveView(id, memos, agents, now)
 	limits, read := s.b.Limits()
 	p.Limits = newLimitsView(limits, read, now)
 	p.Rate = newRateView(s.b.Calls(id), now)
