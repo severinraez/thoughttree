@@ -603,8 +603,8 @@ document.addEventListener("click", async (e) => {
     }
 });
 // Maximising a memo with the button in its header, until the button or Escape
-// shrinks it again. The state is the memo's data-maximised; input.css does the
-// rest.
+// shrinks it again, Escape also while writing in the memo's composer. The state
+// is the memo's data-maximised; input.css does the rest.
 (() => {
     const maximised = () => document.querySelector("[data-maximised]");
     document.addEventListener("click", (e) => {
@@ -629,12 +629,23 @@ document.addEventListener("click", async (e) => {
         next.toggleAttribute("data-maximised", true);
     });
     document.addEventListener("keydown", (e) => {
-        if (e.key !== "Escape" || e.isComposing || typing(e))
+        if (e.key !== "Escape" || e.isComposing)
+            return;
+        // In an editor only its text counts: Escape in the field for a link's
+        // address goes back to the text (see composer.ts).
+        const text = e.target instanceof Element ? e.target.closest(".ql-editor") : null;
+        if (typing(e) && !text)
             return;
         // Escape closes an open transcript first. Its listener runs after this one.
         if (document.getElementById("session-tip")?.hidden === false)
             return;
-        maximised()?.toggleAttribute("data-maximised", false);
+        const memo = maximised();
+        if (!memo)
+            return;
+        memo.toggleAttribute("data-maximised", false);
+        // What is written stays; the editor gives up the focus so that the next
+        // keys don't go on into a memo no longer in front.
+        text?.blur();
     });
 })();
 // Columns: a memo's text flows into as few columns as it needs to be seen
