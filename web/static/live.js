@@ -2,6 +2,7 @@
 // with its transcripts.
 import { composeAll, pauseComposers } from "./composer.js";
 import { showDiagrams } from "./diagram.js";
+import { prepareFolds, stripFolds, unfoldTo } from "./fold.js";
 // Live updates: on each "change" event from the server, fetch the page again
 // and take over what changed. Elements marked data-live are replaced as a
 // whole, data-memo marks the memo cards. The composers are never touched, so
@@ -54,8 +55,10 @@ const live = (() => {
         const nextCanvas = doc.getElementById("canvas");
         if (!nextCanvas)
             return;
-        // Diagrams already drawn, so that the memos with them compare equal.
+        // Diagrams already drawn and headings folded, so that the memos with
+        // them compare equal.
         showDiagrams(doc);
+        prepareFolds(doc);
         const focusID = document.activeElement?.id;
         copyAttributes(canvas, nextCanvas);
         for (const card of canvas.querySelectorAll("[data-memo]")) {
@@ -137,6 +140,7 @@ const live = (() => {
     return { hold };
 })();
 showDiagrams(document);
+prepareFolds(document);
 // Forms with data-confirm ask before they are submitted.
 document.addEventListener("submit", (e) => {
     const question = e.target instanceof HTMLElement ? e.target.dataset.confirm : undefined;
@@ -1270,6 +1274,8 @@ document.addEventListener("click", async (e) => {
     // go scrolls to the heading: down to it, or in flowing columns across to
     // its column.
     function go(memo, heading, content, body) {
+        if (unfoldTo(heading))
+            layout(memo); // it was in a collapsed section
         const at = heading.getBoundingClientRect();
         if (flowing(memo)) {
             const view = content.getBoundingClientRect();
@@ -1355,6 +1361,11 @@ document.addEventListener("click", async (e) => {
             layout(memo);
     }, true);
     document.addEventListener("live:refreshed", () => update());
+    // A heading was collapsed or expanded: the text is shorter or longer.
+    document.addEventListener("fold:toggled", (e) => {
+        if (e.target instanceof HTMLElement)
+            layout(e.target);
+    });
     // Fonts change the height of the text.
     void document.fonts.ready.then(() => update(true));
     update();
@@ -1945,6 +1956,7 @@ document.addEventListener("click", (e) => {
             title.textContent = memo.querySelector("h2")?.textContent ?? "";
             const content = memo.querySelector("[data-content]").cloneNode(true);
             content.querySelector("[data-asked]")?.remove(); // not part of the content
+            stripFolds(content); // all of it, also what is collapsed
             doc.append(title, ...content.childNodes);
             // Full URLs, which hold wherever the text is pasted.
             for (const a of doc.querySelectorAll("a[href]"))
