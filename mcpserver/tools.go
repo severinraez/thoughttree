@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -80,6 +81,16 @@ type searchOutput struct {
 
 type imageInput struct {
 	Name string `json:"name" jsonschema:"the image's name: the last part of the URL in its reference, for example 1f3a9c07.png"`
+}
+
+type addImageInput struct {
+	Path string `json:"path" jsonschema:"the image file: absolute, or relative to your working directory. It must lie in your working directory or the temp dir"`
+	Alt  string `json:"alt,omitempty" jsonschema:"the image's alt text, for the returned reference: what it shows, in a few words"`
+}
+
+type addImageOutput struct {
+	Reference string `json:"reference" jsonschema:"Markdown that shows the image; put it into a memo's content"`
+	URL       string `json:"url" jsonschema:"where the app serves the image"`
 }
 
 type createMemoInput struct {
@@ -376,6 +387,21 @@ func addSubagentTools(s *mcp.Server, a *app.App) {
 		}
 		return updateMemoOutput{Version: m.Version}, nil
 	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name: app.ToolAddImage,
+		Description: "Add an image file to the idea, to show it in a memo: a screenshot, mockup or diagram you made. " +
+			"Save it in your working directory or the temp dir first; PNG, JPEG, GIF or WebP, at most 5 MB. " +
+			"Returns a Markdown reference, ![alt](/ideas/<idea>/images/<name>), to put into a memo with create_memo, edit_memo or update_memo. " +
+			"Adding the image alone shows it nowhere.",
+	}, tool(func(c app.Caller, in addImageInput) (addImageOutput, error) {
+		url, err := a.AddImage(c, in.Path)
+		if err != nil {
+			return addImageOutput{}, err
+		}
+		alt := strings.NewReplacer("[", "", "]", "", "\n", " ").Replace(in.Alt)
+		return addImageOutput{Reference: fmt.Sprintf("![%s](%s)", alt, url), URL: url}, nil
+	}))
 }
 
 func addControlTools(s *mcp.Server, a *app.App) {
@@ -428,7 +454,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "spawn_agent",
 		Description: "Delegate a piece of work to a new subagent. This is the only way to get research or other work done. " +
-			"The subagent runs in its own session; it sees only its prompt and can read the idea with get_idea, get_memo, search_memos and get_image. " +
+			"The subagent runs in its own session; it sees only its prompt and can read the idea with get_idea, get_memo, search_memos and get_image, and add images of its own to memos with add_image. " +
 			"Its prompt is the user's inputs you name in inputs, verbatim, followed by your note. Give at least one of the two. " +
 			"It writes its result into memos itself, with create_memo, edit_memo and update_memo; pass memo_id so that it knows which memo the task concerns. " +
 			"If the task is about an image that is not in one of the inputs, put its Markdown reference into the note. " +

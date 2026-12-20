@@ -48,12 +48,13 @@ var queryTools = []string{
 	mcpToolPrefix + ToolGetImage,
 }
 
-// subagentMCPTools are the MCP tools a subagent may use: the query tools, and
-// creating, updating and editing memos.
+// subagentMCPTools are the MCP tools a subagent may use: the query tools,
+// creating, updating and editing memos, and adding images.
 var subagentMCPTools = append(slices.Clone(queryTools),
 	mcpToolPrefix+ToolCreateMemo,
 	mcpToolPrefix+ToolUpdateMemo,
 	mcpToolPrefix+ToolEditMemo,
+	mcpToolPrefix+ToolAddImage,
 )
 
 // Options configure an App.

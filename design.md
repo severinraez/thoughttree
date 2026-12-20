@@ -8,7 +8,7 @@ thoughttree is for working on ideas together with agents. An idea grows as a gra
 - **Memo:** one linked part of an idea. It has content (text, lists, images) and links to other memos. The user, or the control agent at the user's request, can archive a memo: it leaves the canvas, nobody can change it any more, and agents see it only when they ask for archived memos. Only the user can undo it: a memo linked to an archived memo shows the link as a marked chip, and clicking it unarchives the memo and places it back on the canvas.
 - **App:** the system of record. It stores ideas and memos, owns all agent sessions, serves the MCP server that agents use, and shows everything (memos, agents, their state) in the web UI. Only the app changes the idea, when agents ask it to through tool calls.
 - **Input:** a user message on a memo or on the idea as a whole, written as rich text and kept as Markdown. Input is per memo for now; finer targets (an item in a list, a text selection) may come later.
-- **Image:** a picture that the user adds to an input. It belongs to the idea, and any Markdown in the idea (inputs, memos, prompts to agents) can refer to it.
+- **Image:** a picture that the user adds to an input, or a subagent adds for a memo (`add_image`). It belongs to the idea, and any Markdown in the idea (inputs, memos, prompts to agents) can refer to it.
 - **Control agent:** one long-lived agent per idea (the app has many ideas, so many control agents). It gets input and subagent results from the app, decides what to do, changes memos and delegates work, all through the app's tools.
 - **Subagent:** an agent that does one delegated piece of work in its own session. There are no fixed agent types: the control agent decides each subagent's task, prompt and tools when it spawns it. The control agent or the user can cancel a subagent.
 - **Agent record:** the app's entry for an agent: ID, role (control or subagent), session ID, task, status (running, idle, finished, cancelled, failed, suspended), the memo it concerns, its token usage, and the messages it still has to work on. For a subagent also the built-in tools it was given.
@@ -407,6 +407,12 @@ Images are PNG, JPEG, GIF or WebP, at most 5 MB each and 10 per message. Markdow
 - `web` refuses requests of more than 55 MB and files that the text does not refer to. The templates pass the limits on to `composer.ts`, so they are defined only in Go.
 - Only names of the form that `AddImage` makes are accepted, so a name cannot lead out of the images folder. Images are served with their type and `X-Content-Type-Options: nosniff`.
 - Agents see an image by calling `get_image`, which returns it as MCP image content. A subagent needs the reference in its prompt; the system prompts say so.
+- Subagents add images of their own (screenshots, mockups, diagrams) with `add_image`: they save a file and pass its path, and get the Markdown reference back to put into a memo. The image goes through the same checks as an upload. Only subagents have it; the control agent has no files.
+  - **A path, not the data:** base64 in the call would be output tokens, the most expensive kind; a 70 KB PNG would cost tens of thousands of them.
+  - **Which files:** the app reads the file on the agent's behalf, so it reads only what the agent's sandbox lets it write: files in the working directory or the temp dir (`os.TempDir()`, the app's; under `nthoughttree` the subagents share it). Files in a `-read-dir` are refused, even inside one of those, since the agent could otherwise have the app hand over what it may only read. A relative path is taken from the working directory.
+  - **Checked on the opened file:** the app opens the file first (non-blocking, so a named pipe cannot hang it), then asks the kernel which file it got (`/proc/self/fd`, with `EvalSymlinks` as the fallback elsewhere) and checks that path. Symlinks out of the allowed directories are refused, symlinks into them work, and swapping the file during the check does not help. Only regular files of at most 5 MB are read.
+  - Under `scripts/nagent` (app on the host), a subagent's `$TMPDIR` is its own (`/tmp/nagent-<uid>`), not the app's, so it saves images in the working directory.
+  - Subagents should not write into the ideas directory themselves; the system prompt says so. Before this tool, they copied files into `images/` directly.
 - Images are never deleted.
 
 ### Composers
@@ -467,6 +473,7 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 | `get_memo` | `memo_id`, `archived` (optional), `since_version` (optional) | the memo (version, Markdown content, status, questions, links, inputs with IDs, `archived_at`, `archived_by`), archived or not; with `since_version`, unchanged parts left out | all |
 | `search_memos` | `query`, `archived` (optional) | matching memos (id, title, links, `archived_at`, `archived_by`) | all |
 | `get_image` | `name` (or the whole URL) | the image | all |
+| `add_image` | `path` (a file), `alt` (optional) | `reference` (Markdown), `url` | subagents |
 | `create_memo` | `title`, `content`, `link_to` (memo IDs, optional), `status` (optional) | `memo_id`, `version` | control |
 | `update_memo` | `memo_id`, `version`, `title` (optional), `content` (optional), `status` (optional) | new `version`; refused if the memo changed since `version` | control |
 | `link_memos` | `a`, `b` | ok | control |
