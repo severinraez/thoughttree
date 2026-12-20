@@ -71,7 +71,7 @@ The token identifies the calling agent, so the app knows who made each call and 
   - Lifecycle: `finish_work`
 - **Subagents:**
   - Query: `get_idea`, `get_memo`, `search_memos`, `get_image`
-  - Memos: `create_memo`, `update_memo`, with three required fields more than the control agent's: `status` (answer, options, built, waiting for user), `summary` (two or three sentences) and `questions_for_user`. Linking happens through `link_to`; archiving stays with the control agent.
+  - Memos: `create_memo`, `update_memo`, `edit_memo`, with two required fields more than the control agent's: `status` (answer, options, built, waiting for user) and `summary` (two or three sentences), and the optional `questions`. Linking happens through `link_to`; archiving stays with the control agent.
 
 ### Locking down the control agent
 
@@ -95,7 +95,15 @@ Settings sources (user, project and local `settings.json`) are separate from fil
 
 ### Subagent results
 
-A subagent writes its result into memos itself. The app notes each `create_memo` and `update_memo` it makes during a turn, with status, summary and `questions_for_user`, in its agent record (`changes`), so that they outlive a restart. Several changes to one memo count as one, with the last summary.
+A subagent writes its result into memos itself. The app notes each `create_memo`, `update_memo` and `edit_memo` it makes during a turn, with status, summary and whether the memo has questions for the user, in its agent record (`changes`), so that they outlive a restart. Several changes to one memo count as one, with the last summary.
+
+### Status, questions and partial edits
+
+A memo's status and its questions for the user are fields of the memo (`status`, `questions`), not lines in its content. The UI shows both at the top of the memo, above the content: the status as a chip, the questions (Markdown) in a box. An agent sets them with every write: a subagent must give `status`, and gives `questions` when it has some; omitting `questions` keeps them, an empty string removes them once they are answered. The control agent may give a status, for a result it places itself. Whether a memo has questions for the user, as told to the control agent, follows from the stored questions, so it cannot disagree with the memo. Memos from before have their status line in the content; the subagent prompt asks agents to remove it when they next change such a memo.
+
+`edit_memo` changes parts of a memo, so that a small change does not cost the whole memo as output tokens again (measured on this project: subagent updates resent about twice the text they changed). It takes `edits`, a list of `{old, new}` replacements applied in order, each `old` occurring exactly once in the content (an empty `old` appends), plus optional `title` and `questions`. If an edit does not fit, nothing changes and the error names the edit. It takes no version: the app reads the memo, applies the edits and stores it with the version it read, retrying up to three times if the memo changes in between. A change the user made meanwhile therefore only gets in the way if it touched the replaced text. Editing by Markdown heading was considered and left out: most updates touched the status line and several places across sections.
+
+`get_memo` takes an optional `since_version`, a version the agent has read or written. If title, content, status and questions have not changed since (`content_version` ≤ `since_version`), they are left out and `unchanged` is set; inputs are listed only if they were added after it. Each memo records `content_version`, the version at which one of those four last changed, and each input its memo's `version` once added. A memo whose `content_version` is unknown (0, last changed before the field existed) counts as changed; an input whose version is unknown counts as older, since the user's inputs reach the agent they are meant for in its prompt anyway.
 
 The control agent hears of them once, at the end of the subagent's turn, in the message the app sends it then anyway. Telling it after every change would cost a control-agent turn each, at a time when it cannot act on the work yet:
 
@@ -112,7 +120,7 @@ Memos changed:
 - A subagent can only write during a turn; after a cancel its calls are refused.
 - If the user leaves a suspended subagent stopped, the list is in the message that says so.
 - A reset of the agents drops the list: nobody is told.
-- Changed memos are marked unread as before. Who changed a memo, with the status the subagent reported, is in the memo activity log, which the updates sidebar and the agent's tooltip show (see Memo activity).
+- Changed memos are marked unread as before. Who changed a memo, with its status after the change, is in the memo activity log, which the updates sidebar and the agent's tooltip show (see Memo activity).
 
 ## Web UI
 
@@ -326,7 +334,7 @@ Archiving a memo raises the versions of its neighbours too, because it marks the
 
 ### Archived memos
 
-- A memo's `archived_at` is when it was archived, and `archived_by` who did: `"user"` (`store.ArchivedByUser`) or the ID of the control agent that did; both fields are missing while it is not archived. `unarchived_at` is when the user last restored it, missing if never; it is an optional field that old folders simply lack, so it came without a migration (a build from before it ignores it, and only the note to the control agent would miss a restore). Links are records, `{"id": ..., "archived": true}`, stored on both memos as before; archiving a memo marks each of its links on both sides.
+- A memo's `archived_at` is when it was archived, and `archived_by` who did: `"user"` (`store.ArchivedByUser`) or the ID of the control agent that did; both fields are missing while it is not archived. `unarchived_at` is when the user last restored it, missing if never; it is an optional field that old folders simply lack, so it came without a migration (a build from before it ignores it, and only the note to the control agent would miss a restore). The same holds for a memo's `status`, `questions` and `content_version`, and an input's `version` (see Status, questions and partial edits); a build from before them would drop them when it rewrites a memo. Links are records, `{"id": ..., "archived": true}`, stored on both memos as before; archiving a memo marks each of its links on both sides.
 - Migration 1, "links as records" (`store/migrate_links.go`), brings older folders over: up turns each string in a memo's `links` into `{"id": ...}`. Down turns link records back into ID strings and removes `archived_at` from memos and `archive_told_at` from `idea.json`; if any memo is archived it refuses without `-force`, since the archive would be lost.
 - Migration 2, "archived by" (`store/migrate_archived_by.go`): up sets `archived_by: "user"` on every archived memo without one, since until then only the user could archive. Down removes `archived_by`; if a memo was archived by an agent it refuses without `-force`, since it would then look as if the user had archived it.
 - The store refuses every change to an archived memo with `store.ErrArchived`: `UpdateMemo`, `LinkMemos` (either side), `AddInput`, `SetPosition`, `SetSize`. Reading still returns it; filtering is up to the callers. Its frame stays in `layout.json`, unused.
@@ -367,7 +375,7 @@ A memo that an agent created, or whose title or text it changed, has a violet bo
 
 Every change an agent makes to a memo is recorded, so that the user can see what happened lately and who did it.
 
-- `app` appends a `store.Activity` to the idea's `activity.jsonl` where it marks a memo unread: when an agent creates a memo, when it changes a memo's title or text (not for links or updates that change nothing), and when the control agent archives one (`archive_memos`). Each holds the time, memo, version after the change, kind (`created`, `updated`, `archived`), the agent's ID and role, and a subagent's reported status and `questions_for_user`. The user's own archiving is not recorded. A failure to append is only logged, like a failure to mark a memo unread.
+- `app` appends a `store.Activity` to the idea's `activity.jsonl` where it marks a memo unread: when an agent creates a memo, when it changes a memo's title, text, status or questions (when `ContentVersion` moves; not for links or updates that change nothing), and when the control agent archives one (`archive_memos`). Each holds the time, memo, version after the change, kind (`created`, `updated`, `archived`), the agent's ID and role, and the memo's status after the change and whether it has questions for the user then. The user's own archiving is not recorded. A failure to append is only logged, like a failure to mark a memo unread.
 - The log is one JSON object per line and only grows; a line cut short by a crash is skipped, as in transcripts. A reset of the agents keeps it. There is no migration: an idea from before has an empty log, and nothing is reconstructed.
 - **Updates sidebar** (`web/templates/updates.html`): the Updates button at the right end of the header bar (`#updates-toggle`) shows or hides it. Whether it is open is kept in `localStorage` for each idea, as the zoom is. It is 320 pixels wide right of the canvas, which gets narrower; below Tailwind's `lg` width it lies over the canvas instead. Only its list is `data-live`. It shows the latest 100 rows, the latest first. Activities by the same agent on the same memo that follow each other make one row ("created, updated 3×"), with the latest time and the latest reported status ("waiting for you", "questions" in amber). The latest row of an unread memo has a violet dot. Archived memos are struck through.
 - A row's title shows the memo (see below); its agent chip opens the agent's tooltip, pinned, above its circle in the session bar. An agent whose record went with a reset has a dashed chip, "Former agent", that does nothing.
@@ -444,11 +452,11 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 | Tool | Input | Output | Who |
 |---|---|---|---|
 | `get_idea` | `archived` (optional) | title, idea inputs (with IDs), memos (id, title, links, `archived_at`, `archived_by`) | all |
-| `get_memo` | `memo_id`, `archived` (optional) | the memo (version, Markdown content, links, inputs with IDs, `archived_at`, `archived_by`), archived or not | all |
+| `get_memo` | `memo_id`, `archived` (optional), `since_version` (optional) | the memo (version, Markdown content, status, questions, links, inputs with IDs, `archived_at`, `archived_by`), archived or not; with `since_version`, unchanged parts left out | all |
 | `search_memos` | `query`, `archived` (optional) | matching memos (id, title, links, `archived_at`, `archived_by`) | all |
 | `get_image` | `name` (or the whole URL) | the image | all |
-| `create_memo` | `title`, `content`, `link_to` (memo IDs, optional) | `memo_id`, `version` | control |
-| `update_memo` | `memo_id`, `version`, `title` (optional), `content` (optional) | new `version`; refused if the memo changed since `version` | control |
+| `create_memo` | `title`, `content`, `link_to` (memo IDs, optional), `status` (optional) | `memo_id`, `version` | control |
+| `update_memo` | `memo_id`, `version`, `title` (optional), `content` (optional), `status` (optional) | new `version`; refused if the memo changed since `version` | control |
 | `link_memos` | `a`, `b` | ok | control |
 | `archive_memos` | `memo_ids` | `archived`, `already_archived` (IDs); nothing is archived if an ID is unknown | control |
 | `spawn_agent` | `task` (short label), `inputs` (input IDs), `note`, `tools` (built-ins), `memo_id` (optional) | `agent_id` | control |
@@ -456,6 +464,8 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 | `list_agents` | — | records (id, task, status, memo, context) | control |
 | `cancel_agent` | `agent_id` | ok | control |
 | `finish_work` | `summary` | ok | control |
+
+Subagents get `create_memo` and `update_memo` with `status`, `summary` and `questions` (see Subagent results), and `edit_memo`: `memo_id`, `edits` (`{old, new}` list), `title`, `status`, `summary`, `questions`; it returns the new `version`.
 
 Links are `{id, archived}` records. Without `archived: true`, `get_idea` and `search_memos` leave out archived memos, and all three leave out archived links, so the agents see an idea as if archived memos were gone. Archived memos cannot be changed; the descriptions of the tools say so.
 

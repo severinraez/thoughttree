@@ -63,7 +63,7 @@ func (a *App) ArchiveMemos(c Caller, ids []string) (archived, already []string, 
 			if m, err := a.st.Memo(c.IdeaID, id); err != nil {
 				log.Printf("app: read archived memo %s: %v", id, err)
 			} else {
-				a.noteActivity(c, m, store.ActivityArchived, MemoReport{})
+				a.noteActivity(c, m, store.ActivityArchived)
 			}
 		} else { // archived by the user meanwhile
 			already = append(already, id)

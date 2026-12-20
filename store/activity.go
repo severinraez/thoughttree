@@ -21,8 +21,8 @@ const (
 
 // Activity is something an agent did to a memo. An idea's activities are
 // kept in the order they happened, and never changed or removed, also not by
-// a reset of the agents. Status and Questions are what a subagent reported
-// with the change (see MemoChange); empty for the control agent.
+// a reset of the agents. Status and Questions are the memo's status after
+// the change, and whether it has questions for the user then.
 type Activity struct {
 	Time      time.Time `json:"time"`
 	MemoID    string    `json:"memo_id"`

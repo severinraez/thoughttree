@@ -47,9 +47,13 @@ func TestSubagentMemoChangesReachControlAgentAtEndOfTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := "final"
-	if _, err := a.UpdateMemo(sc, created.ID, created.Version, nil, &text, MemoReport{Status: store.MemoWaitingForUser, Summary: "Two options.\nPick one.", QuestionsForUser: true}); err != nil {
+	text, questions := "final", " 1. Which one?\n"
+	if _, err := a.UpdateMemo(sc, created.ID, created.Version, nil, &text, MemoReport{Status: store.MemoWaitingForUser, Summary: "Two options.\nPick one.", Questions: &questions}); err != nil {
 		t.Fatal(err)
+	}
+	// The status and the questions are stored on the memo.
+	if m := mustMemo(t, a, created.ID); m.Status != store.MemoWaitingForUser || m.Questions != "1. Which one?" {
+		t.Errorf("memo status %q, questions %q", m.Status, m.Questions)
 	}
 	r := mustMemo(t, a, root.ID)
 	if _, err := a.UpdateMemo(sc, root.ID, r.Version, nil, &text, MemoReport{Status: store.MemoAnswer, Summary: "Answered."}); err != nil {
