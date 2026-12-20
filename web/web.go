@@ -148,6 +148,9 @@ func Handler(b Backend, opts ...Option) http.Handler {
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	// Mermaid is large and asked for with its version (see diagram.ts), so
+	// browsers may keep it.
+	mux.Handle("GET /static/mermaid/", http.StripPrefix("/static/", immutable(http.FileServerFS(static))))
 	mux.HandleFunc("GET /{$}", s.root)
 	mux.HandleFunc("GET /ideas/new", s.newIdea)
 	mux.HandleFunc("POST /ideas", s.startIdea)
@@ -493,3 +496,11 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 }
 
 func ideaURL(id string) string { return "/ideas/" + url.PathEscape(id) }
+
+// immutable lets browsers keep what h serves for good.
+func immutable(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		h.ServeHTTP(w, r)
+	})
+}

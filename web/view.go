@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -352,8 +353,17 @@ func ago(now, t time.Time) string {
 var (
 	markdown = goldmark.New(goldmark.WithExtensions(extension.GFM))
 	// sanitizer is safe for concurrent use once set up.
-	sanitizer = bluemonday.UGCPolicy()
+	sanitizer = newSanitizer()
 )
+
+// newSanitizer returns the policy for rendered Markdown: what users may write
+// on the web, and the language of a code block, which says which code blocks
+// diagram.ts shows as diagrams.
+func newSanitizer() *bluemonday.Policy {
+	p := bluemonday.UGCPolicy()
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^language-[\w+#.-]+$`)).OnElements("code")
+	return p
+}
 
 // renderMarkdown turns Markdown into sanitized HTML.
 func renderMarkdown(src string) template.HTML {
