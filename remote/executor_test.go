@@ -611,3 +611,53 @@ func stateNames(s []State) []string {
 	}
 	return r
 }
+
+// The Stop button runs stop even if the app didn't start the machine,
+// and even before any spawn; Close after it doesn't run stop again.
+func TestExecutorStopAlwaysRunsStop(t *testing.T) {
+	t.Run("connected, not started", func(t *testing.T) {
+		v := newVM(t)
+		v.setStart(okStart) // no "started": the VM was already running
+		e, cfg, _ := v.executor("ok", 0)
+		if _, _, _, err := agents.New(context.Background(), cfg, "hi", nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Stop(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if stops := v.lines("stop.log"); len(stops) != 1 || stops[0] != "now" {
+			t.Errorf("stop ran with %q, want once with \"now\"", stops)
+		}
+		if st := e.Status(); st.State != StateStopped {
+			t.Errorf("state after Stop = %s", st.State)
+		}
+		if err := e.Close(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if n := len(v.lines("stop.log")); n != 1 {
+			t.Errorf("stop ran %d times after Close, want 1", n)
+		}
+	})
+	t.Run("never connected", func(t *testing.T) {
+		v := newVM(t)
+		e, _, _ := v.executor("ok", 0)
+		if err := e.Stop(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if n := len(v.lines("stop.log")); n != 1 {
+			t.Errorf("stop ran %d times, want 1", n)
+		}
+		if v.lines("start.log") != nil {
+			t.Error("Stop ran start")
+		}
+	})
+	t.Run("stop fails", func(t *testing.T) {
+		v := newVM(t)
+		v.script("stop", `echo "virsh: failed to get domain" >&2; exit 1`)
+		e, _, _ := v.executor("ok", 0)
+		err := e.Stop(context.Background())
+		if err == nil || !strings.Contains(err.Error(), "runner testvm: stop: exit status 1: virsh: failed to get domain") {
+			t.Errorf("err = %v", err)
+		}
+	})
+}
