@@ -17,6 +17,8 @@ const (
 	ToolGetMemo     = "get_memo"
 	ToolSearchMemos = "search_memos"
 	ToolGetImage    = "get_image"
+	ToolCreateMemo  = "create_memo"
+	ToolUpdateMemo  = "update_memo"
 )
 
 // ErrNotControl is returned when a subagent calls a control agent's tool.
@@ -72,9 +74,14 @@ func (a *App) SearchMemos(c Caller, query string, archived bool) ([]store.Memo, 
 }
 
 // CreateMemo creates a memo linked to the memos in linkTo and places it on
-// the canvas: one column right of the first linked memo, or in column 0.
-func (a *App) CreateMemo(c Caller, title, content string, linkTo []string) (store.Memo, error) {
-	if err := requireControl(c); err != nil {
+// the canvas: one column right of the first linked memo, or in column 0. A
+// subagent must give a report, which reaches the control agent when its turn
+// ends; the control agent's report is ignored.
+func (a *App) CreateMemo(c Caller, title, content string, linkTo []string, r MemoReport) (store.Memo, error) {
+	if err := checkReport(c, r); err != nil {
+		return store.Memo{}, err
+	}
+	if err := a.checkWriter(c); err != nil {
 		return store.Memo{}, err
 	}
 	if strings.TrimSpace(title) == "" {
@@ -115,6 +122,7 @@ func (a *App) CreateMemo(c Caller, title, content string, linkTo []string) (stor
 		}
 	}
 	a.events.publish(c.IdeaID)
+	a.recordChange(c, m, true, linkTo, r)
 	return m, nil
 }
 
@@ -131,9 +139,13 @@ func (a *App) place(ideaID, memoID string, links []string) error {
 // UpdateMemo changes a memo's title and/or content; nil leaves a field
 // unchanged. version is the memo's version the change is based on: if the
 // memo has changed since, UpdateMemo changes nothing and returns an error
-// wrapping store.ErrConflict. It returns the updated memo.
-func (a *App) UpdateMemo(c Caller, memoID string, version int, title, content *string) (store.Memo, error) {
-	if err := requireControl(c); err != nil {
+// wrapping store.ErrConflict. It returns the updated memo. The report is as
+// for CreateMemo.
+func (a *App) UpdateMemo(c Caller, memoID string, version int, title, content *string, r MemoReport) (store.Memo, error) {
+	if err := checkReport(c, r); err != nil {
+		return store.Memo{}, err
+	}
+	if err := a.checkWriter(c); err != nil {
 		return store.Memo{}, err
 	}
 	m, err := a.st.Memo(c.IdeaID, memoID)
@@ -161,6 +173,7 @@ func (a *App) UpdateMemo(c Caller, memoID string, version int, title, content *s
 		a.markUnread(c.IdeaID, m, false)
 	}
 	a.events.publish(c.IdeaID)
+	a.recordChange(c, m, false, nil, r)
 	return m, nil
 }
 
@@ -325,27 +338,30 @@ func (a *App) ListAgents(c Caller) ([]store.AgentRecord, error) {
 }
 
 // CancelSubagent cancels one of the caller's subagents: it interrupts its
-// turn and drops its queued messages.
-func (a *App) CancelSubagent(c Caller, agentID string) error {
+// turn and drops its queued messages. It returns the memos the subagent
+// changed in the turn; they are not reported again.
+func (a *App) CancelSubagent(c Caller, agentID string) ([]store.MemoChange, error) {
 	if err := requireControl(c); err != nil {
-		return err
+		return nil, err
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	ag, err := a.lookupLocked(c.IdeaID, agentID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if ag.rec.Role != store.RoleSubagent {
-		return fmt.Errorf("agent %s is not a subagent", agentID)
+		return nil, fmt.Errorf("agent %s is not a subagent", agentID)
 	}
 	if ag.rec.Status == store.StatusSuspended {
-		return errSuspended(agentID)
+		return nil, errSuspended(agentID)
 	}
 	if !a.cancelLocked(ag) {
-		return fmt.Errorf("agent %s is not running (status %s)", agentID, ag.rec.Status)
+		return nil, fmt.Errorf("agent %s is not running (status %s)", agentID, ag.rec.Status)
 	}
-	return nil
+	changes := takeChangesLocked(ag)
+	a.saveLocked(ag)
+	return changes, nil
 }
 
 // FinishWork retires the calling control agent with a summary for its

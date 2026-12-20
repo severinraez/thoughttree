@@ -21,7 +21,8 @@ const callerKey = "caller"
 
 // Handler returns the HTTP handler of the MCP server (streamable HTTP).
 // Requests without a known bearer token get 401. Subagents get a server
-// with only the query tools, so they do not even see the control tools.
+// with only the query tools and the memo tools, so they do not even see the
+// control tools.
 func Handler(a *app.App) http.Handler {
 	control := newServer(a, store.RoleControl)
 	subagent := newServer(a, store.RoleSubagent)
@@ -66,7 +67,7 @@ func caller(req *mcp.CallToolRequest) (app.Caller, error) {
 
 // newServer returns an MCP server with the tools of the role.
 func newServer(a *app.App, role string) *mcp.Server {
-	instructions := "thoughttree holds the idea you work on: a graph of linked memos. Use these tools to read it."
+	instructions := "thoughttree holds the idea you work on: a graph of linked memos. Use these tools to read it and to write your results into memos."
 	if role == store.RoleControl {
 		instructions = "thoughttree holds the idea you coordinate: a graph of linked memos. Use these tools to read and change it, and to delegate work to subagents."
 	}
@@ -74,6 +75,8 @@ func newServer(a *app.App, role string) *mcp.Server {
 	addQueryTools(s, a)
 	if role == store.RoleControl {
 		addControlTools(s, a)
+	} else {
+		addSubagentTools(s, a)
 	}
 	return s
 }

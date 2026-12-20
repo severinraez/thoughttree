@@ -27,11 +27,11 @@ func TestArchiveMemo(t *testing.T) {
 	ctl := f.next(t)
 	defer ctl.answer("ok")
 	c := ctl.caller(t, a)
-	root, err := a.CreateMemo(c, "root", "house", nil)
+	root, err := a.CreateMemo(c, "root", "house", nil, MemoReport{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	gone, err := a.CreateMemo(c, "gone", "house too", []string{root.ID})
+	gone, err := a.CreateMemo(c, "gone", "house too", []string{root.ID}, MemoReport{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,9 +75,9 @@ func TestArchiveMemo(t *testing.T) {
 	text := "new"
 	gone, _ = a.GetMemo(c, gone.ID)
 	refusals := map[string]error{}
-	_, refusals["update"] = a.UpdateMemo(c, gone.ID, gone.Version, nil, &text)
+	_, refusals["update"] = a.UpdateMemo(c, gone.ID, gone.Version, nil, &text, MemoReport{})
 	refusals["link"] = a.LinkMemos(c, root.ID, gone.ID)
-	_, refusals["create linked"] = a.CreateMemo(c, "new", "", []string{gone.ID})
+	_, refusals["create linked"] = a.CreateMemo(c, "new", "", []string{gone.ID}, MemoReport{})
 	_, refusals["spawn"] = a.SpawnAgent(c, Spawn{Task: "t", Prompt: "p", MemoID: gone.ID})
 	refusals["input"] = a.Input(c.IdeaID, gone.ID, "", "hello", nil)
 	refusals["move"] = a.MoveMemo(c.IdeaID, gone.ID, store.Position{X: 5, Y: 5})
@@ -108,9 +108,9 @@ func TestControlAgentToldOfArchivedMemos(t *testing.T) {
 		t.Errorf("first prompt mentions archived memos: %q", ctl.prompt)
 	}
 	c := ctl.caller(t, a)
-	b, _ := a.CreateMemo(c, "Balcony", "", nil)
-	g, _ := a.CreateMemo(c, "Garage", "", nil)
-	keep, _ := a.CreateMemo(c, "Kitchen", "", nil)
+	b, _ := a.CreateMemo(c, "Balcony", "", nil, MemoReport{})
+	g, _ := a.CreateMemo(c, "Garage", "", nil, MemoReport{})
+	keep, _ := a.CreateMemo(c, "Kitchen", "", nil, MemoReport{})
 	// Archived during the turn: told with the next prompt.
 	if err := a.ArchiveMemo(idea.ID, g.ID); err != nil {
 		t.Fatal(err)
@@ -160,8 +160,8 @@ func TestSuccessorToldOfArchivedMemos(t *testing.T) {
 	}
 	ctl := f.next(t)
 	c := ctl.caller(t, a)
-	b, _ := a.CreateMemo(c, "Balcony", "", nil)
-	g, _ := a.CreateMemo(c, "Garage", "", nil)
+	b, _ := a.CreateMemo(c, "Balcony", "", nil, MemoReport{})
+	g, _ := a.CreateMemo(c, "Garage", "", nil, MemoReport{})
 	if err := a.ArchiveMemo(idea.ID, b.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -209,10 +209,10 @@ func TestArchiveMemos(t *testing.T) {
 	ctl := f.next(t)
 	defer ctl.answer("ok")
 	c := ctl.caller(t, a)
-	root, _ := a.CreateMemo(c, "root", "", nil)
-	x, _ := a.CreateMemo(c, "x", "", []string{root.ID})
-	y, _ := a.CreateMemo(c, "y", "", nil)
-	old, _ := a.CreateMemo(c, "old", "", nil)
+	root, _ := a.CreateMemo(c, "root", "", nil, MemoReport{})
+	x, _ := a.CreateMemo(c, "x", "", []string{root.ID}, MemoReport{})
+	y, _ := a.CreateMemo(c, "y", "", nil, MemoReport{})
+	old, _ := a.CreateMemo(c, "old", "", nil, MemoReport{})
 	if err := a.ArchiveMemo(idea.ID, old.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -264,10 +264,10 @@ func TestControlAgentNotToldOfOwnArchiving(t *testing.T) {
 	}
 	ctl := f.next(t)
 	c := ctl.caller(t, a)
-	mine, _ := a.CreateMemo(c, "Mine", "", nil)
-	users, _ := a.CreateMemo(c, "Users", "", nil)
-	mine2, _ := a.CreateMemo(c, "Mine too", "", nil)
-	keep, _ := a.CreateMemo(c, "Kitchen", "", nil)
+	mine, _ := a.CreateMemo(c, "Mine", "", nil, MemoReport{})
+	users, _ := a.CreateMemo(c, "Users", "", nil, MemoReport{})
+	mine2, _ := a.CreateMemo(c, "Mine too", "", nil, MemoReport{})
+	keep, _ := a.CreateMemo(c, "Kitchen", "", nil, MemoReport{})
 	if _, _, err := a.ArchiveMemos(c, []string{mine.ID}); err != nil {
 		t.Fatal(err)
 	}

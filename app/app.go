@@ -48,6 +48,13 @@ var queryTools = []string{
 	mcpToolPrefix + ToolGetImage,
 }
 
+// subagentMCPTools are the MCP tools a subagent may use: the query tools, and
+// creating and updating memos.
+var subagentMCPTools = append(slices.Clone(queryTools),
+	mcpToolPrefix+ToolCreateMemo,
+	mcpToolPrefix+ToolUpdateMemo,
+)
+
 // Options configure an App.
 type Options struct {
 	// Store holds ideas, memos and agent records. Required.
@@ -380,7 +387,8 @@ func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byt
 
 // CancelAgent stops an agent for the user: it interrupts the running turn
 // and drops queued messages. If it was a subagent, the control agent is
-// told. Cancelling an agent that is not running does nothing.
+// told, with the memos it changed in the turn. Cancelling an agent that is
+// not running does nothing.
 func (a *App) CancelAgent(ideaID, agentID string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -393,7 +401,10 @@ func (a *App) CancelAgent(ideaID, agentID string) error {
 	}
 	defer a.finishResetLocked(ideaID)
 	if ag.rec.Role == store.RoleSubagent {
-		return a.toControlLocked(ideaID, fmt.Sprintf("[agent %s was cancelled by the user, task %q]", ag.rec.ID, ag.rec.Task))
+		changes := takeChangesLocked(ag)
+		err := a.toControlLocked(ideaID, fmt.Sprintf("[agent %s was cancelled by the user, task %q]\n%s", ag.rec.ID, ag.rec.Task, DescribeChanges(changes)))
+		a.saveLocked(ag)
+		return err
 	}
 	return nil
 }
@@ -479,7 +490,7 @@ func (a *App) config(role, token string, tools []string) (agents.Config, error) 
 	cfg.Command = a.opts.Launcher
 	cfg.Tools = tools
 	cfg.AutoCompact = SubagentCompactAt
-	cfg.AllowedTools = append(slices.Clone(tools), queryTools...)
+	cfg.AllowedTools = append(slices.Clone(tools), subagentMCPTools...)
 	cfg.AppendSystemPrompt = SubagentSystemPrompt
 	return cfg, nil
 }
@@ -701,11 +712,19 @@ func (a *App) endTurnLocked(ag *agent, msg store.Message, sess Session, answer s
 		rec.Status = store.StatusFinished
 	case err != nil && interrupted:
 		rec.Status = store.StatusCancelled
+		// Whoever cancelled it was told of its changes then. These came in
+		// after that.
+		if changes := takeChangesLocked(ag); len(changes) > 0 {
+			report = fmt.Sprintf("[agent %s, task %q, changed memos after it was cancelled]\n%s", rec.ID, rec.Task, DescribeChanges(changes))
+		}
 	case err != nil:
 		rec.Status = store.StatusFailed
 		rec.Error = err.Error()
 		log.Printf("app: agent %s of idea %s failed: %v", rec.ID, rec.IdeaID, err)
 		report = fmt.Sprintf("[agent %s failed, task %q]\n%s", rec.ID, rec.Task, err)
+		if !isControl {
+			report += "\n" + DescribeChanges(takeChangesLocked(ag))
+		}
 	default:
 		rec.Result = answer
 		if isControl {
@@ -713,7 +732,11 @@ func (a *App) endTurnLocked(ag *agent, msg store.Message, sess Session, answer s
 		} else {
 			rec.Status = store.StatusFinished
 		}
-		report = fmt.Sprintf("[result from agent %s, task %q]\n%s", rec.ID, rec.Task, answer)
+		report = fmt.Sprintf("[result from agent %s, task %q]\n", rec.ID, rec.Task)
+		if !isControl {
+			report += DescribeChanges(takeChangesLocked(ag)) + "\n\n"
+		}
+		report += answer
 	}
 	if len(rec.Queue) > 0 && !ag.retired {
 		rec.Status = store.StatusRunning // until the mailbox is empty

@@ -94,6 +94,27 @@ type updateMemoInput struct {
 	Content *string `json:"content,omitempty" jsonschema:"new Markdown content, replacing the old; omit to keep it"`
 }
 
+// The fields with which subagents describe each memo they write, for the
+// control agent, are required.
+type subagentCreateMemoInput struct {
+	Title            string   `json:"title" jsonschema:"short title"`
+	Content          string   `json:"content" jsonschema:"concise Markdown"`
+	LinkTo           []string `json:"link_to" jsonschema:"IDs of memos to link the new memo to, usually the memo your task concerns; the first is its parent on the canvas"`
+	Status           string   `json:"status" jsonschema:"what the memo is now: answer (it answers the task), options (it lays out options for the user to choose from), built (it describes something you built), or waiting for user (the work cannot go on until the user answers)"`
+	Summary          string   `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user"`
+	QuestionsForUser bool     `json:"questions_for_user" jsonschema:"true if the memo has questions the user has to answer"`
+}
+
+type subagentUpdateMemoInput struct {
+	MemoID           string  `json:"memo_id" jsonschema:"the memo to change"`
+	Version          int     `json:"version" jsonschema:"the memo's version your change is based on, as returned by get_memo, create_memo or update_memo"`
+	Title            *string `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
+	Content          *string `json:"content,omitempty" jsonschema:"new Markdown content, replacing the old; omit to keep it"`
+	Status           string  `json:"status" jsonschema:"what the memo is now: answer (it answers the task), options (it lays out options for the user to choose from), built (it describes something you built), or waiting for user (the work cannot go on until the user answers)"`
+	Summary          string  `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user"`
+	QuestionsForUser bool    `json:"questions_for_user" jsonschema:"true if the memo has questions the user has to answer"`
+}
+
 type updateMemoOutput struct {
 	Version int `json:"version" jsonschema:"the memo's new version"`
 }
@@ -242,13 +263,42 @@ func addQueryTools(s *mcp.Server, a *app.App) {
 	})
 }
 
-func addControlTools(s *mcp.Server, a *app.App) {
+// Descriptions of the memo tools, shared by both roles.
+const (
+	createMemoDoc = "Create a memo in the idea and show it to the user. Content is concise Markdown. " +
+		"Pass link_to to link it to the memos it grew from; the first one is its parent, and the new memo is placed to the right of it. Returns the new memo's ID and version."
+	updateMemoDoc = "Change a memo's title and/or content. The content replaces the old content as a whole, so read the memo first with get_memo when you extend it. " +
+		"Pass the version your change is based on. The update is refused if the memo has changed since, for example because the user wrote to it: " +
+		"then read it again, reconcile your change with what is new, and retry with the new version. Archived memos cannot be changed."
+	reportDoc = " Also say what the memo is now (status, summary, questions_for_user): the control agent gets this instead of the memo when your turn ends. " +
+		"If you change a memo several times, the last call counts."
+)
+
+// updateMemo checks and makes a change to a memo, for either role.
+func updateMemo(a *app.App, c app.Caller, id string, version int, title, content *string, r app.MemoReport) (updateMemoOutput, error) {
+	if title == nil && content == nil {
+		return updateMemoOutput{}, fmt.Errorf("nothing to change: give title or content")
+	}
+	m, err := a.UpdateMemo(c, id, version, title, content, r)
+	if errors.Is(err, store.ErrConflict) {
+		return updateMemoOutput{}, fmt.Errorf("%w. Nothing was changed. The memo has changed since you read it: read it again with get_memo, reconcile your change with what is new, and call update_memo with the new version", err)
+	}
+	if err != nil {
+		return updateMemoOutput{}, err
+	}
+	return updateMemoOutput{Version: m.Version}, nil
+}
+
+// addSubagentTools adds the tools with which a subagent writes its results
+// into memos. They are the control agent's memo tools, with a report of each
+// change for the control agent.
+func addSubagentTools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
-		Name: "create_memo",
-		Description: "Create a memo in the idea and show it to the user. Content is concise Markdown. " +
-			"Pass link_to to link it to the memos it grew from; the first one is its parent, and the new memo is placed to the right of it. Returns the new memo's ID and version.",
-	}, tool(func(c app.Caller, in createMemoInput) (createMemoOutput, error) {
-		m, err := a.CreateMemo(c, in.Title, in.Content, in.LinkTo)
+		Name:        app.ToolCreateMemo,
+		Description: createMemoDoc + reportDoc,
+	}, tool(func(c app.Caller, in subagentCreateMemoInput) (createMemoOutput, error) {
+		r := app.MemoReport{Status: in.Status, Summary: in.Summary, QuestionsForUser: in.QuestionsForUser}
+		m, err := a.CreateMemo(c, in.Title, in.Content, in.LinkTo, r)
 		if err != nil {
 			return createMemoOutput{}, err
 		}
@@ -256,22 +306,31 @@ func addControlTools(s *mcp.Server, a *app.App) {
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name: "update_memo",
-		Description: "Change a memo's title and/or content. The content replaces the old content as a whole, so read the memo first with get_memo when you extend it. " +
-			"Pass the version your change is based on. The update is refused if the memo has changed since, for example because the user wrote to it: " +
-			"then read it again, reconcile your change with what is new, and retry with the new version. Archived memos cannot be changed.",
-	}, tool(func(c app.Caller, in updateMemoInput) (updateMemoOutput, error) {
-		if in.Title == nil && in.Content == nil {
-			return updateMemoOutput{}, fmt.Errorf("nothing to change: give title or content")
-		}
-		m, err := a.UpdateMemo(c, in.MemoID, in.Version, in.Title, in.Content)
-		if errors.Is(err, store.ErrConflict) {
-			return updateMemoOutput{}, fmt.Errorf("%w. Nothing was changed. The memo has changed since you read it: read it again with get_memo, reconcile your change with what is new, and call update_memo with the new version", err)
-		}
+		Name:        app.ToolUpdateMemo,
+		Description: updateMemoDoc + reportDoc,
+	}, tool(func(c app.Caller, in subagentUpdateMemoInput) (updateMemoOutput, error) {
+		r := app.MemoReport{Status: in.Status, Summary: in.Summary, QuestionsForUser: in.QuestionsForUser}
+		return updateMemo(a, c, in.MemoID, in.Version, in.Title, in.Content, r)
+	}))
+}
+
+func addControlTools(s *mcp.Server, a *app.App) {
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        app.ToolCreateMemo,
+		Description: createMemoDoc,
+	}, tool(func(c app.Caller, in createMemoInput) (createMemoOutput, error) {
+		m, err := a.CreateMemo(c, in.Title, in.Content, in.LinkTo, app.MemoReport{})
 		if err != nil {
-			return updateMemoOutput{}, err
+			return createMemoOutput{}, err
 		}
-		return updateMemoOutput{Version: m.Version}, nil
+		return createMemoOutput{MemoID: m.ID, Version: m.Version}, nil
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        app.ToolUpdateMemo,
+		Description: updateMemoDoc,
+	}, tool(func(c app.Caller, in updateMemoInput) (updateMemoOutput, error) {
+		return updateMemo(a, c, in.MemoID, in.Version, in.Title, in.Content, app.MemoReport{})
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -305,10 +364,11 @@ func addControlTools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "spawn_agent",
 		Description: "Delegate a piece of work to a new subagent. This is the only way to get research or other work done. " +
-			"The subagent runs in its own session; it sees only your prompt and can read the idea with get_idea, get_memo, search_memos and get_image, but cannot change memos. " +
+			"The subagent runs in its own session; it sees only your prompt and can read the idea with get_idea, get_memo, search_memos and get_image. " +
+			"It writes its result into memos itself, with create_memo and update_memo; pass memo_id so that it knows which memo the task concerns. " +
 			"If the task is about an image, put its Markdown reference into the prompt. " +
 			"Give it the built-in tools it needs (for research usually WebSearch and WebFetch). " +
-			"Returns the agent ID at once; the subagent's result arrives later as a separate message, so end your turn instead of waiting. " +
+			"Returns the agent ID at once; the subagent's result arrives later as a separate message, with the memos it changed, so end your turn instead of waiting. " +
 			"Refused when too many subagents are running: then wait for results or reuse an agent with send_to_agent.",
 	}, tool(func(c app.Caller, in spawnInput) (spawnOutput, error) {
 		id, err := a.SpawnAgent(c, app.Spawn{Task: in.Task, Prompt: in.Prompt, Tools: in.Tools, MemoID: in.MemoID})
@@ -346,13 +406,15 @@ func addControlTools(s *mcp.Server, a *app.App) {
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "cancel_agent",
-		Description: "Stop a running subagent: interrupts its current turn and drops its queued messages. Its session stays, so send_to_agent can continue it later.",
+		Name: "cancel_agent",
+		Description: "Stop a running subagent: interrupts its current turn and drops its queued messages. Its session stays, so send_to_agent can continue it later. " +
+			"Returns the memos it changed in the turn, which may be half done; no further message about the turn will come.",
 	}, okTool(func(c app.Caller, in agentInput) (string, error) {
-		if err := a.CancelSubagent(c, in.AgentID); err != nil {
+		changes, err := a.CancelSubagent(c, in.AgentID)
+		if err != nil {
 			return "", err
 		}
-		return "cancelled", nil
+		return "cancelled.\n" + app.DescribeChanges(changes), nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{

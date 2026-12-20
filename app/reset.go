@@ -19,7 +19,7 @@ import (
 var ErrResetting = store.ErrResetting
 
 // errResettingTool refuses new work to the old control agent during a reset.
-var errResettingTool = errors.New("the user is resetting the agents. Put results that arrive into memos, but start no new work")
+var errResettingTool = errors.New("the user is resetting the agents. Results that arrive are in memos already or need putting into one, but start no new work")
 
 // resettingNote follows each message to the control agent during a reset.
 const resettingNote = `
@@ -110,6 +110,7 @@ func (a *App) ForceCancelAgent(ideaID, agentID string) error {
 	if !a.resetting[ideaID] {
 		return errors.New("app: force cancel: only during a reset of the agents")
 	}
+	ag.rec.Changes = nil // nobody is told
 	switch {
 	case ag.rec.Status == store.StatusSuspended:
 		ag.rec.Current, ag.rec.Queue = nil, nil
