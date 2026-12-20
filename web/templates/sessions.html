@@ -68,8 +68,9 @@
 {{end}}
 {{end}}
 
-{{/* reset: the button that resets the idea's agents, at the end of their
-     circles, or while a reset runs, what it waits for. #sessions, which holds
+{{/* reset: the buttons that prune the idle agents and reset the idea's
+     agents, at the end of their circles, or while a reset runs, what it
+     waits for. #sessions, which holds
      it, carries data-resetting then, which live.ts passes on to the
      composers. Data: ideaPage. */}}
 {{define "reset"}}
@@ -79,10 +80,18 @@
     Resetting… {{if eq .ResetWaiting 0}}almost done{{else if eq .ResetWaiting 1}}waiting for 1 agent{{else}}waiting for {{.ResetWaiting}} agents{{end}}
   </span>
 {{else if or .Control .Active .Idle}}
-  <form data-stay method="post" action="/ideas/{{.Idea.ID}}/agents/reset" class="ml-auto shrink-0 pl-2"
-        data-confirm="Start over with new agents? Agents that are working finish their current turn, and the control agent puts their results into memos. Until then you can't write to this idea. Memos stay.">
-    <button type="submit" class="cursor-pointer rounded-md border border-stone-200 px-2.5 py-1 text-xs whitespace-nowrap text-stone-500 hover:bg-stone-50 hover:text-stone-900">Reset agents</button>
-  </form>
+  <div class="ml-auto flex shrink-0 items-center gap-2 pl-2">
+    {{if .Prunable}}
+      <form data-stay method="post" action="/ideas/{{.Idea.ID}}/agents/prune"
+            data-confirm="Remove {{if eq .Prunable 1}}the idle agent{{else}}the {{.Prunable}} idle agents{{end}} from the bar? They can't be continued afterwards, and the control agent is told. Agents that are working stay, and so do memos.">
+        <button type="submit" title="Remove the agents that have nothing to do: {{.Prunable}}" class="cursor-pointer rounded-md border border-stone-200 px-2.5 py-1 text-xs whitespace-nowrap text-stone-500 hover:bg-stone-50 hover:text-stone-900">Prune idle <span class="tabular-nums text-stone-400">{{.Prunable}}</span></button>
+      </form>
+    {{end}}
+    <form data-stay method="post" action="/ideas/{{.Idea.ID}}/agents/reset"
+          data-confirm="Start over with new agents? Agents that are working finish their current turn, and the control agent puts their results into memos. Until then you can't write to this idea. Memos stay.">
+      <button type="submit" class="cursor-pointer rounded-md border border-stone-200 px-2.5 py-1 text-xs whitespace-nowrap text-stone-500 hover:bg-stone-50 hover:text-stone-900">Reset agents</button>
+    </form>
+  </div>
 {{end}}
 {{end}}
 
@@ -104,6 +113,11 @@
     <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/force-cancel" class="ml-auto"
           data-confirm="End this agent now? What it is doing is lost, and the control agent is not told.">
       <button type="submit" title="Ends it now, so that the reset need not wait for it. Its work is lost." class="cursor-pointer font-medium text-red-600 hover:text-red-800">Force cancel</button>
+    </form>
+  {{else if .Prunable}}
+    <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/prune" class="ml-auto"
+          data-confirm="Remove this agent from the bar? It can't be continued afterwards, and the control agent is told. Its memos stay.">
+      <button type="submit" title="Remove this agent, which has nothing to do" class="cursor-pointer text-stone-400 hover:text-red-600">Prune</button>
     </form>
   {{end}}
 </div>

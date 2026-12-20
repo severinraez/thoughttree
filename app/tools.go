@@ -411,6 +411,9 @@ func (a *App) SendToAgent(c Caller, agentID string, inputs []string, note string
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	ag, err := a.lookupLocked(c.IdeaID, agentID)
+	if errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("there is no agent %s: list_agents shows the agents there are. The user may have pruned it; then start a new agent with spawn_agent and give it what it needs", agentID)
+	}
 	if err != nil {
 		return err
 	}

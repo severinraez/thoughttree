@@ -41,6 +41,7 @@ type ideaPage struct {
 	Archive      archiveView
 	Resetting    bool // the agents are being reset
 	ResetWaiting int  // agents the reset waits for
+	Prunable     int  // idle agents that "Prune idle" would drop
 	Width        int  // canvas size in pixels
 	Height       int
 	CardHeight   int // the most a memo that was not resized takes up
@@ -112,6 +113,7 @@ type agentView struct {
 
 	Cancellable      bool
 	ForceCancellable bool // the agents are being reset, and this one keeps the reset waiting
+	Prunable         bool // it is idle and can be pruned
 }
 
 // gauge shows how much of an agent's context budget is used, in tokens.

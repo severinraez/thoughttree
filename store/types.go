@@ -40,6 +40,15 @@ type Idea struct {
 	// agent has not been told about yet, oldest first. A change undone before
 	// it was told is not in it.
 	LinkChanges []LinkChange `json:"link_changes,omitempty"`
+	// PrunedAgents are the agents the user pruned that the control agent has
+	// not been told about yet, oldest first.
+	PrunedAgents []PrunedAgent `json:"pruned_agents,omitempty"`
+}
+
+// PrunedAgent is an agent the user pruned: its ID and task.
+type PrunedAgent struct {
+	ID   string `json:"id"`
+	Task string `json:"task"`
 }
 
 // LinkChange is a link between memos A and B that the user made (Linked) or
