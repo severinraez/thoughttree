@@ -10,9 +10,10 @@ import (
 const hostHue = "sky"
 
 // paletteOrder is the order in which runners without a "color" get their
-// hue, after host's sky. Pending 81ed729a question 1 (sky, pink, violet,
-// lime is the alternative); swapping two names here is the whole change.
-var paletteOrder = []string{hostHue, "violet", "pink", "lime", "indigo", "orange", "teal"}
+// hue, after host's sky (decided in 81ed729a). Pink comes second so that host
+// and the second runner stay apart under red-green colour blindness, where
+// sky and violet merge into the same blue.
+var paletteOrder = []string{hostHue, "pink", "violet", "lime", "indigo", "orange", "teal"}
 
 // Color is a runner's colour in the agent bar, as Tailwind classes (palette
 // P1 of 81ed729a): the circle of a running agent, of an inactive one, the
