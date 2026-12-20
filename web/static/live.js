@@ -1660,16 +1660,18 @@ document.addEventListener("click", async (e) => {
         frame = { x: view.scrollLeft / z, y: view.scrollTop / z, w: view.clientWidth / z, h: view.clientHeight / z };
         const parts = [];
         for (const path of canvas.querySelectorAll("path.link")) {
-            parts.push(el("path", { d: path.getAttribute("d") ?? "" }, "fill-none stroke-stone-300"));
+            parts.push(el("path", { d: path.getAttribute("d") ?? "" }, "fill-none stroke-stone-400"));
         }
         for (const memo of memos) {
             const b = boxOf(canvas, memo);
-            const state = memo.hasAttribute("data-working")
-                ? "fill-sky-100 stroke-sky-500"
-                : memo.hasAttribute("data-unread")
-                    ? "fill-violet-100 stroke-violet-500"
-                    : "fill-white stroke-stone-400";
-            const rect = el("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 6 }, state);
+            // The colours of the card's border (memo.html), where unread wins.
+            const state = memo.hasAttribute("data-unread")
+                ? "fill-white stroke-violet-400"
+                : memo.hasAttribute("data-working")
+                    ? "fill-white stroke-sky-300"
+                    : "fill-white stroke-stone-200";
+            // Slightly rounded, like the cards, whatever the scale.
+            const rect = el("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 2 / scale }, state);
             const title = document.createElementNS(ns, "title");
             title.textContent = links.titleOf(memo);
             rect.append(title);
