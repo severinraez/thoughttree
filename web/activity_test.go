@@ -61,9 +61,6 @@ func TestUpdatesView(t *testing.T) {
 	}
 	unread := store.Unread{"m2": {Version: 2}, "m4": {Version: 1}}
 	v := newUpdatesView(acts, memos, b.agents["i1"], unread, now)
-	if v.Unread != 1 {
-		t.Errorf("Unread = %d, want 1: archived memos do not count", v.Unread)
-	}
 	var got []string
 	for _, r := range v.Rows {
 		got = append(got, strings.Join([]string{r.Memo.ID, r.Label, r.Agent.Label, r.When, flag(r.Unread, "unread"), flag(r.Agent.Running, "running"), flag(r.Agent.Known, "known"), flag(r.Memo.Archived, "archived")}, "|"))
@@ -141,8 +138,7 @@ func TestPageShowsUpdates(t *testing.T) {
 		`data-open-session="session-a3"`,
 		"waiting for you",
 		"questions",
-		`id="updates-toggle" data-live`,
-		`title="1 not seen yet"`,
+		`id="updates-toggle"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)

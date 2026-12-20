@@ -14,8 +14,7 @@ const maxUpdates = 100
 
 // updatesView is the sidebar of the latest changes by agents.
 type updatesView struct {
-	Rows   []updateView // the latest first
-	Unread int          // memos on the canvas the user has not seen since an agent changed them
+	Rows []updateView // the latest first
 }
 
 // updateView is what an agent did to a memo in a row of activities: one row
@@ -163,13 +162,7 @@ func newUpdatesView(acts []store.Activity, memos []store.Memo, agents []store.Ag
 	for _, m := range memos {
 		byID[m.ID] = m
 	}
-	v := updatesView{Rows: updateViews(group(acts, false), byID, agents, unread, now, maxUpdates)}
-	for id := range unread {
-		if m, ok := byID[id]; ok && !m.Archived() {
-			v.Unread++
-		}
-	}
-	return v
+	return updatesView{Rows: updateViews(group(acts, false), byID, agents, unread, now, maxUpdates)}
 }
 
 // agentMemos are the memos an agent changed or read, for its tooltip.
