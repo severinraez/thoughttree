@@ -148,6 +148,9 @@ func (s *Store) UpdateMemo(ideaID string, m Memo) (Memo, error) {
 	if err != nil {
 		return Memo{}, err
 	}
+	if old.Archived() {
+		return Memo{}, archived(m.ID)
+	}
 	if m.Version != old.Version {
 		return Memo{}, fmt.Errorf("memo %s is at version %d, not %d: %w", m.ID, old.Version, m.Version, ErrConflict)
 	}
@@ -176,15 +179,20 @@ func (s *Store) LinkMemos(ideaID, a, b string) error {
 	if err != nil {
 		return err
 	}
+	for _, m := range []Memo{ma, mb} {
+		if m.Archived() {
+			return archived(m.ID)
+		}
+	}
 	t := now()
 	for _, p := range []struct {
 		m     *Memo
 		other string
 	}{{&ma, b}, {&mb, a}} {
-		if slices.Contains(p.m.Links, p.other) {
+		if p.m.hasLink(p.other) {
 			continue
 		}
-		p.m.Links = append(p.m.Links, p.other)
+		p.m.Links = append(p.m.Links, Link{ID: p.other})
 		p.m.Version++
 		p.m.Updated = t
 		if err := writeJSON(s.memoFile(ideaID, p.m.ID), *p.m); err != nil {
@@ -192,6 +200,62 @@ func (s *Store) LinkMemos(ideaID, a, b string) error {
 		}
 	}
 	return nil
+}
+
+// ArchiveMemo archives a memo: it sets its ArchivedAt and marks its links
+// archived, on both memos that store each of them. It raises the version of
+// every memo it changes, so that an update based on what a neighbour was
+// before is refused. Archiving an archived memo does nothing.
+func (s *Store) ArchiveMemo(ideaID, memoID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, err := s.memo(ideaID, memoID)
+	if err != nil {
+		return err
+	}
+	if m.Archived() {
+		return nil
+	}
+	t := now()
+	// The neighbours first: if one fails, the memo is not archived yet and
+	// archiving it again finishes the job.
+	for i, l := range m.Links {
+		m.Links[i].Archived = true
+		other, err := s.memo(ideaID, l.ID)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		for j := range other.Links {
+			if other.Links[j].ID == memoID {
+				other.Links[j].Archived = true
+			}
+		}
+		other.Version++
+		other.Updated = t
+		if err := writeJSON(s.memoFile(ideaID, other.ID), other); err != nil {
+			return err
+		}
+	}
+	m.ArchivedAt = t
+	m.Version++
+	m.Updated = t
+	return writeJSON(s.memoFile(ideaID, memoID), m)
+}
+
+// SetArchiveToldAt stores up to which archive time the control agent of an
+// idea has been told about archived memos.
+func (s *Store) SetArchiveToldAt(ideaID string, t time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idea, err := s.idea(ideaID)
+	if err != nil {
+		return err
+	}
+	idea.ArchiveToldAt = t
+	return writeJSON(s.ideaFile(ideaID), idea)
 }
 
 // Layout returns the positions and sizes of an idea's memos. A memo without a
@@ -221,8 +285,12 @@ func (s *Store) SetSize(ideaID, memoID string, size Size) error {
 func (s *Store) setFrame(ideaID, memoID string, change func(*Frame)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.memo(ideaID, memoID); err != nil {
+	m, err := s.memo(ideaID, memoID)
+	if err != nil {
 		return err
+	}
+	if m.Archived() {
+		return archived(memoID)
 	}
 	l, err := s.layout(ideaID)
 	if err != nil {
@@ -267,6 +335,9 @@ func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) {
 	m, err := s.memo(ideaID, memoID)
 	if err != nil {
 		return Input{}, err
+	}
+	if m.Archived() {
+		return Input{}, archived(memoID)
 	}
 	m.Inputs = append(m.Inputs, in)
 	m.Version++
@@ -445,6 +516,11 @@ func validID(id string) bool {
 // nothing, so the error wraps ErrNotFound.
 func invalidID(kind, id string) error {
 	return fmt.Errorf("%s %q: invalid ID: %w", kind, id, ErrNotFound)
+}
+
+// archived refuses a change to the archived memo id.
+func archived(id string) error {
+	return fmt.Errorf("memo %s: %w", id, ErrArchived)
 }
 
 // notFound turns a missing file into an error wrapping ErrNotFound and

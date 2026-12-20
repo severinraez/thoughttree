@@ -186,12 +186,12 @@ func TestControlTools(t *testing.T) {
 		t.Fatalf("update_memo: %s", text(res))
 	}
 	var memo struct {
-		Title   string   `json:"title"`
-		Content string   `json:"content"`
-		Links   []string `json:"links"`
+		Title   string `json:"title"`
+		Content string `json:"content"`
+		Links   []link `json:"links"`
 	}
 	call(t, cs, "get_memo", map[string]any{"memo_id": created.MemoID}, &memo)
-	if memo.Title != "Parts" || !strings.Contains(memo.Content, "window") || !slices.Equal(memo.Links, []string{child.MemoID}) {
+	if memo.Title != "Parts" || !strings.Contains(memo.Content, "window") || !slices.Equal(memo.Links, []link{{ID: child.MemoID}}) {
 		t.Errorf("get_memo = %+v", memo)
 	}
 
@@ -370,5 +370,69 @@ func TestGetImage(t *testing.T) {
 				t.Errorf("%s: get_image %q: IsError %v, %q; want an error that says how to name an image", role, arg, res.IsError, text(res))
 			}
 		}
+	}
+}
+
+func TestArchivedMemos(t *testing.T) {
+	a, f, h, idea := setup(t)
+	cs := connect(t, h, f.token(t, 0))
+	var root, gone struct {
+		MemoID string `json:"memo_id"`
+	}
+	call(t, cs, "create_memo", map[string]any{"title": "Root", "content": "house"}, &root)
+	call(t, cs, "create_memo", map[string]any{"title": "Gone", "content": "house", "link_to": []string{root.MemoID}}, &gone)
+	if err := a.ArchiveMemo(idea.ID, gone.MemoID); err != nil {
+		t.Fatal(err)
+	}
+
+	type ref struct {
+		ID         string    `json:"id"`
+		Links      []link    `json:"links"`
+		ArchivedAt time.Time `json:"archived_at"`
+	}
+	var listed struct {
+		Memos []ref `json:"memos"`
+	}
+	call(t, cs, "get_idea", nil, &listed)
+	if len(listed.Memos) != 1 || listed.Memos[0].ID != root.MemoID || len(listed.Memos[0].Links) != 0 {
+		t.Errorf("get_idea = %+v; want only root, without links", listed)
+	}
+	listed.Memos = nil
+	call(t, cs, "get_idea", map[string]any{"archived": true}, &listed)
+	if len(listed.Memos) != 2 || !slices.Equal(listed.Memos[0].Links, []link{{gone.MemoID, true}}) ||
+		listed.Memos[1].ArchivedAt.IsZero() || !listed.Memos[0].ArchivedAt.IsZero() {
+		t.Errorf("get_idea(archived) = %+v", listed)
+	}
+	listed.Memos = nil
+	call(t, cs, "search_memos", map[string]any{"query": "house"}, &listed)
+	if len(listed.Memos) != 1 {
+		t.Errorf("search_memos = %+v; want only root", listed)
+	}
+	listed.Memos = nil
+	call(t, cs, "search_memos", map[string]any{"query": "house", "archived": true}, &listed)
+	if len(listed.Memos) != 2 {
+		t.Errorf("search_memos(archived) = %+v; want both", listed)
+	}
+
+	var memo struct {
+		Version    int       `json:"version"`
+		Links      []link    `json:"links"`
+		ArchivedAt time.Time `json:"archived_at"`
+	}
+	call(t, cs, "get_memo", map[string]any{"memo_id": gone.MemoID}, &memo)
+	if memo.ArchivedAt.IsZero() || len(memo.Links) != 0 {
+		t.Errorf("get_memo = %+v; want archived, without links", memo)
+	}
+	call(t, cs, "get_memo", map[string]any{"memo_id": gone.MemoID, "archived": true}, &memo)
+	if !slices.Equal(memo.Links, []link{{root.MemoID, true}}) {
+		t.Errorf("get_memo(archived) links = %+v", memo.Links)
+	}
+
+	res := call(t, cs, "update_memo", map[string]any{"memo_id": gone.MemoID, "version": memo.Version, "content": "x"}, nil)
+	if !res.IsError || !strings.Contains(text(res), "archived") {
+		t.Errorf("update_memo of an archived memo: %s", text(res))
+	}
+	if res := call(t, cs, "link_memos", map[string]any{"a": root.MemoID, "b": gone.MemoID}, nil); !res.IsError {
+		t.Errorf("link_memos to an archived memo: %s", text(res))
 	}
 }

@@ -18,10 +18,20 @@ import (
 
 type noInput struct{}
 
+type archivedInput struct {
+	Archived bool `json:"archived,omitempty" jsonschema:"also include archived memos and archived links"`
+}
+
 type memoRef struct {
-	ID    string   `json:"id"`
-	Title string   `json:"title"`
-	Links []string `json:"links,omitempty" jsonschema:"IDs of linked memos"`
+	ID         string    `json:"id"`
+	Title      string    `json:"title"`
+	Links      []link    `json:"links,omitempty" jsonschema:"linked memos"`
+	ArchivedAt time.Time `json:"archived_at,omitzero" jsonschema:"when the user archived the memo; missing if not archived"`
+}
+
+type link struct {
+	ID       string `json:"id" jsonschema:"ID of the linked memo"`
+	Archived bool   `json:"archived" jsonschema:"whether the link is archived, because one of the memos is"`
 }
 
 type input struct {
@@ -33,24 +43,27 @@ type input struct {
 type ideaOutput struct {
 	Title  string    `json:"title"`
 	Inputs []input   `json:"inputs,omitempty" jsonschema:"the user's inputs on the idea as a whole, oldest first"`
-	Memos  []memoRef `json:"memos" jsonschema:"all memos, oldest first"`
+	Memos  []memoRef `json:"memos" jsonschema:"all memos that are not archived, oldest first"`
 }
 
 type memoInput struct {
-	MemoID string `json:"memo_id" jsonschema:"the memo's ID"`
+	MemoID   string `json:"memo_id" jsonschema:"the memo's ID"`
+	Archived bool   `json:"archived,omitempty" jsonschema:"also include archived links"`
 }
 
 type memoOutput struct {
-	ID      string   `json:"id"`
-	Version int      `json:"version" jsonschema:"goes up with every change to the memo, including user inputs and links; pass it to update_memo"`
-	Title   string   `json:"title"`
-	Content string   `json:"content" jsonschema:"Markdown"`
-	Links   []string `json:"links,omitempty" jsonschema:"IDs of linked memos"`
-	Inputs  []input  `json:"inputs,omitempty" jsonschema:"the user's inputs on this memo, oldest first"`
+	ID         string    `json:"id"`
+	Version    int       `json:"version" jsonschema:"goes up with every change to the memo, including user inputs and links; pass it to update_memo"`
+	Title      string    `json:"title"`
+	Content    string    `json:"content" jsonschema:"Markdown"`
+	Links      []link    `json:"links,omitempty" jsonschema:"linked memos"`
+	Inputs     []input   `json:"inputs,omitempty" jsonschema:"the user's inputs on this memo, oldest first"`
+	ArchivedAt time.Time `json:"archived_at,omitzero" jsonschema:"when the user archived the memo; missing if not archived. An archived memo cannot be changed"`
 }
 
 type searchInput struct {
-	Query string `json:"query" jsonschema:"text to look for in titles and contents, case-insensitive"`
+	Query    string `json:"query" jsonschema:"text to look for in titles and contents, case-insensitive"`
+	Archived bool   `json:"archived,omitempty" jsonschema:"also include archived memos and archived links"`
 }
 
 type searchOutput struct {
@@ -134,10 +147,22 @@ func inputs(ins []store.Input) []input {
 	return out
 }
 
-func memoRefs(ms []store.Memo) []memoRef {
+// links returns a memo's links, without the archived ones unless archived is
+// true.
+func links(m store.Memo, archived bool) []link {
+	var out []link
+	for _, l := range m.Links {
+		if archived || !l.Archived {
+			out = append(out, link{ID: l.ID, Archived: l.Archived})
+		}
+	}
+	return out
+}
+
+func memoRefs(ms []store.Memo, archived bool) []memoRef {
 	out := make([]memoRef, 0, len(ms))
 	for _, m := range ms {
-		out = append(out, memoRef{ID: m.ID, Title: m.Title, Links: m.Links})
+		out = append(out, memoRef{ID: m.ID, Title: m.Title, Links: links(m, archived), ArchivedAt: m.ArchivedAt})
 	}
 	return out
 }
@@ -146,39 +171,42 @@ var readOnly = &mcp.ToolAnnotations{ReadOnlyHint: true}
 
 func addQueryTools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        app.ToolGetIdea,
-		Description: "Get the idea: its title, the user's inputs on the idea as a whole, and all memos (ID, title, linked memo IDs). Start here to find your way around; read single memos with get_memo.",
+		Name: app.ToolGetIdea,
+		Description: "Get the idea: its title, the user's inputs on the idea as a whole, and all memos (ID, title, linked memos). Start here to find your way around; read single memos with get_memo. " +
+			"Memos the user archived are left out, and so are links to them, unless you pass archived: true. Archived memos cannot be changed.",
 		Annotations: readOnly,
-	}, tool(func(c app.Caller, _ noInput) (ideaOutput, error) {
-		idea, memos, err := a.GetIdea(c)
+	}, tool(func(c app.Caller, in archivedInput) (ideaOutput, error) {
+		idea, memos, err := a.GetIdea(c, in.Archived)
 		if err != nil {
 			return ideaOutput{}, err
 		}
-		return ideaOutput{Title: idea.Title, Inputs: inputs(idea.Inputs), Memos: memoRefs(memos)}, nil
+		return ideaOutput{Title: idea.Title, Inputs: inputs(idea.Inputs), Memos: memoRefs(memos, in.Archived)}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        app.ToolGetMemo,
-		Description: "Get one memo: version, title, Markdown content, linked memo IDs, and the user's inputs on it.",
+		Name: app.ToolGetMemo,
+		Description: "Get one memo: version, title, Markdown content, linked memos, and the user's inputs on it. " +
+			"It returns archived memos too, with archived_at set; they cannot be changed. Archived links are left out unless you pass archived: true.",
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, in memoInput) (memoOutput, error) {
 		m, err := a.GetMemo(c, in.MemoID)
 		if err != nil {
 			return memoOutput{}, err
 		}
-		return memoOutput{ID: m.ID, Version: m.Version, Title: m.Title, Content: m.Content, Links: m.Links, Inputs: inputs(m.Inputs)}, nil
+		return memoOutput{ID: m.ID, Version: m.Version, Title: m.Title, Content: m.Content, Links: links(m, in.Archived), Inputs: inputs(m.Inputs), ArchivedAt: m.ArchivedAt}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        app.ToolSearchMemos,
-		Description: "Find memos whose title or content contains the query (case-insensitive substring). Returns ID and title of each match.",
+		Name: app.ToolSearchMemos,
+		Description: "Find memos whose title or content contains the query (case-insensitive substring). Returns ID and title of each match. " +
+			"Memos the user archived are left out, and so are links to them, unless you pass archived: true. Archived memos cannot be changed.",
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, in searchInput) (searchOutput, error) {
-		ms, err := a.SearchMemos(c, in.Query)
+		ms, err := a.SearchMemos(c, in.Query, in.Archived)
 		if err != nil {
 			return searchOutput{}, err
 		}
-		return searchOutput{Memos: memoRefs(ms)}, nil
+		return searchOutput{Memos: memoRefs(ms, in.Archived)}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -218,7 +246,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		Name: "update_memo",
 		Description: "Change a memo's title and/or content. The content replaces the old content as a whole, so read the memo first with get_memo when you extend it. " +
 			"Pass the version your change is based on. The update is refused if the memo has changed since, for example because the user wrote to it: " +
-			"then read it again, reconcile your change with what is new, and retry with the new version.",
+			"then read it again, reconcile your change with what is new, and retry with the new version. Archived memos cannot be changed.",
 	}, tool(func(c app.Caller, in updateMemoInput) (updateMemoOutput, error) {
 		if in.Title == nil && in.Content == nil {
 			return updateMemoOutput{}, fmt.Errorf("nothing to change: give title or content")
@@ -235,7 +263,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "link_memos",
-		Description: "Link two memos, for example a list and the memo that details one of its items. Links have no direction; linking twice does nothing.",
+		Description: "Link two memos, for example a list and the memo that details one of its items. Links have no direction; linking twice does nothing. Archived memos cannot be linked.",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
 	}, okTool(func(c app.Caller, in linkInput) (string, error) {
 		if err := a.LinkMemos(c, in.A, in.B); err != nil {

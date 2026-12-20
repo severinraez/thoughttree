@@ -36,8 +36,9 @@ func requireControl(c Caller) error {
 	return nil
 }
 
-// GetIdea returns the caller's idea and its memos.
-func (a *App) GetIdea(c Caller) (store.Idea, []store.Memo, error) {
+// GetIdea returns the caller's idea and its memos, without the archived ones
+// unless archived is true.
+func (a *App) GetIdea(c Caller, archived bool) (store.Idea, []store.Memo, error) {
 	idea, err := a.st.Idea(c.IdeaID)
 	if err != nil {
 		return store.Idea{}, nil, err
@@ -46,10 +47,10 @@ func (a *App) GetIdea(c Caller) (store.Idea, []store.Memo, error) {
 	if err != nil {
 		return store.Idea{}, nil, err
 	}
-	return idea, memos, nil
+	return idea, withoutArchived(memos, archived), nil
 }
 
-// GetMemo returns a memo of the caller's idea.
+// GetMemo returns a memo of the caller's idea, archived or not.
 func (a *App) GetMemo(c Caller, memoID string) (store.Memo, error) {
 	return a.st.Memo(c.IdeaID, memoID)
 }
@@ -60,9 +61,14 @@ func (a *App) GetImage(c Caller, name string) (store.Image, error) {
 }
 
 // SearchMemos returns the memos of the caller's idea whose title or content
-// contains query, ignoring case.
-func (a *App) SearchMemos(c Caller, query string) ([]store.Memo, error) {
-	return a.st.SearchMemos(c.IdeaID, query)
+// contains query, ignoring case, without the archived ones unless archived is
+// true.
+func (a *App) SearchMemos(c Caller, query string, archived bool) ([]store.Memo, error) {
+	memos, err := a.st.SearchMemos(c.IdeaID, query)
+	if err != nil {
+		return nil, err
+	}
+	return withoutArchived(memos, archived), nil
 }
 
 // CreateMemo creates a memo linked to the memos in linkTo and places it on
@@ -82,8 +88,12 @@ func (a *App) CreateMemo(c Caller, title, content string, linkTo []string) (stor
 	}
 	m := store.Memo{Title: title, Content: content}
 	for _, id := range linkTo {
-		if !slices.ContainsFunc(memos, func(m store.Memo) bool { return m.ID == id }) {
+		i := slices.IndexFunc(memos, func(m store.Memo) bool { return m.ID == id })
+		if i < 0 {
 			return store.Memo{}, fmt.Errorf("link_to: memo %s: %w", id, store.ErrNotFound)
+		}
+		if memos[i].Archived() {
+			return store.Memo{}, fmt.Errorf("link_to: %w", errArchived(id))
 		}
 	}
 	m, err = a.st.CreateMemo(c.IdeaID, m)
@@ -130,6 +140,9 @@ func (a *App) UpdateMemo(c Caller, memoID string, version int, title, content *s
 	if err != nil {
 		return store.Memo{}, err
 	}
+	if m.Archived() {
+		return store.Memo{}, errArchived(m.ID)
+	}
 	old := m
 	m.Version = version // the store compares it with the stored version
 	if title != nil {
@@ -158,6 +171,15 @@ func (a *App) LinkMemos(c Caller, x, y string) error {
 	}
 	if x == y {
 		return errors.New("cannot link a memo to itself")
+	}
+	for _, id := range []string{x, y} {
+		m, err := a.st.Memo(c.IdeaID, id)
+		if err != nil {
+			return err
+		}
+		if m.Archived() {
+			return errArchived(id)
+		}
 	}
 	if err := a.st.LinkMemos(c.IdeaID, x, y); err != nil {
 		return err
@@ -198,6 +220,9 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 		m, err := a.st.Memo(c.IdeaID, s.MemoID)
 		if err != nil {
 			return "", fmt.Errorf("memo_id: %w", err)
+		}
+		if m.Archived() {
+			return "", fmt.Errorf("memo_id: %w", errArchived(m.ID))
 		}
 		prompt += fmt.Sprintf("\n\n(This task concerns memo %s %q; read it with get_memo if you need it.)", m.ID, m.Title)
 	}

@@ -47,10 +47,10 @@ func TestPlaceMissing(t *testing.T) {
 		row    = CardHeight + RowGap
 	)
 	memos := []store.Memo{ // oldest first; links go both ways
-		{ID: "root", Links: []string{"a", "b"}},
-		{ID: "a", Links: []string{"root"}},
-		{ID: "b", Links: []string{"later", "root"}},
-		{ID: "later", Links: []string{"b"}},
+		{ID: "root", Links: []store.Link{{ID: "a"}, {ID: "b"}}},
+		{ID: "a", Links: []store.Link{{ID: "root"}}},
+		{ID: "b", Links: []store.Link{{ID: "later"}, {ID: "root"}}},
+		{ID: "later", Links: []store.Link{{ID: "b"}}},
 	}
 	tests := []struct {
 		name   string

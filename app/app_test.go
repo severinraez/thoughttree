@@ -500,7 +500,7 @@ func TestMemoLayout(t *testing.T) {
 	if !maps.Equal(l, want) {
 		t.Errorf("layout = %v; want %v", l, want)
 	}
-	if !slices.Contains(a1.Links, root.ID) {
+	if !slices.Contains(a1.LinkIDs(false), root.ID) {
 		t.Errorf("a1 links = %v", a1.Links)
 	}
 	if _, err := a.CreateMemo(c, "bad", "", []string{"nope0000"}); !errors.Is(err, store.ErrNotFound) {

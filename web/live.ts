@@ -543,6 +543,19 @@ document.addEventListener("click", (e) => {
   }).catch(() => {});
 });
 
+// Archiving a memo with the button in its header, once the user confirms it,
+// since it cannot be undone. The update that follows removes the card.
+document.addEventListener("click", async (e) => {
+  const button = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-archive]") : null;
+  if (!button || !confirm("Archive this memo? It can't be changed or restored.")) return;
+  try {
+    const res = await fetch(button.dataset.archive ?? "", { method: "POST" });
+    if (!res.ok) alert(`The memo could not be archived: ${(await res.text()).trim()}`);
+  } catch {
+    alert("The memo could not be archived: the server cannot be reached.");
+  }
+});
+
 // Maximising a memo with the button in its header, until the button or Escape
 // shrinks it again. The state is the memo's data-maximised; input.css does the
 // rest.

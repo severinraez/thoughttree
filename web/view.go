@@ -200,6 +200,9 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 
 	seen := map[[2]string]bool{}
 	for _, m := range memos {
+		if m.Archived() {
+			continue // neither its card nor its links are drawn
+		}
 		f, size := at(m.ID), layout.Size(frames[m.ID])
 		v := memoView{
 			ID: m.ID, IdeaID: idea.ID, Title: m.Title, X: f.X, Y: f.Y, W: size.W, H: f.H,
@@ -210,9 +213,9 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		if c, ok := unread[m.ID]; ok {
 			v.Unread = newUnreadView(c, now)
 		}
-		for _, id := range m.Links {
+		for _, id := range m.LinkIDs(false) {
 			other, ok := byID[id]
-			if !ok {
+			if !ok || other.Archived() {
 				continue
 			}
 			v.Links = append(v.Links, memoRef{ID: other.ID, Title: other.Title})

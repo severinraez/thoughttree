@@ -5,6 +5,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -20,31 +21,65 @@ var ErrResetting = errors.New("the agents are being reset")
 // ErrConflict is returned when a memo was changed since the caller read it.
 var ErrConflict = errors.New("version conflict")
 
+// ErrArchived is returned when a change to an archived memo is refused.
+var ErrArchived = errors.New("memo is archived")
+
 // Idea is what is being worked on. Its inputs are the ones not about a memo,
-// such as the question that started it.
+// such as the question that started it. ArchiveToldAt is the latest archive
+// time of a memo the control agent has been told about; zero if none.
 type Idea struct {
-	ID      string    `json:"id"`
-	Title   string    `json:"title"`
-	Inputs  []Input   `json:"inputs,omitempty"`
-	Created time.Time `json:"created"`
+	ID            string    `json:"id"`
+	Title         string    `json:"title"`
+	Inputs        []Input   `json:"inputs,omitempty"`
+	Created       time.Time `json:"created"`
+	ArchiveToldAt time.Time `json:"archive_told_at,omitzero"`
 	// Resetting is set while the user resets the idea's agents: the app waits
 	// for them to finish and then archives them.
 	Resetting bool `json:"resetting,omitempty"`
 }
 
-// Memo is one linked part of an idea. Content is Markdown. Links are the IDs
-// of linked memos; a link is stored on both memos. Version counts the stored
-// changes, whatever they touch: the store refuses an update based on an older
-// version (optimistic locking).
+// Memo is one linked part of an idea. Content is Markdown. A link is stored
+// on both memos. Version counts the stored changes, whatever they touch: the
+// store refuses an update based on an older version (optimistic locking).
+// ArchivedAt is when the user archived the memo, zero if not: an archived memo
+// cannot be changed any more.
 type Memo struct {
-	ID      string    `json:"id"`
-	Version int       `json:"version"`
-	Title   string    `json:"title"`
-	Content string    `json:"content"`
-	Links   []string  `json:"links,omitempty"`
-	Inputs  []Input   `json:"inputs,omitempty"`
-	Created time.Time `json:"created"`
-	Updated time.Time `json:"updated"`
+	ID         string    `json:"id"`
+	Version    int       `json:"version"`
+	Title      string    `json:"title"`
+	Content    string    `json:"content"`
+	Links      []Link    `json:"links,omitempty"`
+	Inputs     []Input   `json:"inputs,omitempty"`
+	Created    time.Time `json:"created"`
+	Updated    time.Time `json:"updated"`
+	ArchivedAt time.Time `json:"archived_at,omitzero"` // omitzero: omitempty never leaves out a struct
+}
+
+// Link is a memo's link to the memo with the given ID. It is archived when
+// either memo is.
+type Link struct {
+	ID       string `json:"id"`
+	Archived bool   `json:"archived,omitempty"`
+}
+
+// Archived reports whether the user archived the memo.
+func (m Memo) Archived() bool { return !m.ArchivedAt.IsZero() }
+
+// LinkIDs returns the IDs of the linked memos, without those of archived
+// links unless archived is true.
+func (m Memo) LinkIDs(archived bool) []string {
+	var ids []string
+	for _, l := range m.Links {
+		if archived || !l.Archived {
+			ids = append(ids, l.ID)
+		}
+	}
+	return ids
+}
+
+// hasLink reports whether m links to the memo id.
+func (m Memo) hasLink(id string) bool {
+	return slices.ContainsFunc(m.Links, func(l Link) bool { return l.ID == id })
 }
 
 // Layout holds where an idea's memos are on the canvas and how large, by memo

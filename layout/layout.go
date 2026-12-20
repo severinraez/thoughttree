@@ -67,7 +67,7 @@ func Place(l store.Layout, links ...string) store.Position {
 func PlaceMissing(l store.Layout, memos []store.Memo) {
 	for _, m := range memos {
 		if _, ok := l[m.ID]; !ok {
-			p := Place(l, m.Links...)
+			p := Place(l, m.LinkIDs(false)...)
 			l[m.ID] = store.Frame{X: p.X, Y: p.Y}
 		}
 	}

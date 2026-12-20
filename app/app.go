@@ -347,6 +347,9 @@ func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byt
 		if err != nil {
 			return fmt.Errorf("app: input: %w", err)
 		}
+		if m.Archived() {
+			return fmt.Errorf("app: input: %w", errArchived(m.ID))
+		}
 		header = fmt.Sprintf("[input on memo %s %q", m.ID, m.Title)
 	} else if _, err := a.st.Idea(ideaID); err != nil {
 		return fmt.Errorf("app: input: %w", err)
@@ -658,6 +661,10 @@ func (a *App) promptLocked(ag *agent, msg store.Message) string {
 		prompt += a.suspendedNoteLocked(ag)
 		if a.resetting[ag.rec.IdeaID] {
 			prompt += resettingNote
+		}
+		// One that is retiring would only pass it on in its summary.
+		if !msg.FinishWork {
+			prompt += a.archivedNoteLocked(ag.rec.IdeaID)
 		}
 	}
 	return prompt

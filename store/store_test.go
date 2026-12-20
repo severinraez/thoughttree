@@ -282,7 +282,7 @@ func TestLinkMemos(t *testing.T) {
 			}
 		})
 	}
-	want := map[string][]string{a.ID: {b.ID, c.ID}, b.ID: {a.ID}, c.ID: {a.ID}}
+	want := map[string][]Link{a.ID: {{ID: b.ID}, {ID: c.ID}}, b.ID: {{ID: a.ID}}, c.ID: {{ID: a.ID}}}
 	for id, links := range want {
 		m, _ := s.Memo(idea.ID, id)
 		if !slices.Equal(m.Links, links) {
@@ -550,5 +550,167 @@ func TestConcurrent(t *testing.T) {
 	recs, _ := s.Agents(idea.ID)
 	if len(recs) != n {
 		t.Errorf("%d agents; want %d", len(recs), n)
+	}
+}
+
+func TestArchiveMemo(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	a := mustMemo(t, s, idea.ID, Memo{Title: "a"})
+	b := mustMemo(t, s, idea.ID, Memo{Title: "b"})
+	c := mustMemo(t, s, idea.ID, Memo{Title: "c"})
+	d := mustMemo(t, s, idea.ID, Memo{Title: "d"})
+	for _, p := range [][2]string{{a.ID, b.ID}, {b.ID, c.ID}, {c.ID, d.ID}} {
+		if err := s.LinkMemos(idea.ID, p[0], p[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := map[string]Memo{}
+	for _, id := range []string{a.ID, b.ID, c.ID, d.ID} {
+		before[id], _ = s.Memo(idea.ID, id)
+	}
+
+	if err := s.ArchiveMemo(idea.ID, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	after := map[string]Memo{}
+	for _, id := range []string{a.ID, b.ID, c.ID, d.ID} {
+		after[id], _ = s.Memo(idea.ID, id)
+	}
+	if !after[b.ID].Archived() || after[a.ID].Archived() || after[c.ID].Archived() {
+		t.Errorf("archived: a %v, b %v, c %v; want only b", after[a.ID].Archived(), after[b.ID].Archived(), after[c.ID].Archived())
+	}
+	want := map[string][]Link{
+		a.ID: {{ID: b.ID, Archived: true}},
+		b.ID: {{ID: a.ID, Archived: true}, {ID: c.ID, Archived: true}},
+		c.ID: {{ID: b.ID, Archived: true}, {ID: d.ID}},
+		d.ID: {{ID: c.ID}},
+	}
+	for id, links := range want {
+		if !slices.Equal(after[id].Links, links) {
+			t.Errorf("memo %s links = %v; want %v", id, after[id].Links, links)
+		}
+	}
+	// The archived memo and its neighbours change; d does not.
+	for _, id := range []string{a.ID, b.ID, c.ID} {
+		if after[id].Version != before[id].Version+1 || !after[id].Updated.Equal(after[b.ID].ArchivedAt) {
+			t.Errorf("memo %s: version %d → %d, updated %v → %v", id, before[id].Version, after[id].Version, before[id].Updated, after[id].Updated)
+		}
+	}
+	if after[d.ID].Version != before[d.ID].Version {
+		t.Errorf("d's version changed: %d → %d", before[d.ID].Version, after[d.ID].Version)
+	}
+
+	// Archiving again does nothing.
+	if err := s.ArchiveMemo(idea.ID, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := s.Memo(idea.ID, b.ID); !reflect.DeepEqual(again, after[b.ID]) {
+		t.Errorf("archiving again changed b: %+v → %+v", after[b.ID], again)
+	}
+
+	if err := s.ArchiveMemo(idea.ID, "00000000"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown memo: err = %v; want ErrNotFound", err)
+	}
+}
+
+// An update based on the memo as it was before a neighbour was archived must
+// not undo the archived mark on its link.
+func TestArchiveMemoConflictsWithOldUpdate(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	a := mustMemo(t, s, idea.ID, Memo{Title: "a"})
+	b := mustMemo(t, s, idea.ID, Memo{Title: "b"})
+	if err := s.LinkMemos(idea.ID, a.ID, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	old, _ := s.Memo(idea.ID, a.ID)
+	if err := s.ArchiveMemo(idea.ID, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	old.Content = "changed"
+	if _, err := s.UpdateMemo(idea.ID, old); !errors.Is(err, ErrConflict) {
+		t.Errorf("err = %v; want ErrConflict", err)
+	}
+}
+
+func TestArchivedMemoCannotChange(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	a := mustMemo(t, s, idea.ID, Memo{Title: "a"})
+	live := mustMemo(t, s, idea.ID, Memo{Title: "live"})
+	if err := s.ArchiveMemo(idea.ID, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	a, _ = s.Memo(idea.ID, a.ID)
+
+	tests := []struct {
+		name string
+		do   func() error
+	}{
+		{"update", func() error {
+			m := a
+			m.Content = "new"
+			_, err := s.UpdateMemo(idea.ID, m)
+			return err
+		}},
+		{"link from", func() error { return s.LinkMemos(idea.ID, a.ID, live.ID) }},
+		{"link to", func() error { return s.LinkMemos(idea.ID, live.ID, a.ID) }},
+		{"input", func() error {
+			_, err := s.AddInput(idea.ID, a.ID, Input{Text: "hi"})
+			return err
+		}},
+		{"position", func() error { return s.SetPosition(idea.ID, a.ID, Position{X: 1, Y: 2}) }},
+		{"size", func() error { return s.SetSize(idea.ID, a.ID, Size{W: 300, H: 200}) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.do(); !errors.Is(err, ErrArchived) {
+				t.Errorf("err = %v; want ErrArchived", err)
+			}
+		})
+	}
+	if got, _ := s.Memo(idea.ID, a.ID); !reflect.DeepEqual(got, a) {
+		t.Errorf("archived memo changed: %+v → %+v", a, got)
+	}
+	if got, _ := s.Memo(idea.ID, live.ID); len(got.Links) != 0 {
+		t.Errorf("live memo got links %v", got.Links)
+	}
+	// Still found by the reading methods.
+	if found, _ := s.SearchMemos(idea.ID, "a"); len(found) != 1 || found[0].ID != a.ID {
+		t.Errorf("SearchMemos = %v; want the archived memo", found)
+	}
+}
+
+func TestArchivedAtLeftOutWhileZero(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	m := mustMemo(t, s, idea.ID, Memo{Title: "a"})
+	data, err := os.ReadFile(s.memoFile(idea.ID, m.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "archived") {
+		t.Errorf("memo file mentions archived:\n%s", data)
+	}
+	data, _ = os.ReadFile(s.ideaFile(idea.ID))
+	if strings.Contains(string(data), "archive") {
+		t.Errorf("idea file mentions archive:\n%s", data)
+	}
+}
+
+func TestSetArchiveToldAt(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	at := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	if err := s.SetArchiveToldAt(idea.ID, at); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.Idea(idea.ID)
+	if !got.ArchiveToldAt.Equal(at) || got.Title != "x" {
+		t.Errorf("idea = %+v; want ArchiveToldAt %v", got, at)
+	}
+	if err := s.SetArchiveToldAt("00000000", at); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown idea: err = %v; want ErrNotFound", err)
 	}
 }

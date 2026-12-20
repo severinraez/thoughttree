@@ -64,7 +64,8 @@ type Backend interface {
 	MoveMemo(ideaID, memoID string, p store.Position) error
 	ResizeMemo(ideaID, memoID string, size store.Size) error
 	SeeMemo(ideaID, memoID string, version int) error
-	ResetLayout(ideaID string) error // drops all sizes and places all memos automatically
+	ArchiveMemo(ideaID, memoID string) error // for good: it cannot be changed or restored
+	ResetLayout(ideaID string) error         // drops all sizes and places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	// Transcript returns what happened in the agent's session from offset on,
 	// the entry being written (nil if none) and the offset to continue from.
@@ -94,6 +95,7 @@ type server struct {
 //	POST /ideas/{id}/memos/{memo}/position move a memo (form fields "x", "y": pixels on the canvas)
 //	POST /ideas/{id}/memos/{memo}/size     resize a memo (form fields "w", "h": pixels on the canvas)
 //	POST /ideas/{id}/memos/{memo}/seen     mark a memo as seen (form field "version")
+//	POST /ideas/{id}/memos/{memo}/archive  archive a memo
 //	POST /ideas/{id}/layout/reset          drop all sizes and place all memos automatically
 //	POST /ideas/{id}/agents/{agent}/cancel cancel an agent
 //	POST /ideas/{id}/agents/{agent}/force-cancel end an agent at once during a reset
@@ -127,6 +129,7 @@ func Handler(b Backend) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/position", s.move)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/size", s.resize)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/seen", s.see)
+	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/archive", s.archive)
 	mux.HandleFunc("POST /ideas/{id}/layout/reset", s.resetLayout)
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.onAgent(b.CancelAgent))
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/force-cancel", s.onAgent(b.ForceCancelAgent))
@@ -289,6 +292,16 @@ func (s *server) see(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// archive archives a memo. Like move, it answers without a page: the change
+// event removes the card.
+func (s *server) archive(w http.ResponseWriter, r *http.Request) {
+	if err := s.b.ArchiveMemo(r.PathValue("id"), r.PathValue("memo")); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *server) resetLayout(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if err := s.b.ResetLayout(id); err != nil {
@@ -368,13 +381,15 @@ func (s *server) render(w http.ResponseWriter, name string, data any) {
 	fmt.Fprint(w, page)
 }
 
-// fail answers with 404 for missing things, another 4xx for messages that
-// cannot be taken, and 500 for anything else. The composer shows the text.
+// fail answers with 404 for missing things, 409 for archived memos, another
+// 4xx for messages that cannot be taken, and 500 for anything else. The composer shows the text.
 func (s *server) fail(w http.ResponseWriter, err error) {
 	var bad badMessage
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		http.Error(w, "not found", http.StatusNotFound)
+	case errors.Is(err, store.ErrArchived):
+		http.Error(w, "This memo is archived: it cannot be changed any more.", http.StatusConflict)
 	case errors.Is(err, store.ErrImageType):
 		http.Error(w, "An image was not a PNG, JPEG, GIF or WebP image.", http.StatusUnsupportedMediaType)
 	case errors.Is(err, store.ErrImageSize):

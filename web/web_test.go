@@ -33,6 +33,7 @@ type fakeBackend struct {
 	left      []string          // "idea/agent"
 	blocked   map[string]string // agent → why it cannot be resumed
 	moved     []string          // "idea/memo/x,y"
+	archived  []string          // "idea/memo"
 	resized   []string          // "idea/memo/w,h"
 	unread    store.Unread
 	seen      []string // "idea/memo/version"
@@ -163,6 +164,16 @@ func (f *fakeBackend) ResizeMemo(ideaID, memoID string, size store.Size) error {
 	return nil
 }
 
+func (f *fakeBackend) ArchiveMemo(ideaID, memoID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !slices.ContainsFunc(f.memos[ideaID], func(m store.Memo) bool { return m.ID == memoID }) {
+		return fmt.Errorf("memo %s: %w", memoID, store.ErrNotFound)
+	}
+	f.archived = append(f.archived, ideaID+"/"+memoID)
+	return nil
+}
+
 func (f *fakeBackend) Unread(ideaID string) (store.Unread, error) { return f.unread, nil }
 
 func (f *fakeBackend) SeeMemo(ideaID, memoID string, version int) error {
@@ -205,14 +216,14 @@ func houseBackend() *fakeBackend {
 		memos: map[string][]store.Memo{"i1": {
 			{ID: "m1", Title: "What does a house need?",
 				Content: "- Door\n- Window\n- Balcony\n\n<script>alert(1)</script>",
-				Links:   []string{"m2", "m3"},
+				Links:   []store.Link{{ID: "m2"}, {ID: "m3"}},
 				Inputs:  []store.Input{{ID: "n2", Target: "Balcony", Text: "research alternatives", Time: now.Add(-2 * time.Minute)}}},
 			{ID: "m2", Title: "Balcony alternatives",
 				Content: "Ways to get outdoor space:\n\n- **French balcony**\n- **Loggia**\n- **Roof terrace**",
-				Links:   []string{"m1"}},
+				Links:   []store.Link{{ID: "m1"}}},
 			{ID: "m3", Title: "Windows",
 				Content: "| Frame | Cost |\n|---|---|\n| PVC | low |\n| Wood-alu | high |",
-				Links:   []string{"m1"}},
+				Links:   []store.Link{{ID: "m1"}}},
 		}},
 		layouts: map[string]store.Layout{"i1": {"m1": {X: 0, Y: 0}, "m2": {X: 400, Y: 0}, "m3": {X: 400, Y: 480}}},
 		agents: map[string][]store.AgentRecord{"i1": {
@@ -272,6 +283,7 @@ func TestIdeaPage(t *testing.T) {
 		`action="/ideas/i1/layout/reset"`,
 		`id="zoom-reset"`,
 		"Maximise memo",
+		`data-archive="/ideas/i1/memos/m3/archive"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
@@ -557,5 +569,49 @@ func TestEvents(t *testing.T) {
 	}
 	if !strings.Contains(w.Body.String(), "event: change\ndata: {}\n\n") {
 		t.Errorf("no change event in %q", w.Body)
+	}
+}
+
+func TestArchive(t *testing.T) {
+	b := houseBackend()
+	h := Handler(b)
+	if w := post(t, h, "/ideas/i1/memos/m3/archive", nil); w.Code != http.StatusNoContent {
+		t.Errorf("status %d, want 204", w.Code)
+	}
+	if w := post(t, h, "/ideas/i1/memos/nope/archive", nil); w.Code != http.StatusNotFound {
+		t.Errorf("unknown memo: status %d, want 404", w.Code)
+	}
+	if want := []string{"i1/m3"}; !slices.Equal(b.archived, want) {
+		t.Errorf("archived %q, want %q", b.archived, want)
+	}
+}
+
+// Archived memos and their links are not drawn.
+func TestArchivedMemoHidden(t *testing.T) {
+	b := houseBackend()
+	memos := b.memos["i1"]
+	memos[0].Links[1].Archived = true // m1 → m3
+	memos[2].Links[0].Archived = true // m3 → m1
+	memos[2].ArchivedAt = time.Now()
+	body := get(t, Handler(b), "/ideas/i1").Body.String()
+	for _, unwanted := range []string{`id="m3"`, `href="#m3"`, `data-to="m3"`, `data-from="m3"`} {
+		if strings.Contains(body, unwanted) {
+			t.Errorf("page has %q", unwanted)
+		}
+	}
+	for _, want := range []string{`id="m2"`, `href="#m2"`, `data-from="m1" data-to="m2"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+}
+
+// A change to an archived memo is refused with a reason the page can show.
+func TestArchivedRefused(t *testing.T) {
+	b := houseBackend()
+	b.err = fmt.Errorf("memo m3: %w", store.ErrArchived)
+	w := post(t, Handler(b), "/ideas/i1/inputs", url.Values{"memo": {"m3"}, "text": {"hi"}})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "archived") {
+		t.Errorf("got %d: %s", w.Code, w.Body)
 	}
 }

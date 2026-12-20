@@ -5,7 +5,7 @@ thoughttree is for working on ideas together with agents. An idea grows as a gra
 ## Concepts
 
 - **Idea:** what is being worked on, for example "building a house". It consists of memos.
-- **Memo:** one linked part of an idea. It has content (text, lists, images) and links to other memos.
+- **Memo:** one linked part of an idea. It has content (text, lists, images) and links to other memos. The user can archive a memo: it leaves the canvas, nobody can change it any more, and agents see it only when they ask for archived memos. Archiving cannot be undone.
 - **App:** the system of record. It stores ideas and memos, owns all agent sessions, serves the MCP server that agents use, and shows everything (memos, agents, their state) in the web UI. Only the app changes the idea, when agents ask it to through tool calls.
 - **Input:** a user message on a memo or on the idea as a whole, written as rich text and kept as Markdown. Input is per memo for now; finer targets (an item in a list, a text selection) may come later.
 - **Image:** a picture that the user adds to an input. It belongs to the idea, and any Markdown in the idea (inputs, memos, prompts to agents) can refer to it.
@@ -252,6 +252,8 @@ func (s *Store) Unread(ideaID string) (Unread, error)                 // memo ID
 func (s *Store) MarkUnread(ideaID string, m Memo, isNew bool) error   // does not change the memo's version
 func (s *Store) MarkSeen(ideaID, memoID string, version int) (bool, error) // keeps a later change unseen; reports whether anything changed
 func (s *Store) LinkMemos(ideaID, a, b string) error                  // on both memos, idempotent
+func (s *Store) ArchiveMemo(ideaID, memoID string) error              // marks the memo and its links on both sides; raises the versions of all memos it writes; idempotent
+func (s *Store) SetArchiveToldAt(ideaID string, t time.Time) error    // up to which archive time the control agent has been told
 func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) // memoID "" adds to the idea; sets ID, Time
 func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error)     // case-insensitive substring of title or content
 func (s *Store) AddImage(ideaID string, data []byte) (name string, err error) // ErrImageType or ErrImageSize if refused
@@ -263,6 +265,9 @@ func (s *Store) AppendTranscript(ideaID, agentID string, e TranscriptEntry) erro
 func (s *Store) Transcript(ideaID, agentID string, offset int64) (entries []TranscriptEntry, next int64, err error)
 func (s *Store) SetResetting(ideaID string, on bool) error            // Idea.Resetting
 func (s *Store) ArchiveAgents(ideaID string) (dir string, err error) // moves agents/ and transcripts/ to dropped/<time>/
+
+func (m Memo) Archived() bool                  // ArchivedAt is set
+func (m Memo) LinkIDs(archived bool) []string  // IDs of linked memos, archived links only if archived
 
 func CheckImage(data []byte) error // whether AddImage would refuse data
 func ImageTypes() []string         // the media types an image may have
@@ -291,7 +296,19 @@ Rules for writing a migration:
 
 ### Memo versions
 
-Memos use optimistic locking. Every stored change to a memo (update, link, user input) raises its `version` by one. `update_memo` names the version it is based on; if the memo is at another version, the store changes nothing and returns `store.ErrConflict`, and the agent is told to read the memo again, reconcile and retry. Links and inputs only append, under the store's lock, so they need no version. Memos stored before versions existed count as version 0.
+Memos use optimistic locking. Every stored change to a memo (update, link, user input, archiving it or a memo linked to it) raises its `version` by one. `update_memo` names the version it is based on; if the memo is at another version, the store changes nothing and returns `store.ErrConflict`, and the agent is told to read the memo again, reconcile and retry. Links and inputs only append, under the store's lock, so they need no version. Memos stored before versions existed count as version 0.
+
+Archiving a memo raises the versions of its neighbours too, because it marks their links. `app.UpdateMemo` passes the whole memo back to the store, links included, so an update based on a neighbour as it was before the archiving would otherwise undo the mark; with the raised version it gets `ErrConflict` instead.
+
+### Archived memos
+
+- A memo's `archived_at` is when the user archived it; the field is missing while it is not. Links are records, `{"id": ..., "archived": true}`, stored on both memos as before; archiving a memo marks each of its links on both sides.
+- TODO: describe migration 1 (string links in older memo files become link records) once the migration system is in.
+- The store refuses every change to an archived memo with `store.ErrArchived`: `UpdateMemo`, `LinkMemos` (either side), `AddInput`, `SetPosition`, `SetSize`. Reading still returns it; filtering is up to the callers. Its frame stays in `layout.json`, unused.
+- The app refuses `update_memo`, `link_memos`, `create_memo` with an archived memo in `link_to`, `spawn_agent` with an archived `memo_id`, and the user's input on it, with an error that tells the agent the memo is archived. Subagents already working on it go on; their results reach the control agent as usual.
+- `App.ArchiveMemo` is for the user only (there is no tool for it). It clears the memo's unread mark and publishes an event.
+- The page leaves out archived memos and archived links. Each card has an Archive button in its header, which asks for confirmation and posts to `POST /ideas/{id}/memos/{memo}/archive`; the update that follows removes the card.
+- The control agent is told with its next prompt, without a turn being started for it: `promptLocked` appends a note listing the memos archived after the idea's `archive_told_at`, oldest first, and moves `archive_told_at` to the latest one listed (not to now, so a memo archived meanwhile comes with the following prompt). The marker is on the idea, so a successor is not told again what its predecessor heard, but is told about memos archived while no control agent ran. Subagents are never told, nor is a control agent asked to finish work, which would only pass it on.
 
 ### Memo layout
 
@@ -351,6 +368,7 @@ The three places to write a message (the new-idea page, the bottom bar, each mem
 - `spawn_agent` and `send_to_agent` return at once with the agent ID. When the subagent's turn ends, its answer is queued to the control agent's mailbox as a message.
 - The control agent is created on the idea's first input. Its answers are text (no schema); they are stored as the record's `Result` and shown in the UI, nothing else.
 - Messages to the control agent are plain text with a header, for example `[input on memo m1 "What does a house need?", about "Balcony"]` or `[result from agent a3, task "…"]`.
+- A control agent's prompt may end with notes from the app: the suspended subagents, when that list has changed (see Stopping and restarting), and the memos the user archived since a control agent was last told (see Archived memos).
 - After an exchange, `Context` is the context size of the turn's last API call: `input_tokens + cache_creation_input_tokens + cache_read_input_tokens` from the result's `usage.iterations` (the top-level `usage` sums every API call of the turn, so it overstates the context when tools were used). `Tokens` adds up all exchanges.
 - Rotation: when the control agent's `Context` reaches `-rotate-at`, the app queues "finish work". When it calls `finish_work(summary)`, its record is marked finished; the next message starts a new control agent with the continue prompt and the summary.
 - An agent is `running` from the moment a message is queued for it until its mailbox is empty. Only running agents can be cancelled (`AgentRecord.Cancellable`).
@@ -387,9 +405,9 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 
 | Tool | Input | Output | Who |
 |---|---|---|---|
-| `get_idea` | — | title, idea inputs, memos (id, title, links) | all |
-| `get_memo` | `memo_id` | the memo (version, Markdown content, links, inputs) | all |
-| `search_memos` | `query` | matching memos (id, title) | all |
+| `get_idea` | `archived` (optional) | title, idea inputs, memos (id, title, links, `archived_at`) | all |
+| `get_memo` | `memo_id`, `archived` (optional) | the memo (version, Markdown content, links, inputs, `archived_at`), archived or not | all |
+| `search_memos` | `query`, `archived` (optional) | matching memos (id, title, links, `archived_at`) | all |
 | `get_image` | `name` (or the whole URL) | the image | all |
 | `create_memo` | `title`, `content`, `link_to` (memo IDs, optional) | `memo_id`, `version` | control |
 | `update_memo` | `memo_id`, `version`, `title` (optional), `content` (optional) | new `version`; refused if the memo changed since `version` | control |
@@ -399,6 +417,8 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 | `list_agents` | — | records (id, task, status, memo, context) | control |
 | `cancel_agent` | `agent_id` | ok | control |
 | `finish_work` | `summary` | ok | control |
+
+Links are `{id, archived}` records. Without `archived: true`, `get_idea` and `search_memos` leave out archived memos, and all three leave out archived links, so the agents see an idea as if archived memos were gone. Archived memos cannot be changed; the descriptions of the tools say so.
 
 Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `Write`, `Edit`, `Bash`. Others are refused.
 
@@ -456,6 +476,7 @@ type Backend interface {
 	MoveMemo(ideaID, memoID string, p store.Position) error
 	ResizeMemo(ideaID, memoID string, size store.Size) error
 	SeeMemo(ideaID, memoID string, version int) error
+	ArchiveMemo(ideaID, memoID string) error
 	ResetLayout(ideaID string) error                          // drops all sizes and places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	Transcript(ideaID, agentID string, offset int64) (entries []store.TranscriptEntry, partial *store.TranscriptEntry, next int64, err error)
@@ -464,7 +485,7 @@ type Backend interface {
 func Handler(b Backend) http.Handler
 ```
 
-Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
+Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/memos/{memo}/archive`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
 
 ### Tests
 
