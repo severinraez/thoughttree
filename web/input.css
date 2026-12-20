@@ -110,6 +110,121 @@
     translate: min(0px, calc(min(var(--text-w), 100cqw - 3rem) / 2 - 50%));
   }
 }
+/* Columns: live.ts sets data-cols on a memo to the number of columns its text
+   flows into, as few as it needs to be seen without scrolling, as many as fit
+   side by side, and data-cols-room where two would fit. It reads the sizes
+   below, which must be lengths for that. The user can turn columns off for a
+   memo (data-columns-off). Each column is as wide as a single one would be,
+   and they are centred like it. */
+@property --col-w {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --col-gap {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --col-pad {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+.memo-content {
+  --col-w: 65ch; /* as wide as a single column: the measure of prose */
+  --col-gap: 2rem;
+  --col-pad: 1rem; /* px-4 */
+}
+.memo-pos[data-maximised] .memo-content {
+  --col-w: var(--text-w);
+  --col-pad: 1.5rem;
+}
+.memo-pos[data-cols]:not([data-columns-off]) .memo-content {
+  margin-inline: auto;
+}
+.memo-pos[data-cols="2"] { --cols: 2; }
+.memo-pos[data-cols="3"] { --cols: 3; }
+.memo-pos[data-cols="4"] { --cols: 4; }
+.memo-pos[data-cols="5"] { --cols: 5; }
+.memo-pos[data-cols="6"] { --cols: 6; }
+.memo-pos[data-cols="7"] { --cols: 7; }
+.memo-pos[data-cols="8"] { --cols: 8; }
+.memo-pos[data-cols]:not([data-cols="1"], [data-columns-off]) .memo-content {
+  column-count: var(--cols);
+  column-gap: var(--col-gap);
+  column-rule: 1px solid var(--color-stone-100);
+  max-width: calc(var(--cols) * var(--col-w) + (var(--cols) - 1) * var(--col-gap) + 2 * var(--col-pad));
+  padding-inline: var(--col-pad);
+
+  /* Nothing may be wider than its column. Code wraps instead. */
+  :where(pre) {
+    width: auto;
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  img {
+    /* also over the rule for images in a maximised memo */
+    max-width: 100%;
+    translate: none;
+  }
+  /* A wide table scrolls sideways on its own. */
+  :where(table) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  :where(pre, img, figure, table, blockquote) {
+    break-inside: avoid;
+  }
+  :where(h1, h2, h3, h4, h5, h6) {
+    break-after: avoid;
+  }
+}
+
+/* Text too long for the columns that fit (data-cols-flow): the columns are as
+   high as the body, and those that do not fit continue to the right. The text
+   is exactly as wide as the columns that fit and scrolls sideways itself, so
+   that no column shows in part, with its scrollbar under the columns; live.ts
+   lets the scrolling come to rest at the edge of a column. The wheel still
+   scrolls down. A
+   memo without a set height takes the most it may have. A table higher than
+   a column scrolls on its own too. */
+.memo-pos[data-cols-flow]:not([data-columns-off], [style*="--h:"], [data-maximised]) {
+  height: var(--card-h);
+}
+.memo-pos[data-cols-flow]:not([data-columns-off]) .memo-content {
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  column-fill: auto;
+
+  :where(table) {
+    max-height: 100%;
+    overflow: auto;
+  }
+}
+
+/* The contents (data-toc), which live.ts fills. */
+[data-toc-list] button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 0.25rem;
+  padding: 0.125rem 0.375rem 0.125rem calc(0.375rem + var(--level, 0) * 0.75rem);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-stone-600);
+  cursor: pointer;
+}
+[data-toc-list] button:hover {
+  background: var(--color-stone-100);
+  color: var(--color-stone-900);
+}
+
 .canvas:has([data-maximised]) > :not([data-maximised]) {
   interactivity: inert;
 }
