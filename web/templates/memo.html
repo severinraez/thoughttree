@@ -2,7 +2,7 @@
      alone and swaps the rest. Data: memoView. */}}
 {{define "memo"}}
 <article id="{{.ID}}" data-memo class="memo-pos group/memo flex flex-col rounded-lg border bg-white shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}} data-unread:border-violet-400 data-unread:ring-2 data-unread:ring-violet-200"
-         style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-resize="/ideas/{{.IdeaID}}/memos/{{.ID}}/size" data-see="/ideas/{{.IdeaID}}/memos/{{.ID}}/seen"{{with .Unread}} data-unread="{{.Version}}"{{end}}>
+         style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-resize="/ideas/{{.IdeaID}}/memos/{{.ID}}/size" data-link-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/link" data-unlink-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/unlink" data-see="/ideas/{{.IdeaID}}/memos/{{.ID}}/seen"{{with .Unread}} data-unread="{{.Version}}"{{end}}>
   {{/* The header is the handle to drag the memo by; see live.ts. */}}
   <header id="head-{{.ID}}" data-live data-drag class="flex cursor-grab touch-none select-none shrink-0 items-center justify-between gap-2 border-b border-stone-100 px-4 py-2.5">
     <h2 class="min-w-0 flex-1 truncate text-sm font-semibold" title="{{.Title}}">{{.Title}}</h2>
@@ -90,7 +90,15 @@
             <span class="sr-only">Archived memo, click to restore:</span>{{.Title}}
           </button>
         {{else}}
-          <a href="#{{.ID}}" class="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600 hover:bg-stone-200">→ {{.Title}}</a>
+          {{/* live.ts posts the button, and marks the link on the canvas
+               while the chip is hovered. */}}
+          <span data-chip="{{.ID}}" class="group/chip flex items-center rounded-full bg-stone-100 text-xs text-stone-600 hover:bg-stone-200">
+            <a href="#{{.ID}}" class="py-0.5 pl-2 pr-2 group-hover/chip:pr-0.5 group-focus-within/chip:pr-0.5 pointer-coarse:pr-0.5">→ {{.Title}}</a>
+            <button type="button" data-unlink-to="{{.ID}}" title="Unlink" class="mr-0.5 hidden cursor-pointer rounded-full p-0.5 text-stone-500 group-hover/chip:block group-focus-within/chip:block pointer-coarse:block hover:bg-rose-600 hover:text-white focus-visible:block focus-visible:outline-2 focus-visible:outline-emerald-500">
+              <span class="sr-only">Unlink “{{.Title}}”</span>
+              <svg viewBox="0 0 16 16" class="size-2.5 fill-none stroke-current stroke-2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+            </button>
+          </span>
         {{end}}
       {{end}}
     </div>
@@ -116,6 +124,14 @@
     <input type="hidden" name="memo" value="{{.ID}}">
     {{template "editor" "Write to this memo…"}}
   </form>
+
+  {{/* The connector dots, shown while the memo is hovered: dragging one onto
+       another memo links the two; see live.ts and input.css. They sit where
+       links meet the card. */}}
+  <span data-connector="left" title="Drag onto another memo to link them"></span>
+  <span data-connector="right" title="Drag onto another memo to link them"></span>
+  <span data-connector="top" title="Drag onto another memo to link them"></span>
+  <span data-connector="bottom" title="Drag onto another memo to link them"></span>
 
   {{/* The handle to resize the memo by; see live.ts. It sits on the corner, half
        outside, so that it covers little of the form. */}}

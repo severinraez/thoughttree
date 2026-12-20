@@ -93,6 +93,95 @@
   }
 }
 
+/* Linking memos (see live.ts). A memo shows a connector dot on each edge
+   where links meet it while it is hovered; while a link is dragged out of one,
+   the canvas has data-linking and every memo it can go to shows its dots. */
+[data-connector] {
+  position: absolute;
+  z-index: 1;
+  display: none;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid var(--color-stone-400);
+  border-radius: 9999px;
+  background: white;
+  cursor: crosshair;
+  touch-action: none;
+}
+[data-connector="left"] {
+  left: 0;
+  top: var(--link-y);
+}
+[data-connector="right"] {
+  left: 100%;
+  top: var(--link-y);
+}
+[data-connector="top"] {
+  left: 50%;
+  top: 0;
+}
+[data-connector="bottom"] {
+  left: 50%;
+  top: 100%;
+}
+.canvas:not([data-linking]) .memo-pos:hover > [data-connector],
+[data-linking] .memo-pos:not([data-link-refused]) > [data-connector],
+[data-linking] .memo-pos[data-link-source] > [data-connector] {
+  display: block;
+}
+.memo-pos[data-maximised] > [data-connector] {
+  display: none;
+}
+[data-connector]:hover,
+[data-connector][data-hot] {
+  border-color: var(--color-emerald-600);
+  background: var(--color-emerald-600);
+  box-shadow: 0 0 0 4px --alpha(var(--color-emerald-500) / 20%);
+}
+.memo-pos[data-link-source] {
+  outline: 2px solid var(--color-emerald-200);
+  outline-offset: 2px;
+}
+.memo-pos[data-link-target] {
+  outline: 2px solid var(--color-emerald-600);
+  outline-offset: 2px;
+}
+.memo-pos[data-link-refused]:not([data-link-source]) {
+  opacity: 0.55;
+}
+/* The link being dragged, over the memos. */
+.link-preview {
+  position: absolute;
+  inset: 0;
+  z-index: 100001;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--color-emerald-600);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.link-preview[data-refused] {
+  stroke: var(--color-stone-400);
+  stroke-dasharray: 5 4;
+}
+/* A link is hovered by its wider, invisible copy. Hovering it, or the
+   × on its chip, marks it in red: that is what unlinking removes. */
+.canvas-links path[data-hit] {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+}
+[data-linking] .canvas-links path[data-hit] {
+  pointer-events: none;
+}
+.canvas-links path.link[data-hot] {
+  stroke: var(--color-rose-600);
+  stroke-width: 2;
+}
+
 /* A maximised memo (live.ts sets data-maximised) covers the canvas but for
    a margin, at 100% whatever the zoom. What is behind it cannot be used, also
    not with the Tab key. */

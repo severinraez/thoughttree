@@ -67,6 +67,8 @@ type Backend interface {
 	SeeMemo(ideaID, memoID string, version int) error
 	ArchiveMemo(ideaID, memoID string) error   // it cannot be changed until it is unarchived
 	UnarchiveMemo(ideaID, memoID string) error // back on the canvas, placed like a new memo
+	Link(ideaID, a, b string) error            // the user links two memos; told to the control agent later
+	Unlink(ideaID, a, b string) error          // the user removes a link; told to the control agent later
 	ResetLayout(ideaID string) error           // drops all sizes and places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	// Transcript returns what happened in the agent's session from offset on,
@@ -113,6 +115,8 @@ func WithLabel(label string) Option {
 //	POST /ideas/{id}/memos/{memo}/seen     mark a memo as seen (form field "version")
 //	POST /ideas/{id}/memos/{memo}/archive  archive a memo
 //	POST /ideas/{id}/memos/{memo}/unarchive  restore an archived memo
+//	POST /ideas/{id}/memos/{memo}/link     link a memo to another (form field "to": its ID)
+//	POST /ideas/{id}/memos/{memo}/unlink   remove the link to another memo (form field "to")
 //	POST /ideas/{id}/layout/reset          drop all sizes and place all memos automatically
 //	POST /ideas/{id}/agents/{agent}/cancel cancel an agent
 //	POST /ideas/{id}/agents/{agent}/force-cancel end an agent at once during a reset
@@ -153,6 +157,8 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/seen", s.see)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/archive", s.archive)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/unarchive", s.unarchive)
+	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/link", s.link(b.Link))
+	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/unlink", s.link(b.Unlink))
 	mux.HandleFunc("POST /ideas/{id}/layout/reset", s.resetLayout)
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.onAgent(b.CancelAgent))
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/force-cancel", s.onAgent(b.ForceCancelAgent))
@@ -340,6 +346,24 @@ func (s *server) unarchive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// link returns a handler that links (with change b.Link) or unlinks (b.Unlink)
+// a memo and the one in the form field "to". Like move, it answers without a
+// page: the change event redraws the links.
+func (s *server) link(change func(ideaID, a, b string) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		to := r.FormValue("to")
+		if to == "" || to == r.PathValue("memo") {
+			http.Error(w, "give another memo in the field \"to\"", http.StatusBadRequest)
+			return
+		}
+		if err := change(r.PathValue("id"), r.PathValue("memo"), to); err != nil {
+			s.fail(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (s *server) resetLayout(w http.ResponseWriter, r *http.Request) {

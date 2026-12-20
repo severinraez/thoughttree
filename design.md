@@ -281,6 +281,9 @@ func (s *Store) Unread(ideaID string) (Unread, error)                 // memo ID
 func (s *Store) MarkUnread(ideaID string, m Memo, isNew bool) error   // does not change the memo's version
 func (s *Store) MarkSeen(ideaID, memoID string, version int) (bool, error) // keeps a later change unseen; reports whether anything changed
 func (s *Store) LinkMemos(ideaID, a, b string) error                  // on both memos, idempotent
+func (s *Store) UnlinkMemos(ideaID, a, b string) (bool, error)        // from both memos; false if not linked; refuses archived memos
+func (s *Store) NoteLinkChange(ideaID, a, b string, linked bool) error // a link the user made or removed, to tell the control agent; cancels an opposite one
+func (s *Store) TakeLinkChanges(ideaID string) ([]LinkChange, error)  // returns and forgets the noted link changes
 func (s *Store) ArchiveMemo(ideaID, memoID, by string) (bool, error)  // by: ArchivedByUser or an agent ID; marks the memo and its links on both sides; raises the versions of all memos it writes; idempotent, false if it was archived already
 func (s *Store) UnarchiveMemo(ideaID, memoID string) (bool, error)    // clears ArchivedAt/By, sets UnarchivedAt, unmarks its links to memos that are not archived; raises the versions of all memos it writes; false if it was not archived
 func (s *Store) SetArchiveToldAt(ideaID string, t time.Time) error    // up to which archive time the control agent has been told
@@ -345,6 +348,13 @@ Archiving a memo raises the versions of its neighbours too, because it marks the
 - Each card has an Archive button in its header, which asks for confirmation and posts to `POST /ideas/{id}/memos/{memo}/archive`; the update that follows removes the card.
 - The control agent is told with its next prompt, without a turn being started for it: `promptLocked` appends a note listing the memos the user archived after the idea's `archive_told_at`, oldest first, and a second note listing the memos the user restored after it (`unarchived_at`) (memos a control agent archived are left out: it knows, and a successor has its summary), and moves `archive_told_at` to the latest time listed (not to now, so a memo archived meanwhile comes with the following prompt). The marker is on the idea, so a successor is not told again what its predecessor heard, but is told about memos archived while no control agent ran. Subagents are never told, nor is a control agent asked to finish work, which would only pass it on.
 
+### Links by the user
+
+- **Linking:** a memo shows a connector dot on each edge where links meet it (left and right at the title, top and bottom in the middle) while it is hovered. Dragging a dot draws a link to the pointer; over another memo, anywhere on it, the link snaps to that memo and is drawn as it will be (`connect`), and the memo is outlined. Memos already linked, and the memo itself, are dimmed and refused ("Already linked"). Dropping on a memo posts `POST /ideas/{id}/memos/{memo}/link` with `to` (`App.Link`); dropping elsewhere or Escape cancels. Live updates wait during the drag, and the view scrolls at its edges as when moving a memo. The dots are hidden on a maximised memo.
+- **Unlinking:** hovering a link on the canvas (a wider invisible copy of the path, `data-hit`) marks it red and shows an × in its middle; a link chip in a memo shows an × while it is hovered or focused, and always on touch screens (`pointer-coarse`), and hovering that × marks the link too. Clicking either posts `POST /ideas/{id}/memos/{memo}/unlink` with `to` (`App.Unlink`, `store.UnlinkMemos`), which removes the link from both memos and raises their versions. Links of archived memos cannot be removed: they are kept to restore the memo with.
+- After either, a toast at the bottom of the canvas names the two memos, says the control agent hears of it with its next message, and offers Undo for 8 seconds (the opposite request). A newly linked memo flashes.
+- **Telling the control agent:** the app notes each change in the idea's `link_changes` (`store.NoteLinkChange`); a change that undoes a noted one cancels it, so an undone link or a link made and removed again before the next prompt is not told. `promptLocked` appends `[note from the app: links]` with the linked and the unlinked pairs (ID and title) and empties the list (`store.TakeLinkChanges`). Like the archive note, it is on the idea, so a successor hears what nobody was told yet; no turn is started for it, and subagents are not told. Links agents make are not noted. `link_changes` is an optional field of `idea.json`, so it came without a migration.
+
 ### Memo layout
 
 Positions and sizes are stored per idea in `layout.json` (memo ID → x, y and, once resized, w, h in pixels), apart from the memos, so that moving or resizing a memo does not change its version. Memos go on a grid of card-sized cells, at most `layout.Columns` (9) wide, which fits a 4K screen at 100% zoom. The app places a memo when it is created (`layout.Place`): in the row below its parent (the first linked memo), straight below it or else as close to its column as there is room, further down if the row is full; without a parent at the first free cell in reading order from the top left. A cell is free if the memo would overlap no other, going by their sizes. Archived memos take up no room. Memos without a stored position are placed when the app starts.
@@ -361,7 +371,7 @@ Dragging an empty part of the canvas pans it, as far as it scrolls.
 
 The canvas zooms from 25% to 200%, with the buttons next to "Reset layout" or with Ctrl and the wheel (or a pinch on a touchpad) around the pointer; "Reset zoom" goes back to 100%. Only the canvas zooms, with the CSS property `zoom`, not the bars. Stored positions do not depend on it. The level is a matter of the browser: `live.ts` keeps it in `localStorage` for each idea.
 
-A link's curve is computed in two places: in `view.go` for the page and in `live.ts` while a memo is dragged or resized. Change both together.
+A link's curve is computed in two places: in `view.go` for the page and in `live.ts` while a memo is dragged or resized. Change both together. (`pathTo` in `live.ts`, for a link being dragged out to the pointer, follows the same rules.)
 
 ### Unread memos
 

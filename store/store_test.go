@@ -328,6 +328,68 @@ func TestLinkMemos(t *testing.T) {
 	}
 }
 
+func TestUnlinkMemos(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	a := mustMemo(t, s, idea.ID, Memo{Title: "a"})
+	b := mustMemo(t, s, idea.ID, Memo{Title: "b"})
+	c := mustMemo(t, s, idea.ID, Memo{Title: "c"})
+	for _, other := range []string{b.ID, c.ID} {
+		if err := s.LinkMemos(idea.ID, a.ID, other); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before, _ := s.Memo(idea.ID, a.ID)
+
+	if ok, err := s.UnlinkMemos(idea.ID, b.ID, a.ID); !ok || err != nil {
+		t.Fatalf("UnlinkMemos = %v, %v; want true", ok, err)
+	}
+	ma, _ := s.Memo(idea.ID, a.ID)
+	mb, _ := s.Memo(idea.ID, b.ID)
+	if !slices.Equal(ma.Links, []Link{{ID: c.ID}}) || len(mb.Links) != 0 {
+		t.Errorf("links = %v, %v; want only a-c", ma.Links, mb.Links)
+	}
+	if ma.Version != before.Version+1 {
+		t.Errorf("version = %d; want %d", ma.Version, before.Version+1)
+	}
+	if ok, err := s.UnlinkMemos(idea.ID, a.ID, b.ID); ok || err != nil {
+		t.Errorf("again: UnlinkMemos = %v, %v; want false", ok, err)
+	}
+	if _, err := s.ArchiveMemo(idea.ID, c.ID, ArchivedByUser); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UnlinkMemos(idea.ID, a.ID, c.ID); !errors.Is(err, ErrArchived) {
+		t.Errorf("archived: err = %v; want ErrArchived", err)
+	}
+	if _, err := s.UnlinkMemos(idea.ID, a.ID, "00000000"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown: err = %v; want ErrNotFound", err)
+	}
+}
+
+func TestLinkChanges(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	note := func(a, b string, linked bool) {
+		t.Helper()
+		if err := s.NoteLinkChange(idea.ID, a, b, linked); err != nil {
+			t.Fatal(err)
+		}
+	}
+	note("a", "b", true)
+	note("c", "d", false)
+	note("b", "a", true) // the same again: nothing new
+	note("d", "c", true) // undoes the unlink
+	note("e", "f", true)
+	got, err := s.TakeLinkChanges(idea.ID)
+	want := []LinkChange{{A: "a", B: "b", Linked: true}, {A: "e", B: "f", Linked: true}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("TakeLinkChanges = %v, %v; want %v", got, err, want)
+	}
+	if got, err := s.TakeLinkChanges(idea.ID); err != nil || got != nil {
+		t.Errorf("again: TakeLinkChanges = %v, %v; want none", got, err)
+	}
+}
+
 func TestLayout(t *testing.T) {
 	s := openTest(t)
 	idea := mustIdea(t, s, "x")
