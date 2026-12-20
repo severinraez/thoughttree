@@ -14,6 +14,18 @@
         working
       </span>
     {{end}}
+    {{/* live.ts handles it and keeps the choice in the browser. It shows only
+         where there is room for two columns: data-cols-room. */}}
+    <button type="button" id="columns-{{.ID}}" data-columns-toggle class="-my-1 hidden shrink-0 cursor-pointer rounded-md p-1.5 text-stone-700 group-data-columns-off/memo:text-stone-400 group-data-cols-room/memo:block hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+      <span title="One column" class="group-data-columns-off/memo:hidden">
+        <span class="sr-only">Show the memo in one column</span>
+        <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h4.5v10H2zM9.5 3H14v10H9.5z"/></svg>
+      </span>
+      <span title="Columns" class="hidden group-data-columns-off/memo:inline">
+        <span class="sr-only">Show the memo in columns</span>
+        <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h4.5v10H2zM9.5 3H14v10H9.5z"/></svg>
+      </span>
+    </button>
     {{/* live.ts asks for confirmation and posts it; the update removes the card. */}}
     <button type="button" id="archive-{{.ID}}" data-archive="/ideas/{{.IdeaID}}/memos/{{.ID}}/archive" title="Archive" class="-my-1 shrink-0 cursor-pointer rounded-md p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
       <span class="sr-only">Archive memo</span>
@@ -37,7 +49,8 @@
        on its own, except for code in an input; what isn't content sticks to
        the left edge. */}}
   <div id="body-{{.ID}}" data-live data-scroll class="min-h-0 flex-1 overflow-auto">
-  <div class="memo-text prose prose-sm prose-stone px-4 py-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">{{.Content}}</div>
+  {{/* live.ts flows it into columns: see data-cols in input.css. */}}
+  <div data-content class="memo-text memo-content prose prose-sm prose-stone px-4 py-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">{{.Content}}</div>
 
   {{if .Inputs}}
     <ul class="memo-text sticky left-0 space-y-2 border-t border-stone-100 px-4 py-2.5">

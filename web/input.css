@@ -110,6 +110,78 @@
     translate: min(0px, calc(min(var(--text-w), 100cqw - 3rem) / 2 - 50%));
   }
 }
+/* Columns: live.ts sets data-cols on a memo to the number of columns its text
+   flows into, as few as it needs to be seen without scrolling, as many as fit
+   side by side, and data-cols-room where two would fit. It reads the sizes
+   below, which must be lengths for that. The user can turn columns off for a
+   memo (data-columns-off). The columns are no wider than a line of text should
+   be, and centred, like a single one. */
+@property --col-min {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --col-max {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --col-gap {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --col-pad {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+.memo-content {
+  --col-min: 18rem;
+  --col-max: 65ch; /* the measure of prose */
+  --col-gap: 2rem;
+  --col-pad: 1rem; /* px-4 */
+}
+.memo-pos[data-maximised] .memo-content {
+  --col-pad: 1.5rem;
+}
+.memo-pos[data-cols]:not([data-columns-off]) .memo-content {
+  margin-inline: auto;
+}
+.memo-pos[data-cols="2"] { --cols: 2; }
+.memo-pos[data-cols="3"] { --cols: 3; }
+.memo-pos[data-cols="4"] { --cols: 4; }
+.memo-pos[data-cols="5"] { --cols: 5; }
+.memo-pos[data-cols="6"] { --cols: 6; }
+.memo-pos[data-cols="7"] { --cols: 7; }
+.memo-pos[data-cols="8"] { --cols: 8; }
+.memo-pos[data-cols]:not([data-cols="1"], [data-columns-off]) .memo-content {
+  column-count: var(--cols);
+  column-gap: var(--col-gap);
+  column-rule: 1px solid var(--color-stone-100);
+  max-width: calc(var(--cols) * var(--col-max) + (var(--cols) - 1) * var(--col-gap) + 2 * var(--col-pad));
+  padding-inline: var(--col-pad);
+
+  /* Nothing may be wider than its column. Code wraps instead. */
+  :where(pre) {
+    width: auto;
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  img {
+    /* also over the rule for images in a maximised memo */
+    max-width: 100%;
+    translate: none;
+  }
+  :where(pre, img, figure, table, blockquote) {
+    break-inside: avoid;
+  }
+  :where(h1, h2, h3, h4, h5, h6) {
+    break-after: avoid;
+  }
+}
+
 .canvas:has([data-maximised]) > :not([data-maximised]) {
   interactivity: inert;
 }

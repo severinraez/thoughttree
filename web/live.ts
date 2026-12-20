@@ -107,11 +107,13 @@ const live = (() => {
     for (const animation of copy.getAnimations({ subtree: true })) animation.startTime = 0;
   }
 
-  // copyAttributes gives el the attributes of next, except for data-maximised:
-  // the server does not know which memo is.
+  // copyAttributes gives el the attributes of next, except for those the
+  // server does not know about: which memo is maximised and how a memo's text
+  // is put in columns.
+  const local = ["data-maximised", "data-columns-off", "data-cols", "data-cols-room"];
   function copyAttributes(el: Element, next: Element): void {
     for (const name of el.getAttributeNames()) {
-      if (!next.hasAttribute(name) && name !== "data-maximised") el.removeAttribute(name);
+      if (!next.hasAttribute(name) && !local.includes(name)) el.removeAttribute(name);
     }
     for (const { name, value } of next.attributes) {
       if (el.getAttribute(name) !== value) el.setAttribute(name, value);
@@ -642,6 +644,127 @@ document.addEventListener("click", async (e) => {
     if (document.getElementById("session-tip")?.hidden === false) return;
     maximised()?.toggleAttribute("data-maximised", false);
   });
+})();
+
+// Columns: a memo's text flows into as few columns as it needs to be seen
+// without scrolling, and as many as fit side by side, which input.css shows
+// from the memo's data-cols. data-cols-room marks a memo with room for two,
+// where the button to turn columns off and on shows. Turning them off for a
+// memo is kept in the browser. The attributes are on the memo rather than its
+// text, which updates replace when it changes; they are kept (see
+// copyAttributes), and worked out again when the memo's size or text changes.
+(() => {
+  const most = 8; // as in input.css
+  const key = (memo: HTMLElement) => `columns-off:${location.pathname}:${memo.id}`;
+  // What each memo was laid out for: its text element and its size.
+  const done = new WeakMap<HTMLElement, { content: Element; size: string }>();
+
+  const px = (style: CSSStyleDeclaration, name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
+
+  // The choices made on this page, by key, over those in storage.
+  const choices = new Map<string, boolean>();
+  function off(memo: HTMLElement): boolean {
+    const k = key(memo);
+    if (!choices.has(k)) {
+      try {
+        choices.set(k, localStorage.getItem(k) !== null);
+      } catch {
+        choices.set(k, false); // storage is off
+      }
+    }
+    return choices.get(k)!;
+  }
+
+  // sizeOf returns what the columns of a memo depend on, besides its text:
+  // its width and the most height its body can have.
+  function sizeOf(memo: HTMLElement): string {
+    const style = getComputedStyle(memo);
+    const fixed = memo.hasAttribute("data-maximised") || memo.style.getPropertyValue("--h") !== "";
+    return `${memo.clientWidth} ${fixed ? memo.clientHeight : style.maxHeight}`;
+  }
+
+  function layout(memo: HTMLElement): void {
+    const content = memo.querySelector<HTMLElement>("[data-content]");
+    const body = content?.closest<HTMLElement>("[data-scroll]");
+    if (!content || !body) return;
+    done.set(memo, { content, size: sizeOf(memo) });
+    memo.toggleAttribute("data-columns-off", off(memo));
+    memo.setAttribute("data-cols", "1");
+
+    const style = getComputedStyle(content);
+    const gap = px(style, "--col-gap");
+    const width = body.clientWidth - 2 * px(style, "--col-pad");
+    const room = Math.min(most, Math.max(1, Math.floor((width + gap) / (px(style, "--col-min") + gap))));
+    memo.toggleAttribute("data-cols-room", room > 1);
+    if (room < 2 || memo.hasAttribute("data-columns-off")) return;
+
+    // The height the body can have. A memo without a set height grows with
+    // its content up to its max-height.
+    const fixed = memo.hasAttribute("data-maximised") || memo.style.getPropertyValue("--h") !== "";
+    const tallest = fixed ? memo.offsetHeight : Number.parseFloat(getComputedStyle(memo).maxHeight) || memo.offsetHeight;
+    const space = body.clientHeight + tallest - memo.offsetHeight;
+    // Only the memo's own text has to fit, not the inputs below it.
+    let height = content.offsetHeight;
+    for (let cols = 2; cols <= room && height > space; cols++) {
+      memo.setAttribute("data-cols", String(cols));
+      const next = content.offsetHeight;
+      if (next >= height) {
+        // No better, for example for a single long image.
+        memo.setAttribute("data-cols", String(cols - 1));
+        break;
+      }
+      height = next;
+    }
+  }
+
+  // update lays out the memos whose text or size changed, or all of them.
+  function update(all = false): void {
+    for (const memo of document.querySelectorAll<HTMLElement>("[data-memo]")) {
+      const last = done.get(memo);
+      if (all || last?.content !== memo.querySelector("[data-content]") || last.size !== sizeOf(memo)) {
+        layout(memo);
+      }
+      sizes.observe(memo);
+    }
+  }
+
+  // A memo is resized, maximised, or grows: lay it out if its width or the
+  // height it may have changed. Columns change the height of a memo too.
+  const sizes = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      if (!(target instanceof HTMLElement) || !target.isConnected) continue;
+      if (done.get(target)?.size !== sizeOf(target)) layout(target);
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    const memo =
+      e.target instanceof Element ? e.target.closest("[data-columns-toggle]")?.closest<HTMLElement>("[data-memo]") : null;
+    if (!memo) return;
+    const k = key(memo);
+    const now = !off(memo);
+    choices.set(k, now);
+    try {
+      if (now) localStorage.setItem(k, "");
+      else localStorage.removeItem(k);
+    } catch {
+      // Storage is off or full: the choice lasts until the page is left.
+    }
+    layout(memo);
+  });
+  // Images have no height until they are loaded. Load events do not bubble.
+  document.addEventListener(
+    "load",
+    (e) => {
+      const memo = e.target instanceof HTMLImageElement ? e.target.closest<HTMLElement>("[data-memo]") : null;
+      if (memo && e.target instanceof Element && e.target.closest("[data-content]")) layout(memo);
+    },
+    true,
+  );
+  document.addEventListener("live:refreshed", () => update());
+  // Fonts change the height of the text.
+  void document.fonts.ready.then(() => update(true));
+  update();
 })();
 
 // The session bar: pointing at an agent's circle opens a tooltip above it that
