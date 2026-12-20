@@ -186,8 +186,9 @@
 /* Text too long for the columns that fit (data-cols-flow): the columns are as
    high as the body, and those that do not fit continue to the right. The text
    is exactly as wide as the columns that fit and scrolls sideways itself, so
-   that no column shows in part; live.ts turns the wheel into scrolling
-   sideways and lets the scrolling come to rest at the edge of a column. A
+   that no column shows in part, with its scrollbar under the columns; live.ts
+   lets the scrolling come to rest at the edge of a column. The wheel still
+   scrolls down. A
    memo without a set height takes the most it may have. A table higher than
    a column scrolls on its own too. */
 .memo-pos[data-cols-flow]:not([data-columns-off], [style*="--h:"], [data-maximised]) {

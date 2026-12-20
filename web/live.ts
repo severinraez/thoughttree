@@ -657,7 +657,7 @@ document.addEventListener("click", async (e) => {
 // Columns: a memo's text flows into as few columns as it needs to be seen
 // without scrolling, and as many as fit side by side, which input.css shows
 // from the memo's data-cols. Text too long for those flows on into columns to
-// the right (data-cols-flow), which the wheel scrolls to. data-cols-room marks
+// the right (data-cols-flow), which scroll sideways. data-cols-room marks
 // a memo with room for two, where the button to turn columns off and on shows.
 //
 // Contents: a memo with headings (data-has-toc) can show a list of them
@@ -896,52 +896,16 @@ document.addEventListener("click", async (e) => {
     }
   });
 
-  // Over flowing columns, the wheel scrolls sideways through them, a column at
-  // a time, and down to what is below them at the end. What scrolls on its
-  // own inside them, such as a high table, scrolls first. However the text is
-  // scrolled, it comes to rest at the edge of a column.
-  const aims = new WeakMap<Element, number>(); // where a text is scrolling to
-  const wheeled = new WeakMap<Element, number>(); // pixels not yet scrolled
-  document.addEventListener(
-    "wheel",
-    (e) => {
-      if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
-      const content = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-content]") : null;
-      const memo = content?.closest("[data-memo]");
-      if (!content || !memo || !flowing(memo)) return;
-      const down = e.deltaY > 0;
-      for (let el: Element | null = e.target as Element; el && el !== content; el = el.parentElement) {
-        const y = getComputedStyle(el).overflowY;
-        if (y !== "auto" && y !== "scroll") continue;
-        if (down ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0) return;
-      }
-      const from = aims.get(content) ?? content.scrollLeft;
-      const end = content.scrollWidth - content.clientWidth;
-      if (down ? from >= end - 1 : from <= 1) return;
-      e.preventDefault();
-      const line = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 40 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 400 : 1;
-      // A touchpad sends many small amounts, a mouse wheel larger ones.
-      const pixels = (wheeled.get(content) ?? 0) + e.deltaY * line;
-      if (Math.abs(pixels) < 40) {
-        wheeled.set(content, pixels);
-        return;
-      }
-      wheeled.set(content, 0);
-      const to = edge(content, from + Math.sign(pixels) * step(content));
-      aims.set(content, to);
-      content.scrollTo({ left: to, behavior: "smooth" });
-    },
-    { passive: false },
-  );
+  // Flowing columns are scrolled sideways with the scrollbar under them (the
+  // wheel keeps scrolling down), a touchpad or the contents. However they are
+  // scrolled, they come to rest at the edge of a column.
   // Scroll events do not bubble.
   document.addEventListener(
     "scrollend",
     (e) => {
       const content = e.target instanceof HTMLElement && e.target.matches("[data-content]") ? e.target : null;
       const memo = content?.closest("[data-memo]");
-      if (!content || !memo) return;
-      aims.delete(content);
-      if (!flowing(memo)) return;
+      if (!content || !memo || !flowing(memo)) return;
       const to = edge(content, content.scrollLeft);
       if (Math.abs(to - content.scrollLeft) > 1) content.scrollTo({ left: to, behavior: "smooth" });
     },
