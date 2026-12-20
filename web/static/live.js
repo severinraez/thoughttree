@@ -1577,3 +1577,169 @@ document.addEventListener("click", async (e) => {
     document.addEventListener("live:refreshed", show);
     show();
 })();
+// The minimap, at the top right of the canvas: the whole canvas in small, with
+// its memos and links, and the part the view shows as a frame. Pressing it
+// moves the view there; dragging moves it along, the frame where it was
+// grabbed, anywhere else its middle. It can be closed to a button; the choice
+// is kept in the browser, for all ideas. It is drawn again, at most once a
+// frame, whenever the view scrolls or zooms or the canvas changes.
+(() => {
+    const box = document.getElementById("minimap");
+    const canvas = document.getElementById("canvas");
+    const view = canvas?.closest("main");
+    if (!box || !canvas || !view)
+        return;
+    const maxW = 208; // the most room it takes, in pixels
+    const maxH = 156;
+    const key = "minimap:closed";
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("aria-hidden", "true");
+    svg.classList.add("block", "cursor-pointer", "touch-none", "overflow-visible");
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className =
+        "absolute top-1 right-1 flex cursor-pointer items-center justify-center rounded p-1 text-stone-500 bg-white/80 opacity-0 group-hover/minimap:opacity-100 hover:bg-stone-100 hover:text-stone-900 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-emerald-500 in-data-closed:static in-data-closed:p-1.5 in-data-closed:opacity-100";
+    box.append(svg, toggle);
+    let closed = false;
+    try {
+        closed = localStorage.getItem(key) !== null;
+    }
+    catch {
+        // Storage is off.
+    }
+    function showToggle() {
+        box.toggleAttribute("data-closed", closed);
+        svg.style.display = closed ? "none" : "";
+        toggle.title = closed ? "Show the minimap" : "Hide the minimap";
+        toggle.innerHTML = closed
+            ? `<span class="sr-only">Show the minimap</span><svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5l4-1.5 5 2 4-1.5v10l-4 1.5-5-2-4 1.5zM5.5 2v10M10.5 4v10"/></svg>`
+            : `<span class="sr-only">Hide the minimap</span><svg viewBox="0 0 16 16" class="size-3 fill-none stroke-current stroke-2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>`;
+    }
+    toggle.addEventListener("click", () => {
+        closed = !closed;
+        try {
+            if (closed)
+                localStorage.setItem(key, "");
+            else
+                localStorage.removeItem(key);
+        }
+        catch {
+            // Storage is off or full: the choice lasts until the page is left.
+        }
+        showToggle();
+        schedule();
+    });
+    showToggle();
+    // How the minimap was drawn last: the size of a canvas pixel in it, and
+    // the frame of the view, in pixels of the canvas.
+    let scale = 1;
+    let frame = { x: 0, y: 0, w: 0, h: 0 };
+    const el = (name, attrs, classes) => {
+        const e = document.createElementNS(ns, name);
+        for (const [k, v] of Object.entries(attrs))
+            e.setAttribute(k, String(v));
+        e.setAttribute("class", classes);
+        e.setAttribute("vector-effect", "non-scaling-stroke");
+        return e;
+    };
+    function draw() {
+        drawing = 0;
+        const memos = [...canvas.querySelectorAll(":scope > [data-memo]")];
+        box.hidden = memos.length === 0;
+        if (box.hidden || closed)
+            return;
+        const z = zoom.level();
+        // The canvas fills the view at least.
+        const w = view.scrollWidth / z;
+        const h = view.scrollHeight / z;
+        scale = Math.min(maxW / w, maxH / h);
+        svg.setAttribute("width", String(Math.round(w * scale)));
+        svg.setAttribute("height", String(Math.round(h * scale)));
+        svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+        frame = { x: view.scrollLeft / z, y: view.scrollTop / z, w: view.clientWidth / z, h: view.clientHeight / z };
+        const parts = [];
+        for (const path of canvas.querySelectorAll("path.link")) {
+            parts.push(el("path", { d: path.getAttribute("d") ?? "" }, "fill-none stroke-stone-300"));
+        }
+        for (const memo of memos) {
+            const b = boxOf(canvas, memo);
+            const state = memo.hasAttribute("data-working")
+                ? "fill-sky-100 stroke-sky-500"
+                : memo.hasAttribute("data-unread")
+                    ? "fill-violet-100 stroke-violet-500"
+                    : "fill-white stroke-stone-400";
+            const rect = el("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 6 }, state);
+            const title = document.createElementNS(ns, "title");
+            title.textContent = links.titleOf(memo);
+            rect.append(title);
+            parts.push(rect);
+        }
+        parts.push(el("rect", { x: frame.x, y: frame.y, width: frame.w, height: frame.h }, "fill-emerald-500/10 stroke-emerald-600"));
+        for (const part of parts)
+            part.setAttribute("stroke-width", "1");
+        svg.replaceChildren(...parts);
+    }
+    let drawing = 0;
+    function schedule() {
+        drawing ||= requestAnimationFrame(draw);
+    }
+    // Pressing and dragging: where in the frame it is held, in pixels of the
+    // canvas, from the frame's middle.
+    let held;
+    const pointAt = (e) => {
+        const at = svg.getBoundingClientRect();
+        return { x: (e.clientX - at.left) / scale, y: (e.clientY - at.top) / scale };
+    };
+    function go(e) {
+        if (!held)
+            return;
+        const p = pointAt(e);
+        const z = zoom.level();
+        view.scrollTo((p.x - held.dx - frame.w / 2) * z, (p.y - held.dy - frame.h / 2) * z);
+    }
+    svg.addEventListener("pointerdown", (e) => {
+        if (held || !e.isPrimary || e.button !== 0)
+            return;
+        e.preventDefault(); // no text selection
+        const p = pointAt(e);
+        const inside = p.x >= frame.x && p.x <= frame.x + frame.w && p.y >= frame.y && p.y <= frame.y + frame.h;
+        held = {
+            pointer: e.pointerId,
+            dx: inside ? p.x - (frame.x + frame.w / 2) : 0,
+            dy: inside ? p.y - (frame.y + frame.h / 2) : 0,
+        };
+        svg.setPointerCapture(e.pointerId);
+        svg.classList.add("cursor-grabbing");
+        go(e);
+    });
+    svg.addEventListener("pointermove", (e) => {
+        if (held?.pointer === e.pointerId)
+            go(e);
+    });
+    svg.addEventListener("lostpointercapture", (e) => {
+        if (held?.pointer !== e.pointerId)
+            return;
+        held = undefined;
+        svg.classList.remove("cursor-grabbing");
+    });
+    // What changes the picture: scrolling, zooming (on the view's style), memos
+    // that come, go, move, grow or change their state, and links redrawn.
+    view.addEventListener("scroll", schedule, { passive: true });
+    // Not the memos' content, which changes with every key typed into them.
+    const changes = new MutationObserver(schedule);
+    changes.observe(view, { subtree: true, attributes: true, attributeFilter: ["style", "d", "data-unread", "data-working"] });
+    changes.observe(canvas, { childList: true });
+    const sizes = new ResizeObserver(schedule);
+    const observe = () => {
+        sizes.observe(view);
+        for (const memo of canvas.querySelectorAll(":scope > [data-memo]"))
+            sizes.observe(memo);
+    };
+    document.addEventListener("live:refreshed", () => {
+        observe();
+        schedule();
+    });
+    observe();
+    schedule();
+})();
