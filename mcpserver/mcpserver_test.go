@@ -198,12 +198,13 @@ func TestControlTools(t *testing.T) {
 	var ideaOut struct {
 		Title  string `json:"title"`
 		Inputs []struct {
+			ID   string `json:"id"`
 			Text string `json:"text"`
 		} `json:"inputs"`
 		Memos []struct{ ID string } `json:"memos"`
 	}
 	call(t, cs, "get_idea", nil, &ideaOut)
-	if ideaOut.Title != idea.Title || len(ideaOut.Memos) != 2 || len(ideaOut.Inputs) != 1 {
+	if ideaOut.Title != idea.Title || len(ideaOut.Memos) != 2 || len(ideaOut.Inputs) != 1 || ideaOut.Inputs[0].ID != idea.Inputs[0].ID {
 		t.Errorf("get_idea = %+v", ideaOut)
 	}
 
@@ -215,13 +216,13 @@ func TestControlTools(t *testing.T) {
 		t.Errorf("search_memos = %+v", found)
 	}
 
-	if res := call(t, cs, "spawn_agent", map[string]any{"task": "t", "prompt": "p", "tools": []string{"Agent"}}, nil); !res.IsError {
+	if res := call(t, cs, "spawn_agent", map[string]any{"task": "t", "note": "p", "tools": []string{"Agent"}}, nil); !res.IsError {
 		t.Error("spawn_agent with tool Agent succeeded")
 	}
 	var spawned struct {
 		AgentID string `json:"agent_id"`
 	}
-	call(t, cs, "spawn_agent", map[string]any{"task": "alternatives", "prompt": "Research balcony alternatives.", "tools": []string{"WebSearch"}, "memo_id": child.MemoID}, &spawned)
+	call(t, cs, "spawn_agent", map[string]any{"task": "alternatives", "inputs": []string{ideaOut.Inputs[0].ID}, "note": "Research balcony alternatives.", "tools": []string{"WebSearch"}, "memo_id": child.MemoID}, &spawned)
 	if spawned.AgentID == "" {
 		t.Fatal("no agent ID")
 	}
@@ -304,7 +305,7 @@ func TestUpdateMemoConflict(t *testing.T) {
 func TestSubagentTools(t *testing.T) {
 	_, f, h, _ := setup(t)
 	control := connect(t, h, f.token(t, 0))
-	call(t, control, "spawn_agent", map[string]any{"task": "t", "prompt": "p"}, nil)
+	call(t, control, "spawn_agent", map[string]any{"task": "t", "note": "p"}, nil)
 
 	sub := connect(t, h, f.token(t, 1))
 	if got := toolNames(t, sub); !slices.Equal(got, []string{"create_memo", "get_idea", "get_image", "get_memo", "search_memos", "update_memo"}) {
@@ -368,7 +369,7 @@ func TestUnknownToken(t *testing.T) {
 func TestGetImage(t *testing.T) {
 	a, f, h, idea := setup(t)
 	control := connect(t, h, f.token(t, 0))
-	call(t, control, "spawn_agent", map[string]any{"task": "t", "prompt": "p"}, nil)
+	call(t, control, "spawn_agent", map[string]any{"task": "t", "note": "p"}, nil)
 	sub := connect(t, h, f.token(t, 1))
 
 	var door bytes.Buffer

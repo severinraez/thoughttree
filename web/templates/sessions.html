@@ -175,10 +175,19 @@
     {{if .Partial}}
       <p class="min-w-0 flex-1 animate-pulse font-mono text-stone-500 motion-reduce:animate-none">{{.Tool}}…</p>
     {{else}}
-      <details class="min-w-0 flex-1">
-        <summary class="cursor-pointer truncate font-mono"><span class="font-semibold text-sky-800">{{.Tool}}</span> <span class="text-stone-500">{{.Arg}}</span></summary>
-        <pre class="mt-1 max-h-72 overflow-auto rounded-md bg-stone-50 p-2 break-words whitespace-pre-wrap">{{.Input}}</pre>
-      </details>
+      <div class="min-w-0 flex-1">
+        <details>
+          <summary class="cursor-pointer truncate font-mono"><span class="font-semibold text-sky-800">{{.Tool}}</span> <span class="text-stone-500">{{.Arg}}</span></summary>
+          <pre class="mt-1 max-h-72 overflow-auto rounded-md bg-stone-50 p-2 break-words whitespace-pre-wrap">{{.Input}}</pre>
+        </details>
+        {{range .Inputs}}
+          {{/* A user input passed on by its ID: shortened, all of it on hover. */}}
+          <div class="group/input mt-1 rounded-md bg-emerald-50 px-2 py-1 text-emerald-900">
+            <p class="truncate group-hover/input:hidden">{{.Short}}</p>
+            <pre class="hidden max-h-72 overflow-auto font-sans break-words whitespace-pre-wrap group-hover/input:block">{{.Full}}</pre>
+          </div>
+        {{end}}
+      </div>
     {{end}}
   </div>
 </div>

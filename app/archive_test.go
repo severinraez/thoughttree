@@ -78,7 +78,7 @@ func TestArchiveMemo(t *testing.T) {
 	_, refusals["update"] = a.UpdateMemo(c, gone.ID, gone.Version, nil, &text, MemoReport{})
 	refusals["link"] = a.LinkMemos(c, root.ID, gone.ID)
 	_, refusals["create linked"] = a.CreateMemo(c, "new", "", []string{gone.ID}, MemoReport{})
-	_, refusals["spawn"] = a.SpawnAgent(c, Spawn{Task: "t", Prompt: "p", MemoID: gone.ID})
+	_, refusals["spawn"] = a.SpawnAgent(c, Spawn{Task: "t", Note: "p", MemoID: gone.ID})
 	refusals["input"] = a.Input(c.IdeaID, gone.ID, "", "hello", nil)
 	refusals["move"] = a.MoveMemo(c.IdeaID, gone.ID, store.Position{X: 5, Y: 5})
 	for what, err := range refusals {
@@ -130,10 +130,10 @@ func TestControlAgentToldOfArchivedMemos(t *testing.T) {
 		!strings.Contains(ctl.prompt, "archived: true") || strings.Contains(ctl.prompt, keep.ID+" \"Kitchen\".") {
 		t.Errorf("prompt = %q; want it to contain %q", ctl.prompt, want)
 	}
-	if !strings.HasPrefix(ctl.prompt, "[input on memo") {
+	if !strings.HasPrefix(anonInputs(ctl.prompt), "[input ID on memo") {
 		t.Errorf("the note is not after the message: %q", ctl.prompt)
 	}
-	if _, err := a.SpawnAgent(c, Spawn{Task: "t", Prompt: "do it"}); err != nil {
+	if _, err := a.SpawnAgent(c, Spawn{Task: "t", Note: "do it"}); err != nil {
 		t.Fatal(err)
 	}
 	ctl.answer("spawned")

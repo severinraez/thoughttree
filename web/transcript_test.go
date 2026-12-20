@@ -141,3 +141,41 @@ func TestEntryTime(t *testing.T) {
 		t.Errorf("zero time gives %+v, want nil", w)
 	}
 }
+
+func TestPassedInputs(t *testing.T) {
+	long := strings.Repeat("abcd ", 30)
+	texts := map[string]string{"in1": "research alternatives\nand prices", "in2": long, "in3": "short"}
+	find := func(id string) (string, bool) { t, ok := texts[id]; return t, ok }
+
+	v := entryViewOf(store.TranscriptEntry{Kind: store.EntryToolUse, Tool: "mcp__thoughttree__spawn_agent",
+		Input: json.RawMessage(`{"task":"alternatives","inputs":["in1","in2","gone"],"note":"Return options."}`)}, time.Now(), find)
+	want := []passedInput{
+		{Short: "research alternatives …", Full: texts["in1"]},
+		{Short: strings.TrimSpace(long[:80]) + "…", Full: long},
+		{Short: "input gone (unknown)", Full: "input gone (unknown)"},
+	}
+	if len(v.Inputs) != len(want) {
+		t.Fatalf("inputs = %+v", v.Inputs)
+	}
+	for i := range want {
+		if v.Inputs[i] != want[i] {
+			t.Errorf("input %d = %+v, want %+v", i, v.Inputs[i], want[i])
+		}
+	}
+	if v.Arg != "alternatives" || strings.Contains(v.Input, "in1") || !strings.Contains(v.Input, "Return options.") {
+		t.Errorf("arg %q, input %q", v.Arg, v.Input)
+	}
+
+	v = entryViewOf(store.TranscriptEntry{Kind: store.EntryToolUse, Tool: "mcp__thoughttree__send_to_agent",
+		Input: json.RawMessage(`{"agent_id":"a1","inputs":["in3"]}`)}, time.Now(), find)
+	if v.Arg != "a1" || len(v.Inputs) != 1 {
+		t.Errorf("send: arg %q, inputs %+v", v.Arg, v.Inputs)
+	}
+
+	// Other tools keep their inputs as they are.
+	v = entryViewOf(store.TranscriptEntry{Kind: store.EntryToolUse, Tool: "Bash",
+		Input: json.RawMessage(`{"command":"ls","inputs":["in3"]}`)}, time.Now(), find)
+	if v.Inputs != nil || !strings.Contains(v.Input, "in3") {
+		t.Errorf("Bash: %+v", v)
+	}
+}

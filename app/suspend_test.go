@@ -40,7 +40,7 @@ func startWork(t *testing.T, opts Options) work {
 	w.ctl = w.f.next(t)
 	c := w.ctl.caller(t, w.a)
 	w.control = c.AgentID
-	if w.sub, err = w.a.SpawnAgent(c, Spawn{Task: "doors", Prompt: "List doors.", Tools: []string{"Read"}}); err != nil {
+	if w.sub, err = w.a.SpawnAgent(c, Spawn{Task: "doors", Note: "List doors.", Tools: []string{"Read"}}); err != nil {
 		t.Fatal(err)
 	}
 	w.job = w.f.next(t)
@@ -198,7 +198,7 @@ func TestFinishDuringShutdown(t *testing.T) {
 	if working, waiting := rec.Unfinished(); working || waiting != 2 {
 		t.Errorf("control record = %+v", rec)
 	}
-	if _, err := w.a.SpawnAgent(Caller{IdeaID: w.idea, AgentID: w.control, Role: store.RoleControl}, Spawn{Task: "x", Prompt: "x"}); !errors.Is(err, errClosed) {
+	if _, err := w.a.SpawnAgent(Caller{IdeaID: w.idea, AgentID: w.control, Role: store.RoleControl}, Spawn{Task: "x", Note: "x"}); !errors.Is(err, errClosed) {
 		t.Errorf("spawn while stopping: %v", err)
 	}
 
@@ -228,7 +228,7 @@ func TestCancelThenStop(t *testing.T) {
 func TestResumeOverLimit(t *testing.T) {
 	w := startWork(t, Options{})
 	c := w.ctl.caller(t, w.a)
-	second, err := w.a.SpawnAgent(c, Spawn{Task: "windows", Prompt: "List windows."})
+	second, err := w.a.SpawnAgent(c, Spawn{Task: "windows", Note: "List windows."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +280,7 @@ func TestLeaveSubagentStopped(t *testing.T) {
 	c := Caller{IdeaID: w.idea, AgentID: w.control, Role: store.RoleControl}
 	_, cancelErr := a.CancelSubagent(c, w.sub)
 	for what, err := range map[string]error{
-		"send_to_agent": a.SendToAgent(c, w.sub, "go on"), "cancel_agent": cancelErr,
+		"send_to_agent": a.SendToAgent(c, w.sub, nil, "go on"), "cancel_agent": cancelErr,
 	} {
 		if err == nil || !strings.Contains(err.Error(), "suspended") {
 			t.Errorf("%s to a suspended agent: %v", what, err)
@@ -302,7 +302,7 @@ func TestLeaveSubagentStopped(t *testing.T) {
 	}
 	wantStatus(t, a, w.idea, w.sub, store.StatusCancelled)
 
-	if err := a.SendToAgent(c, w.sub, "go on after all"); err != nil {
+	if err := a.SendToAgent(c, w.sub, nil, "go on after all"); err != nil {
 		t.Fatal(err)
 	}
 	job := f.next(t)

@@ -44,6 +44,7 @@ The app knows the context size from the last exchange's usage: `input_tokens + c
 ## App
 
 - **Prompts:** the app writes every prompt an agent receives. A new control agent's first prompt is the user's input plus the control agent's instructions. After a rotation it is a continue prompt: the instructions plus where to find the state (the idea and `list_agents`). A subagent's first prompt is the task from `spawn_agent` plus subagent instructions.
+- **Passing inputs on:** the control agent passes user inputs on by their IDs instead of copying them, which saves its output tokens and keeps them verbatim. Each input message's header names the input's ID, and `get_memo` and `get_idea` return input IDs, so that earlier inputs (decisions, answers to questions) can be passed on too. `spawn_agent` and `send_to_agent` take `inputs` (IDs) and a `note`, at least one of the two. The app writes the prompt: each input under the same header as in the control agent's message, verbatim, then the note under `[note from the control agent]`. Without inputs the note is the whole prompt. Unknown IDs refuse the call. Inputs on archived memos can be passed on.
 - **Agent sessions:** the app creates and holds every session, using the `agents` package. The control agent never starts processes itself.
 - **One turn at a time:** a session handles one `Send` at a time. The app queues messages to each agent (user input, subagent results, "finish work") and delivers them in order.
 - **Limits:** the maximum number of concurrently running subagents, and the context size that triggers rotation (250k). `spawn_agent` refuses when the limit is reached and says why, so the control agent can wait or reuse an existing agent.
@@ -388,7 +389,7 @@ The three places to write a message (the new-idea page, the bottom bar, each mem
 - Each agent has a mailbox: the queue in its record and, while there is something in it, a goroutine that handles one message at a time (`agents.New` for the first, `Send` after).
 - `spawn_agent` and `send_to_agent` return at once with the agent ID. When the subagent's turn ends, its answer is queued to the control agent's mailbox as a message.
 - The control agent is created on the idea's first input. Its answers are text (no schema); they are stored as the record's `Result` and shown in the UI, nothing else.
-- Messages to the control agent are plain text with a header, for example `[input on memo m1 "What does a house need?", about "Balcony"]` or `[result from agent a3, task "…"]`.
+- Messages to the control agent are plain text with a header, for example `[input 3f9a0c12 on memo m1 "What does a house need?", about "Balcony"]`, where `3f9a0c12` is the input's ID or `[result from agent a3, task "…"]`.
 - A control agent's prompt may end with notes from the app: the suspended subagents, when that list has changed (see Stopping and restarting), and the memos the user archived since a control agent was last told (see Archived memos).
 - After an exchange, `Context` is the context size of the turn's last API call: `input_tokens + cache_creation_input_tokens + cache_read_input_tokens` from the result's `usage.iterations` (the top-level `usage` sums every API call of the turn, so it overstates the context when tools were used). `Tokens` adds up all exchanges.
 - Rotation: when the control agent's `Context` reaches `-rotate-at`, the app queues "finish work". When it calls `finish_work(summary)`, its record is marked finished; the next message starts a new control agent with the continue prompt and the summary.
@@ -426,16 +427,16 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 
 | Tool | Input | Output | Who |
 |---|---|---|---|
-| `get_idea` | `archived` (optional) | title, idea inputs, memos (id, title, links, `archived_at`, `archived_by`) | all |
-| `get_memo` | `memo_id`, `archived` (optional) | the memo (version, Markdown content, links, inputs, `archived_at`, `archived_by`), archived or not | all |
+| `get_idea` | `archived` (optional) | title, idea inputs (with IDs), memos (id, title, links, `archived_at`, `archived_by`) | all |
+| `get_memo` | `memo_id`, `archived` (optional) | the memo (version, Markdown content, links, inputs with IDs, `archived_at`, `archived_by`), archived or not | all |
 | `search_memos` | `query`, `archived` (optional) | matching memos (id, title, links, `archived_at`, `archived_by`) | all |
 | `get_image` | `name` (or the whole URL) | the image | all |
 | `create_memo` | `title`, `content`, `link_to` (memo IDs, optional) | `memo_id`, `version` | control |
 | `update_memo` | `memo_id`, `version`, `title` (optional), `content` (optional) | new `version`; refused if the memo changed since `version` | control |
 | `link_memos` | `a`, `b` | ok | control |
 | `archive_memos` | `memo_ids` | `archived`, `already_archived` (IDs); nothing is archived if an ID is unknown | control |
-| `spawn_agent` | `task` (short label), `prompt`, `tools` (built-ins), `memo_id` (optional) | `agent_id` | control |
-| `send_to_agent` | `agent_id`, `message` | ok | control |
+| `spawn_agent` | `task` (short label), `inputs` (input IDs), `note`, `tools` (built-ins), `memo_id` (optional) | `agent_id` | control |
+| `send_to_agent` | `agent_id`, `inputs` (input IDs), `note` | ok | control |
 | `list_agents` | — | records (id, task, status, memo, context) | control |
 | `cancel_agent` | `agent_id` | ok | control |
 | `finish_work` | `summary` | ok | control |
@@ -457,7 +458,7 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 
 ### Sessions and transcripts
 
-A bar at the bottom shows the idea's agents as circles: the current control agent, then the running agents, then the others, each group with the latest change first. A running agent's circle is solid and pulses. Around each circle, an arc shows the agent's context budget, filled as far as it is used; from 80% on it is amber. The budget is the context size at which the control agent is replaced (`-rotate-at`) or a subagent's conversation is compacted (400k). Pointing at a circle opens a tooltip with the agent's transcript, which follows along while the agent works; a click pins it. Prompts, tool inputs and tool results are collapsed, never cut. The bar also has the field to write to the idea.
+A bar at the bottom shows the idea's agents as circles: the current control agent, then the running agents, then the others, each group with the latest change first. A running agent's circle is solid and pulses. Around each circle, an arc shows the agent's context budget, filled as far as it is used; from 80% on it is amber. The budget is the context size at which the control agent is replaced (`-rotate-at`) or a subagent's conversation is compacted (400k). Pointing at a circle opens a tooltip with the agent's transcript, which follows along while the agent works; a click pins it. Prompts, tool inputs and tool results are collapsed, never cut. Where a control agent passed user inputs on by ID, its transcript shows each input below the call, shortened to its first line (about 80 characters); pointing at it shows all of it. The call's input shown when expanded leaves the IDs out. The bar also has the field to write to the idea.
 
 - Next to the input field, two rings show the account's 5-hour and weekly usage limits: amber from 80% on, red when used up. Pointing at them shows when they reset, how much of their time has passed, and the weekly limits of single models. `app` reads the limits (`agents.ReadLimits`) when a page starts listening for changes and then every minute, but not while no page is open. If that fails, the last reading stays for 10 minutes, then the rings disappear.
 - Before the rings, a small graph shows how many output tokens all agents of the idea together produce per minute: a bar for each of the last 60 minutes of the clock, the running one lighter, and as a number the last 60 seconds. Pointing at it shows it larger, with the value of each minute, the busiest one and the sum. In a narrow window the bar shows only the number.

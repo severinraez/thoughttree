@@ -204,7 +204,8 @@ func (a *App) LinkMemos(c Caller, x, y string) error {
 // Spawn describes a subagent to start.
 type Spawn struct {
 	Task   string   // short label
-	Prompt string   // the full first prompt
+	Inputs []string // IDs of user inputs to pass on verbatim
+	Note   string   // the control agent's text; the whole prompt if there are no inputs
 	Tools  []string // built-in tools, from SubagentTools
 	MemoID string   // the memo it concerns, if any
 }
@@ -216,8 +217,8 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 	if err := requireControl(c); err != nil {
 		return "", err
 	}
-	if strings.TrimSpace(s.Task) == "" || strings.TrimSpace(s.Prompt) == "" {
-		return "", errors.New("task and prompt are required")
+	if strings.TrimSpace(s.Task) == "" {
+		return "", errors.New("task is required")
 	}
 	tools := []string{} // not nil, which would mean unknown
 	for _, t := range s.Tools {
@@ -228,7 +229,10 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 			tools = append(tools, t)
 		}
 	}
-	prompt := s.Prompt
+	prompt, err := a.delegation(c.IdeaID, s.Inputs, s.Note)
+	if err != nil {
+		return "", err
+	}
 	if s.MemoID != "" {
 		m, err := a.st.Memo(c.IdeaID, s.MemoID)
 		if err != nil {
@@ -288,16 +292,18 @@ func (a *App) checkLimitLocked() error {
 }
 
 // SendToAgent queues a message to one of the caller's subagents, continuing
-// its session. It returns at once; the answer is queued to the control
+// its session: the user inputs with the given IDs, verbatim, and the control
+// agent's note. It returns at once; the answer is queued to the control
 // agent. Starting an agent that is not running counts against the limit. An
 // agent whose tools are unknown is refused: it would run without the tools its
 // task needs.
-func (a *App) SendToAgent(c Caller, agentID, text string) error {
+func (a *App) SendToAgent(c Caller, agentID string, inputs []string, note string) error {
 	if err := requireControl(c); err != nil {
 		return err
 	}
-	if strings.TrimSpace(text) == "" {
-		return errors.New("message is empty")
+	text, err := a.delegation(c.IdeaID, inputs, note)
+	if err != nil {
+		return err
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()

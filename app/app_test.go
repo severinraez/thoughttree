@@ -223,8 +223,8 @@ func TestStartIdeaSendsInputToControlAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	tr = f.next(t)
-	want := fmt.Sprintf("[input on memo %s \"List\", about \"balcony\"]\nresearch alternatives", m.ID)
-	if tr.isNew || tr.session != rec.SessionID || tr.prompt != want {
+	want := fmt.Sprintf("[input ID on memo %s \"List\", about \"balcony\"]\nresearch alternatives", m.ID)
+	if tr.isNew || tr.session != rec.SessionID || anonInputs(tr.prompt) != want {
 		t.Errorf("second turn: new=%v session=%s prompt=%q", tr.isNew, tr.session, tr.prompt)
 	}
 	tr.answer("ok")
@@ -238,11 +238,11 @@ func TestSpawnResultReachesControlAgent(t *testing.T) {
 	}
 	ctl := f.next(t)
 	c := ctl.caller(t, a)
-	id, err := a.SpawnAgent(c, Spawn{Task: "parts", Prompt: "List the parts of a house.", Tools: []string{"WebSearch"}})
+	id, err := a.SpawnAgent(c, Spawn{Task: "parts", Note: "List the parts of a house.", Tools: []string{"WebSearch"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.SpawnAgent(c, Spawn{Task: "x", Prompt: "y", Tools: []string{"Agent"}}); err == nil {
+	if _, err := a.SpawnAgent(c, Spawn{Task: "x", Note: "y", Tools: []string{"Agent"}}); err == nil {
 		t.Error("spawn with tool Agent succeeded")
 	}
 	ctl.answer("Spawned.")
@@ -282,7 +282,7 @@ func TestSpawnResultReachesControlAgent(t *testing.T) {
 	}
 
 	// send_to_agent continues the subagent's session.
-	if err := a.SendToAgent(c, id, "And a cellar?"); err != nil {
+	if err := a.SendToAgent(c, id, nil, "And a cellar?"); err != nil {
 		t.Fatal(err)
 	}
 	ctl.answer("ok")
@@ -309,11 +309,11 @@ func TestSpawnLimit(t *testing.T) {
 	}
 	ctl := f.next(t)
 	c := ctl.caller(t, a)
-	first, err := a.SpawnAgent(c, Spawn{Task: "a", Prompt: "a"})
+	first, err := a.SpawnAgent(c, Spawn{Task: "a", Note: "a"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = a.SpawnAgent(c, Spawn{Task: "b", Prompt: "b"})
+	_, err = a.SpawnAgent(c, Spawn{Task: "b", Note: "b"})
 	if err == nil || !strings.Contains(err.Error(), "limit reached") || !strings.Contains(err.Error(), first) {
 		t.Fatalf("second spawn: %v", err)
 	}
@@ -322,7 +322,7 @@ func TestSpawnLimit(t *testing.T) {
 	sub.answer("done")
 	f.next(t).answer("ok") // the result reaches the control agent
 	waitFor(t, "limit to free", func() bool {
-		_, err := a.SpawnAgent(c, Spawn{Task: "b", Prompt: "b"})
+		_, err := a.SpawnAgent(c, Spawn{Task: "b", Note: "b"})
 		return err == nil
 	})
 	f.next(t).answer("done")
@@ -337,7 +337,7 @@ func TestCancelAgent(t *testing.T) {
 	}
 	ctl := f.next(t)
 	c := ctl.caller(t, a)
-	id, err := a.SpawnAgent(c, Spawn{Task: "slow", Prompt: "work"})
+	id, err := a.SpawnAgent(c, Spawn{Task: "slow", Note: "work"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -426,7 +426,7 @@ func TestRotation(t *testing.T) {
 		t.Errorf("successor did not start a new session: %+v", next)
 	}
 	if !strings.Contains(next.prompt, "Agent a1 researches balconies.") || !strings.Contains(next.prompt, "list_agents") ||
-		!strings.HasSuffix(next.prompt, "[input on the idea]\nmore please") {
+		!strings.HasSuffix(anonInputs(next.prompt), "[input ID on the idea]\nmore please") {
 		t.Errorf("continue prompt = %q", next.prompt)
 	}
 	nc := next.caller(t, a)
@@ -658,7 +658,7 @@ func spawnAndClose(t *testing.T, st *store.Store, tools []string) (ideaID, agent
 		t.Fatal(err)
 	}
 	ctl := f.next(t)
-	agentID, err = a.SpawnAgent(ctl.caller(t, a), Spawn{Task: "t", Prompt: "p", Tools: tools})
+	agentID, err = a.SpawnAgent(ctl.caller(t, a), Spawn{Task: "t", Note: "p", Tools: tools})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -689,7 +689,7 @@ func TestRestartKeepsSubagentTools(t *testing.T) {
 			}
 			ideaID, id := spawnAndClose(t, st, tools)
 			a, f, ctl := restartedControl(t, st, ideaID)
-			if err := a.SendToAgent(ctl.caller(t, a), id, "go on"); err != nil {
+			if err := a.SendToAgent(ctl.caller(t, a), id, nil, "go on"); err != nil {
 				t.Fatal(err)
 			}
 			ctl.answer("ok")
@@ -726,7 +726,7 @@ func TestRestartDropsForbiddenTools(t *testing.T) {
 	if len(ctl.cfg.Tools) != 0 || !slices.Equal(ctl.cfg.AllowedTools, []string{controlAllowed}) {
 		t.Errorf("control agent: tools %v, allowed %v", ctl.cfg.Tools, ctl.cfg.AllowedTools)
 	}
-	if err := a.SendToAgent(ctl.caller(t, a), id, "go on"); err != nil {
+	if err := a.SendToAgent(ctl.caller(t, a), id, nil, "go on"); err != nil {
 		t.Fatal(err)
 	}
 	ctl.answer("ok")
@@ -753,7 +753,7 @@ func TestRestartWithUnknownTools(t *testing.T) {
 	}
 	a, _, ctl := restartedControl(t, st, ideaID)
 	c := ctl.caller(t, a)
-	err = a.SendToAgent(c, id, "go on")
+	err = a.SendToAgent(c, id, nil, "go on")
 	if err == nil || !strings.Contains(err.Error(), "spawn_agent") {
 		t.Errorf("SendToAgent = %v; want an error that points to spawn_agent", err)
 	}

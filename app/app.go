@@ -319,7 +319,8 @@ func (a *App) StartIdea(text string, images map[string][]byte) (store.Idea, erro
 	if text, err = a.addImages(idea.ID, text, images); err != nil {
 		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
 	}
-	if _, err := a.st.AddInput(idea.ID, "", store.Input{Text: text}); err != nil {
+	in, err := a.st.AddInput(idea.ID, "", store.Input{Text: text})
+	if err != nil {
 		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
 	}
 	if idea, err = a.st.Idea(idea.ID); err != nil {
@@ -327,7 +328,7 @@ func (a *App) StartIdea(text string, images map[string][]byte) (store.Idea, erro
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if err := a.toControlMsgLocked(idea.ID, store.Message{Text: "[new idea; input on the idea]\n" + text, Input: true}); err != nil {
+	if err := a.toControlMsgLocked(idea.ID, store.Message{Text: "[new idea] " + inputHeader(in, nil) + "\n" + text, Input: true}); err != nil {
 		return idea, err
 	}
 	a.events.publish(idea.ID)
@@ -348,7 +349,7 @@ func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byt
 	if _, resetting := a.Resetting(ideaID); resetting {
 		return ErrResetting
 	}
-	header := "[input on the idea"
+	var memo *store.Memo
 	if memoID != "" {
 		m, err := a.st.Memo(ideaID, memoID)
 		if err != nil {
@@ -357,25 +358,22 @@ func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byt
 		if m.Archived() {
 			return fmt.Errorf("app: input: %w", errArchived(m.ID))
 		}
-		header = fmt.Sprintf("[input on memo %s %q", m.ID, m.Title)
+		memo = &m
 	} else if _, err := a.st.Idea(ideaID); err != nil {
 		return fmt.Errorf("app: input: %w", err)
 	}
-	if target != "" {
-		header += fmt.Sprintf(", about %q", target)
-	}
-	header += "]"
 	text, err := a.addImages(ideaID, text, images)
 	if err != nil {
 		return fmt.Errorf("app: input: %w", err)
 	}
-	if _, err := a.st.AddInput(ideaID, memoID, store.Input{Target: target, Text: text}); err != nil {
+	in, err := a.st.AddInput(ideaID, memoID, store.Input{Target: target, Text: text})
+	if err != nil {
 		return fmt.Errorf("app: input: %w", err)
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.events.publish(ideaID)
-	if err := a.toControlMsgLocked(ideaID, store.Message{Text: header + "\n" + text, Input: true}); err != nil {
+	if err := a.toControlMsgLocked(ideaID, store.Message{Text: inputHeader(in, memo) + "\n" + text, Input: true}); err != nil {
 		return err
 	}
 	// The user wants an answer, so this resumes a suspended control agent.
