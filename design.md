@@ -151,7 +151,8 @@ The browser scripts are TypeScript (settings and the list of files in `web/tscon
 
 - `markdown.ts`: turns what is in an editor into Markdown.
 - `composer.ts`: the composers, see [Composers](#composers). The new-idea page loads only this one, which imports `markdown.ts`.
-- `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts`.
+- `diagram.ts`: draws the Mermaid code blocks in memos as diagrams, see [Diagrams](#diagrams).
+- `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts` and `diagram.ts`.
 - `quill.d.ts`: types for the parts of Quill in use, written by hand.
 
 How they are built and loaded:
@@ -159,7 +160,7 @@ How they are built and loaded:
 - A `go:generate` directive in the `web` package checks the types and writes a `.js` file for each script to `static/`; on a type error it writes nothing and fails.
 - The `.js` files are committed, so `go build` works without the compiler.
 - There is no bundler: the scripts are native ES modules, which the browser loads by their imports.
-- The only library is the editor [Quill](https://quilljs.com) 2.0.3. Its prebuilt `quill.js` is committed unmodified in `static/quill` and loaded by a script tag of its own before the modules. The `README.md` there has its origin, its hash and the upgrade steps.
+- There are two libraries: the editor [Quill](https://quilljs.com) 2.0.3 and [Mermaid](https://mermaid.js.org) 12.4.1 for diagrams. Their prebuilt files are committed unmodified in `static/quill` and `static/mermaid`, each with a `README.md` that has its origin, its hash and the upgrade steps. Quill is loaded by a script tag of its own before the modules; Mermaid (5.7 MB) only by `diagram.ts`, once a page has a diagram.
 
 Live updates and drag and drop use no library. Libraries for anything else, such as windowing, are not decided yet.
 
@@ -397,7 +398,7 @@ Every change an agent makes to a memo is recorded, so that the user can see what
 
 ### Content
 
-Memo content and inputs are Markdown. `web` renders them with `goldmark` (GitHub flavoured) and sanitizes the HTML with `bluemonday` (UGC policy) before marking it `template.HTML`. An idea's title is the first line of text of its first input, without the markup, or "Image" if there is only an image.
+Memo content and inputs are Markdown. `web` renders them with `goldmark` (GitHub flavoured) and sanitizes the HTML with `bluemonday` (UGC policy, plus the `language-…` class of code blocks) before marking it `template.HTML`. An idea's title is the first line of text of its first input, without the markup, or "Image" if there is only an image.
 
 ### Images
 
@@ -408,13 +409,22 @@ Images are PNG, JPEG, GIF or WebP, at most 5 MB each and 10 per message. Markdow
 - `web` refuses requests of more than 55 MB and files that the text does not refer to. The templates pass the limits on to `composer.ts`, so they are defined only in Go.
 - Only names of the form that `AddImage` makes are accepted, so a name cannot lead out of the images folder. Images are served with their type and `X-Content-Type-Options: nosniff`.
 - Agents see an image by calling `get_image`, which returns it as MCP image content. A subagent needs the reference in its prompt; the system prompts say so.
-- Subagents add images of their own (screenshots, mockups, diagrams) with `add_image`: they save a file and pass its path, and get the Markdown reference back to put into a memo. The image goes through the same checks as an upload. Only subagents have it; the control agent has no files.
+- Subagents add images of their own (screenshots, mockups) with `add_image`: they save a file and pass its path, and get the Markdown reference back to put into a memo. The image goes through the same checks as an upload. Only subagents have it; the control agent has no files.
   - **A path, not the data:** base64 in the call would be output tokens, the most expensive kind; a 70 KB PNG would cost tens of thousands of them.
   - **Which files:** the app reads the file on the agent's behalf, so it reads only what the agent's sandbox lets it write: files in the working directory or the temp dir (`os.TempDir()`, the app's; under `nthoughttree` the subagents share it). Files in a `-read-dir` are refused, even inside one of those, since the agent could otherwise have the app hand over what it may only read. A relative path is taken from the working directory.
   - **Checked on the opened file:** the app opens the file first (non-blocking, so a named pipe cannot hang it), then asks the kernel which file it got (`/proc/self/fd`, with `EvalSymlinks` as the fallback elsewhere) and checks that path. Symlinks out of the allowed directories are refused, symlinks into them work, and swapping the file during the check does not help. Only regular files of at most 5 MB are read.
   - Under `scripts/nagent` (app on the host), a subagent's `$TMPDIR` is its own (`/tmp/nagent-<uid>`), not the app's, so it saves images in the working directory.
   - Subagents should not write into the ideas directory themselves; the system prompt says so. Before this tool, they copied files into `images/` directly.
 - Images are never deleted.
+
+### Diagrams
+
+A fenced code block with the language `mermaid` in a memo's content is shown as the diagram it describes. Subagents learn of it from their system prompt. The server only keeps the language on the code block; the browser draws it:
+
+- `diagram.ts` loads Mermaid when the first such block turns up, draws one diagram at a time (Mermaid measures text in the page) and puts it in the code block's place as an `<img data-diagram>` with the SVG as a `data:` URL. As an image it is enlarged by a click like any other, where it fills the space (`data-fill`), and copied with the memo.
+- Drawn diagrams are kept by their source. Before an update compares a fetched memo with the one on the page, the code blocks in it that are drawn already are replaced too, so a memo whose text did not change compares equal and is left alone, and a changed one keeps its diagrams without drawing them again.
+- A diagram that Mermaid cannot parse stays a code block, with the error in the browser console. Mermaid runs with `securityLevel: "strict"`, and an SVG in an `<img>` runs no scripts.
+- The server lets browsers keep `static/mermaid/` for good; `diagram.ts` asks for it with its version.
 
 ### Composers
 

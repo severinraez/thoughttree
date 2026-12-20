@@ -1,6 +1,7 @@
 // The idea page: live updates, the canvas with its memos, and the session bar
 // with its transcripts.
 import { composeAll, pauseComposers } from "./composer.js";
+import { showDiagrams } from "./diagram.js";
 // Live updates: on each "change" event from the server, fetch the page again
 // and take over what changed. Elements marked data-live are replaced as a
 // whole, data-memo marks the memo cards. The composers are never touched, so
@@ -53,6 +54,8 @@ const live = (() => {
         const nextCanvas = doc.getElementById("canvas");
         if (!nextCanvas)
             return;
+        // Diagrams already drawn, so that the memos with them compare equal.
+        showDiagrams(doc);
         const focusID = document.activeElement?.id;
         copyAttributes(canvas, nextCanvas);
         for (const card of canvas.querySelectorAll("[data-memo]")) {
@@ -133,6 +136,7 @@ const live = (() => {
     }
     return { hold };
 })();
+showDiagrams(document);
 // Forms with data-confirm ask before they are submitted.
 document.addEventListener("submit", (e) => {
     const question = e.target instanceof HTMLElement ? e.target.dataset.confirm : undefined;
@@ -1049,7 +1053,7 @@ document.addEventListener("click", async (e) => {
 // (data-zoom in memo.html), until the x, a click
 // on the enlarged image or around it, or Escape closes it again. Escape
 // closes it before it shrinks a maximised memo. Images in the composer and
-// in links are left alone.
+// in links are left alone. A diagram fills the space it gets (data-fill).
 (() => {
     const close = (zoom) => {
         zoom.hidden = true;
@@ -1074,6 +1078,8 @@ document.addEventListener("click", async (e) => {
         zoom.style.top = `${head ? head.offsetTop + head.offsetHeight : 0}px`;
         img.src = e.target.currentSrc || e.target.src;
         img.alt = e.target.alt;
+        // A diagram is drawn in lines, which stay sharp however large it gets.
+        img.toggleAttribute("data-fill", e.target.hasAttribute("data-diagram"));
         zoom.hidden = false;
         zoom.focus({ preventScroll: true }); // for Escape, without a ring on the x
     });

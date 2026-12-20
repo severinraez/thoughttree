@@ -364,15 +364,21 @@ var (
 		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(refRenderer{}, 1000))),
 	)
 	// sanitizer is safe for concurrent use once set up.
-	sanitizer = func() *bluemonday.Policy {
-		p := bluemonday.UGCPolicy()
-		// The chips of memo references (memoref.go).
-		p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-ref( memo-ref-archived)?$`)).OnElements("a")
-		p.AllowAttrs("data-jump", "data-archived-ref").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("a")
-		p.AllowAttrs("title").OnElements("a") // a memo's title, which may have any character
-		return p
-	}()
+	sanitizer = newSanitizer()
 )
+
+// newSanitizer returns the policy for rendered Markdown: what users may write
+// on the web, the chips of memo references, and the language of a code block,
+// which says which code blocks diagram.ts shows as diagrams.
+func newSanitizer() *bluemonday.Policy {
+	p := bluemonday.UGCPolicy()
+	// The chips of memo references (memoref.go).
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-ref( memo-ref-archived)?$`)).OnElements("a")
+	p.AllowAttrs("data-jump", "data-archived-ref").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("a")
+	p.AllowAttrs("title").OnElements("a") // a memo's title, which may have any character
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^language-[\w+#.-]+$`)).OnElements("code")
+	return p
+}
 
 // renderMarkdown turns Markdown into sanitized HTML.
 func renderMarkdown(src string) template.HTML {

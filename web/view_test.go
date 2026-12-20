@@ -30,3 +30,17 @@ func TestConnect(t *testing.T) {
 		})
 	}
 }
+
+// The language of a code block stays, so that diagram.ts finds diagrams, if
+// it is one.
+func TestRenderMarkdownCodeLanguage(t *testing.T) {
+	for _, tt := range []struct{ markdown, html string }{
+		{"```mermaid\nflowchart LR\n```", "<pre><code class=\"language-mermaid\">flowchart LR\n</code></pre>\n"},
+		{"```c++\nx\n```", "<pre><code class=\"language-c++\">x\n</code></pre>\n"},
+		{"```x\"y\nz\n```", "<pre><code>z\n</code></pre>\n"},
+	} {
+		if got := string(renderMarkdown(tt.markdown)); got != tt.html {
+			t.Errorf("renderMarkdown(%q) = %q, want %q", tt.markdown, got, tt.html)
+		}
+	}
+}
