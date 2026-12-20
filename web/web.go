@@ -15,6 +15,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -110,6 +111,7 @@ func WithLabel(label string) Option {
 //	GET  /ideas/{id}                       an idea's memos and agents
 //	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text", and images)
 //	GET  /ideas/{id}/images/{name}         an image of the idea
+//	GET  /ideas/{id}/memos/{memo}/markdown a memo's title and content as Markdown, to copy
 //	POST /ideas/{id}/memos/{memo}/position move a memo (form fields "x", "y": pixels on the canvas)
 //	POST /ideas/{id}/memos/{memo}/size     resize a memo (form fields "w", "h": pixels on the canvas)
 //	POST /ideas/{id}/memos/{memo}/seen     mark a memo as seen (form field "version")
@@ -152,6 +154,7 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /ideas/{id}", s.idea)
 	mux.HandleFunc("POST /ideas/{id}/inputs", s.input)
 	mux.HandleFunc("GET /ideas/{id}/images/{name}", s.image)
+	mux.HandleFunc("GET /ideas/{id}/memos/{memo}/markdown", s.markdown)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/position", s.move)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/size", s.resize)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/seen", s.see)
@@ -336,6 +339,26 @@ func (s *server) archive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// markdown serves a memo as Markdown for the copy menu in memo.html: its title
+// as a heading, then its content as stored, with images referred to by their
+// paths.
+func (s *server) markdown(w http.ResponseWriter, r *http.Request) {
+	memos, err := s.b.Memos(r.PathValue("id"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	i := slices.IndexFunc(memos, func(m store.Memo) bool { return m.ID == r.PathValue("memo") })
+	if i < 0 {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	m := memos[i]
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store") // memos change
+	fmt.Fprintf(w, "# %s\n\n%s\n", m.Title, strings.TrimSpace(m.Content))
 }
 
 // unarchive restores an archived memo. Like move, it answers without a page:

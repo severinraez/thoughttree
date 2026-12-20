@@ -19,6 +19,16 @@ function imageRef(src: string): string {
   return own ? url.pathname : "";
 }
 
+// foreignImage reports whether src is an image that an editor takes in by
+// uploading it again: one in a data: URL, or one of another idea of this app,
+// as pasted from a memo's copy menu (see live.ts).
+function foreignImage(src: string): boolean {
+  if (/^data:image\//i.test(src)) return true;
+  if (imageRef(src) || !URL.canParse(src, location.href)) return false;
+  const url = new URL(src, location.href);
+  return url.origin === location.origin && /^\/ideas\/[^/]+\/images\/[^/]+$/.test(url.pathname);
+}
+
 Quill.register(
   class extends Quill.import("formats/image") {
     static create(src: string): HTMLImageElement {
@@ -27,7 +37,7 @@ Quill.register(
       return img;
     }
     static sanitize(src: string): string {
-      return imageRef(src) || "//:0";
+      return imageRef(src) || (foreignImage(src) ? src : "//:0");
     }
   },
   true,
@@ -124,7 +134,7 @@ function compose(form: HTMLFormElement): void {
       keyboard: { bindings },
       clipboard: {
         matchers: [
-          ["img", keepOwnImage],
+          ["img", keepImage],
           ["script, noscript, template, title", () => new Delta()],
         ],
       },
@@ -203,12 +213,74 @@ function compose(form: HTMLFormElement): void {
     notice.hidden = text === "";
   }
 
-  // keepOwnImage leaves images from elsewhere out of pasted HTML: agents could
-  // not see them.
-  function keepOwnImage(img: HTMLImageElement, delta: QuillDelta): QuillDelta {
-    if (imageRef(img.getAttribute("src") ?? "")) return delta;
+  // keepImage leaves images from elsewhere out of pasted HTML: agents could
+  // not see them. Images of this app and those in data: URLs stay; adopt
+  // uploads the latter again.
+  function keepImage(img: HTMLImageElement, delta: QuillDelta): QuillDelta {
+    const src = img.getAttribute("src") ?? "";
+    if (imageRef(src) || foreignImage(src)) return delta;
     say("Images in pasted text are left out. Copy an image by itself to add it.");
     return new Delta();
+  }
+
+  // adopt makes the images that foreignImage reports into new images of the
+  // message, as if they were added as files, and puts them in their place.
+  // Until then the editor shows them from where they are. Each is fetched once,
+  // also when undo brings it back.
+  const adopted = new Map<string, Promise<string | null>>(); // blob: URL by src; null if it failed
+  function adopt(): void {
+    const found = new Set<string>();
+    for (const op of quill.getContents().ops) {
+      const src = typeof op.insert === "object" ? op.insert.image : undefined;
+      if (typeof src === "string" && foreignImage(src)) found.add(src);
+    }
+    for (const src of found) {
+      let done = adopted.get(src);
+      if (!done) {
+        done = take(src);
+        adopted.set(src, done);
+      }
+      const replaced = done.then((url) => replaceImage(src, url));
+      adding = adding.then(() => replaced);
+    }
+  }
+  quill.on("text-change", (_change, _old, source) => {
+    if (source === "user") adopt();
+  });
+
+  async function take(src: string): Promise<string | null> {
+    try {
+      const res = await fetch(src).catch(() => {
+        throw new Error("A pasted image was not added: it could not be fetched.");
+      });
+      if (!res.ok) throw new Error(`A pasted image was not added: ${res.status} ${res.statusText}.`);
+      const blob = await res.blob();
+      const image = await prepare(new File([blob], "A pasted image", { type: blob.type }), limits);
+      const url = URL.createObjectURL(image);
+      newImages.set(url, image);
+      return url;
+    } catch (err) {
+      say((err as Error).message);
+      return null;
+    }
+  }
+
+  // replaceImage puts url in the place of each image src, or removes them for
+  // null. It goes around the undo history: the images have the same length,
+  // so the history still fits, and adopt replaces any that undo brings back.
+  function replaceImage(src: string, url: string | null): void {
+    const change = new Delta();
+    let found = false;
+    for (const op of quill.getContents().ops) {
+      if (typeof op.insert === "object" && op.insert.image === src) {
+        found = true;
+        change.delete(1);
+        if (url) change.insert({ image: url }, op.attributes);
+      } else {
+        change.retain(typeof op.insert === "string" ? op.insert.length : 1);
+      }
+    }
+    if (found) quill.updateContents(change, "silent");
   }
 
   // Images are added one after the other. Sending waits for them.

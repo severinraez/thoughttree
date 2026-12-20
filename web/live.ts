@@ -1780,3 +1780,147 @@ document.addEventListener("click", async (e) => {
   observe();
   schedule();
 })();
+
+// Copying a memo's ID, a link to it, or its content, with the menu in its
+// header (data-copy-menu in memo.html). Content goes to the clipboard twice:
+// as Markdown for apps that take plain text, and as HTML for those that take
+// formatted text. With "images" the HTML has the images in it as data: URLs,
+// so that they go along to apps that cannot reach this app; otherwise it
+// refers to them by their URLs. The composers take in both (see composer.ts).
+// Updates wait while a menu is open, as they would close it.
+(() => {
+  let release: (() => void) | undefined;
+  const menuOf = (el: Element) => el.querySelector<HTMLElement>("[role=menu]")!;
+  const toggleOf = (el: Element) => el.querySelector<HTMLElement>("[data-copy-toggle]")!;
+  const current = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-copy-menu]")].find((m) => !menuOf(m).hidden);
+
+  // show opens a menu, or with null closes the open one.
+  function show(wrap: HTMLElement | null, focus = false): void {
+    const open = current();
+    if (open && open !== wrap) {
+      menuOf(open).hidden = true;
+      toggleOf(open).setAttribute("aria-expanded", "false");
+      release?.();
+      release = undefined;
+    }
+    if (!wrap || wrap === open) return;
+    menuOf(wrap).hidden = false;
+    toggleOf(wrap).setAttribute("aria-expanded", "true");
+    release = live?.hold();
+    if (focus) wrap.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!(e.target instanceof Element)) return;
+    const toggle = e.target.closest("[data-copy-toggle]");
+    if (toggle) {
+      const wrap = toggle.closest<HTMLElement>("[data-copy-menu]")!;
+      // detail 0: by the keyboard, which then goes on into the menu.
+      show(wrap === current() ? null : wrap, e.detail === 0);
+      return;
+    }
+    const item = e.target.closest<HTMLElement>("[data-copy]");
+    if (item) void copy(item);
+    else if (!e.target.closest("[data-copy-menu] [role=menu]")) show(null);
+  });
+
+  // Escape closes the menu, before it would shrink a maximised memo; the arrow
+  // keys go from item to item.
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      const wrap = current();
+      if (!wrap || e.isComposing) return;
+      if (e.key === "Escape") {
+        const inside = wrap.contains(document.activeElement);
+        show(null);
+        if (inside) toggleOf(wrap).focus();
+        e.stopPropagation();
+        return;
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const items = [...wrap.querySelectorAll<HTMLElement>("[role=menuitem]")];
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      const down = e.key === "ArrowDown";
+      const next = at < 0 ? (down ? 0 : items.length - 1) : (at + (down ? 1 : -1) + items.length) % items.length;
+      items[next]?.focus();
+      e.preventDefault();
+    },
+    { capture: true },
+  );
+  document.addEventListener("focusout", (e) => {
+    const wrap = current();
+    if (wrap && e.relatedTarget instanceof Node && !wrap.contains(e.relatedTarget)) show(null);
+  });
+
+  async function copy(item: HTMLElement): Promise<void> {
+    const wrap = item.closest<HTMLElement>("[data-copy-menu]")!;
+    const memo = item.closest<HTMLElement>("[data-memo]")!;
+    const label = item.querySelector<HTMLElement>("[data-copy-label]")!;
+    const text = label.textContent;
+    try {
+      switch (item.dataset.copy) {
+        case "id":
+          await navigator.clipboard.writeText(memo.id);
+          break;
+        case "link":
+          await navigator.clipboard.writeText(new URL("#" + memo.id, location.href).href);
+          break;
+        default:
+          label.textContent = "Copying…";
+          await copyContent(memo, wrap.dataset.markdown!, item.dataset.copy === "images");
+      }
+      label.textContent = "Copied ✓";
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      if (current() === wrap) {
+        show(null);
+        if (wrap.contains(document.activeElement)) toggleOf(wrap).focus();
+      }
+    } catch (err) {
+      console.error(err);
+      label.textContent = "Could not copy";
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    } finally {
+      label.textContent = text;
+    }
+  }
+
+  // copyContent puts the memo's title and content on the clipboard. Both
+  // formats are given as promises, which keeps the clipboard writable while
+  // they are fetched: browsers allow writing only right after a click.
+  async function copyContent(memo: HTMLElement, markdownURL: string, embed: boolean): Promise<void> {
+    const plain = fetch(markdownURL).then(async (res) => {
+      if (!res.ok) throw new Error(`Markdown: ${res.status} ${res.statusText}`);
+      return new Blob([await res.text()], { type: "text/plain" });
+    });
+    const html = (async () => {
+      const doc = document.createElement("div");
+      const title = document.createElement("h1");
+      title.textContent = memo.querySelector("h2")?.textContent ?? "";
+      const content = memo.querySelector<HTMLElement>("[data-content]")!.cloneNode(true) as HTMLElement;
+      doc.append(title, ...content.childNodes);
+      // Full URLs, which hold wherever the text is pasted.
+      for (const a of doc.querySelectorAll<HTMLAnchorElement>("a[href]")) a.setAttribute("href", a.href);
+      for (const img of doc.querySelectorAll<HTMLImageElement>("img[src]")) {
+        img.setAttribute("src", embed ? await dataURL(img.src) : img.src);
+        img.removeAttribute("srcset");
+      }
+      return new Blob([`<meta charset="utf-8">${doc.innerHTML}`], { type: "text/html" });
+    })();
+    await navigator.clipboard.write([new ClipboardItem({ "text/plain": plain, "text/html": html })]);
+  }
+
+  // dataURL returns the image at url as a data: URL.
+  async function dataURL(url: string): Promise<string> {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url}: ${res.status} ${res.statusText}`);
+    const blob = await res.blob();
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  }
+})();

@@ -22,7 +22,7 @@ declare class Quill {
   getFormat(index: number): Record<string, unknown>;
   getSelection(focus: true): QuillRange;
   getSelection(): QuillRange | null;
-  on(event: "text-change", handler: (change: QuillDelta) => void): void;
+  on(event: "text-change", handler: (change: QuillDelta, old: QuillDelta, source: QuillSource) => void): void;
   off(event: "text-change", handler: (change: QuillDelta) => void): void;
   setContents(delta: QuillDelta): void;
   scrollRectIntoView(text: QuillRect): void; // the place is in the window

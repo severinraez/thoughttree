@@ -622,6 +622,26 @@ func TestArchive(t *testing.T) {
 	}
 }
 
+func TestMarkdown(t *testing.T) {
+	h := Handler(houseBackend())
+	w := get(t, h, "/ideas/i1/memos/m1/markdown")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d, want 200", w.Code)
+	}
+	want := "# What does a house need?\n\n- Door\n- Window\n- Balcony\n\n<script>alert(1)</script>\n"
+	if got := w.Body.String(); got != want {
+		t.Errorf("body %q, want %q", got, want)
+	}
+	if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/markdown") {
+		t.Errorf("Content-Type %q, want text/markdown", ct)
+	}
+	for _, path := range []string{"/ideas/i1/memos/nope/markdown", "/ideas/nope/memos/m1/markdown"} {
+		if w := get(t, h, path); w.Code != http.StatusNotFound {
+			t.Errorf("%s: status %d, want 404", path, w.Code)
+		}
+	}
+}
+
 func TestUnarchive(t *testing.T) {
 	b := houseBackend()
 	h := Handler(b)
