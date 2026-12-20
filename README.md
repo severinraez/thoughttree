@@ -44,7 +44,7 @@ When you start the app yourself, pass the directories as `-read-dir` (repeatable
    claude plugin install gopls-lsp@claude-plugins-official
    ```
 
-3. Download the pinned build tools to `.tools/`. The sandbox blocks these downloads. `.tools/` is not in git, so **repeat this in every new worktree**:
+3. Download the pinned build tools to `.tools/`. The sandbox blocks these downloads. `.tools/` is not in git; worktrees use the main checkout's, so this is needed once, and again only when a pinned version changes:
 
    ```sh
    scripts/tailwindcss --help

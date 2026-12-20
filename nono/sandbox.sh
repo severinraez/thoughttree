@@ -17,7 +17,14 @@ args=(
 common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)
 case "$common" in
 "$repo"/*) ;;
-*) args+=(--allow "$common") ;;
+*)
+	args+=(--allow "$common")
+	# Worktrees share the main checkout's build tools (scripts/tailwindcss,
+	# scripts/tsc). Created here because nono can only grant paths that exist.
+	tools="$(dirname "$common")/.tools"
+	mkdir -p "$tools"
+	args+=(--allow "$tools")
+	;;
 esac
 
 # Port pool for the webserver: nono can only open fixed ports, so the server

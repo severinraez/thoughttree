@@ -129,7 +129,7 @@ The app renders the UI on the server with `html/template`. Templates and static 
 
 ### Styling
 
-Styles use Tailwind CSS, built with the standalone `tailwindcss` CLI (a single binary, no npm), version v4.3.5 from the GitHub releases, checked against the release's `sha256sums.txt`. `scripts/tailwindcss` downloads it to `.tools/` (not in git) on its first run and runs it from there:
+Styles use Tailwind CSS, built with the standalone `tailwindcss` CLI (a single binary, no npm), version v4.3.5 from the GitHub releases, checked against the release's `sha256sums.txt`. `scripts/tailwindcss` downloads it to `.tools/` (not in git; worktrees use the main checkout's) on its first run and runs it from there:
 
 - A `go:generate` directive in the `web` package builds the stylesheet. The CLI scans the templates and writes only the classes they use:
 
@@ -147,7 +147,7 @@ Styles use Tailwind CSS, built with the standalone `tailwindcss` CLI (a single b
 
 ### Script
 
-The browser scripts are TypeScript (settings and the list of files in `web/tsconfig.json`), compiled by the native `tsc` from TypeScript 7.0.2, with no npm or Node. `scripts/tsc` downloads the compiler from the npm registry to `.tools/` on its first run and checks it against a SHA-512 pinned in the script.
+The browser scripts are TypeScript (settings and the list of files in `web/tsconfig.json`), compiled by the native `tsc` from TypeScript 7.0.2, with no npm or Node. `scripts/tsc` downloads the compiler from the npm registry to `.tools/` (shared by worktrees, like Tailwind's) on its first run and checks it against a SHA-512 pinned in the script.
 
 - `markdown.ts`: turns what is in an editor into Markdown.
 - `composer.ts`: the composers, see [Composers](#composers). The new-idea page loads only this one, which imports `markdown.ts`.

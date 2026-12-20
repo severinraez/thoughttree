@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run the standalone Tailwind CLI, at the version this repository pins.
 # Arguments are passed through to it. The first run downloads the binary to
-# .tools/ (not in git) and checks it against the release's checksums.
+# .tools/ (not in git) and checks it against the release's checksums. Worktrees
+# use the main checkout's .tools/.
 #
 # The nclaude sandbox cannot reach github.com, so do the first run outside it;
 # after that the script works in the sandbox too.
@@ -21,12 +22,18 @@ Darwin-arm64) asset=tailwindcss-macos-arm64 ;;
 esac
 
 repo=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
-bin="$repo/.tools/tailwindcss-$version"
+# Worktrees share the main checkout's .tools/, so a tool is downloaded once.
+if common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+	tools="$(dirname "$common")/.tools"
+else
+	tools="$repo/.tools"
+fi
+bin="$tools/tailwindcss-$version"
 
 if [ ! -x "$bin" ]; then
 	url="https://github.com/tailwindlabs/tailwindcss/releases/download/$version"
-	mkdir -p "$repo/.tools"
-	tmp=$(mktemp -d "$repo/.tools/download-XXXXXX")
+	mkdir -p "$tools"
+	tmp=$(mktemp -d "$tools/download-XXXXXX")
 	trap 'rm -rf "$tmp"' EXIT
 	echo "tailwindcss: downloading $version" >&2
 	if ! curl -fsSL -o "$tmp/$asset" "$url/$asset" ||
