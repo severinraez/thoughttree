@@ -3,7 +3,7 @@
      cards around their forms, and takes over the attributes of the canvas. */}}
 {{define "idea"}}{{template "head" .Idea.Title}}
 <div class="flex h-full flex-col" data-events="/ideas/{{.Idea.ID}}/events">
-  {{template "header" (nav .Ideas .Idea.ID)}}
+  {{template "header" (navUpdates .Ideas .Idea.ID .Updates)}}
   {{template "suspended" .Suspended}}
 
   {{/* The canvas, and the sidebar of updates to its right, or over it in a
@@ -39,10 +39,6 @@
     </div>
   </main>
   <div id="canvas-tools" data-live class="absolute right-5 bottom-5 z-20 flex items-center gap-2">
-    <button type="button" data-updates-toggle aria-controls="updates" title="Latest updates by the agents"
-            class="relative cursor-pointer rounded-md border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-600 shadow-sm hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:text-emerald-800">
-      Updates{{with .Updates.Unread}}<span title="{{.}} not seen yet" class="absolute -top-1 -right-1 size-2.5 rounded-full bg-violet-500 ring-2 ring-white"></span>{{end}}
-    </button>
     {{if .Memos}}
       {{/* live.ts handles these and fills in the level. */}}
       <div role="group" aria-label="Zoom" class="flex items-center rounded-md border border-stone-200 bg-white text-sm text-stone-600 shadow-sm">

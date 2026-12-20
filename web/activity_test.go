@@ -141,6 +141,7 @@ func TestPageShowsUpdates(t *testing.T) {
 		`data-open-session="session-a3"`,
 		"waiting for you",
 		"questions",
+		`id="updates-toggle" data-live`,
 		`title="1 not seen yet"`,
 	} {
 		if !strings.Contains(body, want) {

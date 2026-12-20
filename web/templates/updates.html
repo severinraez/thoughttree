@@ -17,6 +17,18 @@
 </aside>
 {{end}}
 
+{{/* updates-toggle: the button in the header that shows or hides the
+     sidebar, with a dot while memos on the canvas are unread. It is live for
+     the dot; live.ts marks it pressed again after updates. Data: updatesView. */}}
+{{define "updates-toggle"}}
+<div id="updates-toggle" data-live class="ml-auto shrink-0">
+  <button type="button" data-updates-toggle aria-controls="updates" title="Latest updates by the agents"
+          class="relative cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
+    Updates{{with .Unread}}<span title="{{.}} not seen yet" class="absolute -top-1 -right-1 size-2.5 rounded-full bg-violet-500 ring-2 ring-white"></span>{{end}}
+  </button>
+</div>
+{{end}}
+
 {{/* update-row: what an agent did to a memo, with a button to show the memo
      and one to show the agent's transcript. Data: updateView. */}}
 {{define "update-row"}}

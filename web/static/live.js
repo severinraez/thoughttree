@@ -1096,7 +1096,7 @@ document.addEventListener("click", async (e) => {
         flashing = window.setTimeout(() => memo.removeAttribute("data-flash"), 1600);
     });
 })();
-// The updates sidebar, shown or hidden with the Updates button on the canvas
+// The updates sidebar, shown or hidden with the Updates button in the header
 // or the button in the sidebar. The choice is kept in the browser, for each
 // idea. The button is replaced when the page updates, so it is marked again
 // then.
@@ -1114,7 +1114,7 @@ document.addEventListener("click", async (e) => {
     }
     function show() {
         sidebar.hidden = !open;
-        for (const button of document.querySelectorAll("#canvas-tools [data-updates-toggle]")) {
+        for (const button of document.querySelectorAll("#updates-toggle [data-updates-toggle]")) {
             button.setAttribute("aria-pressed", String(open));
         }
     }
