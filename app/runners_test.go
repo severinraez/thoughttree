@@ -516,3 +516,27 @@ func TestRunnerWithoutExecutor(t *testing.T) {
 	ctl.answer("ok")
 	waitStatus(t, a, idea.ID, id, store.StatusFailed)
 }
+
+// A new idea starts with the runners new_idea in runners.json names.
+func TestStartIdeaTakesNewIdeaRunners(t *testing.T) {
+	cfg, err := runners.Parse([]byte(`{
+  "runners": {"devvm": {"type": "ssh", "start": ["/bin/true"], "connect": ["ssh", "vm"]}},
+  "new_idea": {"allowed": ["host", "devvm"], "default": "devvm"}
+}`), "/home/u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, f := newApp(t, Options{Runners: cfg, Executors: map[string]RunnerExecutor{"devvm": &fakeExecutor{}}})
+	idea, err := a.StartIdea("idea", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(idea.Runners.Allowed, []string{"host", "devvm"}) || idea.Runners.Default != "devvm" || len(idea.SettingsChanged) != 0 {
+		t.Errorf("new idea: runners %+v, settings changed %v", idea.Runners, idea.SettingsChanged)
+	}
+	ctl := f.next(t)
+	if !strings.Contains(ctl.prompt, "otherwise `devvm` is used") {
+		t.Errorf("first control prompt:\n%s", ctl.prompt)
+	}
+	ctl.answer("ok")
+}

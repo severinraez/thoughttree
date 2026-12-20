@@ -370,6 +370,13 @@ func (a *App) StartIdea(text string, images map[string][]byte) (store.Idea, erro
 	if err != nil {
 		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
 	}
+	if ni := a.runnersCfg().NewIdea; a.multiRunner() && !slices.Equal(ni.Allowed, []string{store.HostRunner}) {
+		// The control agent gets them with its first prompt; no note.
+		r := store.IdeaRunners{Allowed: slices.Clone(ni.Allowed), Default: ni.Default}
+		if _, err := a.st.SetIdeaRunners(idea.ID, r); err != nil {
+			return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
+		}
+	}
 	if text, err = a.addImages(idea.ID, text, images); err != nil {
 		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
 	}
