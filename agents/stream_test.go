@@ -124,8 +124,8 @@ func TestCalls(t *testing.T) {
 		at := func(line int) time.Time { return start.Add(time.Duration(line) * time.Second) }
 		got, p := parseCalls(callLines)
 		want := []Call{
-			{at(1), at(4), Usage{InputTokens: 2, OutputTokens: 79, CacheCreationInputTokens: 4487, CacheReadInputTokens: 4214, context: 8703}},
-			{at(6), at(8), Usage{InputTokens: 2, OutputTokens: 53, CacheCreationInputTokens: 91, CacheReadInputTokens: 8701, context: 8794}},
+			{Start: at(1), End: at(4), Usage: Usage{InputTokens: 2, OutputTokens: 79, CacheCreationInputTokens: 4487, CacheReadInputTokens: 4214, context: 8703}},
+			{Start: at(6), End: at(8), Usage: Usage{InputTokens: 2, OutputTokens: 53, CacheCreationInputTokens: 91, CacheReadInputTokens: 8701, context: 8794}},
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("calls:\n%+v\nwant:\n%+v", got, want)

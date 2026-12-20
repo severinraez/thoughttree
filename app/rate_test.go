@@ -76,3 +76,27 @@ func TestCalls(t *testing.T) {
 		}
 	})
 }
+
+// The calls tell the control agent's from those of subagents.
+func TestCallsOfControlAgent(t *testing.T) {
+	a, f := newApp(t, Options{})
+	defer a.Close()
+	idea, err := a.StartIdea("hello", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	if _, err := a.SpawnAgent(ctl.caller(t, a), Spawn{Task: "t", Note: "work"}); err != nil {
+		t.Fatal(err)
+	}
+	ctl.cfg.OnEvent(agents.Event{Kind: agents.EventCall, Call: &agents.Call{End: time.Now(), Usage: agents.Usage{OutputTokens: 1}}})
+	ctl.answer("Spawned.")
+	sub := f.next(t)
+	sub.cfg.OnEvent(agents.Event{Kind: agents.EventCall, Call: &agents.Call{End: time.Now(), Usage: agents.Usage{OutputTokens: 2}}})
+	sub.answer("done")
+
+	got := a.Calls(idea.ID)
+	if len(got) != 2 || got[0].Usage.OutputTokens != 1 || !got[0].Control || got[1].Usage.OutputTokens != 2 || got[1].Control {
+		t.Errorf("calls = %+v; want the first one by the control agent", got)
+	}
+}
