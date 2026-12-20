@@ -17,7 +17,7 @@
       {{if .Memos}}
         <svg class="canvas-links" width="{{.Width}}" height="{{.Height}}">
           {{range .Links}}
-            <path data-from="{{.From}}" data-to="{{.To}}" d="M {{.X1}} {{.Y1}} C {{.C1}} {{.Y1}}, {{.C2}} {{.Y2}}, {{.X2}} {{.Y2}}"
+            <path data-from="{{.From}}" data-to="{{.To}}" d="{{.D}}"
                   class="fill-none stroke-stone-400" stroke-width="1.5" stroke-dasharray="4 4"/>
           {{end}}
         </svg>
