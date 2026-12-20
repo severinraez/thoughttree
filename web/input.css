@@ -125,13 +125,12 @@
   left: 50%;
   top: 100%;
 }
-.canvas:not([data-linking]) .memo-pos:hover > [data-connector],
-[data-linking] .memo-pos:not([data-link-refused]) > [data-connector],
-[data-linking] .memo-pos[data-link-source] > [data-connector] {
+/* A maximised memo shows none: it is excluded here rather than hidden by a
+   later rule, which would lose to these more specific selectors. */
+.canvas:not([data-linking]) .memo-pos:not([data-maximised]):hover > [data-connector],
+[data-linking] .memo-pos:not([data-link-refused], [data-maximised]) > [data-connector],
+[data-linking] .memo-pos[data-link-source]:not([data-maximised]) > [data-connector] {
   display: block;
-}
-.memo-pos[data-maximised] > [data-connector] {
-  display: none;
 }
 [data-connector]:hover,
 [data-connector][data-hot] {
