@@ -743,7 +743,7 @@ document.addEventListener("click", async (e) => {
     const style = getComputedStyle(content);
     const gap = px(style, "--col-gap");
     const width = body.clientWidth - 2 * px(style, "--col-pad");
-    const room = Math.min(most, Math.max(1, Math.floor((width + gap) / (px(style, "--col-min") + gap))));
+    const room = Math.min(most, Math.max(1, Math.floor((width + gap) / (px(style, "--col-w") + gap))));
     memo.toggleAttribute("data-cols-room", room > 1);
     if (room < 2 || memo.hasAttribute("data-columns-off")) return;
 

@@ -114,14 +114,9 @@
    flows into, as few as it needs to be seen without scrolling, as many as fit
    side by side, and data-cols-room where two would fit. It reads the sizes
    below, which must be lengths for that. The user can turn columns off for a
-   memo (data-columns-off). The columns are no wider than a line of text should
-   be, and centred, like a single one. */
-@property --col-min {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-@property --col-max {
+   memo (data-columns-off). Each column is as wide as a single one would be,
+   and they are centred like it. */
+@property --col-w {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
@@ -137,12 +132,12 @@
   initial-value: 0px;
 }
 .memo-content {
-  --col-min: 18rem;
-  --col-max: 65ch; /* the measure of prose */
+  --col-w: 65ch; /* as wide as a single column: the measure of prose */
   --col-gap: 2rem;
   --col-pad: 1rem; /* px-4 */
 }
 .memo-pos[data-maximised] .memo-content {
+  --col-w: var(--text-w);
   --col-pad: 1.5rem;
 }
 .memo-pos[data-cols]:not([data-columns-off]) .memo-content {
@@ -159,7 +154,7 @@
   column-count: var(--cols);
   column-gap: var(--col-gap);
   column-rule: 1px solid var(--color-stone-100);
-  max-width: calc(var(--cols) * var(--col-max) + (var(--cols) - 1) * var(--col-gap) + 2 * var(--col-pad));
+  max-width: calc(var(--cols) * var(--col-w) + (var(--cols) - 1) * var(--col-gap) + 2 * var(--col-pad));
   padding-inline: var(--col-pad);
 
   /* Nothing may be wider than its column. Code wraps instead. */
@@ -198,7 +193,7 @@
 }
 .memo-pos[data-cols-flow]:not([data-columns-off]) .memo-content {
   height: 100%;
-  max-width: none;
+  margin-inline: 0; /* the columns that do not fit follow on the right */
   column-fill: auto;
 
   :where(table) {
