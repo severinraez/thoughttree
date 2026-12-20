@@ -25,6 +25,7 @@ import (
 	"github.com/severinraez/thoughttree/app"
 	"github.com/severinraez/thoughttree/mcpserver"
 	"github.com/severinraez/thoughttree/remote"
+	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
 	"github.com/severinraez/thoughttree/web"
 )
@@ -82,6 +83,7 @@ func run() error {
 		readDirs = append(readDirs, d)
 		return nil
 	})
+	runnersFile := flag.String("runners", "", "the runners file, which defines where subagents can run besides this machine; empty means ~/.config/thoughttree/runners.json. A missing file means only this machine")
 	force := flag.Bool("force", false, "with -migrate-to: let a migration down lose data it cannot convert")
 	flag.Parse()
 
@@ -125,6 +127,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	runnerCfg, executors, err := loadRunners(*runnersFile)
+	if err != nil {
+		return err
+	}
 	// Before the app touches the ideas: if the address is taken, another
 	// instance may be working on them.
 	ln, err := net.Listen("tcp", *addr)
@@ -150,6 +156,8 @@ func run() error {
 		ReadLimits: func(ctx context.Context) (agents.Limits, error) {
 			return agents.ReadLimits(ctx, agents.Config{Dir: workDir})
 		},
+		Runners:   runnerCfg,
+		Executors: executors,
 	})
 	if err != nil {
 		return err
@@ -188,6 +196,42 @@ func run() error {
 		srv.Close()
 	}
 	return nil
+}
+
+// loadRunners reads the runners file at path, or at the default path if path
+// is empty, logs what it defines and the warnings about it, and returns the
+// executors of the runners other than host.
+func loadRunners(path string) (*runners.Config, map[string]app.RunnerExecutor, error) {
+	if path == "" {
+		var err error
+		if path, err = runners.DefaultPath(); err != nil {
+			return nil, nil, err
+		}
+	}
+	cfg, err := runners.Load(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		for _, w := range cfg.Warnings(runners.MeltShares, home) {
+			log.Printf("warning: %s", w)
+		}
+	}
+	executors := map[string]app.RunnerExecutor{}
+	var names []string
+	for _, r := range cfg.Runners() {
+		names = append(names, r.Name)
+		if r.Type != runners.TypeSSH {
+			continue
+		}
+		// The runner lifecycle (starting, connecting, restarting) comes
+		// with W4b. Until then agents on ssh runners fail with a clear
+		// error.
+	}
+	if len(names) > 1 {
+		log.Printf("runners from %s: %s", path, strings.Join(names, ", "))
+	}
+	return cfg, executors, nil
 }
 
 // migrate migrates the ideas directory to schema version to. Like the app,

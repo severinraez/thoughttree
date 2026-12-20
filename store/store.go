@@ -439,6 +439,31 @@ func (s *Store) SetIdeaInstructions(ideaID, instructions string) (bool, error) {
 	})
 }
 
+// NoteSettingChange notes that the user changed one of the idea's settings
+// (SettingRunners or SettingInstructions), so that the control agent can be
+// told with TakeSettingChanges. Noting a setting twice keeps it once.
+func (s *Store) NoteSettingChange(ideaID, setting string) error {
+	_, err := s.changeIdea(ideaID, func(idea *Idea) bool {
+		if slices.Contains(idea.SettingsChanged, setting) {
+			return false
+		}
+		idea.SettingsChanged = append(idea.SettingsChanged, setting)
+		return true
+	})
+	return err
+}
+
+// TakeSettingChanges returns the settings noted by NoteSettingChange and
+// forgets them.
+func (s *Store) TakeSettingChanges(ideaID string) ([]string, error) {
+	var changed []string
+	_, err := s.changeIdea(ideaID, func(idea *Idea) bool {
+		changed, idea.SettingsChanged = idea.SettingsChanged, nil
+		return len(changed) > 0
+	})
+	return changed, err
+}
+
 // changeIdea applies change to the stored idea and writes it back if change
 // reports that it changed anything. It reports what change did.
 func (s *Store) changeIdea(ideaID string, change func(*Idea) bool) (bool, error) {

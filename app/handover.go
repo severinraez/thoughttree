@@ -165,7 +165,7 @@ func (a *App) handoverMemoLocked(ag *agent) (store.Memo, error) {
 		title = task.Title
 		links = []string{task.ID}
 	}
-	m, err := a.createMemo(rec.IdeaID, store.Memo{Title: title, Kind: store.KindHandover, Content: handoverTemplate(rec.ID)}, links)
+	m, err := a.createMemo(rec.IdeaID, store.Memo{Title: title, Kind: store.KindHandover, Content: handoverTemplate(rec.ID), Runner: rec.Runner}, links)
 	if err != nil {
 		return store.Memo{}, err
 	}

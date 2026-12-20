@@ -245,6 +245,7 @@ Decisions made for the first version. Where they differ from the sections above,
 - `-read-dir <dir>` (repeatable): a directory subagents may read but not write. Passed to them as `--add-dir`, named in their system prompt, and given to the launcher as `NONO_READ_DIRS` (colon-separated). The sandbox enforces read-only.
 - `-max-subagents` (default 4), `-rotate-at` (default 250000).
 - `-warm-handover-after` (default 55m; 0 turns it off), `-warm-handover-min` (default 50000 tokens of context).
+- `-runners <file>` (default `~/.config/thoughttree/runners.json`): the runners subagents can run on besides this machine (see Runners). A missing file means only `host`; warnings about start/stop/connect paths inside a VM share are logged at start.
 - `-migrate-to N`: migrate the ideas directory to schema version N and exit without starting the app (see Schema migrations). It still takes `-addr` first. `-force` lets a migration down lose data; it is only valid with `-migrate-to`.
 
 ### Storage layout
@@ -294,6 +295,8 @@ func (s *Store) UnarchiveMemo(ideaID, memoID string) (bool, error)    // clears 
 func (s *Store) SetArchiveToldAt(ideaID string, t time.Time) error    // up to which archive time the control agent has been told
 func (s *Store) SetIdeaRunners(ideaID string, r IdeaRunners) (bool, error) // allowed runners and default, stored unchecked; false if unchanged
 func (s *Store) SetIdeaInstructions(ideaID, instructions string) (bool, error) // the user's Markdown for the control agent; false if unchanged
+func (s *Store) NoteSettingChange(ideaID, setting string) error       // SettingRunners or SettingInstructions, to tell the control agent
+func (s *Store) TakeSettingChanges(ideaID string) ([]string, error)   // returns and forgets the noted setting changes
 func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) // memoID "" adds to the idea; sets ID, Time
 func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error)     // case-insensitive substring of title or content
 func (s *Store) AddImage(ideaID string, data []byte) (name string, err error) // ErrImageType or ErrImageSize if refused
@@ -513,6 +516,18 @@ The code is in `app/suspend.go`.
 - `claude` runs in its own process group, so Ctrl-C in the terminal reaches only the app. On Linux the kernel interrupts `claude` if the app dies (`agents/isolate_linux.go`); otherwise it would finish its turn while the restarted app resumes the same session.
 - `main` takes the port before it opens the ideas, so a second start by mistake does not suspend the agents of the running app.
 
+### Runners
+
+The code is in `app/runners.go`; the design is in the idea's memos (runner spec e114f87f, plan 3107c4d4).
+
+- `app.Options.Runners` is the parsed `runners.json` (package `runners`), `Options.Executors` one `app.RunnerExecutor` per runner other than host: an `agents.Executor` plus `Connect(ctx)`, which brings the runner up. Without a runners file only `host` exists, and nothing about runners reaches the agents: no `runner` parameter, no Runners section, no runner in `list_agents`.
+- **Choosing:** `spawn_agent(runner)` must name a runner the idea allows (`Idea.Runners`, empty = host) that is configured; without it the idea's default applies. The control agents' MCP server is one per idea, so the enum lists that idea's runners; `spawn_agent` is replaced when they change, which the next turn (a new MCP session) sees. The agent keeps its runner (`AgentRecord.Runner`, empty for host). `send_to_agent` is refused once the idea no longer allows it.
+- **Config:** an agent on an `ssh` runner gets `cfg.Exec` = its executor, `cfg.Command` = the runner's `claude` argv, and the MCP URL with `127.0.0.1` (the reverse forward listens on IPv4 only). No launcher, no `--add-dir`/`NONO_READ_DIRS` and no read-dirs line: those are the host's.
+- **Waiting:** before each turn of an agent on an ssh runner the mailbox calls `Connect` outside the lock; meanwhile the agent is `running` with `Waiting` set (filled in by `App.Agents`, never stored). An error fails the turn like any other ("runner devvm did not start: …"); cancelling ends the wait. An agent whose runner is no longer configured, or has no executor, fails before it runs anything, rather than running the runner's claude on the host.
+- **Restore** does not ask a remote runner whether a session exists (it would start the VM, and an unreachable one answers no); resuming a session that is gone fails visibly instead.
+- **Memos** get the runner of the subagent that writes them (`Memo.Runner`, empty for host and the control agent). **Inputs:** `App.InputWith(…, InputOptions{Runner})` checks the runner and stores it on the input only when it differs from the memo's runner (on the idea: from its default); the header then says `[input … on memo …, runner devvm]`.
+- **Settings:** `App.SetIdeaRunners` (≥1 allowed, default allowed and configured, unconfigured names only if already allowed) and `App.SetIdeaInstructions` note the change (`Idea.SettingsChanged`). A control agent's first prompt in a new session starts with `[idea settings]`: the Runners section and `## Instructions for this idea`. A running one gets `[note from the app: idea settings]` after its next message, like link changes.
+
 ### MCP
 
 Each agent gets a random bearer token (kept in memory; a new one per process, passed on every call through `--mcp-config`). The token decides the agent, its idea, and its tools. Tools (inputs are JSON objects):
@@ -528,9 +543,9 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 | `update_memo` | `memo_id`, `version`, `title` (optional), `content` (optional), `status` (optional) | new `version`; refused if the memo changed since `version` | control |
 | `link_memos` | `a`, `b` | ok | control |
 | `archive_memos` | `memo_ids` | `archived`, `already_archived` (IDs); nothing is archived if an ID is unknown | control |
-| `spawn_agent` | `task` (short label), `inputs` (input IDs), `note`, `tools` (built-ins), `memo_id` (optional) | `agent_id` | control |
+| `spawn_agent` | `task` (short label), `inputs` (input IDs), `note`, `tools` (built-ins), `memo_id` (optional), `runner` (enum of the idea's allowed runners; only if runners besides host are configured) | `agent_id` | control |
 | `send_to_agent` | `agent_id`, `inputs` (input IDs), `note` | ok | control |
-| `list_agents` | — | records (id, task, status, memo, context) | control |
+| `list_agents` | — | records (id, task, status, memo, context, runner, waiting) | control |
 | `cancel_agent` | `agent_id` | ok | control |
 | `finish_work` | `summary` | ok | control |
 

@@ -54,7 +54,16 @@ type Idea struct {
 	// Instructions is the user's guidance for the idea's control agent, in
 	// Markdown; empty if there is none.
 	Instructions string `json:"instructions,omitempty"`
+	// SettingsChanged says which settings the user changed that the control
+	// agent has not been told about yet: SettingRunners, SettingInstructions.
+	SettingsChanged []string `json:"settings_changed,omitempty"`
 }
+
+// The idea settings NoteSettingChange takes.
+const (
+	SettingRunners      = "runners"
+	SettingInstructions = "instructions"
+)
 
 // HostRunner is the runner that starts agents on the user's machine, as the
 // app always did. The control agent always runs there. An empty runner name
@@ -234,7 +243,9 @@ type Size struct{ W, H int }
 // what it is about within the memo, for example a list item; empty for the
 // whole memo. Version is the memo's version once the input was added; 0 on
 // the idea's inputs and on inputs added before the field existed. Runner is
-// the runner the user chose for the message; empty means HostRunner.
+// the runner the user chose for the message where it differs from the
+// memo's runner (for an input on the idea, from the idea's default); empty
+// means no other runner was chosen.
 type Input struct {
 	ID      string    `json:"id"`
 	Target  string    `json:"target,omitempty"`
@@ -332,9 +343,12 @@ type AgentRecord struct {
 	Handovers int `json:"handovers,omitempty"`
 	// FirstPrompt is a subagent's first message, its task, which a fresh
 	// session after a handover starts with.
-	FirstPrompt string    `json:"first_prompt,omitempty"`
-	Created     time.Time `json:"created"`
-	Updated     time.Time `json:"updated"`
+	FirstPrompt string `json:"first_prompt,omitempty"`
+	// Waiting is set while the agent waits for its runner to start before a
+	// turn. The app fills it in; it is never stored.
+	Waiting bool      `json:"-"`
+	Created time.Time `json:"created"`
+	Updated time.Time `json:"updated"`
 }
 
 // Cancellable reports whether there is anything to cancel: only a running

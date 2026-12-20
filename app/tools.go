@@ -107,7 +107,7 @@ func (a *App) CreateMemoOfKind(c Caller, title, content, kind string, linkTo []s
 	if strings.TrimSpace(title) == "" {
 		return store.Memo{}, errors.New("title is empty")
 	}
-	m := store.Memo{Title: title, Content: content, Status: r.Status, Kind: kind}
+	m := store.Memo{Title: title, Content: content, Status: r.Status, Kind: kind, Runner: a.callerRunner(c)}
 	if r.Questions != nil {
 		m.Questions = strings.TrimSpace(*r.Questions)
 	}
@@ -378,6 +378,9 @@ type Spawn struct {
 	// AgentMemos are the IDs of further agent memos it works with, such as
 	// another agent's notes.
 	AgentMemos []string
+	// Runner is the runner it runs on, one the idea allows; empty means the
+	// idea's default. It keeps it.
+	Runner string
 }
 
 // SpawnAgent starts a subagent and returns its ID at once. Its result is
@@ -398,6 +401,10 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 		if !slices.Contains(tools, t) {
 			tools = append(tools, t)
 		}
+	}
+	runner, err := a.checkRunner(c.IdeaID, s.Runner)
+	if err != nil {
+		return "", err
 	}
 	prompt, err := a.delegation(c.IdeaID, s.Inputs, s.Note)
 	if err != nil {
@@ -443,6 +450,7 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 	ag, err := a.newAgentLocked(store.AgentRecord{
 		IdeaID:      c.IdeaID,
 		Role:        store.RoleSubagent,
+		Runner:      storedRunner(runner),
 		Task:        s.Task,
 		MemoID:      s.MemoID,
 		Tools:       tools,
@@ -518,6 +526,9 @@ func (a *App) SendToAgent(c Caller, agentID string, inputs []string, note string
 	}
 	if ag.rec.Role != store.RoleSubagent {
 		return fmt.Errorf("agent %s is not a subagent", agentID)
+	}
+	if _, err := a.checkRunner(c.IdeaID, store.RunnerOrHost(ag.rec.Runner)); err != nil {
+		return fmt.Errorf("agent %s cannot be continued: it runs on runner %s, which this idea no longer allows or which is not configured. Start a new agent with spawn_agent on an allowed runner instead, and give it what it needs, such as the memos the old one wrote (%w)", agentID, store.RunnerOrHost(ag.rec.Runner), err)
 	}
 	if ag.rec.Tools == nil {
 		return fmt.Errorf("agent %s cannot be continued: it was started by an older version of the app, which did not store which built-in tools it was given. Start a new agent with spawn_agent instead, and put what it needs to know into the prompt", agentID)
