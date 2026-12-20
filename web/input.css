@@ -326,6 +326,11 @@
   color: var(--color-amber-900);
 }
 
+/* The content after them starts as at the top of the text. */
+.memo-content > [data-asked] + * {
+  margin-top: 0;
+}
+
 /* The contents (data-toc), which live.ts fills. */
 [data-toc-list] button {
   display: block;
