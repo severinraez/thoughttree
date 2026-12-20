@@ -64,7 +64,8 @@ type Backend interface {
 	MoveMemo(ideaID, memoID string, p store.Position) error
 	ResizeMemo(ideaID, memoID string, size store.Size) error
 	SeeMemo(ideaID, memoID string, version int) error
-	ArchiveMemo(ideaID, memoID string) error // for good: it cannot be changed or restored
+	ArchiveMemo(ideaID, memoID string) error   // it cannot be changed until it is unarchived
+	UnarchiveMemo(ideaID, memoID string) error // back on the canvas, placed like a new memo
 	ResetLayout(ideaID string) error         // drops all sizes and places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	// Transcript returns what happened in the agent's session from offset on,
@@ -96,6 +97,7 @@ type server struct {
 //	POST /ideas/{id}/memos/{memo}/size     resize a memo (form fields "w", "h": pixels on the canvas)
 //	POST /ideas/{id}/memos/{memo}/seen     mark a memo as seen (form field "version")
 //	POST /ideas/{id}/memos/{memo}/archive  archive a memo
+//	POST /ideas/{id}/memos/{memo}/unarchive  restore an archived memo
 //	POST /ideas/{id}/layout/reset          drop all sizes and place all memos automatically
 //	POST /ideas/{id}/agents/{agent}/cancel cancel an agent
 //	POST /ideas/{id}/agents/{agent}/force-cancel end an agent at once during a reset
@@ -130,6 +132,7 @@ func Handler(b Backend) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/size", s.resize)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/seen", s.see)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/archive", s.archive)
+	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/unarchive", s.unarchive)
 	mux.HandleFunc("POST /ideas/{id}/layout/reset", s.resetLayout)
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.onAgent(b.CancelAgent))
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/force-cancel", s.onAgent(b.ForceCancelAgent))
@@ -296,6 +299,16 @@ func (s *server) see(w http.ResponseWriter, r *http.Request) {
 // event removes the card.
 func (s *server) archive(w http.ResponseWriter, r *http.Request) {
 	if err := s.b.ArchiveMemo(r.PathValue("id"), r.PathValue("memo")); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// unarchive restores an archived memo. Like move, it answers without a page:
+// the change event draws the card.
+func (s *server) unarchive(w http.ResponseWriter, r *http.Request) {
+	if err := s.b.UnarchiveMemo(r.PathValue("id"), r.PathValue("memo")); err != nil {
 		s.fail(w, err)
 		return
 	}

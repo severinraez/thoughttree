@@ -721,3 +721,74 @@ func TestSetArchiveToldAt(t *testing.T) {
 		t.Errorf("unknown idea: err = %v; want ErrNotFound", err)
 	}
 }
+
+// Unarchiving restores the memo and its links, except those to memos that are
+// archived themselves.
+func TestUnarchiveMemo(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	a := mustMemo(t, s, idea.ID, Memo{Title: "a"})
+	b := mustMemo(t, s, idea.ID, Memo{Title: "b"})
+	c := mustMemo(t, s, idea.ID, Memo{Title: "c"})
+	for _, p := range [][2]string{{a.ID, b.ID}, {b.ID, c.ID}} {
+		if err := s.LinkMemos(idea.ID, p[0], p[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{b.ID, c.ID} {
+		if _, err := s.ArchiveMemo(idea.ID, id, ArchivedByUser); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := map[string]Memo{}
+	for _, id := range []string{a.ID, b.ID, c.ID} {
+		before[id], _ = s.Memo(idea.ID, id)
+	}
+
+	if ok, err := s.UnarchiveMemo(idea.ID, b.ID); err != nil || !ok {
+		t.Fatalf("UnarchiveMemo = %v, %v; want true", ok, err)
+	}
+	after := map[string]Memo{}
+	for _, id := range []string{a.ID, b.ID, c.ID} {
+		after[id], _ = s.Memo(idea.ID, id)
+	}
+	if after[b.ID].Archived() || after[b.ID].ArchivedBy != "" || !after[c.ID].Archived() {
+		t.Errorf("archived: b %v (by %q), c %v; want only c", after[b.ID].Archived(), after[b.ID].ArchivedBy, after[c.ID].Archived())
+	}
+	if after[b.ID].UnarchivedAt.IsZero() {
+		t.Error("UnarchivedAt not set")
+	}
+	want := map[string][]Link{
+		a.ID: {{ID: b.ID}},
+		b.ID: {{ID: a.ID}, {ID: c.ID, Archived: true}},
+		c.ID: {{ID: b.ID, Archived: true}},
+	}
+	for id, links := range want {
+		if !slices.Equal(after[id].Links, links) {
+			t.Errorf("memo %s links = %v; want %v", id, after[id].Links, links)
+		}
+	}
+	// b and a change; c, still archived, does not.
+	for _, id := range []string{a.ID, b.ID} {
+		if after[id].Version != before[id].Version+1 {
+			t.Errorf("memo %s: version %d → %d", id, before[id].Version, after[id].Version)
+		}
+	}
+	if after[c.ID].Version != before[c.ID].Version {
+		t.Errorf("c's version changed: %d → %d", before[c.ID].Version, after[c.ID].Version)
+	}
+
+	// It can be changed again.
+	m := after[b.ID]
+	m.Content = "back"
+	if _, err := s.UpdateMemo(idea.ID, m); err != nil {
+		t.Errorf("update after unarchiving: %v", err)
+	}
+	// Unarchiving a memo that is not archived does nothing.
+	if ok, err := s.UnarchiveMemo(idea.ID, a.ID); err != nil || ok {
+		t.Errorf("UnarchiveMemo(not archived) = %v, %v; want false", ok, err)
+	}
+	if _, err := s.UnarchiveMemo(idea.ID, "00000000"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown memo: err = %v; want ErrNotFound", err)
+	}
+}

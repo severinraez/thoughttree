@@ -253,6 +253,63 @@ func (s *Store) ArchiveMemo(ideaID, memoID, by string) (bool, error) {
 	return true, nil
 }
 
+// UnarchiveMemo restores an archived memo: it clears its ArchivedAt and
+// ArchivedBy, sets its UnarchivedAt and marks its links no longer archived,
+// on both memos, unless the memo at the other end is archived itself. Like
+// ArchiveMemo it raises the version of every memo it changes. Unarchiving a
+// memo that is not archived does nothing and reports false.
+func (s *Store) UnarchiveMemo(ideaID, memoID string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, err := s.memo(ideaID, memoID)
+	if err != nil {
+		return false, err
+	}
+	if !m.Archived() {
+		return false, nil
+	}
+	t := now()
+	// The neighbours first, as in ArchiveMemo: if one fails, the memo is
+	// still archived and unarchiving it again finishes the job.
+	for i, l := range m.Links {
+		other, err := s.memo(ideaID, l.ID)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		if other.Archived() {
+			continue // the link stays archived
+		}
+		m.Links[i].Archived = false
+		changed := false
+		for j := range other.Links {
+			if other.Links[j].ID == memoID && other.Links[j].Archived {
+				other.Links[j].Archived = false
+				changed = true
+			}
+		}
+		if !changed {
+			continue
+		}
+		other.Version++
+		other.Updated = t
+		if err := writeJSON(s.memoFile(ideaID, other.ID), other); err != nil {
+			return false, err
+		}
+	}
+	m.ArchivedAt = time.Time{}
+	m.ArchivedBy = ""
+	m.UnarchivedAt = t
+	m.Version++
+	m.Updated = t
+	if err := writeJSON(s.memoFile(ideaID, memoID), m); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // SetArchiveToldAt stores up to which archive time the control agent of an
 // idea has been told about archived memos.
 func (s *Store) SetArchiveToldAt(ideaID string, t time.Time) error {

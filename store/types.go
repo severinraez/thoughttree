@@ -43,7 +43,8 @@ type Idea struct {
 // store refuses an update based on an older version (optimistic locking).
 // ArchivedAt is when the memo was archived, zero if not: an archived memo
 // cannot be changed any more. ArchivedBy is who archived it: ArchivedByUser
-// or the ID of the control agent that did.
+// or the ID of the control agent that did. UnarchivedAt is when the user last
+// restored it from the archive, zero if never.
 type Memo struct {
 	ID         string    `json:"id"`
 	Version    int       `json:"version"`
@@ -55,6 +56,8 @@ type Memo struct {
 	Updated    time.Time `json:"updated"`
 	ArchivedAt time.Time `json:"archived_at,omitzero"` // omitzero: omitempty never leaves out a struct
 	ArchivedBy string    `json:"archived_by,omitempty"`
+	// UnarchivedAt is newer than ArchivedAt if the memo was archived again.
+	UnarchivedAt time.Time `json:"unarchived_at,omitzero"`
 }
 
 // ArchivedByUser is Memo.ArchivedBy for a memo the user archived.

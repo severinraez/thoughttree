@@ -18,32 +18,33 @@ import (
 
 // fakeBackend is an in-memory Backend that records the calls it gets.
 type fakeBackend struct {
-	mu        sync.Mutex
-	ideas     []store.Idea
-	memos     map[string][]store.Memo
-	layouts   map[string]store.Layout
-	agents    map[string][]store.AgentRecord
-	inputs    []string          // "idea/memo/target/text"
-	images    map[string][]byte // the images of the last message
-	cancelled []string          // "idea/agent"
-	forced    []string          // "idea/agent"
-	resetting map[string]int    // idea → agents the reset waits for
-	resetAgts []string          // idea
-	resumed   []string          // "idea/agent"
-	left      []string          // "idea/agent"
-	blocked   map[string]string // agent → why it cannot be resumed
-	moved     []string          // "idea/memo/x,y"
-	archived  []string          // "idea/memo"
-	resized   []string          // "idea/memo/w,h"
-	unread    store.Unread
-	seen      []string // "idea/memo/version"
-	reset     []string // idea
-	started   []string
-	err       error        // what StartIdea and Input return, if set
-	st        *store.Store // has the images
-	events    chan struct{}
-	limits    agents.Limits
-	calls     []agents.Call
+	mu         sync.Mutex
+	ideas      []store.Idea
+	memos      map[string][]store.Memo
+	layouts    map[string]store.Layout
+	agents     map[string][]store.AgentRecord
+	inputs     []string          // "idea/memo/target/text"
+	images     map[string][]byte // the images of the last message
+	cancelled  []string          // "idea/agent"
+	forced     []string          // "idea/agent"
+	resetting  map[string]int    // idea → agents the reset waits for
+	resetAgts  []string          // idea
+	resumed    []string          // "idea/agent"
+	left       []string          // "idea/agent"
+	blocked    map[string]string // agent → why it cannot be resumed
+	moved      []string          // "idea/memo/x,y"
+	archived   []string          // "idea/memo"
+	unarchived []string          // "idea/memo"
+	resized    []string          // "idea/memo/w,h"
+	unread     store.Unread
+	seen       []string // "idea/memo/version"
+	reset      []string // idea
+	started    []string
+	err        error        // what StartIdea and Input return, if set
+	st         *store.Store // has the images
+	events     chan struct{}
+	limits     agents.Limits
+	calls      []agents.Call
 
 	transcript       []store.TranscriptEntry // of every agent; offsets count entries
 	partial          *store.TranscriptEntry
@@ -171,6 +172,16 @@ func (f *fakeBackend) ArchiveMemo(ideaID, memoID string) error {
 		return fmt.Errorf("memo %s: %w", memoID, store.ErrNotFound)
 	}
 	f.archived = append(f.archived, ideaID+"/"+memoID)
+	return nil
+}
+
+func (f *fakeBackend) UnarchiveMemo(ideaID, memoID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !slices.ContainsFunc(f.memos[ideaID], func(m store.Memo) bool { return m.ID == memoID }) {
+		return fmt.Errorf("memo %s: %w", memoID, store.ErrNotFound)
+	}
+	f.unarchived = append(f.unarchived, ideaID+"/"+memoID)
 	return nil
 }
 
@@ -586,7 +597,22 @@ func TestArchive(t *testing.T) {
 	}
 }
 
-// Archived memos and their links are not drawn.
+func TestUnarchive(t *testing.T) {
+	b := houseBackend()
+	h := Handler(b)
+	if w := post(t, h, "/ideas/i1/memos/m3/unarchive", nil); w.Code != http.StatusNoContent {
+		t.Errorf("status %d, want 204", w.Code)
+	}
+	if w := post(t, h, "/ideas/i1/memos/nope/unarchive", nil); w.Code != http.StatusNotFound {
+		t.Errorf("unknown memo: status %d, want 404", w.Code)
+	}
+	if want := []string{"i1/m3"}; !slices.Equal(b.unarchived, want) {
+		t.Errorf("unarchived %q, want %q", b.unarchived, want)
+	}
+}
+
+// Archived memos and their links are not drawn, but the memos linked to an
+// archived memo list it as a chip that unarchives it.
 func TestArchivedMemoHidden(t *testing.T) {
 	b := houseBackend()
 	memos := b.memos["i1"]
@@ -599,7 +625,7 @@ func TestArchivedMemoHidden(t *testing.T) {
 			t.Errorf("page has %q", unwanted)
 		}
 	}
-	for _, want := range []string{`id="m2"`, `href="#m2"`, `data-from="m1" data-to="m2"`} {
+	for _, want := range []string{`id="m2"`, `href="#m2"`, `data-from="m1" data-to="m2"`, `data-unarchive="/ideas/i1/memos/m3/unarchive"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}

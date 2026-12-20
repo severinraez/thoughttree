@@ -77,8 +77,12 @@ func newUnreadView(c store.Change, now time.Time) *unreadView {
 	return v
 }
 
-// memoRef names another memo, for link chips and agents.
-type memoRef struct{ ID, Title string }
+// memoRef names another memo, for link chips and agents. Archived is set on
+// a link chip to an archived memo.
+type memoRef struct {
+	ID, Title string
+	Archived  bool
+}
 
 type inputView struct {
 	Target string // what the input is about, empty for the whole memo
@@ -213,9 +217,14 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		if c, ok := unread[m.ID]; ok {
 			v.Unread = newUnreadView(c, now)
 		}
-		for _, id := range m.LinkIDs(false) {
+		// Links to archived memos are listed too, marked, but not drawn.
+		for _, id := range m.LinkIDs(true) {
 			other, ok := byID[id]
-			if !ok || other.Archived() {
+			if !ok {
+				continue
+			}
+			if other.Archived() {
+				v.Links = append(v.Links, memoRef{ID: other.ID, Title: other.Title, Archived: true})
 				continue
 			}
 			v.Links = append(v.Links, memoRef{ID: other.ID, Title: other.Title})

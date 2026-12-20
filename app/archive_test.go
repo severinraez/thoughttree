@@ -301,3 +301,63 @@ func TestControlAgentNotToldOfOwnArchiving(t *testing.T) {
 	}
 	ctl.answer("ok")
 }
+
+// An unarchived memo is placed anew under the memo it links to, and the
+// control agent is told with its next prompt.
+func TestUnarchiveMemo(t *testing.T) {
+	a, f := newApp(t, Options{})
+	idea, err := a.StartIdea("idea", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	c := ctl.caller(t, a)
+	root, _ := a.CreateMemo(c, "Root", "", nil, MemoReport{})
+	child, _ := a.CreateMemo(c, "Child", "", []string{root.ID}, MemoReport{})
+	if err := a.ArchiveMemo(idea.ID, child.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Something else takes the child's old place.
+	l, _ := a.Layout(idea.ID)
+	old := l[child.ID]
+	if err := a.MoveMemo(idea.ID, root.ID, store.Position{X: 1000, Y: 0}); err != nil {
+		t.Fatal(err)
+	}
+	ctl.answer("ok")
+	waitStatus(t, a, idea.ID, c.AgentID, store.StatusIdle)
+
+	events, cancel := a.Subscribe(idea.ID)
+	defer cancel()
+	if err := a.UnarchiveMemo(idea.ID, child.ID); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-events:
+	case <-time.After(timeout):
+		t.Error("no event")
+	}
+	l, _ = a.Layout(idea.ID)
+	r, ch := l[root.ID], l[child.ID]
+	if ch.X != r.X || ch.Y <= r.Y || ch == old {
+		t.Errorf("child at %+v, root at %+v (child was at %+v); want it under root", ch, r, old)
+	}
+	if _, memos, _ := a.GetIdea(c, false); len(memos) != 2 {
+		t.Errorf("GetIdea = %v; want both", memoIDs(memos))
+	}
+	if err := a.UnarchiveMemo(idea.ID, child.ID); err != nil {
+		t.Errorf("unarchive again: %v", err)
+	}
+
+	if err := a.Input(idea.ID, root.ID, "", "more", nil); err != nil {
+		t.Fatal(err)
+	}
+	ctl = f.next(t)
+	want := fmt.Sprintf("The user restored these memos from the archive since your last message: %s \"Child\".", child.ID)
+	if !strings.Contains(ctl.prompt, want) {
+		t.Errorf("prompt = %q; want it to contain %q", ctl.prompt, want)
+	}
+	if strings.Contains(ctl.prompt, archivedNote) {
+		t.Errorf("told of an archiving that was undone before it was told: %q", ctl.prompt)
+	}
+	ctl.answer("ok")
+}
