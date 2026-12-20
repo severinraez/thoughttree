@@ -207,12 +207,12 @@
       put(
         "mk-toast",
         640,
-        640,
-        "Linked “Where to stay” and “Packing list”<b>Undo</b>",
+        625,
+        "<span>Linked “Where to stay” and “Packing list”<br><small style=\"color:#a8a29e\">The control agent hears about it on its next turn.</small></span><b>Undo</b>",
       );
       caption(
         "Any option · after the drop",
-        "The link is saved right away (both memos get a chip, like links agents make). The new link and the memo flash; a toast offers Undo for a few seconds.",
+        "The link is saved right away (both memos get a chip, like links agents make). The new link and the memo flash; a toast offers Undo, and says the control agent is told on its next turn.",
       );
     },
     // Unlinking, on the existing link between "Where to go" and "Where to stay".
