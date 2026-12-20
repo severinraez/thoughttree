@@ -64,7 +64,7 @@ func TestDelegateInputsByID(t *testing.T) {
 	sub.answer("done")
 	ctl = f.next(t)
 
-	if err := a.SendToAgent(c, id, []string{firstID}, ""); err != nil {
+	if err := a.SendToAgent(c, id, []string{firstID}, "", false); err != nil {
 		t.Fatal(err)
 	}
 	ctl.answer("ok")
@@ -74,7 +74,7 @@ func TestDelegateInputsByID(t *testing.T) {
 	}
 	sub.answer("done")
 	f.next(t).answer("ok")
-	if err := a.SendToAgent(c, id, nil, " "); err == nil {
+	if err := a.SendToAgent(c, id, nil, " ", false); err == nil {
 		t.Error("empty send succeeded")
 	}
 }

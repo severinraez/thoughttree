@@ -163,7 +163,7 @@ func TestControlTools(t *testing.T) {
 	a, f, h, idea := setup(t)
 	cs := connect(t, h, f.token(t, 0))
 
-	want := []string{"archive_memos", "cancel_agent", "create_memo", "finish_work", "get_idea", "get_image", "get_memo", "link_memos",
+	want := []string{"archive_memos", "cancel_agent", "create_memo", "edit_memo", "finish_work", "get_idea", "get_image", "get_memo", "link_memos",
 		"list_agents", "search_memos", "send_to_agent", "spawn_agent", "update_memo"}
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Errorf("control tools = %v", got)
@@ -310,7 +310,7 @@ func TestSubagentTools(t *testing.T) {
 	call(t, control, "spawn_agent", map[string]any{"task": "t", "note": "p"}, nil)
 
 	sub := connect(t, h, f.token(t, 1))
-	if got := toolNames(t, sub); !slices.Equal(got, []string{"add_image", "create_memo", "edit_memo", "get_idea", "get_image", "get_memo", "search_memos", "update_memo"}) {
+	if got := toolNames(t, sub); !slices.Equal(got, []string{"add_image", "create_memo", "edit_memo", "get_idea", "get_image", "get_memo", "link_memos", "search_memos", "update_memo"}) {
 		t.Errorf("subagent tools = %v", got)
 	}
 	if res := call(t, sub, "get_idea", nil, nil); res.IsError {

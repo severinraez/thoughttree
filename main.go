@@ -37,6 +37,8 @@ func run() error {
 	launcher := flag.String("launcher", "scripts/nagent", "program that runs claude for subagents in a sandbox, called as `launcher <workdir> <claude args...>`; empty runs plain claude")
 	maxSubagents := flag.Int("max-subagents", app.DefaultMaxSubagents, "maximum number of subagents running at once")
 	rotateAt := flag.Int("rotate-at", app.DefaultRotateAt, "context size in tokens at which the control agent hands over to a new one")
+	warmAfter := flag.Duration("warm-handover-after", app.DefaultWarmHandoverAfter, "how long the control agent may be idle before it hands over while its prompt cache is still warm; 0 turns warm handovers off")
+	warmMin := flag.Int("warm-handover-min", app.DefaultWarmHandoverMin, "least context size in tokens at which the control agent does a warm handover")
 	model := flag.String("model", "", "model for all agents; empty means claude's default")
 	migrateTo := flag.Int("migrate-to", -1, "migrate the ideas directory to this schema version, then exit without starting the app; -1 means don't")
 	label := flag.String("label", "", "mark every page with this label and an amber header, to tell a test instance apart; empty leaves the pages unmarked")
@@ -107,14 +109,16 @@ func run() error {
 		return err
 	}
 	a, err := app.New(app.Options{
-		Store:        st,
-		WorkDir:      workDir,
-		ReadDirs:     readDirs,
-		Launcher:     command,
-		MCPURL:       mcpURL,
-		MaxSubagents: *maxSubagents,
-		RotateAt:     *rotateAt,
-		Model:        *model,
+		Store:             st,
+		WorkDir:           workDir,
+		ReadDirs:          readDirs,
+		Launcher:          command,
+		MCPURL:            mcpURL,
+		MaxSubagents:      *maxSubagents,
+		RotateAt:          *rotateAt,
+		WarmHandoverAfter: warmHandoverAfter(*warmAfter),
+		WarmHandoverMin:   *warmMin,
+		Model:             *model,
 		ReadLimits: func(ctx context.Context) (agents.Limits, error) {
 			return agents.ReadLimits(ctx, agents.Config{Dir: workDir})
 		},
@@ -190,4 +194,13 @@ func mcpURL(addr string) (string, error) {
 		host = "localhost"
 	}
 	return "http://" + net.JoinHostPort(host, port) + "/mcp", nil
+}
+
+// warmHandoverAfter maps the flag's 0, which turns warm handovers off, to the
+// negative value app.Options takes for it.
+func warmHandoverAfter(d time.Duration) time.Duration {
+	if d <= 0 {
+		return -1
+	}
+	return d
 }

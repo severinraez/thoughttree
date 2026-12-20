@@ -73,6 +73,36 @@ type memoView struct {
 	Working   bool        // an agent is running on this memo
 	Unread    *unreadView // nil if the user has seen the memo
 	Links     []memoRef
+
+	// Agent memos, the agents' working notes, have a Kind and are shown as a
+	// compact card with only a header.
+	Kind    string   // store.KindHandover or store.KindNotes; empty for a normal memo
+	Version int      // the memo's version
+	Updated string   // how long ago it last changed, for example "5 min"
+	UsedBy  []string // the agents whose records list it
+	Editing string   // the agent writing its handover into it now; empty if none
+}
+
+// KindLabel names an agent memo's kind, for example "Handover".
+func (m memoView) KindLabel() string {
+	if m.Kind == store.KindHandover {
+		return "Handover"
+	}
+	return "Notes"
+}
+
+// Hover is what an agent memo's card says when hovered, for example
+// "Handover · used by doors, windows · v3 · updated 5 min ago".
+func (m memoView) Hover() string {
+	parts := []string{m.KindLabel()}
+	if len(m.UsedBy) > 0 {
+		parts = append(parts, "used by "+strings.Join(m.UsedBy, ", "))
+	}
+	parts = append(parts, fmt.Sprintf("v%d", m.Version), "updated "+m.Updated+" ago")
+	if m.Updated == "just now" {
+		parts[len(parts)-1] = "updated just now"
+	}
+	return strings.Join(parts, " · ")
 }
 
 // unreadView marks a memo an agent created or changed since the user saw it.
@@ -114,6 +144,10 @@ type agentView struct {
 	Cancellable      bool
 	ForceCancellable bool // the agents are being reset, and this one keeps the reset waiting
 	Prunable         bool // it is idle and can be pruned
+	HandOver         bool // the user can ask it for a handover
+
+	Sessions int       // how many sessions it had: one more than its handovers
+	Notes    []memoRef // the agent memos it works with, only in the tooltip
 }
 
 // gauge shows how much of an agent's context budget is used, in tokens.
@@ -144,11 +178,27 @@ func newAgentView(a store.AgentRecord, memo *memoRef, budget int) agentView {
 		ID: a.ID, Control: a.Role == store.RoleControl, Task: a.Task, Status: a.Status, Memo: memo,
 		Context: gauge{Used: a.Context, Budget: budget}, Error: a.Error,
 		Cancellable: a.Cancellable(),
+		Sessions:    a.Handovers + 1,
+		HandOver:    canHandOver(a),
 	}
 	if v.Control {
 		v.Task = "Control agent"
 	}
 	return v
+}
+
+// canHandOver reports whether the user can ask the agent for a handover: a
+// control agent that has not handed over yet, or a subagent with a session
+// that is not suspended.
+func canHandOver(a store.AgentRecord) bool {
+	switch {
+	case a.Status == store.StatusSuspended:
+		return false
+	case a.Role == store.RoleControl:
+		return a.Status == store.StatusIdle || a.Status == store.StatusRunning
+	default:
+		return a.SessionID != "" && a.Tools != nil
+	}
 }
 
 // Initial returns the first letter or digit of the agent's task, which marks
@@ -167,6 +217,7 @@ func (a agentView) Initial() string {
 type link struct {
 	From, To string
 	D        string
+	Agent    bool // it joins an agent memo, and is drawn in blue
 }
 
 const (
@@ -200,20 +251,31 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 	refs := make(memoRefs, len(memos))
 	for _, m := range memos {
 		byID[m.ID] = m
-		refs[m.ID] = memoRef{ID: m.ID, Title: m.Title, Archived: m.Archived()}
+		refs[m.ID] = memoRef{ID: m.ID, Title: m.DisplayTitle(), Archived: m.Archived()}
 	}
 	ref := func(id string) *memoRef {
 		m, ok := byID[id]
 		if !ok {
 			return nil
 		}
-		return &memoRef{ID: m.ID, Title: m.Title}
+		return &memoRef{ID: m.ID, Title: m.DisplayTitle()}
 	}
 
 	working := map[string]bool{}
+	users := map[string][]string{} // agent memo → the agents that list it
+	editing := map[string]string{} // handover memo → the agent writing into it
 	for _, a := range agents {
 		if a.Status == store.StatusRunning && a.MemoID != "" {
 			working[a.MemoID] = true
+		}
+		name := agentName(a)
+		for _, id := range a.AgentMemos {
+			if !slices.Contains(users[id], name) {
+				users[id] = append(users[id], name)
+			}
+		}
+		if a.Status == store.StatusRunning && a.Current != nil && a.Current.Handover && len(a.AgentMemos) > 0 {
+			editing[a.AgentMemos[0]] = name
 		}
 	}
 
@@ -224,11 +286,15 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		}
 		f, size := at(m.ID), layout.Size(frames[m.ID])
 		v := memoView{
-			ID: m.ID, IdeaID: idea.ID, Title: m.Title, X: f.X, Y: f.Y, W: size.W, H: f.H,
+			ID: m.ID, IdeaID: idea.ID, Title: m.DisplayTitle(), X: f.X, Y: f.Y, W: size.W, H: f.H,
 			Content: renderMarkdownRefs(m.Content, refs),
 			Status:  m.Status,
 			Inputs:  inputViews(m.Inputs, now, refs),
-			Working: working[m.ID],
+			Working: working[m.ID] && !m.AgentMemo(),
+		}
+		if m.AgentMemo() {
+			v.Kind, v.Version, v.UsedBy, v.Editing = m.Kind, m.Version, users[m.ID], editing[m.ID]
+			v.Updated = strings.TrimSuffix(ago(now, m.Updated), " ago")
 		}
 		if m.Questions != "" {
 			v.Questions = renderMarkdownRefs(m.Questions, refs)
@@ -243,14 +309,14 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 				continue
 			}
 			if other.Archived() {
-				v.Links = append(v.Links, memoRef{ID: other.ID, Title: other.Title, Archived: true})
+				v.Links = append(v.Links, memoRef{ID: other.ID, Title: other.DisplayTitle(), Archived: true})
 				continue
 			}
-			v.Links = append(v.Links, memoRef{ID: other.ID, Title: other.Title})
+			v.Links = append(v.Links, memoRef{ID: other.ID, Title: other.DisplayTitle()})
 			key := [2]string{min(m.ID, id), max(m.ID, id)}
 			if !seen[key] {
 				seen[key] = true
-				p.Links = append(p.Links, link{From: m.ID, To: id, D: connect(boxOf(f), boxOf(at(id)))})
+				p.Links = append(p.Links, link{From: m.ID, To: id, D: connect(boxOf(f), boxOf(at(id))), Agent: m.AgentMemo() || other.AgentMemo()})
 			}
 		}
 		p.Memos = append(p.Memos, v)
@@ -283,6 +349,15 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		}
 	}
 	return p
+}
+
+// agentName is how an agent is named on agent memos: its task, or "control
+// agent".
+func agentName(a store.AgentRecord) string {
+	if a.Role == store.RoleControl {
+		return "control agent"
+	}
+	return a.Task
 }
 
 // Working reports whether any agent of the idea is running.

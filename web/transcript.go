@@ -155,7 +155,7 @@ func (s *server) sessionHead(ideaID, agentID string, read []string) (string, err
 	var memo *memoRef
 	for _, m := range memos {
 		if m.ID == agents[i].MemoID {
-			memo = &memoRef{ID: m.ID, Title: m.Title}
+			memo = &memoRef{ID: m.ID, Title: m.DisplayTitle()}
 		}
 	}
 	v := newAgentView(agents[i], memo, s.b.ContextBudget(agents[i].Role))
@@ -166,6 +166,16 @@ func (s *server) sessionHead(ideaID, agentID string, read []string) (string, err
 		v.Cancellable = false
 	}
 	v.Prunable = slices.Contains(s.b.Prunable(ideaID), agentID)
+	if _, resetting := s.b.Resetting(ideaID); resetting {
+		v.HandOver = false
+	}
+	for _, id := range agents[i].AgentMemos {
+		for _, m := range memos {
+			if m.ID == id {
+				v.Notes = append(v.Notes, memoRef{ID: m.ID, Title: m.DisplayTitle(), Archived: m.Archived()})
+			}
+		}
+	}
 	acts, err := s.b.Activities(ideaID)
 	if err != nil {
 		return "", err

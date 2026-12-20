@@ -255,7 +255,7 @@ func TestSpawnResultReachesControlAgent(t *testing.T) {
 	if sub.prompt != "List the parts of a house." {
 		t.Errorf("subagent prompt = %q", sub.prompt)
 	}
-	wantAllowed := []string{"WebSearch", "mcp__thoughttree__get_idea", "mcp__thoughttree__get_memo", "mcp__thoughttree__search_memos", "mcp__thoughttree__get_image", "mcp__thoughttree__create_memo", "mcp__thoughttree__update_memo", "mcp__thoughttree__edit_memo", "mcp__thoughttree__add_image"}
+	wantAllowed := []string{"WebSearch", "mcp__thoughttree__get_idea", "mcp__thoughttree__get_memo", "mcp__thoughttree__search_memos", "mcp__thoughttree__get_image", "mcp__thoughttree__create_memo", "mcp__thoughttree__update_memo", "mcp__thoughttree__edit_memo", "mcp__thoughttree__add_image", "mcp__thoughttree__link_memos"}
 	if !slices.Equal(sub.cfg.Tools, []string{"WebSearch"}) || !slices.Equal(sub.cfg.AllowedTools, wantAllowed) ||
 		sub.cfg.Dir != "/work" || !slices.Equal(sub.cfg.Command, []string{"/bin/nagent", "/work"}) {
 		t.Errorf("subagent config = %+v", sub.cfg)
@@ -282,7 +282,7 @@ func TestSpawnResultReachesControlAgent(t *testing.T) {
 	}
 
 	// send_to_agent continues the subagent's session.
-	if err := a.SendToAgent(c, id, nil, "And a cellar?"); err != nil {
+	if err := a.SendToAgent(c, id, nil, "And a cellar?", false); err != nil {
 		t.Fatal(err)
 	}
 	ctl.answer("ok")
@@ -409,7 +409,7 @@ func TestRotation(t *testing.T) {
 	ctl.reply <- reply{answer: "ok", usage: usage(150)}
 
 	ctl = f.next(t)
-	if ctl.prompt != finishWorkPrompt {
+	if !strings.HasPrefix(ctl.prompt, "[hand over]") {
 		t.Fatalf("expected finish work, got %q", ctl.prompt)
 	}
 	// Input arriving meanwhile goes to the successor.
@@ -731,7 +731,7 @@ func TestRestartKeepsSubagentTools(t *testing.T) {
 			}
 			ideaID, id := spawnAndClose(t, st, tools)
 			a, f, ctl := restartedControl(t, st, ideaID)
-			if err := a.SendToAgent(ctl.caller(t, a), id, nil, "go on"); err != nil {
+			if err := a.SendToAgent(ctl.caller(t, a), id, nil, "go on", false); err != nil {
 				t.Fatal(err)
 			}
 			ctl.answer("ok")
@@ -768,7 +768,7 @@ func TestRestartDropsForbiddenTools(t *testing.T) {
 	if len(ctl.cfg.Tools) != 0 || !slices.Equal(ctl.cfg.AllowedTools, []string{controlAllowed}) {
 		t.Errorf("control agent: tools %v, allowed %v", ctl.cfg.Tools, ctl.cfg.AllowedTools)
 	}
-	if err := a.SendToAgent(ctl.caller(t, a), id, nil, "go on"); err != nil {
+	if err := a.SendToAgent(ctl.caller(t, a), id, nil, "go on", false); err != nil {
 		t.Fatal(err)
 	}
 	ctl.answer("ok")
@@ -795,7 +795,7 @@ func TestRestartWithUnknownTools(t *testing.T) {
 	}
 	a, _, ctl := restartedControl(t, st, ideaID)
 	c := ctl.caller(t, a)
-	err = a.SendToAgent(c, id, nil, "go on")
+	err = a.SendToAgent(c, id, nil, "go on", false)
 	if err == nil || !strings.Contains(err.Error(), "spawn_agent") {
 		t.Errorf("SendToAgent = %v; want an error that points to spawn_agent", err)
 	}

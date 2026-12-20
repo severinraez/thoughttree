@@ -82,7 +82,7 @@ func TestResetWaitsForTurnsAndArchives(t *testing.T) {
 	if _, err := a.SpawnAgent(c, Spawn{Task: "x", Note: "y"}); err == nil || !strings.Contains(err.Error(), "resetting") {
 		t.Errorf("spawn during reset: %v", err)
 	}
-	if err := a.SendToAgent(c, sub, nil, "more"); err == nil || !strings.Contains(err.Error(), "resetting") {
+	if err := a.SendToAgent(c, sub, nil, "more", false); err == nil || !strings.Contains(err.Error(), "resetting") {
 		t.Errorf("send_to_agent during reset: %v", err)
 	}
 	if _, ok := a.Resetting(idea.ID); !ok {

@@ -26,6 +26,7 @@ type archivedInput struct {
 
 type memoRef struct {
 	ID         string    `json:"id"`
+	Kind       string    `json:"kind,omitempty" jsonschema:"handover or notes for an agent memo, the agents' working notes; missing for a normal memo"`
 	Title      string    `json:"title"`
 	Links      []link    `json:"links,omitempty" jsonschema:"linked memos"`
 	ArchivedAt time.Time `json:"archived_at,omitzero" jsonschema:"when the memo was archived; missing if not archived"`
@@ -45,9 +46,18 @@ type input struct {
 }
 
 type ideaOutput struct {
-	Title  string    `json:"title"`
-	Inputs []input   `json:"inputs,omitempty" jsonschema:"the user's inputs on the idea as a whole, oldest first"`
-	Memos  []memoRef `json:"memos" jsonschema:"all memos that are not archived, oldest first"`
+	Title      string         `json:"title"`
+	Inputs     []input        `json:"inputs,omitempty" jsonschema:"the user's inputs on the idea as a whole, oldest first"`
+	Memos      []memoRef      `json:"memos" jsonschema:"all memos that are not archived, oldest first, without the agent memos"`
+	AgentMemos []agentMemoRef `json:"agent_memos,omitempty" jsonschema:"the agent memos: the agents' working notes, not for the user"`
+}
+
+type agentMemoRef struct {
+	ID         string    `json:"id"`
+	Kind       string    `json:"kind" jsonschema:"handover or notes"`
+	Title      string    `json:"title"`
+	UsedBy     []string  `json:"used_by,omitempty" jsonschema:"IDs of the agents working with it"`
+	ArchivedAt time.Time `json:"archived_at,omitzero" jsonschema:"when the memo was archived; missing if not archived"`
 }
 
 type memoInput struct {
@@ -58,6 +68,7 @@ type memoInput struct {
 
 type memoOutput struct {
 	ID         string    `json:"id"`
+	Kind       string    `json:"kind,omitempty" jsonschema:"handover or notes for an agent memo, the agents' working notes; missing for a normal memo"`
 	Version    int       `json:"version" jsonschema:"goes up with every change to the memo, including user inputs and links; pass it to update_memo, or as since_version to get_memo"`
 	Unchanged  bool      `json:"unchanged,omitempty" jsonschema:"title, content, status and questions have not changed since since_version, and are left out"`
 	Title      string    `json:"title,omitempty"`
@@ -119,9 +130,10 @@ type subagentCreateMemoInput struct {
 	Title     string   `json:"title" jsonschema:"short title"`
 	Content   string   `json:"content" jsonschema:"concise Markdown, without a status line or questions for the user: give those in status and questions"`
 	LinkTo    []string `json:"link_to" jsonschema:"IDs of memos to link the new memo to, usually the memo your task concerns; the first is its parent on the canvas"`
-	Status    string   `json:"status" jsonschema:"what the memo is now: answer (it answers the task), options (it lays out options for the user to choose from), built (it describes something you built), or waiting for user (the work cannot go on until the user answers). The app shows it at the top of the memo"`
-	Summary   string   `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user"`
+	Status    string   `json:"status" jsonschema:"what the memo is now: answer (it answers the task), options (it lays out options for the user to choose from), built (it describes something you built), or waiting for user (the work cannot go on until the user answers). The app shows it at the top of the memo. For an agent memo, an empty string"`
+	Summary   string   `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user. For an agent memo, an empty string"`
 	Questions string   `json:"questions,omitempty" jsonschema:"questions the user has to answer, as Markdown, for example a numbered list; the app shows them at the top of the memo. Omit if there are none"`
+	Kind      string   `json:"kind,omitempty" jsonschema:"notes for an agent memo: working notes for you and other agents that the user need not review; status and summary are then empty strings, and it takes no questions. Omit for a normal memo"`
 }
 
 type subagentUpdateMemoInput struct {
@@ -129,8 +141,8 @@ type subagentUpdateMemoInput struct {
 	Version   int     `json:"version" jsonschema:"the memo's version your change is based on, as returned by get_memo, create_memo or update_memo"`
 	Title     *string `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
 	Content   *string `json:"content,omitempty" jsonschema:"new Markdown content, replacing the old; omit to keep it"`
-	Status    string  `json:"status" jsonschema:"what the memo is now: answer (it answers the task), options (it lays out options for the user to choose from), built (it describes something you built), or waiting for user (the work cannot go on until the user answers). The app shows it at the top of the memo"`
-	Summary   string  `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user"`
+	Status    string  `json:"status" jsonschema:"what the memo is now: answer (it answers the task), options (it lays out options for the user to choose from), built (it describes something you built), or waiting for user (the work cannot go on until the user answers). The app shows it at the top of the memo. For an agent memo, an empty string"`
+	Summary   string  `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user. For an agent memo, an empty string"`
 	Questions *string `json:"questions,omitempty" jsonschema:"questions the user has to answer, as Markdown; the app shows them at the top of the memo. Omit to keep the memo's questions; give an empty string to remove them once they are answered"`
 }
 
@@ -143,9 +155,16 @@ type subagentEditMemoInput struct {
 	MemoID    string        `json:"memo_id" jsonschema:"the memo to change"`
 	Edits     []replacement `json:"edits,omitempty" jsonschema:"replacements in the memo's content, applied in this order, each to the result of the ones before"`
 	Title     *string       `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
-	Status    string        `json:"status" jsonschema:"what the memo is now: answer (it answers the task), options (it lays out options for the user to choose from), built (it describes something you built), or waiting for user (the work cannot go on until the user answers). The app shows it at the top of the memo"`
-	Summary   string        `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user"`
+	Status    string        `json:"status" jsonschema:"what the memo is now: answer (it answers the task), options (it lays out options for the user to choose from), built (it describes something you built), or waiting for user (the work cannot go on until the user answers). The app shows it at the top of the memo. For an agent memo, an empty string"`
+	Summary   string        `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user. For an agent memo, an empty string"`
 	Questions *string       `json:"questions,omitempty" jsonschema:"questions the user has to answer, as Markdown; the app shows them at the top of the memo. Omit to keep the memo's questions; give an empty string to remove them once they are answered"`
+}
+
+type controlEditMemoInput struct {
+	MemoID string        `json:"memo_id" jsonschema:"the memo to change"`
+	Edits  []replacement `json:"edits,omitempty" jsonschema:"replacements in the memo's content, applied in this order, each to the result of the ones before"`
+	Title  *string       `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
+	Status string        `json:"status,omitempty" jsonschema:"the status of the result it holds: answer, options, built or waiting for user; omit to keep it, and for an agent memo"`
 }
 
 type updateMemoOutput struct {
@@ -167,11 +186,13 @@ type archiveOutput struct {
 }
 
 type spawnInput struct {
-	Task   string   `json:"task" jsonschema:"short label shown in the UI, for example 'balcony alternatives'"`
-	Inputs []string `json:"inputs,omitempty" jsonschema:"IDs of the user's inputs to pass on, from their headers ([input <id> on ...]) or from get_memo and get_idea: the current input, and earlier ones the subagent needs, such as decisions or answers to its questions. The app puts each into the prompt verbatim, with what it was written on; do not repeat their text in the note"`
-	Note   string   `json:"note,omitempty" jsonschema:"your text for the subagent, after the inputs: context it cannot find itself and what to return. It does not see your conversation. Without inputs, this is the whole prompt"`
-	Tools  []string `json:"tools,omitempty" jsonschema:"built-in tools it may use: WebSearch, WebFetch, Read, Glob, Grep, Write, Edit, Bash"`
-	MemoID string   `json:"memo_id,omitempty" jsonschema:"the memo the task concerns, if any"`
+	Task         string   `json:"task" jsonschema:"short label shown in the UI, for example 'balcony alternatives'"`
+	Inputs       []string `json:"inputs,omitempty" jsonschema:"IDs of the user's inputs to pass on, from their headers ([input <id> on ...]) or from get_memo and get_idea: the current input, and earlier ones the subagent needs, such as decisions or answers to its questions. The app puts each into the prompt verbatim, with what it was written on; do not repeat their text in the note"`
+	Note         string   `json:"note,omitempty" jsonschema:"your text for the subagent, after the inputs: context it cannot find itself and what to return. It does not see your conversation. Without inputs, this is the whole prompt"`
+	Tools        []string `json:"tools,omitempty" jsonschema:"built-in tools it may use: WebSearch, WebFetch, Read, Glob, Grep, Write, Edit, Bash"`
+	MemoID       string   `json:"memo_id,omitempty" jsonschema:"the memo the task concerns, if any"`
+	FromHandover string   `json:"from_handover,omitempty" jsonschema:"ID of a handover memo to branch off from: the subagent shares it with the agents working with it, gets a State section in it, and starts with it"`
+	AgentMemos   []string `json:"agent_memos,omitempty" jsonschema:"IDs of further agent memos it should work with, such as another agent's notes"`
 }
 
 type spawnOutput struct {
@@ -179,9 +200,10 @@ type spawnOutput struct {
 }
 
 type sendInput struct {
-	AgentID string   `json:"agent_id" jsonschema:"the subagent to continue"`
-	Inputs  []string `json:"inputs,omitempty" jsonschema:"IDs of the user's inputs to pass on, from their headers ([input <id> on ...]) or from get_memo and get_idea: the current input, and earlier ones the subagent needs, such as decisions or answers to its questions. The app puts each into the prompt verbatim, with what it was written on; do not repeat their text in the note"`
-	Note    string   `json:"note,omitempty" jsonschema:"your text for the subagent, after the inputs: context it cannot find itself and what to return. It does not see your conversation. Without inputs, this is the whole prompt"`
+	AgentID  string   `json:"agent_id" jsonschema:"the subagent to continue"`
+	Inputs   []string `json:"inputs,omitempty" jsonschema:"IDs of the user's inputs to pass on, from their headers ([input <id> on ...]) or from get_memo and get_idea: the current input, and earlier ones the subagent needs, such as decisions or answers to its questions. The app puts each into the prompt verbatim, with what it was written on; do not repeat their text in the note"`
+	Note     string   `json:"note,omitempty" jsonschema:"your text for the subagent, after the inputs: context it cannot find itself and what to return. It does not see your conversation. Without inputs, this is the whole prompt"`
+	Handover bool     `json:"handover,omitempty" jsonschema:"when the user asks for a handover with the request: the subagent first writes its handover for the message, then gets the message in a fresh session"`
 }
 
 type agentInput struct {
@@ -203,7 +225,7 @@ type listAgentsOutput struct {
 }
 
 type finishInput struct {
-	Summary string `json:"summary" jsonschema:"what your successor needs to know: open questions, agents still working, next steps"`
+	Summary string `json:"summary" jsonschema:"one line about your handover; if you did not write the handover memo, what your successor needs to know: open questions, agents still working, next steps"`
 }
 
 func inputs(ins []store.Input) []input {
@@ -229,7 +251,7 @@ func links(m store.Memo, archived bool) []link {
 func memoRefs(ms []store.Memo, archived bool) []memoRef {
 	out := make([]memoRef, 0, len(ms))
 	for _, m := range ms {
-		out = append(out, memoRef{ID: m.ID, Title: m.Title, Links: links(m, archived), ArchivedAt: m.ArchivedAt, ArchivedBy: m.ArchivedBy})
+		out = append(out, memoRef{ID: m.ID, Kind: m.Kind, Title: m.DisplayTitle(), Links: links(m, archived), ArchivedAt: m.ArchivedAt, ArchivedBy: m.ArchivedBy})
 	}
 	return out
 }
@@ -241,7 +263,7 @@ func ptr[T any](v T) *T { return &v }
 func addQueryTools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: app.ToolGetIdea,
-		Description: "Get the idea: its title, the user's inputs on the idea as a whole, and all memos (ID, title, linked memos). Start here to find your way around; read single memos with get_memo. " +
+		Description: "Get the idea: its title, the user's inputs on the idea as a whole, all memos (ID, title, linked memos), and in their own list the agent memos, the agents' working notes (ID, kind, title, agents working with it). Start here to find your way around; read single memos with get_memo. " +
 			"Archived memos are left out, and so are links to them, unless you pass archived: true. Archived memos cannot be changed.",
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, in archivedInput) (ideaOutput, error) {
@@ -249,7 +271,20 @@ func addQueryTools(s *mcp.Server, a *app.App) {
 		if err != nil {
 			return ideaOutput{}, err
 		}
-		return ideaOutput{Title: idea.Title, Inputs: inputs(idea.Inputs), Memos: memoRefs(memos, in.Archived)}, nil
+		users, err := a.AgentMemoUsers(c.IdeaID)
+		if err != nil {
+			return ideaOutput{}, err
+		}
+		var normal []store.Memo
+		var agentMemos []agentMemoRef
+		for _, m := range memos {
+			if !m.AgentMemo() {
+				normal = append(normal, m)
+				continue
+			}
+			agentMemos = append(agentMemos, agentMemoRef{ID: m.ID, Kind: m.Kind, Title: m.DisplayTitle(), UsedBy: users[m.ID], ArchivedAt: m.ArchivedAt})
+		}
+		return ideaOutput{Title: idea.Title, Inputs: inputs(idea.Inputs), Memos: memoRefs(normal, in.Archived), AgentMemos: agentMemos}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -304,7 +339,7 @@ func addQueryTools(s *mcp.Server, a *app.App) {
 // unknown counts as changed, and an input whose Version is unknown as older:
 // the user's inputs reach the agent they are for in its prompt anyway.
 func memoView(m store.Memo, since int, archived bool) memoOutput {
-	out := memoOutput{ID: m.ID, Version: m.Version, Links: links(m, archived), ArchivedAt: m.ArchivedAt, ArchivedBy: m.ArchivedBy}
+	out := memoOutput{ID: m.ID, Kind: m.Kind, Version: m.Version, Links: links(m, archived), ArchivedAt: m.ArchivedAt, ArchivedBy: m.ArchivedBy}
 	ins := m.Inputs
 	if since > 0 {
 		ins = slices.DeleteFunc(slices.Clone(ins), func(in store.Input) bool { return in.Version <= since })
@@ -314,7 +349,7 @@ func memoView(m store.Memo, since int, archived bool) memoOutput {
 		out.Unchanged = true
 		return out
 	}
-	out.Title, out.Content, out.Status, out.Questions = m.Title, m.Content, m.Status, m.Questions
+	out.Title, out.Content, out.Status, out.Questions = m.DisplayTitle(), m.Content, m.Status, m.Questions
 	return out
 }
 
@@ -330,7 +365,8 @@ const (
 		"so a change the user made in between only gets in the way if it touched the text you replace. If an edit does not fit, nothing is changed and the error says which one; read the memo again and retry. " +
 		"Archived memos cannot be changed. Returns the memo's new version."
 	reportDoc = " Also say what the memo is now (status, summary, questions_for_user): the control agent gets this instead of the memo when your turn ends. " +
-		"If you change a memo several times, the last call counts."
+		"If you change a memo several times, the last call counts. For an agent memo, give empty strings and no questions."
+	agentMemoDoc = " With kind notes, it creates an agent memo instead: working notes for you and other agents, which the user need not review; give status and summary as empty strings and no questions then."
 )
 
 // updateMemo checks and makes a change to a memo, for either role.
@@ -354,14 +390,25 @@ func updateMemo(a *app.App, c app.Caller, id string, version int, title, content
 func addSubagentTools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        app.ToolCreateMemo,
-		Description: createMemoDoc + reportDoc,
+		Description: createMemoDoc + reportDoc + agentMemoDoc,
 	}, tool(func(c app.Caller, in subagentCreateMemoInput) (createMemoOutput, error) {
 		r := app.MemoReport{Status: in.Status, Summary: in.Summary, Questions: &in.Questions}
-		m, err := a.CreateMemo(c, in.Title, in.Content, in.LinkTo, r)
+		m, err := a.CreateMemoOfKind(c, in.Title, in.Content, in.Kind, in.LinkTo, r)
 		if err != nil {
 			return createMemoOutput{}, err
 		}
 		return createMemoOutput{MemoID: m.ID, Version: m.Version}, nil
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        app.ToolLinkMemos,
+		Description: "Link an agent memo you work with to another memo, for example your notes memo to the memo they concern. Links have no direction; linking twice does nothing. Archived memos cannot be linked.",
+		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
+	}, okTool(func(c app.Caller, in linkInput) (string, error) {
+		if err := a.LinkMemos(c, in.A, in.B); err != nil {
+			return "", err
+		}
+		return "ok", nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -424,7 +471,22 @@ func addControlTools(s *mcp.Server, a *app.App) {
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "link_memos",
+		Name:        app.ToolEditMemo,
+		Description: editMemoDoc,
+	}, tool(func(c app.Caller, in controlEditMemoInput) (updateMemoOutput, error) {
+		edits := make([]app.Replacement, 0, len(in.Edits))
+		for _, e := range in.Edits {
+			edits = append(edits, app.Replacement{Old: e.Old, New: e.New})
+		}
+		m, err := a.EditMemo(c, in.MemoID, in.Title, edits, app.MemoReport{Status: in.Status})
+		if err != nil {
+			return updateMemoOutput{}, err
+		}
+		return updateMemoOutput{Version: m.Version}, nil
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        app.ToolLinkMemos,
 		Description: "Link two memos, for example a list and the memo that details one of its items. Links have no direction; linking twice does nothing. Archived memos cannot be linked.",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
 	}, okTool(func(c app.Caller, in linkInput) (string, error) {
@@ -459,10 +521,11 @@ func addControlTools(s *mcp.Server, a *app.App) {
 			"It writes its result into memos itself, with create_memo, edit_memo and update_memo; pass memo_id so that it knows which memo the task concerns. " +
 			"If the task is about an image that is not in one of the inputs, put its Markdown reference into the note. " +
 			"Give it the built-in tools it needs (for research usually WebSearch and WebFetch). " +
+			"To have it continue or build on another agent's work, pass from_handover (it then shares that agent's handover memo) and agent_memos. " +
 			"Returns the agent ID at once; the subagent's result arrives later as a separate message, with the memos it changed, so end your turn instead of waiting. " +
 			"Refused when too many subagents are running: then wait for results or reuse an agent with send_to_agent.",
 	}, tool(func(c app.Caller, in spawnInput) (spawnOutput, error) {
-		id, err := a.SpawnAgent(c, app.Spawn{Task: in.Task, Inputs: in.Inputs, Note: in.Note, Tools: in.Tools, MemoID: in.MemoID})
+		id, err := a.SpawnAgent(c, app.Spawn{Task: in.Task, Inputs: in.Inputs, Note: in.Note, Tools: in.Tools, MemoID: in.MemoID, FromHandover: in.FromHandover, AgentMemos: in.AgentMemos})
 		if err != nil {
 			return spawnOutput{}, err
 		}
@@ -473,9 +536,10 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		Name: "send_to_agent",
 		Description: "Continue an existing subagent's session with a new message, for a follow-up that needs the context it already has. " +
 			"The message is the user's inputs you name in inputs, verbatim, followed by your note. Give at least one of the two. " +
-			"Returns at once; the answer arrives later as a separate message. If the agent is busy, the message is queued.",
+			"Returns at once; the answer arrives later as a separate message. If the agent is busy, the message is queued. " +
+			"With handover: true, the agent first writes its handover memo for the message and then gets it in a fresh session.",
 	}, okTool(func(c app.Caller, in sendInput) (string, error) {
-		if err := a.SendToAgent(c, in.AgentID, in.Inputs, in.Note); err != nil {
+		if err := a.SendToAgent(c, in.AgentID, in.Inputs, in.Note, in.Handover); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("queued for agent %s; its answer will reach you as a message", in.AgentID), nil
@@ -511,8 +575,8 @@ func addControlTools(s *mcp.Server, a *app.App) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "finish_work",
-		Description: "Hand over to a new control agent. Call this when the app tells you to finish work. " +
-			"The summary is given to your successor: open questions, agents still working and what they do, what you planned next. " +
+		Description: "Hand over to a new control agent. Call this when the app asks you to hand over, once you have written your handover into the handover memo it names. " +
+			"The summary is a fallback: if you did not change the handover memo, it goes into your State section there. " +
 			"The idea itself is stored, so do not repeat its contents. After this call, end your turn.",
 	}, okTool(func(c app.Caller, in finishInput) (string, error) {
 		if err := a.FinishWork(c, in.Summary); err != nil {

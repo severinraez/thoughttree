@@ -15,7 +15,7 @@ import (
 func inputHeader(in store.Input, m *store.Memo) string {
 	h := fmt.Sprintf("[input %s on the idea", in.ID)
 	if m != nil {
-		h = fmt.Sprintf("[input %s on memo %s %q", in.ID, m.ID, m.Title)
+		h = fmt.Sprintf("[input %s on memo %s %q", in.ID, m.ID, m.DisplayTitle())
 	}
 	if in.Target != "" {
 		h += fmt.Sprintf(", about %q", in.Target)

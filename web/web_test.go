@@ -26,6 +26,7 @@ type fakeBackend struct {
 	inputs     []string            // "idea/memo/target/text"
 	images     map[string][]byte   // the images of the last message
 	cancelled  []string            // "idea/agent"
+	handovers  []string            // "idea/agent"
 	forced     []string            // "idea/agent"
 	resetting  map[string]int      // idea → agents the reset waits for
 	resetAgts  []string            // idea
@@ -110,6 +111,21 @@ func (f *fakeBackend) Input(ideaID, memoID, target, text string, images map[stri
 
 func (f *fakeBackend) Image(ideaID, name string) (store.Image, error) {
 	return f.st.Image(ideaID, name)
+}
+
+func (f *fakeBackend) InputAfterHandover(ideaID, text string, images map[string][]byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.images = images
+	f.inputs = append(f.inputs, ideaID+"//handover/"+text)
+	return nil
+}
+
+func (f *fakeBackend) HandOver(ideaID, agentID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.handovers = append(f.handovers, ideaID+"/"+agentID)
+	return nil
 }
 
 func (f *fakeBackend) CancelAgent(ideaID, agentID string) error {

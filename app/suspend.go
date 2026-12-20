@@ -52,7 +52,7 @@ func (a *App) adoptLocked(ideaID string, msgs []store.Message) error {
 	if ctl == nil && len(msgs) > 0 {
 		var err error
 		ctl, err = a.newAgentLocked(store.AgentRecord{
-			IdeaID: ideaID, Role: store.RoleControl, Task: "control", Note: continuePrompt(a.summaries[ideaID]),
+			IdeaID: ideaID, Role: store.RoleControl, Task: "control", Note: a.continueNoteLocked(ideaID),
 		})
 		if err != nil {
 			return err

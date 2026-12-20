@@ -404,6 +404,9 @@ function compose(form) {
             }
             quill.setContents(new Delta());
             quill.history.clear();
+            // Options for this one message, such as "Hand over first".
+            for (const box of form.querySelectorAll("input[data-once]"))
+                box.checked = false;
             if (startsIdea)
                 location.assign(res.url); // where the server redirected to
             unlock(selection && { index: 0, length: 0 });

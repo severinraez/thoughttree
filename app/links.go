@@ -61,7 +61,7 @@ func (a *App) linksNoteLocked(ideaID string) string {
 	}
 	name := func(id string) string {
 		if m, err := a.st.Memo(ideaID, id); err == nil {
-			return fmt.Sprintf("%s %q", id, m.Title)
+			return fmt.Sprintf("%s %q", id, m.DisplayTitle())
 		}
 		return id
 	}

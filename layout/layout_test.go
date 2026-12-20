@@ -172,3 +172,30 @@ func link(ids ...string) []store.Link {
 	}
 	return l
 }
+
+func TestPlaceAgentMemoStacks(t *testing.T) {
+	l := store.Layout{"p": {X: 400, Y: 0}}
+	first := PlaceAgentMemo(l, "p")
+	if first != (store.Frame{X: 400, Y: CardHeight + AgentGap, W: CardWidth, H: AgentCardHeight}) {
+		t.Errorf("first = %+v", first)
+	}
+	l["a1"] = first
+	second := PlaceAgentMemo(l, "p")
+	if second.X != 400 || second.Y != first.Y+AgentCardHeight+AgentGap {
+		t.Errorf("second = %+v", second)
+	}
+	if f := PlaceAgentMemo(l); f.H != AgentCardHeight || !freeBox(store.Layout{"p": l["p"], "a1": first}, f, 0, 0) {
+		t.Errorf("unlinked = %+v", f)
+	}
+}
+
+func TestRingsPutsAgentMemosUnderTheirMemo(t *testing.T) {
+	memos := []store.Memo{
+		{ID: "m1", Links: []store.Link{{ID: "n1"}}},
+		{ID: "n1", Kind: store.KindNotes, Links: []store.Link{{ID: "m1"}}},
+	}
+	l := Rings(memos)
+	if l["n1"].H != AgentCardHeight || l["n1"].X != l["m1"].X || l["n1"].Y <= l["m1"].Y {
+		t.Errorf("layout = %+v", l)
+	}
+}

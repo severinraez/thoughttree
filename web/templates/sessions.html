@@ -27,6 +27,10 @@
   <div class="relative h-full w-88 max-w-1/2 shrink-0">
     <form method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" class="absolute inset-x-2 bottom-1.5 rounded-lg bg-white p-1">
       {{template "editor" "Write to the idea…"}}
+      {{/* composer.ts clears it once the message is sent. */}}
+      <label title="The control agent first writes its handover memo for this message; a new control agent then gets the message" class="flex w-fit cursor-pointer items-center gap-1.5 px-1.5 pt-1 text-xs text-stone-500 hover:text-stone-900">
+        <input type="checkbox" name="handover" value="1" data-once class="size-3 accent-blue-600"> Hand over first
+      </label>
     </form>
   </div>
 </footer>
@@ -104,24 +108,46 @@
 </div>
 <div class="mt-1 flex items-center gap-3 text-xs text-stone-500">
   <span class="shrink-0 tabular-nums">{{tokens .Context.Used}} of {{tokens .Context.Budget}} context</span>
+  {{if gt .Sessions 1}}<span title="It handed over and continued in a fresh session" class="shrink-0 tabular-nums">Sessions {{.Sessions}}</span>{{end}}
   {{with .Memo}}<a href="#{{.ID}}" data-jump="{{.ID}}" title="Show this memo" class="truncate hover:text-stone-900">↳ {{.Title}}</a>{{end}}
+  <div class="ml-auto flex shrink-0 items-center gap-3">
+  {{if .HandOver}}
+    <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/handover"
+          data-confirm="{{if .Control}}Hand over to a new control agent{{if eq .Status "running"}} after its current turn{{end}}? It writes what its successor needs into the handover memo, and the next message goes to the new control agent.{{else}}Hand over{{if eq .Status "running"}} after its current turn{{end}}? The agent writes what it needs to continue into its handover memo, and its next message starts a fresh session.{{end}}">
+      <button type="submit" title="Write a handover memo, then continue in a fresh session" class="cursor-pointer text-stone-400 hover:text-blue-700">Hand over</button>
+    </form>
+  {{end}}
   {{if .Cancellable}}
-    <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/cancel" class="ml-auto">
+    <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/cancel">
       <button type="submit" class="cursor-pointer text-stone-400 hover:text-red-600">Cancel</button>
     </form>
   {{else if .ForceCancellable}}
-    <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/force-cancel" class="ml-auto"
+    <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/force-cancel"
           data-confirm="End this agent now? What it is doing is lost, and the control agent is not told.">
       <button type="submit" title="Ends it now, so that the reset need not wait for it. Its work is lost." class="cursor-pointer font-medium text-red-600 hover:text-red-800">Force cancel</button>
     </form>
   {{else if .Prunable}}
-    <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/prune" class="ml-auto"
+    <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/prune"
           data-confirm="Remove this agent from the bar? It can't be continued afterwards, and the control agent is told. Its memos stay.">
       <button type="submit" title="Remove this agent, which has nothing to do" class="cursor-pointer text-stone-400 hover:text-red-600">Prune</button>
     </form>
   {{end}}
+  </div>
 </div>
 {{if .Error}}<p class="mt-1 text-xs break-words text-red-700">{{.Error}}</p>{{end}}
+{{with .Notes}}
+  <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
+    <span class="shrink-0">Notes:</span>
+    {{range .}}
+      <span class="flex min-w-0 items-center gap-1 rounded bg-blue-50 px-1.5 py-0.5 text-blue-900">
+        <span class="min-w-0 truncate" title="{{.Title}}">{{.Title}}</span>
+        {{if .Archived}}<span class="text-stone-400">(archived)</span>{{else}}
+        <a href="#{{.ID}}" data-open-memo="{{.ID}}" title="Show this memo, maximised" class="shrink-0 text-blue-600 hover:text-blue-900">Open</a>{{end}}
+        <button type="button" data-copy-text="{{.ID}}" title="Copy the memo's ID" class="shrink-0 cursor-pointer text-blue-600 hover:text-blue-900">Copy ID</button>
+      </span>
+    {{end}}
+  </div>
+{{end}}
 {{end}}
 {{template "agent-memos" .Memos}}
 {{end}}
@@ -219,6 +245,11 @@
       <p>No output</p>
     {{end}}
   </div>
+</div>
+{{else if eq .Kind "session"}}
+<div role="separator" class="flex items-center gap-2 py-1 text-[11px] text-blue-700">
+  {{template "entry-time" .When}}
+  <span class="h-px flex-1 bg-blue-200"></span><span class="shrink-0">{{.Text}}</span><span class="h-px flex-1 bg-blue-200"></span>
 </div>
 {{else if eq .Kind "error"}}
 <div class="flex gap-2">
