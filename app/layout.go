@@ -75,3 +75,16 @@ func (a *App) placeMissing(ideaID string, l store.Layout) error {
 	}
 	return a.st.SetLayout(ideaID, l)
 }
+
+// placeAnew forgets where a memo is and how large, and places it like a new
+// memo, for example one that is back from the archive.
+func (a *App) placeAnew(ideaID, memoID string) error {
+	a.layoutMu.Lock()
+	defer a.layoutMu.Unlock()
+	l, err := a.st.Layout(ideaID)
+	if err != nil {
+		return err
+	}
+	delete(l, memoID)
+	return a.placeMissing(ideaID, l)
+}

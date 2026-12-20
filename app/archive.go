@@ -6,6 +6,7 @@ import (
 	"log"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/severinraez/thoughttree/store"
 )
@@ -69,6 +70,24 @@ func (a *App) ArchiveMemos(c Caller, ids []string) (archived, already []string, 
 	return archived, already, nil
 }
 
+// UnarchiveMemo restores an archived memo for the user: it is back on the
+// canvas, placed anew as if it were new (under the first memo it links to that
+// is on the canvas, see layout.Place), and can be changed again. Its links to
+// memos that are not archived are restored too. The control agent is told
+// with its next prompt. Only the user can unarchive; agents have no tool for
+// it. Unarchiving a memo that is not archived does nothing.
+func (a *App) UnarchiveMemo(ideaID, memoID string) error {
+	ok, err := a.st.UnarchiveMemo(ideaID, memoID)
+	if err != nil || !ok {
+		return err
+	}
+	if err := a.placeAnew(ideaID, memoID); err != nil {
+		log.Printf("app: place unarchived memo %s: %v", memoID, err)
+	}
+	a.events.publish(ideaID)
+	return nil
+}
+
 // archive archives a memo on behalf of by and marks it seen. It reports
 // whether the memo was archived now rather than before.
 func (a *App) archive(ideaID, memoID, by string) (bool, error) {
@@ -98,10 +117,11 @@ func withoutArchived(memos []store.Memo, archived bool) []store.Memo {
 	return slices.DeleteFunc(memos, store.Memo.Archived)
 }
 
-// archivedNoteLocked tells a control agent which memos the user archived since
-// a control agent of the idea was last told, to be put after a message. It is
-// empty if there are none. It notes that they have been told. Memos a control
-// agent archived are left out: it knows, and its successor has its summary.
+// archivedNoteLocked tells a control agent which memos the user archived or
+// restored since a control agent of the idea was last told, to be put after a
+// message. It is empty if there are none. It notes that they have been told.
+// Memos a control agent archived are left out: it knows, and its successor has
+// its summary.
 func (a *App) archivedNoteLocked(ideaID string) string {
 	idea, err := a.st.Idea(ideaID)
 	if err != nil {
@@ -113,24 +133,62 @@ func (a *App) archivedNoteLocked(ideaID string) string {
 		log.Printf("app: archived memos: %v", err)
 		return ""
 	}
-	memos = slices.DeleteFunc(memos, func(m store.Memo) bool {
-		return !m.ArchivedAt.After(idea.ArchiveToldAt) || m.ArchivedBy != store.ArchivedByUser
-	})
-	if len(memos) == 0 {
+	told := idea.ArchiveToldAt
+	var archived, restored []store.Memo
+	for _, m := range memos {
+		switch {
+		case m.Archived() && m.ArchivedAt.After(told) && m.ArchivedBy == store.ArchivedByUser:
+			archived = append(archived, m)
+		case !m.Archived() && m.UnarchivedAt.After(told):
+			restored = append(restored, m)
+		}
+	}
+	if len(archived) == 0 && len(restored) == 0 {
 		return ""
 	}
-	slices.SortStableFunc(memos, func(x, y store.Memo) int { return x.ArchivedAt.Compare(y.ArchivedAt) })
-	// The latest one listed rather than now: a memo archived meanwhile is
-	// listed next time.
-	if err := a.st.SetArchiveToldAt(ideaID, memos[len(memos)-1].ArchivedAt); err != nil {
+	// The latest time listed rather than now: a memo archived or restored
+	// meanwhile is listed next time.
+	latest := told
+	for _, m := range archived {
+		latest = later(latest, m.ArchivedAt)
+	}
+	for _, m := range restored {
+		latest = later(latest, m.UnarchivedAt)
+	}
+	if err := a.st.SetArchiveToldAt(ideaID, latest); err != nil {
 		log.Printf("app: archived memos: %v", err)
 	}
+	note := ""
+	if len(archived) > 0 {
+		slices.SortStableFunc(archived, func(x, y store.Memo) int { return x.ArchivedAt.Compare(y.ArchivedAt) })
+		note += `
+
+[note from the app: archived memos]
+The user archived these memos since your last message: ` + memoNames(archived) + `. They can no longer be changed; get_idea and search_memos list them only with archived: true.`
+	}
+	if len(restored) > 0 {
+		slices.SortStableFunc(restored, func(x, y store.Memo) int { return x.UnarchivedAt.Compare(y.UnarchivedAt) })
+		note += `
+
+[note from the app: restored memos]
+The user restored these memos from the archive since your last message: ` + memoNames(restored) + `. They are on the canvas again and can be changed, linked to and worked on; their links to memos that are not archived are back.`
+	}
+	return note
+}
+
+// memoNames lists memos by ID and title, for a note to an agent.
+func memoNames(memos []store.Memo) string {
 	names := make([]string, 0, len(memos))
 	for _, m := range memos {
 		names = append(names, fmt.Sprintf("%s %q", m.ID, m.Title))
 	}
-	return `
+	return strings.Join(names, ", ")
+}
 
-[note from the app: archived memos]
-The user archived these memos since your last message: ` + strings.Join(names, ", ") + `. They can no longer be changed; get_idea and search_memos list them only with archived: true.`
+// later returns the later of two times.
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }

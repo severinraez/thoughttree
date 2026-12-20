@@ -48,7 +48,16 @@
   {{if .Links}}
     <div class="memo-text sticky left-0 flex flex-wrap gap-1 px-4 pb-2.5">
       {{range .Links}}
-        <a href="#{{.ID}}" class="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600 hover:bg-stone-200">→ {{.Title}}</a>
+        {{if .Archived}}
+          {{/* A link to an archived memo: live.ts posts it, and the update
+               draws the memo back on the canvas and shows it. */}}
+          <button type="button" data-unarchive="/ideas/{{$.IdeaID}}/memos/{{.ID}}/unarchive" data-restore="{{.ID}}" title="Archived. Click to restore it to the canvas." class="flex cursor-pointer items-center gap-1 rounded-full border border-dashed border-stone-300 px-2 py-0.5 text-xs text-stone-400 italic hover:border-stone-400 hover:bg-stone-50 hover:text-stone-600 focus-visible:outline-2 focus-visible:outline-emerald-500">
+            <svg viewBox="0 0 16 16" class="size-3 shrink-0 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12v3H2zM3 6v7h10V6M6.5 9h3"/></svg>
+            <span class="sr-only">Archived memo, click to restore:</span>{{.Title}}
+          </button>
+        {{else}}
+          <a href="#{{.ID}}" class="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600 hover:bg-stone-200">→ {{.Title}}</a>
+        {{end}}
       {{end}}
     </div>
   {{end}}

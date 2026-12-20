@@ -346,7 +346,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "archive_memos",
-		Description: "Archive memos, when the user asked for it. An archived memo leaves the canvas, can no longer be changed, linked to or worked on, and the questions in it are hidden from the user. This cannot be undone. " +
+		Description: "Archive memos, when the user asked for it. An archived memo leaves the canvas, can no longer be changed, linked to or worked on, and the questions in it are hidden from the user. Agents cannot undo it; only the user can restore an archived memo. " +
 			"Its links are marked archived, which raises the versions of the memos linked to it. " +
 			"If an ID is unknown, nothing is archived. Memos that were archived already are listed as already_archived; that is no error.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), IdempotentHint: true},

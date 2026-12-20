@@ -551,7 +551,7 @@ document.addEventListener("click", (e) => {
 // since it cannot be undone. The update that follows removes the card.
 document.addEventListener("click", async (e) => {
     const button = e.target instanceof Element ? e.target.closest("[data-archive]") : null;
-    if (!button || !confirm("Archive this memo? It can't be changed or restored."))
+    if (!button || !confirm("Archive this memo? It leaves the canvas and can't be changed until it is restored with its link on a linked memo."))
         return;
     try {
         const res = await fetch(button.dataset.archive ?? "", { method: "POST" });
@@ -560,6 +560,36 @@ document.addEventListener("click", async (e) => {
     }
     catch {
         alert("The memo could not be archived: the server cannot be reached.");
+    }
+});
+// Unarchiving a memo with its link chip on a memo that links to it. The update
+// that follows draws the memo where the server placed it; then the canvas
+// shows it.
+document.addEventListener("click", async (e) => {
+    const chip = e.target instanceof Element ? e.target.closest("[data-unarchive]") : null;
+    if (!chip)
+        return;
+    const id = chip.dataset.restore ?? "";
+    try {
+        const res = await fetch(chip.dataset.unarchive ?? "", { method: "POST" });
+        if (!res.ok) {
+            alert(`The memo could not be restored: ${(await res.text()).trim()}`);
+            return;
+        }
+    }
+    catch {
+        alert("The memo could not be restored: the server cannot be reached.");
+        return;
+    }
+    // The update may come before or after the answer: wait a few seconds for it.
+    for (let i = 0; i < 50; i++) {
+        const memo = document.getElementById(id);
+        if (memo?.matches("[data-move]")) {
+            document.querySelector("[data-maximised]")?.toggleAttribute("data-maximised", false);
+            memo.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+            return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
     }
 });
 // Maximising a memo with the button in its header, until the button or Escape
