@@ -255,7 +255,7 @@ func TestSpawnResultReachesControlAgent(t *testing.T) {
 	if sub.prompt != "List the parts of a house." {
 		t.Errorf("subagent prompt = %q", sub.prompt)
 	}
-	wantAllowed := []string{"WebSearch", "mcp__thoughttree__get_idea", "mcp__thoughttree__get_memo", "mcp__thoughttree__search_memos", "mcp__thoughttree__get_image", "mcp__thoughttree__create_memo", "mcp__thoughttree__update_memo", "mcp__thoughttree__edit_memo"}
+	wantAllowed := []string{"WebSearch", "mcp__thoughttree__get_idea", "mcp__thoughttree__get_memo", "mcp__thoughttree__search_memos", "mcp__thoughttree__get_image", "mcp__thoughttree__create_memo", "mcp__thoughttree__update_memo", "mcp__thoughttree__edit_memo", "mcp__thoughttree__add_image"}
 	if !slices.Equal(sub.cfg.Tools, []string{"WebSearch"}) || !slices.Equal(sub.cfg.AllowedTools, wantAllowed) ||
 		sub.cfg.Dir != "/work" || !slices.Equal(sub.cfg.Command, []string{"/bin/nagent", "/work"}) {
 		t.Errorf("subagent config = %+v", sub.cfg)

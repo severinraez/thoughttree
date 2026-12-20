@@ -20,6 +20,7 @@ const (
 	ToolCreateMemo  = "create_memo"
 	ToolUpdateMemo  = "update_memo"
 	ToolEditMemo    = "edit_memo"
+	ToolAddImage    = "add_image"
 )
 
 // ErrNotControl is returned when a subagent calls a control agent's tool.
