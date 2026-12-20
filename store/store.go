@@ -510,7 +510,7 @@ func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error) {
 	}
 	q := strings.ToLower(query)
 	return slices.DeleteFunc(memos, func(m Memo) bool {
-		return !strings.Contains(strings.ToLower(m.Title), q) &&
+		return !strings.Contains(strings.ToLower(m.DisplayTitle()), q) &&
 			!strings.Contains(strings.ToLower(m.Content), q) &&
 			!strings.Contains(strings.ToLower(m.Questions), q)
 	}), nil

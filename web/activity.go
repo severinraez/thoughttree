@@ -122,7 +122,7 @@ func updateViews(runs []run, memos map[string]store.Memo, agents []store.AgentRe
 			continue
 		}
 		v := updateView{
-			Memo:   memoRef{ID: m.ID, Title: m.Title, Archived: m.Archived()},
+			Memo:   memoRef{ID: m.ID, Title: m.DisplayTitle(), Archived: m.Archived()},
 			Label:  r.label(),
 			When:   ago(now, r.last),
 			Time:   r.last.Local().Format("Mon Jan 2, 2006 15:04:05"),
@@ -199,7 +199,7 @@ func newAgentMemos(agent store.AgentRecord, acts []store.Activity, read []string
 			continue
 		}
 		skip[m.ID] = true
-		v.Read = append(v.Read, memoRef{ID: m.ID, Title: m.Title, Archived: m.Archived()})
+		v.Read = append(v.Read, memoRef{ID: m.ID, Title: m.DisplayTitle(), Archived: m.Archived()})
 	}
 	return v
 }

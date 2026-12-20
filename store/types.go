@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -120,6 +121,19 @@ const (
 // AgentMemo reports whether m is an agent memo rather than a memo for the
 // user.
 func (m Memo) AgentMemo() bool { return m.Kind != "" }
+
+// HandoverPrefix starts a handover memo's title wherever it is shown. The app
+// adds it from the memo's kind; the stored title leaves it out.
+const HandoverPrefix = "Handover: "
+
+// DisplayTitle is the memo's title as the user and the agents see it: a
+// handover memo's starts with HandoverPrefix.
+func (m Memo) DisplayTitle() string {
+	if m.Kind == KindHandover && !strings.HasPrefix(m.Title, HandoverPrefix) {
+		return HandoverPrefix + m.Title
+	}
+	return m.Title
+}
 
 // ArchivedByUser is Memo.ArchivedBy for a memo the user archived.
 const ArchivedByUser = "user"

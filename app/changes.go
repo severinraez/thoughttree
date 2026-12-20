@@ -86,7 +86,7 @@ func (a *App) recordChange(c Caller, m store.Memo, created bool, linkTo []string
 	}
 	ch := store.MemoChange{
 		MemoID:           m.ID,
-		Title:            m.Title,
+		Title:            m.DisplayTitle(),
 		Created:          created,
 		LinkTo:           linkTo,
 		Status:           r.Status,

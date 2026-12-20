@@ -299,10 +299,15 @@ func setTitle(m *store.Memo, title *string) error {
 	if title == nil {
 		return nil
 	}
-	if strings.TrimSpace(*title) == "" {
+	t := *title
+	if m.Kind == store.KindHandover {
+		// The app shows the prefix from the kind; don't store it twice.
+		t = strings.TrimPrefix(t, store.HandoverPrefix)
+	}
+	if strings.TrimSpace(t) == "" {
 		return errors.New("title is empty")
 	}
-	m.Title = *title
+	m.Title = t
 	return nil
 }
 
@@ -411,7 +416,7 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 		if m.Archived() {
 			return "", fmt.Errorf("memo_id: %w", errArchived(m.ID))
 		}
-		prompt += fmt.Sprintf("\n\n(This task concerns memo %s %q; read it with get_memo if you need it.)", m.ID, m.Title)
+		prompt += fmt.Sprintf("\n\n(This task concerns memo %s %q; read it with get_memo if you need it.)", m.ID, m.DisplayTitle())
 	}
 	var agentMemos []string
 	if s.FromHandover != "" {

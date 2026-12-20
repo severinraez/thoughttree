@@ -144,7 +144,7 @@ func (a *App) handoverMemoLocked(ag *agent) (store.Memo, error) {
 			}
 			return m, nil
 		}
-		m, err := a.createMemo(rec.IdeaID, store.Memo{Title: "Handover: control agent", Kind: store.KindHandover, Content: handoverTemplate(controlState)}, nil)
+		m, err := a.createMemo(rec.IdeaID, store.Memo{Title: "control agent", Kind: store.KindHandover, Content: handoverTemplate(controlState)}, nil)
 		if err != nil {
 			return store.Memo{}, err
 		}
@@ -159,10 +159,10 @@ func (a *App) handoverMemoLocked(ag *agent) (store.Memo, error) {
 			return m, nil
 		}
 	}
-	title := "Handover: " + rec.Task
+	title := rec.Task
 	var links []string
 	if task, err := a.st.Memo(rec.IdeaID, rec.MemoID); err == nil && !task.Archived() {
-		title = "Handover: " + task.Title
+		title = task.Title
 		links = []string{task.ID}
 	}
 	m, err := a.createMemo(rec.IdeaID, store.Memo{Title: title, Kind: store.KindHandover, Content: handoverTemplate(rec.ID)}, links)
@@ -264,7 +264,7 @@ func (a *App) sessionStartLocked(ag *agent) string {
 		}
 		if i == 0 && m.Kind == store.KindHandover {
 			fmt.Fprintf(&b, "\n\nYour handover memo, agent memo %s %q (version %d), which you share with the agents that list it; your section is %q:\n\n%s",
-				m.ID, m.Title, m.Version, stateHeading(rec.ID), strings.TrimSpace(m.Content))
+				m.ID, m.DisplayTitle(), m.Version, stateHeading(rec.ID), strings.TrimSpace(m.Content))
 			continue
 		}
 		notes = append(notes, m)
@@ -272,7 +272,7 @@ func (a *App) sessionStartLocked(ag *agent) string {
 	if len(notes) > 0 {
 		b.WriteString("\n\nYour notes memos; read them with get_memo when you need them:")
 		for _, m := range notes {
-			fmt.Fprintf(&b, "\n- %s %q", m.ID, m.Title)
+			fmt.Fprintf(&b, "\n- %s %q", m.ID, m.DisplayTitle())
 		}
 	}
 	b.WriteString("\n\nYour next message follows.")
@@ -384,7 +384,7 @@ Write your handover into agent memo %s %q (version %d) now: you will continue yo
 - Edit, don't rewrite: read the memo with get_memo, then change only what changed, with edit_memo. It is an agent memo: give status and summary as empty strings, and no questions.
 - The shared part is for every agent working with this memo: Goal, Decisions and why, Dead ends, Open questions (as memo IDs), Key files and commits. Your own section is %q: branch or worktree, what is done, what is half done, next steps. Leave the State sections of other agents alone.
 - Refer to memos, files and commits by ID or path instead of copying them.
-- Do not start new work. When the memo is up to date, end your turn with a one-line remark.`, m.ID, m.Title, m.Version, stateHeading(who))
+- Do not start new work. When the memo is up to date, end your turn with a one-line remark.`, m.ID, m.DisplayTitle(), m.Version, stateHeading(who))
 	if r := strings.TrimSpace(request); r != "" {
 		fmt.Fprintf(&b, "\n\nThe handover is for this request, which your new session gets right after it. Write down what it needs:\n\n%s", quote(r))
 	}
@@ -404,7 +404,7 @@ func controlHandoverPrompt(m store.Memo, reason, request string) string {
 	fmt.Fprintf(&b, ` Do not start new work. Write the handover into agent memo %s %q (version %d), which your successor starts with:
 - Edit, don't rewrite: read the memo with get_memo, then change only what changed, with edit_memo.
 - The shared part: open questions waiting for the user and which agent asked them, agents still working and what they do, decisions and why, and what comes next. Your own section is %q. Refer to memos by ID; do not repeat the idea's contents.
-- Then call finish_work with a one-line summary, and end your turn.`, m.ID, m.Title, m.Version, stateHeading(controlState))
+- Then call finish_work with a one-line summary, and end your turn.`, m.ID, m.DisplayTitle(), m.Version, stateHeading(controlState))
 	if r := strings.TrimSpace(request); r != "" {
 		fmt.Fprintf(&b, "\n\nThe handover is for this message from the user, which your successor gets right after it. Write down what it needs:\n\n%s", quote(r))
 	}

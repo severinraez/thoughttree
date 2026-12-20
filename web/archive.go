@@ -73,7 +73,7 @@ func newArchiveView(ideaID string, memos []store.Memo, agents []store.AgentRecor
 		v.Rows = append(v.Rows, archivedView{
 			IdeaID:  ideaID,
 			ID:      m.ID,
-			Title:   m.Title,
+			Title:   m.DisplayTitle(),
 			Excerpt: excerpt(m.Content, excerptLen),
 			By:      by,
 			When:    ago(now, m.ArchivedAt),

@@ -251,7 +251,7 @@ func links(m store.Memo, archived bool) []link {
 func memoRefs(ms []store.Memo, archived bool) []memoRef {
 	out := make([]memoRef, 0, len(ms))
 	for _, m := range ms {
-		out = append(out, memoRef{ID: m.ID, Kind: m.Kind, Title: m.Title, Links: links(m, archived), ArchivedAt: m.ArchivedAt, ArchivedBy: m.ArchivedBy})
+		out = append(out, memoRef{ID: m.ID, Kind: m.Kind, Title: m.DisplayTitle(), Links: links(m, archived), ArchivedAt: m.ArchivedAt, ArchivedBy: m.ArchivedBy})
 	}
 	return out
 }
@@ -282,7 +282,7 @@ func addQueryTools(s *mcp.Server, a *app.App) {
 				normal = append(normal, m)
 				continue
 			}
-			agentMemos = append(agentMemos, agentMemoRef{ID: m.ID, Kind: m.Kind, Title: m.Title, UsedBy: users[m.ID], ArchivedAt: m.ArchivedAt})
+			agentMemos = append(agentMemos, agentMemoRef{ID: m.ID, Kind: m.Kind, Title: m.DisplayTitle(), UsedBy: users[m.ID], ArchivedAt: m.ArchivedAt})
 		}
 		return ideaOutput{Title: idea.Title, Inputs: inputs(idea.Inputs), Memos: memoRefs(normal, in.Archived), AgentMemos: agentMemos}, nil
 	}))
@@ -349,7 +349,7 @@ func memoView(m store.Memo, since int, archived bool) memoOutput {
 		out.Unchanged = true
 		return out
 	}
-	out.Title, out.Content, out.Status, out.Questions = m.Title, m.Content, m.Status, m.Questions
+	out.Title, out.Content, out.Status, out.Questions = m.DisplayTitle(), m.Content, m.Status, m.Questions
 	return out
 }
 

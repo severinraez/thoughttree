@@ -185,7 +185,7 @@ The user restored these memos from the archive since your last message: ` + memo
 func memoNames(memos []store.Memo) string {
 	names := make([]string, 0, len(memos))
 	for _, m := range memos {
-		names = append(names, fmt.Sprintf("%s %q", m.ID, m.Title))
+		names = append(names, fmt.Sprintf("%s %q", m.ID, m.DisplayTitle()))
 	}
 	return strings.Join(names, ", ")
 }

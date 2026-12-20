@@ -386,7 +386,7 @@ func (s *server) markdown(w http.ResponseWriter, r *http.Request) {
 	m := memos[i]
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store") // memos change
-	fmt.Fprintf(w, "# %s\n\n%s\n", m.Title, strings.TrimSpace(m.Content))
+	fmt.Fprintf(w, "# %s\n\n%s\n", m.DisplayTitle(), strings.TrimSpace(m.Content))
 }
 
 // unarchive restores an archived memo. Like move, it answers without a page:

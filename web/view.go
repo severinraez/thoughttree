@@ -146,14 +146,8 @@ type agentView struct {
 	Prunable         bool // it is idle and can be pruned
 	HandOver         bool // the user can ask it for a handover
 
-	Sessions int            // how many sessions it had: one more than its handovers
-	Notes    []agentMemoRef // the agent memos it works with, only in the tooltip
-}
-
-// agentMemoRef names an agent memo in an agent's tooltip.
-type agentMemoRef struct {
-	memoRef
-	Kind string
+	Sessions int       // how many sessions it had: one more than its handovers
+	Notes    []memoRef // the agent memos it works with, only in the tooltip
 }
 
 // gauge shows how much of an agent's context budget is used, in tokens.
@@ -257,14 +251,14 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 	refs := make(memoRefs, len(memos))
 	for _, m := range memos {
 		byID[m.ID] = m
-		refs[m.ID] = memoRef{ID: m.ID, Title: m.Title, Archived: m.Archived()}
+		refs[m.ID] = memoRef{ID: m.ID, Title: m.DisplayTitle(), Archived: m.Archived()}
 	}
 	ref := func(id string) *memoRef {
 		m, ok := byID[id]
 		if !ok {
 			return nil
 		}
-		return &memoRef{ID: m.ID, Title: m.Title}
+		return &memoRef{ID: m.ID, Title: m.DisplayTitle()}
 	}
 
 	working := map[string]bool{}
@@ -292,7 +286,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		}
 		f, size := at(m.ID), layout.Size(frames[m.ID])
 		v := memoView{
-			ID: m.ID, IdeaID: idea.ID, Title: m.Title, X: f.X, Y: f.Y, W: size.W, H: f.H,
+			ID: m.ID, IdeaID: idea.ID, Title: m.DisplayTitle(), X: f.X, Y: f.Y, W: size.W, H: f.H,
 			Content: renderMarkdownRefs(m.Content, refs),
 			Status:  m.Status,
 			Inputs:  inputViews(m.Inputs, now, refs),
@@ -315,10 +309,10 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 				continue
 			}
 			if other.Archived() {
-				v.Links = append(v.Links, memoRef{ID: other.ID, Title: other.Title, Archived: true})
+				v.Links = append(v.Links, memoRef{ID: other.ID, Title: other.DisplayTitle(), Archived: true})
 				continue
 			}
-			v.Links = append(v.Links, memoRef{ID: other.ID, Title: other.Title})
+			v.Links = append(v.Links, memoRef{ID: other.ID, Title: other.DisplayTitle()})
 			key := [2]string{min(m.ID, id), max(m.ID, id)}
 			if !seen[key] {
 				seen[key] = true

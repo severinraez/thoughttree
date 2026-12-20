@@ -192,16 +192,14 @@
 {{end}}
 
 {{/* agent-memo: an agent memo, the agents' working notes, as a compact card
-     with only a header: kind icon, title, version and age (or who is
-     editing it), copy, archive and maximise. Maximised, it shows its content
-     and who uses it. It has no composer, status or questions, and no grip:
+     with only a header: title (a handover memo's starts with "Handover: ",
+     from its kind), version and age (or who is editing it), copy, archive
+     and maximise. Maximised, it shows its content and who uses it. It has no composer, status or questions, and no grip:
      its height is fixed (layout.AgentCardHeight). Data: memoView. */}}
 {{define "agent-memo"}}
 <article id="{{.ID}}" data-memo data-agent-memo="{{.Kind}}" class="memo-pos group/memo flex flex-col rounded-lg border bg-blue-50 shadow-sm {{if .Editing}}border-blue-400 ring-2 ring-blue-200{{else}}border-blue-200{{end}}"
          style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-link-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/link" data-unlink-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/unlink" title="{{.Hover}}">
   <header id="head-{{.ID}}" data-live data-drag class="flex h-full group-data-maximised/memo:h-auto cursor-grab touch-none select-none shrink-0 items-center gap-2 px-3 group-data-maximised/memo:border-b group-data-maximised/memo:border-blue-200 group-data-maximised/memo:py-2.5">
-    <span aria-hidden="true" class="shrink-0 text-sm text-blue-700">{{if eq .Kind "handover"}}🗒{{else}}✎{{end}}</span>
-    <span class="sr-only">{{.KindLabel}}:</span>
     <h2 class="min-w-0 flex-1 truncate text-sm font-medium text-blue-900">{{.Title}}</h2>
     {{if .UsedBy}}<span class="hidden shrink-0 text-xs text-blue-700/70 group-data-maximised/memo:inline">used by {{range $i, $a := .UsedBy}}{{if $i}}, {{end}}{{$a}}{{end}}</span>{{end}}
     {{if .Editing}}

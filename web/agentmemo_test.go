@@ -15,7 +15,7 @@ import (
 func TestAgentMemoCard(t *testing.T) {
 	b := houseBackend()
 	b.memos["i1"] = append(b.memos["i1"], store.Memo{
-		ID: "h1", Title: "Handover: Balcony", Kind: store.KindHandover, Version: 3, Content: "## Goal\n\nA balcony.",
+		ID: "h1", Title: "Balcony", Kind: store.KindHandover, Version: 3, Content: "## Goal\n\nA balcony.",
 		Links: []store.Link{{ID: "m2"}}, Updated: time.Now().Add(-5 * time.Minute),
 	})
 	b.memos["i1"][1].Links = append(b.memos["i1"][1].Links, store.Link{ID: "h1"})
