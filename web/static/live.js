@@ -1504,8 +1504,8 @@ document.addEventListener("click", async (e) => {
         place();
     });
 })();
-// Showing a memo from a link marked data-jump, in the updates sidebar or in an
-// agent's tooltip, or one just restored from the archive: the canvas scrolls
+// Showing a memo from a link marked data-jump, in the updates sidebar, in an
+// agent's tooltip or a memo reference in a text, or one just restored from the archive: the canvas scrolls
 // until the memo is in the middle of the view (its top, if it is higher than
 // the view), brings it to the front and lets it flash. A maximised memo is
 // shrunk first. A click with a modifier key is left to the browser.
@@ -1540,6 +1540,15 @@ const showMemo = (() => {
         if (!memo?.matches("[data-memo]"))
             return;
         e.preventDefault();
+        // A reference to another memo in a maximised one (memoref.go) maximises
+        // that memo in its place.
+        const open = document.querySelector("[data-maximised]");
+        if (link.matches(".memo-ref") && open && open !== memo) {
+            open.toggleAttribute("data-maximised", false);
+            memo.scrollIntoView();
+            memo.toggleAttribute("data-maximised", true);
+            return;
+        }
         show(memo);
     });
     return show;

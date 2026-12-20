@@ -1,0 +1,45 @@
+package web
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestMemoRefs(t *testing.T) {
+	refs := memoRefs{
+		"be42a04b": {ID: "be42a04b", Title: "Target design: handovers as agent memos (compact cards)"},
+		"c49122e3": {ID: "c49122e3", Title: "UX <b>"},
+		"28efd907": {ID: "28efd907", Title: "Old", Archived: true},
+	}
+	chip := `<a href="#be42a04b" data-jump="be42a04b" class="memo-ref" title="Target design: handovers as agent memos (compact cards)" rel="nofollow"><code>be42a04b</code>Target design: handovers as a…</a>`
+	for _, tt := range []struct{ name, markdown, html string }{
+		{"in text", "see be42a04b, then", "<p>see " + chip + ", then</p>"},
+		{"code span", "see `be42a04b`.", "<p>see " + chip + ".</p>"},
+		{"in emphasis", "**be42a04b**", "<p><strong>" + chip + "</strong></p>"},
+		{"title escaped", "c49122e3",
+			`<p><a href="#c49122e3" data-jump="c49122e3" class="memo-ref" title="UX &lt;b&gt;" rel="nofollow"><code>c49122e3</code>UX &lt;b&gt;</a></p>`},
+		{"archived", "28efd907",
+			`<p><span class="memo-ref memo-ref-archived" title="Old (archived)"><code>28efd907</code>Old</span></p>`},
+		{"two and a line break", "be42a04b\nc49122e3x", "<p>" + chip + "\nc49122e3x</p>"},
+		{"unknown ID", "commit 80b72de1", "<p>commit 80b72de1</p>"},
+		{"part of a longer hash", "abe42a04b be42a04b0 be42a04b_", "<p>abe42a04b be42a04b0 be42a04b_</p>"},
+		{"in a link", "[be42a04b](https://example.com)", `<p><a href="https://example.com" rel="nofollow">be42a04b</a></p>`},
+		{"code span with more", "`x be42a04b`", "<p><code>x be42a04b</code></p>"},
+		{"code block", "```\nbe42a04b\n```", "<pre><code>be42a04b\n</code></pre>"},
+	} {
+		if got := string(renderMarkdownRefs(tt.markdown, refs)); got != tt.html+"\n" {
+			t.Errorf("%s: %s\n got %q\nwant %q", tt.name, tt.markdown, got, tt.html+"\n")
+		}
+	}
+}
+
+// Without the memos, IDs stay text, and raw HTML can't fake a chip's jump.
+func TestMemoRefsSanitized(t *testing.T) {
+	if got := string(renderMarkdown("be42a04b")); got != "<p>be42a04b</p>\n" {
+		t.Errorf("without refs: got %q", got)
+	}
+	got := string(sanitizer.Sanitize(`<a href="#x" class="evil" data-jump="javascript:x">a</a>`))
+	if strings.Contains(got, "evil") || strings.Contains(got, "data-jump") {
+		t.Errorf("sanitizer kept %q", got)
+	}
+}
