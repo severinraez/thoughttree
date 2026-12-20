@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -40,8 +41,8 @@ func TestPruneAgents(t *testing.T) {
 	ctl.answer("Spawned.")
 	sub := f.next(t) // working stays in its turn
 
-	if n := a.Prunable(idea.ID); n != 1 {
-		t.Errorf("Prunable = %d, want 1", n)
+	if ids := a.Prunable(idea.ID); len(ids) != 1 || ids[0] != done {
+		t.Errorf("Prunable = %q, want [%s]", ids, done)
 	}
 	if err := a.PruneAgents(idea.ID); err != nil {
 		t.Fatal(err)
@@ -56,8 +57,8 @@ func TestPruneAgents(t *testing.T) {
 	if files := archived(t, st, dir, idea.ID); len(files) != 2 {
 		t.Errorf("dropped files = %q, want the record and the transcript", files)
 	}
-	if n := a.Prunable(idea.ID); n != 0 {
-		t.Errorf("Prunable after pruning = %d", n)
+	if ids := a.Prunable(idea.ID); len(ids) != 0 {
+		t.Errorf("Prunable after pruning = %q", ids)
 	}
 	if err := a.SendToAgent(c, done, nil, "more"); err == nil || !strings.Contains(err.Error(), "pruned") {
 		t.Errorf("send_to_agent to a pruned agent: %v", err)
@@ -97,8 +98,11 @@ func TestPruneKeepsLastControlAgent(t *testing.T) {
 	waitStatus(t, a, idea.ID, old.AgentID, store.StatusFinished)
 
 	// Retired, but its summary is what the next control agent starts with.
-	if n := a.Prunable(idea.ID); n != 0 {
-		t.Errorf("Prunable with only a retired control agent = %d", n)
+	if ids := a.Prunable(idea.ID); len(ids) != 0 {
+		t.Errorf("Prunable with only a retired control agent = %q", ids)
+	}
+	if err := a.PruneAgent(idea.ID, old.AgentID); err == nil {
+		t.Error("pruned the last control agent")
 	}
 
 	if err := a.Input(idea.ID, "", "", "more", nil); err != nil {
@@ -108,8 +112,8 @@ func TestPruneKeepsLastControlAgent(t *testing.T) {
 	next.answer("ok")
 	nc := next.caller(t, a)
 	waitStatus(t, a, idea.ID, nc.AgentID, store.StatusIdle)
-	if n := a.Prunable(idea.ID); n != 1 {
-		t.Errorf("Prunable with a successor = %d, want 1", n)
+	if ids := a.Prunable(idea.ID); len(ids) != 1 || ids[0] != old.AgentID {
+		t.Errorf("Prunable with a successor = %q, want [%s]", ids, old.AgentID)
 	}
 	if err := a.PruneAgents(idea.ID); err != nil {
 		t.Fatal(err)
@@ -136,9 +140,54 @@ func TestPruneRefusedDuringReset(t *testing.T) {
 	if err := a.PruneAgents(idea.ID); err == nil {
 		t.Error("prune during a reset succeeded")
 	}
-	if n := a.Prunable(idea.ID); n != 0 {
-		t.Errorf("Prunable during a reset = %d", n)
+	if ids := a.Prunable(idea.ID); len(ids) != 0 {
+		t.Errorf("Prunable during a reset = %q", ids)
 	}
 	ctl.answer("ok")
 	waitResetDone(t, a, idea.ID)
+}
+
+func TestPruneOneAgent(t *testing.T) {
+	a, f := newApp(t, Options{})
+	idea, err := a.StartIdea("idea", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	c := ctl.caller(t, a)
+	for _, task := range []string{"one", "two"} {
+		if _, err := a.SpawnAgent(c, Spawn{Task: task, Note: task, Tools: []string{}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctl.answer("Spawned.")
+	first := f.next(t)
+	second := f.next(t)
+	first.answer("done")
+	f.next(t).answer("ok") // its result reaches the control agent
+	done := first.caller(t, a).AgentID
+	waitStatus(t, a, idea.ID, done, store.StatusFinished)
+	running := second.caller(t, a).AgentID
+
+	if err := a.PruneAgent(idea.ID, running); err == nil || !strings.Contains(err.Error(), "not idle") {
+		t.Errorf("pruning a running agent: %v", err)
+	}
+	if err := a.PruneAgent(idea.ID, c.AgentID); err == nil {
+		t.Error("pruned the control agent")
+	}
+	if err := a.PruneAgent(idea.ID, done); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.st.Agent(idea.ID, done); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("pruned agent's record: %v", err)
+	}
+	if _, err := a.st.Agent(idea.ID, running); err != nil {
+		t.Errorf("the running agent is gone: %v", err)
+	}
+	second.answer("done too")
+	ctl = f.next(t)
+	if !strings.Contains(ctl.prompt, done) || strings.Contains(ctl.prompt, "[note from the app: pruned agents]\nThe user removed these idle subagents since your last message: "+running) {
+		t.Errorf("prompt after pruning one = %q", ctl.prompt)
+	}
+	ctl.answer("ok")
 }

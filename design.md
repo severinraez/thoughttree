@@ -454,6 +454,7 @@ The code is in `app/reset.go`. "Reset agents" at the end of the circles in the s
 
 The code is in `app/prune.go`. "Prune idle N", before "Reset agents" in the session bar, removes the agents that have nothing left to do, at once, without a reset. It is shown only when there is one, and not during a reset, which refuses it.
 
+- **One agent:** an idle agent's tooltip has "Prune" where a running one has Cancel (`PruneAgent`, `POST /ideas/{id}/agents/{agent}/prune`). It does the same for that agent alone. The tooltip closes when its circle goes.
 - **Idle** means: no mailbox running, not `running` or `suspended`, nothing queued and no current message. So `idle`, `finished`, `failed` and `cancelled` subagents, and former control agents. The idea's last control agent always stays, also when it has retired: a restart reads the summary its successor starts with from its record.
 - **What happens:** their records and transcripts move to `dropped/<time>/`, laid out as after a reset (`store.PruneAgents`), and their tokens and partial transcript entries are forgotten. Memos, inputs and agents that are working stay.
 - **The control agent** is told with its next message, once: `[note from the app: pruned agents]` lists the pruned subagents by ID and task, and says to start a new agent if a follow-up needs one. The list waits in `Idea.PrunedAgents`, so a restart or a rotation does not lose it; a reset clears it. `send_to_agent` to an agent that is not there says it may have been pruned.
@@ -549,7 +550,8 @@ type Backend interface {
 	Resetting(ideaID string) (waiting int, ok bool)           // waiting: agents running or suspended
 	ForceCancelAgent(ideaID, agentID string) error            // only during a reset
 	PruneAgents(ideaID string) error                          // see Pruning idle agents
-	Prunable(ideaID string) int                               // how many agents PruneAgents would drop
+	PruneAgent(ideaID, agentID string) error                  // one idle agent
+	Prunable(ideaID string) []string                          // the agents PruneAgents would drop
 	ResumeAgents(ideaID, agentID string) error                // suspended agents; agentID "" for all
 	LeaveStopped(ideaID, agentID string) error                // likewise
 	CannotResume(ideaID, agentID string) string               // why not; "" if it can be resumed
@@ -566,7 +568,7 @@ type Backend interface {
 func Handler(b Backend) http.Handler
 ```
 
-Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/memos/{memo}/archive`, `POST /ideas/{id}/memos/{memo}/unarchive`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/prune`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
+Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/memos/{memo}/archive`, `POST /ideas/{id}/memos/{memo}/unarchive`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/prune`, `POST /ideas/{id}/agents/{agent}/prune`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
 
 ### Tests
 

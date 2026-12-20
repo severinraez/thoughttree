@@ -23,22 +23,22 @@ type fakeBackend struct {
 	memos      map[string][]store.Memo
 	layouts    map[string]store.Layout
 	agents     map[string][]store.AgentRecord
-	inputs     []string          // "idea/memo/target/text"
-	images     map[string][]byte // the images of the last message
-	cancelled  []string          // "idea/agent"
-	forced     []string          // "idea/agent"
-	resetting  map[string]int    // idea → agents the reset waits for
-	resetAgts  []string          // idea
-	pruned     []string          // idea
-	prunable   map[string]int    // idea → agents PruneAgents would drop
-	resumed    []string          // "idea/agent"
-	left       []string          // "idea/agent"
-	blocked    map[string]string // agent → why it cannot be resumed
-	moved      []string          // "idea/memo/x,y"
-	archived   []string          // "idea/memo"
-	unarchived []string          // "idea/memo"
-	links      []string          // "link idea/a/b" or "unlink idea/a/b"
-	resized    []string          // "idea/memo/w,h"
+	inputs     []string            // "idea/memo/target/text"
+	images     map[string][]byte   // the images of the last message
+	cancelled  []string            // "idea/agent"
+	forced     []string            // "idea/agent"
+	resetting  map[string]int      // idea → agents the reset waits for
+	resetAgts  []string            // idea
+	pruned     []string            // idea, or "idea/agent" for one
+	prunable   map[string][]string // idea → agents PruneAgents would drop
+	resumed    []string            // "idea/agent"
+	left       []string            // "idea/agent"
+	blocked    map[string]string   // agent → why it cannot be resumed
+	moved      []string            // "idea/memo/x,y"
+	archived   []string            // "idea/memo"
+	unarchived []string            // "idea/memo"
+	links      []string            // "link idea/a/b" or "unlink idea/a/b"
+	resized    []string            // "idea/memo/w,h"
 	unread     store.Unread
 	activities []store.Activity
 	seen       []string // "idea/memo/version"
@@ -140,7 +140,14 @@ func (f *fakeBackend) PruneAgents(ideaID string) error {
 	return nil
 }
 
-func (f *fakeBackend) Prunable(ideaID string) int {
+func (f *fakeBackend) PruneAgent(ideaID, agentID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pruned = append(f.pruned, ideaID+"/"+agentID)
+	return nil
+}
+
+func (f *fakeBackend) Prunable(ideaID string) []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.prunable[ideaID]

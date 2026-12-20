@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 
 	"github.com/severinraez/thoughttree/store"
@@ -47,25 +48,42 @@ func (a *App) lastControlLocked(ideaID string) *agent {
 	return last
 }
 
-// Prunable returns how many of the idea's agents PruneAgents would prune.
-func (a *App) Prunable(ideaID string) int {
+// Prunable returns the IDs of the idea's agents that PruneAgents would
+// prune, and PruneAgent accepts; none during a reset.
+func (a *App) Prunable(ideaID string) []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.resetting[ideaID] {
-		return 0
+		return nil
 	}
-	n := 0
+	var ids []string
 	for _, ag := range a.agents {
 		if ag.rec.IdeaID == ideaID && a.prunableLocked(ag) {
-			n++
+			ids = append(ids, ag.rec.ID)
 		}
 	}
-	return n
+	slices.Sort(ids)
+	return ids
 }
 
 // PruneAgents prunes the idea's idle agents. It is refused during a reset,
 // which drops all agents anyway. Pruning when there are none does nothing.
 func (a *App) PruneAgents(ideaID string) error {
+	return a.prune(ideaID, "")
+}
+
+// PruneAgent prunes one of the idea's agents, which must be idle. It is
+// refused during a reset.
+func (a *App) PruneAgent(ideaID, agentID string) error {
+	if agentID == "" {
+		return fmt.Errorf("app: prune agent: no agent: %w", store.ErrNotFound)
+	}
+	return a.prune(ideaID, agentID)
+}
+
+// prune prunes the idea's agent agentID, or all its idle agents if agentID
+// is "".
+func (a *App) prune(ideaID, agentID string) error {
 	if _, err := a.st.Idea(ideaID); err != nil {
 		return err
 	}
@@ -78,9 +96,23 @@ func (a *App) PruneAgents(ideaID string) error {
 		return errors.New("app: prune agents: the agents are being reset")
 	}
 	var prune []*agent
-	for _, ag := range a.agents {
-		if ag.rec.IdeaID == ideaID && a.prunableLocked(ag) {
-			prune = append(prune, ag)
+	if agentID != "" {
+		ag, err := a.lookupLocked(ideaID, agentID)
+		if err != nil {
+			return err
+		}
+		if !a.prunableLocked(ag) {
+			if ag.rec.Role == store.RoleControl {
+				return fmt.Errorf("app: prune agent %s: the last control agent stays", agentID)
+			}
+			return fmt.Errorf("app: prune agent %s: it is not idle (status %s)", agentID, ag.rec.Status)
+		}
+		prune = []*agent{ag}
+	} else {
+		for _, ag := range a.agents {
+			if ag.rec.IdeaID == ideaID && a.prunableLocked(ag) {
+				prune = append(prune, ag)
+			}
 		}
 	}
 	if len(prune) == 0 {

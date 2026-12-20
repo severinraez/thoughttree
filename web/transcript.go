@@ -165,6 +165,7 @@ func (s *server) sessionHead(ideaID, agentID string, read []string) (string, err
 		v.ForceCancellable = agents[i].Status == store.StatusRunning || agents[i].Status == store.StatusSuspended
 		v.Cancellable = false
 	}
+	v.Prunable = slices.Contains(s.b.Prunable(ideaID), agentID)
 	acts, err := s.b.Activities(ideaID)
 	if err != nil {
 		return "", err

@@ -57,7 +57,7 @@ func TestPruneButtonAndRoute(t *testing.T) {
 	if body := get(t, Handler(b), "/ideas/i1").Body.String(); strings.Contains(body, "/agents/prune") {
 		t.Error("prune button with nothing to prune")
 	}
-	b.prunable = map[string]int{"i1": 2}
+	b.prunable = map[string][]string{"i1": {"a2", "a4"}}
 	body := get(t, Handler(b), "/ideas/i1").Body.String()
 	for _, want := range []string{`action="/ideas/i1/agents/prune"`, "the 2 idle agents", "Prune idle"} {
 		if !strings.Contains(body, want) {
@@ -72,6 +72,30 @@ func TestPruneButtonAndRoute(t *testing.T) {
 	w := post(t, Handler(b), "/ideas/i1/agents/prune", nil)
 	if w.Code != http.StatusSeeOther || len(b.pruned) != 1 || b.pruned[0] != "i1" {
 		t.Errorf("prune: %d, %q", w.Code, b.pruned)
+	}
+	w = post(t, Handler(b), "/ideas/i1/agents/a2/prune", nil)
+	if w.Code != http.StatusSeeOther || len(b.pruned) != 2 || b.pruned[1] != "i1/a2" {
+		t.Errorf("prune one: %d, %q", w.Code, b.pruned)
+	}
+}
+
+func TestSessionHeadPrune(t *testing.T) {
+	b := houseBackend()
+	b.prunable = map[string][]string{"i1": {"a2"}}
+	s := &server{b: b, now: time.Now, tmpl: template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))}
+	h, err := s.sessionHead("i1", "a2", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h, `action="/ideas/i1/agents/a2/prune"`) {
+		t.Errorf("idle agent without Prune:\n%s", h)
+	}
+	h, err = s.sessionHead("i1", "a3", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(h, "/prune") {
+		t.Errorf("running agent with Prune:\n%s", h)
 	}
 }
 

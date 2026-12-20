@@ -109,6 +109,7 @@ type agentView struct {
 
 	Cancellable      bool
 	ForceCancellable bool // the agents are being reset, and this one keeps the reset waiting
+	Prunable         bool // it is idle and can be pruned
 }
 
 // gauge shows how much of an agent's context budget is used, in tokens.
