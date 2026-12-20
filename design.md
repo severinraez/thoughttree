@@ -450,6 +450,14 @@ The code is in `app/reset.go`. "Reset agents" at the end of the circles in the s
 - **Force cancel** (`ForceCancelAgent`), only during a reset: in an agent's tooltip it takes the place of Cancel, for running and suspended agents, the control agent included. It interrupts the turn and drops the queue like Cancel, but tells nobody, so the reset need not wait for another turn of the control agent. What the agent was doing is lost.
 - **UI:** while it runs, the button becomes "Resetting… waiting for N agents" (agents running or suspended), and `#sessions` carries `data-resetting`. After each live update `live.ts` passes that on to `composer.ts` (`pauseComposers`), which makes every composer read-only, also those of cards added later: no sending, no images, and the placeholder says why. Drafts stay.
 
+### Pruning idle agents
+
+The code is in `app/prune.go`. "Prune idle N", before "Reset agents" in the session bar, removes the agents that have nothing left to do, at once, without a reset. It is shown only when there is one, and not during a reset, which refuses it.
+
+- **Idle** means: no mailbox running, not `running` or `suspended`, nothing queued and no current message. So `idle`, `finished`, `failed` and `cancelled` subagents, and former control agents. The idea's last control agent always stays, also when it has retired: a restart reads the summary its successor starts with from its record.
+- **What happens:** their records and transcripts move to `dropped/<time>/`, laid out as after a reset (`store.PruneAgents`), and their tokens and partial transcript entries are forgotten. Memos, inputs and agents that are working stay.
+- **The control agent** is told with its next message, once: `[note from the app: pruned agents]` lists the pruned subagents by ID and task, and says to start a new agent if a follow-up needs one. The list waits in `Idea.PrunedAgents`, so a restart or a rotation does not lose it; a reset clears it. `send_to_agent` to an agent that is not there says it may have been pruned.
+
 ### Stopping and restarting
 
 The code is in `app/suspend.go`.
@@ -499,7 +507,7 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 - Memo cards, marked `data-memo`, are matched by the memo's ID. An existing card gets its new position, size and border, and stays maximised if it was; new cards are added, and cards of memos that are gone are removed.
 - The composers are never replaced, so drafts, the cursor, the focus and undo survive. Anything that holds a composer must not be `data-live`.
 - While a memo is dragged or resized, updates wait.
-- Forms marked `data-stay` (the buttons in the banner about suspended agents, "Reset agents", and Cancel and Force cancel in the tooltip) are sent through `fetch`, as loading the page again would lose the drafts. The update that follows shows what they did. If sending fails, the reason is shown in a dialog.
+- Forms marked `data-stay` (the buttons in the banner about suspended agents, "Prune idle", "Reset agents", and Cancel and Force cancel in the tooltip) are sent through `fetch`, as loading the page again would lose the drafts. The update that follows shows what they did. If sending fails, the reason is shown in a dialog.
 - When the user has sent an input to a memo, the memo scrolls to it once an update shows it, if it is out of view. The canvas stays where it is.
 
 ### Sessions and transcripts
@@ -540,6 +548,8 @@ type Backend interface {
 	ResetAgents(ideaID string) error                          // see Resetting the agents
 	Resetting(ideaID string) (waiting int, ok bool)           // waiting: agents running or suspended
 	ForceCancelAgent(ideaID, agentID string) error            // only during a reset
+	PruneAgents(ideaID string) error                          // see Pruning idle agents
+	Prunable(ideaID string) int                               // how many agents PruneAgents would drop
 	ResumeAgents(ideaID, agentID string) error                // suspended agents; agentID "" for all
 	LeaveStopped(ideaID, agentID string) error                // likewise
 	CannotResume(ideaID, agentID string) string               // why not; "" if it can be resumed
@@ -556,7 +566,7 @@ type Backend interface {
 func Handler(b Backend) http.Handler
 ```
 
-Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/memos/{memo}/archive`, `POST /ideas/{id}/memos/{memo}/unarchive`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
+Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/memos/{memo}/archive`, `POST /ideas/{id}/memos/{memo}/unarchive`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/prune`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
 
 ### Tests
 

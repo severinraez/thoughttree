@@ -52,6 +52,29 @@ func TestResetButtonAndIndicator(t *testing.T) {
 	}
 }
 
+func TestPruneButtonAndRoute(t *testing.T) {
+	b := houseBackend()
+	if body := get(t, Handler(b), "/ideas/i1").Body.String(); strings.Contains(body, "/agents/prune") {
+		t.Error("prune button with nothing to prune")
+	}
+	b.prunable = map[string]int{"i1": 2}
+	body := get(t, Handler(b), "/ideas/i1").Body.String()
+	for _, want := range []string{`action="/ideas/i1/agents/prune"`, "the 2 idle agents", "Prune idle"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	b.resetting = map[string]int{"i1": 1}
+	if body := get(t, Handler(b), "/ideas/i1").Body.String(); strings.Contains(body, "/agents/prune") {
+		t.Error("prune button during a reset")
+	}
+
+	w := post(t, Handler(b), "/ideas/i1/agents/prune", nil)
+	if w.Code != http.StatusSeeOther || len(b.pruned) != 1 || b.pruned[0] != "i1" {
+		t.Errorf("prune: %d, %q", w.Code, b.pruned)
+	}
+}
+
 func TestInputDuringReset(t *testing.T) {
 	b := houseBackend()
 	b.err = fmt.Errorf("app: input: %w", store.ErrResetting)

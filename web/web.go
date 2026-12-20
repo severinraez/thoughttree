@@ -58,6 +58,11 @@ type Backend interface {
 	// Resetting reports whether the idea's agents are being reset, and how
 	// many agents (working or suspended) the reset waits for.
 	Resetting(ideaID string) (waiting int, ok bool)
+	// PruneAgents drops the idea's idle agents at once: those with nothing to
+	// do, except the last control agent. The control agent is told.
+	PruneAgents(ideaID string) error
+	// Prunable returns how many agents PruneAgents would drop.
+	Prunable(ideaID string) int
 	// ForceCancelAgent ends an agent at once during a reset, telling nobody.
 	ForceCancelAgent(ideaID, agentID string) error
 	ResumeAgents(ideaID, agentID string) error  // agentID "" for all suspended agents that can be resumed
@@ -166,6 +171,7 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.onAgent(b.CancelAgent))
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/force-cancel", s.onAgent(b.ForceCancelAgent))
 	mux.HandleFunc("POST /ideas/{id}/agents/reset", s.onAgent(func(ideaID, _ string) error { return b.ResetAgents(ideaID) }))
+	mux.HandleFunc("POST /ideas/{id}/agents/prune", s.onAgent(func(ideaID, _ string) error { return b.PruneAgents(ideaID) }))
 	// Without {agent}, these are about all suspended agents.
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/resume", s.onAgent(b.ResumeAgents))
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/leave", s.onAgent(b.LeaveStopped))
@@ -262,6 +268,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	p.Rate = newRateView(s.b.Calls(id), now)
 	p.Suspended = newSuspendedView(id, agents, s.b.CannotResume)
 	p.ResetWaiting, p.Resetting = s.b.Resetting(id)
+	p.Prunable = s.b.Prunable(id)
 	s.render(w, "idea", p)
 }
 

@@ -693,6 +693,7 @@ func (a *App) promptLocked(ag *agent, msg store.Message) string {
 		if !msg.FinishWork {
 			prompt += a.archivedNoteLocked(ag.rec.IdeaID)
 			prompt += a.linksNoteLocked(ag.rec.IdeaID)
+			prompt += a.prunedNoteLocked(ag.rec.IdeaID)
 		}
 	}
 	return prompt

@@ -29,6 +29,8 @@ type fakeBackend struct {
 	forced     []string          // "idea/agent"
 	resetting  map[string]int    // idea → agents the reset waits for
 	resetAgts  []string          // idea
+	pruned     []string          // idea
+	prunable   map[string]int    // idea → agents PruneAgents would drop
 	resumed    []string          // "idea/agent"
 	left       []string          // "idea/agent"
 	blocked    map[string]string // agent → why it cannot be resumed
@@ -129,6 +131,19 @@ func (f *fakeBackend) ResetAgents(ideaID string) error {
 	defer f.mu.Unlock()
 	f.resetAgts = append(f.resetAgts, ideaID)
 	return nil
+}
+
+func (f *fakeBackend) PruneAgents(ideaID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pruned = append(f.pruned, ideaID)
+	return nil
+}
+
+func (f *fakeBackend) Prunable(ideaID string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.prunable[ideaID]
 }
 
 func (f *fakeBackend) Resetting(ideaID string) (int, bool) {

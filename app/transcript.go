@@ -50,6 +50,13 @@ var entryKinds = map[agents.EventKind]string{
 	agents.EventToolResult: store.EntryToolResult,
 }
 
+// forget drops what is kept in memory for an agent that is gone.
+func (t *transcripts) forget(ideaID, agentID string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	delete(t.partial, key(ideaID, agentID))
+}
+
 // add stores a complete entry. A failure is logged: the transcript is for
 // the user to look at, and the agent's work does not depend on it.
 func (t *transcripts) add(ideaID, agentID string, e store.TranscriptEntry) {

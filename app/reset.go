@@ -153,6 +153,10 @@ func (a *App) finishResetLocked(ideaID string) {
 	}
 	delete(a.control, ideaID)
 	delete(a.summaries, ideaID)
+	// The next control agent starts afresh and knows none of the old agents.
+	if _, err := a.st.TakePrunedAgents(ideaID); err != nil {
+		log.Printf("app: end reset of idea %s: %v", ideaID, err)
+	}
 	if err := a.st.SetResetting(ideaID, false); err != nil {
 		log.Printf("app: end reset of idea %s: %v", ideaID, err)
 	}
