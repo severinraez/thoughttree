@@ -63,6 +63,13 @@
   </div>
 
   {{template "sessions" .}}
+
+  {{/* Shown next to text selected in a memo, to quote it in the memo's
+       composer; see composer.ts. */}}
+  <button type="button" id="quote-selection" hidden title="Quote this in the input of the memo" class="fixed z-50 flex cursor-pointer items-center gap-1.5 rounded-md bg-stone-900 px-2.5 py-1 text-xs font-medium text-white shadow-lg hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-emerald-500">
+    <svg viewBox="0 0 16 16" class="size-3.5 fill-current" aria-hidden="true"><path d="M3 4h4v4c0 2.2-1.3 3.6-3.4 4l-.4-1.2C4.4 10.4 5 9.6 5 8.5H3zM9 4h4v4c0 2.2-1.3 3.6-3.4 4l-.4-1.2c1.2-.4 1.8-1.2 1.8-2.3H9z"/></svg>
+    Quote
+  </button>
 </div>
 <script src="/static/quill/quill.js" defer></script>
 <script src="/static/live.js" type="module"></script>
