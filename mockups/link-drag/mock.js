@@ -215,6 +215,60 @@
         "The link is saved right away (both memos get a chip, like links agents make). The new link and the memo flash; a toast offers Undo for a few seconds.",
       );
     },
+    // Unlinking, on the existing link between "Where to go" and "Where to stay".
+    "u-chip"() {
+      const a = [...document.querySelectorAll(`#body-${ids.go} a[href^="#"]`)].find((x) =>
+        x.textContent.includes("Where to stay"),
+      );
+      a.classList.add("mk-chip-hover");
+      const x = document.createElement("span");
+      x.className = "mk-chip-x";
+      x.innerHTML = '<svg viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+      a.append(x);
+      const p = at(x);
+      cursor(p.x - 2, p.y - 2);
+      put("mk-tip", p.x - 40, p.y + 20, "Unlink “Where to stay”");
+      const path = document.querySelector(`path[data-from="${ids.go}"][data-to="${ids.stay}"]`);
+      line(path.getAttribute("d"), { color: "#e11d48", width: 2, dash: "4 4", end: false });
+      caption(
+        "U1 · × on the link chip",
+        "Hovering a link chip in a memo shows an ×. The link it would remove is highlighted on the canvas. Click: unlinked, with an Undo toast as after linking.",
+      );
+    },
+    "u-line"() {
+      const path = document.querySelector(`path[data-from="${ids.go}"][data-to="${ids.stay}"]`);
+      line(path.getAttribute("d"), { color: "#44403c", width: 2.5, end: false });
+      const len = path.getTotalLength();
+      const mid = path.getPointAtLength(len / 2);
+      const b = put(
+        "mk-linkx",
+        mid.x,
+        mid.y,
+        '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+      );
+      cursor(mid.x + 4, mid.y + 4);
+      put("mk-tip", mid.x + 20, mid.y + 28, "Unlink “Where to go” and “Where to stay”");
+      caption(
+        "U2 · Hover the link on the canvas",
+        "Hovering a link (with a wide invisible hit area) darkens it and shows an × in its middle. Click: unlinked, with Undo.",
+      );
+    },
+    "u-drag"() {
+      const s = box("go");
+      const t = box("stay");
+      const path = document.querySelector(`path[data-from="${ids.go}"][data-to="${ids.stay}"]`);
+      path.style.opacity = "0";
+      dots("go", "r-on");
+      dots("stay", "");
+      const c = { x: 330, y: 540 };
+      drag(s.r, s.hy, c.x, c.y, { color: "#e11d48", dash: "5 4" });
+      cursor(c.x, c.y, "no");
+      put("mk-pill unlink", c.x + 22, c.y + 18, "Release to unlink");
+      caption(
+        "U3 · Pull the link off its dot (goes with B)",
+        "Grab a link where it meets a memo's dot and drag its end away; releasing on the empty canvas removes it, dropping on another memo moves it there.",
+      );
+    },
   };
   (scenes[location.hash.slice(1)] ?? (() => {}))();
 })();

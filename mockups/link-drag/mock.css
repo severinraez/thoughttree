@@ -178,3 +178,36 @@
   display: block;
   margin-bottom: 2px;
 }
+
+/* Unlinking. */
+.mk-chip-hover {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #e7e5e4 !important;
+}
+.mk-chip-x {
+  display: inline-flex;
+  border-radius: 9999px;
+  padding: 2px;
+  color: white;
+  background: #e11d48;
+}
+.mk-linkx {
+  position: absolute;
+  z-index: 200001;
+  display: flex;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: #e11d48;
+  background: white;
+  border: 1.5px solid #e11d48;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.15);
+}
+.mk-pill.unlink {
+  background: #e11d48;
+}
