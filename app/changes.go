@@ -10,14 +10,16 @@ import (
 	"github.com/severinraez/thoughttree/store"
 )
 
-// MemoReport is what a subagent says about a memo it creates or updates. The
-// app passes it on to the control agent when the subagent's turn ends, so that
-// the control agent need not read the memo. The control agent's own changes
-// need none.
+// MemoReport is what an agent says about a memo it creates or changes. The
+// status and the questions are stored on the memo and shown above its
+// content. The app passes the report on to the control agent when the
+// subagent's turn ends, so that the control agent need not read the memo.
+// A subagent must give a status and a summary; the control agent may give a
+// status and questions, and its summary is ignored.
 type MemoReport struct {
-	Status           string // one of store.MemoStatuses
-	Summary          string // two or three sentences
-	QuestionsForUser bool   // the memo has questions the user has to answer
+	Status    string  // one of store.MemoStatuses; empty keeps the memo's status
+	Summary   string  // two or three sentences
+	Questions *string // Markdown questions for the user; nil keeps them, "" clears them
 }
 
 // errNotWorking refuses a memo change from a subagent that is not in a turn,
@@ -28,6 +30,9 @@ var errNotWorking = errors.New("you are not working on a task any more, so you c
 // subagents must give one.
 func checkReport(c Caller, r MemoReport) error {
 	if c.Role != store.RoleSubagent {
+		if r.Status != "" && !slices.Contains(store.MemoStatuses, r.Status) {
+			return fmt.Errorf("status %q is not one of: %s", r.Status, strings.Join(store.MemoStatuses, ", "))
+		}
 		return nil
 	}
 	if !slices.Contains(store.MemoStatuses, r.Status) {
@@ -76,7 +81,7 @@ func (a *App) recordChange(c Caller, m store.Memo, created bool, linkTo []string
 		LinkTo:           linkTo,
 		Status:           r.Status,
 		Summary:          strings.TrimSpace(r.Summary),
-		QuestionsForUser: r.QuestionsForUser,
+		QuestionsForUser: m.Questions != "",
 	}
 	changes := ag.rec.Changes
 	if i := slices.IndexFunc(changes, func(old store.MemoChange) bool { return old.MemoID == m.ID }); i >= 0 {

@@ -238,6 +238,43 @@ func TestMemoVersionCountsChanges(t *testing.T) {
 	}
 }
 
+// ContentVersion follows changes to title, content, status and questions,
+// not those to links or inputs; an input records the version it made.
+func TestContentVersion(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "x")
+	a := mustMemo(t, s, idea.ID, Memo{Title: "a"})
+	b := mustMemo(t, s, idea.ID, Memo{Title: "b"})
+	if a.ContentVersion != 1 {
+		t.Fatalf("new memo: content version %d", a.ContentVersion)
+	}
+	if err := s.LinkMemos(idea.ID, a.ID, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	in, err := s.AddInput(idea.ID, a.ID, Input{Text: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ = s.Memo(idea.ID, a.ID)
+	if a.Version != 3 || a.ContentVersion != 1 || in.Version != 3 || a.Inputs[0].Version != 3 {
+		t.Fatalf("after link and input: version %d, content version %d, input version %d", a.Version, a.ContentVersion, in.Version)
+	}
+	if a, err = s.UpdateMemo(idea.ID, a); err != nil || a.ContentVersion != 1 {
+		t.Fatalf("update that changes nothing: content version %d, %v", a.ContentVersion, err)
+	}
+	for _, change := range []func(*Memo){
+		func(m *Memo) { m.Title = "A" },
+		func(m *Memo) { m.Content = "text" },
+		func(m *Memo) { m.Status = MemoAnswer },
+		func(m *Memo) { m.Questions = "Why?" },
+	} {
+		change(&a)
+		if a, err = s.UpdateMemo(idea.ID, a); err != nil || a.ContentVersion != a.Version {
+			t.Errorf("after a change to %+v: content version %d, %v", a, a.ContentVersion, err)
+		}
+	}
+}
+
 func TestUpdateMemoRefusesOldVersion(t *testing.T) {
 	s := openTest(t)
 	idea := mustIdea(t, s, "x")

@@ -45,17 +45,27 @@ type Idea struct {
 // cannot be changed any more. ArchivedBy is who archived it: ArchivedByUser
 // or the ID of the control agent that did. UnarchivedAt is when the user last
 // restored it from the archive, zero if never.
+//
+// Status and Questions are shown above the content: the memo status the
+// writing agent reported (one of MemoStatuses), and Markdown questions for
+// the user; both are empty if there are none. ContentVersion is the version
+// at which Title, Content, Status or Questions last changed, so that an
+// agent can tell whether what it read is still current; 0 if unknown,
+// because the memo was last changed before the field existed.
 type Memo struct {
-	ID         string    `json:"id"`
-	Version    int       `json:"version"`
-	Title      string    `json:"title"`
-	Content    string    `json:"content"`
-	Links      []Link    `json:"links,omitempty"`
-	Inputs     []Input   `json:"inputs,omitempty"`
-	Created    time.Time `json:"created"`
-	Updated    time.Time `json:"updated"`
-	ArchivedAt time.Time `json:"archived_at,omitzero"` // omitzero: omitempty never leaves out a struct
-	ArchivedBy string    `json:"archived_by,omitempty"`
+	ID             string    `json:"id"`
+	Version        int       `json:"version"`
+	ContentVersion int       `json:"content_version,omitempty"`
+	Title          string    `json:"title"`
+	Content        string    `json:"content"`
+	Status         string    `json:"status,omitempty"`
+	Questions      string    `json:"questions,omitempty"`
+	Links          []Link    `json:"links,omitempty"`
+	Inputs         []Input   `json:"inputs,omitempty"`
+	Created        time.Time `json:"created"`
+	Updated        time.Time `json:"updated"`
+	ArchivedAt     time.Time `json:"archived_at,omitzero"` // omitzero: omitempty never leaves out a struct
+	ArchivedBy     string    `json:"archived_by,omitempty"`
 	// UnarchivedAt is newer than ArchivedAt if the memo was archived again.
 	UnarchivedAt time.Time `json:"unarchived_at,omitzero"`
 }
@@ -69,6 +79,9 @@ type Link struct {
 	ID       string `json:"id"`
 	Archived bool   `json:"archived,omitempty"`
 }
+
+// contentOf is what ContentVersion tracks.
+func (m Memo) contentOf() [4]string { return [4]string{m.Title, m.Content, m.Status, m.Questions} }
 
 // Archived reports whether the memo is archived.
 func (m Memo) Archived() bool { return !m.ArchivedAt.IsZero() }
@@ -112,12 +125,14 @@ type Size struct{ W, H int }
 
 // Input is a user message on a memo or an idea. Text is Markdown. Target is
 // what it is about within the memo, for example a list item; empty for the
-// whole memo.
+// whole memo. Version is the memo's version once the input was added; 0 on
+// the idea's inputs and on inputs added before the field existed.
 type Input struct {
-	ID     string    `json:"id"`
-	Target string    `json:"target,omitempty"`
-	Text   string    `json:"text"`
-	Time   time.Time `json:"time"`
+	ID      string    `json:"id"`
+	Target  string    `json:"target,omitempty"`
+	Text    string    `json:"text"`
+	Time    time.Time `json:"time"`
+	Version int       `json:"version,omitempty"`
 }
 
 // Agent roles.

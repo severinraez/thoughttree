@@ -308,7 +308,7 @@ func TestSubagentTools(t *testing.T) {
 	call(t, control, "spawn_agent", map[string]any{"task": "t", "note": "p"}, nil)
 
 	sub := connect(t, h, f.token(t, 1))
-	if got := toolNames(t, sub); !slices.Equal(got, []string{"create_memo", "get_idea", "get_image", "get_memo", "search_memos", "update_memo"}) {
+	if got := toolNames(t, sub); !slices.Equal(got, []string{"create_memo", "edit_memo", "get_idea", "get_image", "get_memo", "search_memos", "update_memo"}) {
 		t.Errorf("subagent tools = %v", got)
 	}
 	if res := call(t, sub, "get_idea", nil, nil); res.IsError {
@@ -319,7 +319,7 @@ func TestSubagentTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tool := range tools.Tools {
-		if tool.Name != "create_memo" && tool.Name != "update_memo" {
+		if tool.Name != "create_memo" && tool.Name != "update_memo" && tool.Name != "edit_memo" {
 			continue
 		}
 		raw, err := json.Marshal(tool.InputSchema)
@@ -332,14 +332,14 @@ func TestSubagentTools(t *testing.T) {
 		if err := json.Unmarshal(raw, &schema); err != nil {
 			t.Fatal(err)
 		}
-		for _, field := range []string{"status", "summary", "questions_for_user"} {
+		for _, field := range []string{"status", "summary"} {
 			if !slices.Contains(schema.Required, field) {
 				t.Errorf("%s: %s is not required; required = %v", tool.Name, field, schema.Required)
 			}
 		}
 	}
 	// Its turn is over (the fake answers at once), so it may not write.
-	args := map[string]any{"title": "x", "content": "y", "link_to": []string{}, "status": "answer", "summary": "s", "questions_for_user": false}
+	args := map[string]any{"title": "x", "content": "y", "link_to": []string{}, "status": "answer", "summary": "s"}
 	res, err := sub.CallTool(context.Background(), &mcp.CallToolParams{Name: "create_memo", Arguments: args})
 	if err == nil && (!res.IsError || !strings.Contains(text(res), "not working")) {
 		t.Errorf("create_memo after the turn: IsError %v, %q", res.IsError, text(res))
@@ -513,5 +513,63 @@ func TestArchiveMemosTool(t *testing.T) {
 	out.Archived, out.AlreadyArchived = nil, nil
 	if res := call(t, cs, "archive_memos", map[string]any{"memo_ids": []string{gone.MemoID}}, &out); res.IsError || out.Archived == nil || len(out.Archived) != 0 {
 		t.Errorf("archive_memos again = %+v, %s", out, text(res))
+	}
+}
+
+// get_memo with since_version leaves out what the agent has seen.
+func TestGetMemoSinceVersion(t *testing.T) {
+	a, f, h, idea := setup(t)
+	cs := connect(t, h, f.token(t, 0))
+	var created struct {
+		MemoID  string `json:"memo_id"`
+		Version int    `json:"version"`
+	}
+	call(t, cs, "create_memo", map[string]any{"title": "Parts", "content": "door", "status": "answer"}, &created)
+	if err := a.Input(idea.ID, created.MemoID, "", "older", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	type memo struct {
+		Version   int    `json:"version"`
+		Unchanged bool   `json:"unchanged"`
+		Title     string `json:"title"`
+		Content   string `json:"content"`
+		Status    string `json:"status"`
+		Inputs    []struct {
+			Text string `json:"text"`
+		} `json:"inputs"`
+	}
+	get := func(since int) memo {
+		t.Helper()
+		var m memo
+		call(t, cs, "get_memo", map[string]any{"memo_id": created.MemoID, "since_version": since}, &m)
+		return m
+	}
+	full := get(0)
+	if full.Unchanged || full.Content != "door" || full.Status != "answer" || len(full.Inputs) != 1 {
+		t.Fatalf("full read: %+v", full)
+	}
+	if m := get(full.Version); !m.Unchanged || m.Content != "" || m.Title != "" || len(m.Inputs) != 0 || m.Version != full.Version {
+		t.Errorf("read of the same version: %+v", m)
+	}
+
+	// A new input is listed alone; the content is still left out.
+	if err := a.Input(idea.ID, created.MemoID, "", "newer", nil); err != nil {
+		t.Fatal(err)
+	}
+	if m := get(full.Version); !m.Unchanged || len(m.Inputs) != 1 || m.Inputs[0].Text != "newer" {
+		t.Errorf("after an input: %+v", m)
+	}
+
+	// A change to the content brings it back.
+	var updated struct {
+		Version int `json:"version"`
+	}
+	call(t, cs, "update_memo", map[string]any{"memo_id": created.MemoID, "version": full.Version + 1, "content": "door, window"}, &updated)
+	if m := get(full.Version); m.Unchanged || m.Content != "door, window" || m.Title != "Parts" || m.Status != "answer" {
+		t.Errorf("after an update: %+v", m)
+	}
+	if m := get(updated.Version); !m.Unchanged {
+		t.Errorf("read of the updated version: %+v", m)
 	}
 }

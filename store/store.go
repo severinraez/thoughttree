@@ -127,6 +127,7 @@ func (s *Store) CreateMemo(ideaID string, m Memo) (Memo, error) {
 	}
 	m.ID = id
 	m.Version = 1
+	m.ContentVersion = 1
 	m.Created = now()
 	m.Updated = m.Created
 	if err := writeJSON(s.memoFile(ideaID, id), m); err != nil {
@@ -155,6 +156,10 @@ func (s *Store) UpdateMemo(ideaID string, m Memo) (Memo, error) {
 		return Memo{}, fmt.Errorf("memo %s is at version %d, not %d: %w", m.ID, old.Version, m.Version, ErrConflict)
 	}
 	m.Version++
+	m.ContentVersion = old.ContentVersion
+	if m.contentOf() != old.contentOf() {
+		m.ContentVersion = m.Version
+	}
 	m.Created = old.Created
 	m.Updated = now()
 	if err := writeJSON(s.memoFile(ideaID, m.ID), m); err != nil {
@@ -404,13 +409,14 @@ func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) {
 	if m.Archived() {
 		return Input{}, archived(memoID)
 	}
-	m.Inputs = append(m.Inputs, in)
 	m.Version++
+	in.Version = m.Version
+	m.Inputs = append(m.Inputs, in)
 	return in, writeJSON(s.memoFile(ideaID, memoID), m)
 }
 
-// SearchMemos returns the memos of an idea whose title or content contains
-// query, ignoring case, oldest first.
+// SearchMemos returns the memos of an idea whose title, content or questions
+// contain query, ignoring case, oldest first.
 func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error) {
 	memos, err := s.Memos(ideaID)
 	if err != nil {
@@ -419,7 +425,8 @@ func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error) {
 	q := strings.ToLower(query)
 	return slices.DeleteFunc(memos, func(m Memo) bool {
 		return !strings.Contains(strings.ToLower(m.Title), q) &&
-			!strings.Contains(strings.ToLower(m.Content), q)
+			!strings.Contains(strings.ToLower(m.Content), q) &&
+			!strings.Contains(strings.ToLower(m.Questions), q)
 	}), nil
 }
 

@@ -54,13 +54,18 @@ type memoView struct {
 	IdeaID  string
 	Title   string
 	Content template.HTML
-	X, Y    int // position on the canvas, in pixels
-	W       int // width in pixels
-	H       int // height in pixels; 0 if it follows from the content
-	Inputs  []inputView
-	Working bool        // an agent is running on this memo
-	Unread  *unreadView // nil if the user has seen the memo
-	Links   []memoRef
+	// Status is the memo's status, one of store.MemoStatuses, and Questions
+	// its questions for the user; both are shown above the content, and are
+	// empty if there are none.
+	Status    string
+	Questions template.HTML
+	X, Y      int // position on the canvas, in pixels
+	W         int // width in pixels
+	H         int // height in pixels; 0 if it follows from the content
+	Inputs    []inputView
+	Working   bool        // an agent is running on this memo
+	Unread    *unreadView // nil if the user has seen the memo
+	Links     []memoRef
 }
 
 // unreadView marks a memo an agent created or changed since the user saw it.
@@ -211,8 +216,12 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		v := memoView{
 			ID: m.ID, IdeaID: idea.ID, Title: m.Title, X: f.X, Y: f.Y, W: size.W, H: f.H,
 			Content: renderMarkdown(m.Content),
+			Status:  m.Status,
 			Inputs:  inputViews(m.Inputs, now),
 			Working: working[m.ID],
+		}
+		if m.Questions != "" {
+			v.Questions = renderMarkdown(m.Questions)
 		}
 		if c, ok := unread[m.ID]; ok {
 			v.Unread = newUnreadView(c, now)
