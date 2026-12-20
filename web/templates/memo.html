@@ -15,6 +15,12 @@
       </span>
     {{end}}
     {{/* live.ts handles it and keeps the choice in the browser. It shows only
+         for a memo with headings: data-has-toc. */}}
+    <button type="button" id="toc-button-{{.ID}}" data-toc-toggle title="Contents" class="-my-1 hidden shrink-0 cursor-pointer rounded-md p-1.5 text-stone-400 group-data-has-toc/memo:block group-data-toc-open/memo:bg-stone-100 group-data-toc-open/memo:text-stone-900 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+      <span class="sr-only">Show or hide the contents</span>
+      <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5h1M5.5 3.5H14M2 8h1M5.5 8H14M2 12.5h1M5.5 12.5H14"/></svg>
+    </button>
+    {{/* live.ts handles it and keeps the choice in the browser. It shows only
          where there is room for two columns: data-cols-room. */}}
     <button type="button" id="columns-{{.ID}}" data-columns-toggle class="-my-1 hidden shrink-0 cursor-pointer rounded-md p-1.5 text-stone-700 group-data-columns-off/memo:text-stone-400 group-data-cols-room/memo:block hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
       <span title="One column" class="group-data-columns-off/memo:hidden">
@@ -76,6 +82,20 @@
   {{end}}
 
   </div>
+
+  {{/* The contents of the memo, built and placed by live.ts: left of the
+       text where there is room, else floating over it (data-float). It is
+       not data-live, so updates leave it alone. */}}
+  <nav id="toc-{{.ID}}" data-toc hidden aria-label="Contents" class="absolute z-10 flex flex-col rounded-md text-xs data-float:border data-float:border-stone-200 data-float:bg-white data-float:shadow-lg">
+    <div class="flex shrink-0 items-center justify-between gap-2 py-1 pr-1 pl-2">
+      <span class="font-medium text-stone-400">Contents</span>
+      <button type="button" data-toc-close title="Close" class="cursor-pointer rounded-md p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+        <span class="sr-only">Close the contents</span>
+        <svg viewBox="0 0 16 16" class="size-3 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button>
+    </div>
+    <ol data-toc-list class="min-h-0 overflow-y-auto px-1 pb-1.5"></ol>
+  </nav>
 
   <form method="post" action="/ideas/{{.IdeaID}}/inputs" enctype="multipart/form-data" data-composer="message" class="memo-text shrink-0 border-t border-stone-100 p-2">
     <input type="hidden" name="memo" value="{{.ID}}">

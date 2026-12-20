@@ -174,12 +174,55 @@
     max-width: 100%;
     translate: none;
   }
+  /* A wide table scrolls sideways on its own. */
+  :where(table) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
   :where(pre, img, figure, table, blockquote) {
     break-inside: avoid;
   }
   :where(h1, h2, h3, h4, h5, h6) {
     break-after: avoid;
   }
+}
+
+/* Text too long for the columns that fit (data-cols-flow): the columns are as
+   high as the body, and those that do not fit continue to the right, where
+   the body scrolls to. live.ts turns the wheel into scrolling sideways over
+   them. A memo without a set height takes the most it may have. A table
+   higher than a column scrolls on its own too. */
+.memo-pos[data-cols-flow]:not([data-columns-off], [style*="--h:"], [data-maximised]) {
+  height: var(--card-h);
+}
+.memo-pos[data-cols-flow]:not([data-columns-off]) .memo-content {
+  height: 100%;
+  max-width: none;
+  column-fill: auto;
+
+  :where(table) {
+    max-height: 100%;
+    overflow: auto;
+  }
+}
+
+/* The contents (data-toc), which live.ts fills. */
+[data-toc-list] button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 0.25rem;
+  padding: 0.125rem 0.375rem 0.125rem calc(0.375rem + var(--level, 0) * 0.75rem);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-stone-600);
+  cursor: pointer;
+}
+[data-toc-list] button:hover {
+  background: var(--color-stone-100);
+  color: var(--color-stone-900);
 }
 
 .canvas:has([data-maximised]) > :not([data-maximised]) {

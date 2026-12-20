@@ -111,7 +111,15 @@ const live = (() => {
     // copyAttributes gives el the attributes of next, except for those the
     // server does not know about: which memo is maximised and how a memo's text
     // is put in columns.
-    const local = ["data-maximised", "data-columns-off", "data-cols", "data-cols-room"];
+    const local = [
+        "data-maximised",
+        "data-columns-off",
+        "data-cols",
+        "data-cols-room",
+        "data-cols-flow",
+        "data-has-toc",
+        "data-toc-open",
+    ];
     function copyAttributes(el, next) {
         for (const name of el.getAttributeNames()) {
             if (!next.hasAttribute(name) && !local.includes(name))
@@ -631,45 +639,86 @@ document.addEventListener("click", async (e) => {
 })();
 // Columns: a memo's text flows into as few columns as it needs to be seen
 // without scrolling, and as many as fit side by side, which input.css shows
-// from the memo's data-cols. data-cols-room marks a memo with room for two,
-// where the button to turn columns off and on shows. Turning them off for a
-// memo is kept in the browser. The attributes are on the memo rather than its
-// text, which updates replace when it changes; they are kept (see
+// from the memo's data-cols. Text too long for those flows on into columns to
+// the right (data-cols-flow), which the wheel scrolls to. data-cols-room marks
+// a memo with room for two, where the button to turn columns off and on shows.
+//
+// Contents: a memo with headings (data-has-toc) can show a list of them
+// (data-toc-open), left of the text where there is room, else floating over
+// its top left corner.
+//
+// Both choices are kept in the browser. The attributes are on the memo rather
+// than its text, which updates replace when it changes; they are kept (see
 // copyAttributes), and worked out again when the memo's size or text changes.
 (() => {
     const most = 8; // as in input.css
-    const key = (memo) => `columns-off:${location.pathname}:${memo.id}`;
+    const tocWidth = 224; // the most the contents take, in pixels
+    const tocLeast = 144; // the least, left of the text
+    const tocMargin = 12;
     // What each memo was laid out for: its text element and its size.
     const done = new WeakMap();
     const px = (style, name) => Number.parseFloat(style.getPropertyValue(name)) || 0;
-    // The choices made on this page, by key, over those in storage.
-    const choices = new Map();
-    function off(memo) {
-        const k = key(memo);
-        if (!choices.has(k)) {
+    // choice is a yes or no for each memo, no unless chosen, kept in the
+    // browser under the name.
+    function choice(name) {
+        const chosen = new Map(); // on this page, over storage
+        const key = (memo) => `${name}:${location.pathname}:${memo.id}`;
+        const get = (memo) => {
+            const k = key(memo);
+            if (!chosen.has(k)) {
+                try {
+                    chosen.set(k, localStorage.getItem(k) !== null);
+                }
+                catch {
+                    chosen.set(k, false); // storage is off
+                }
+            }
+            return chosen.get(k);
+        };
+        const set = (memo, on) => {
+            const k = key(memo);
+            chosen.set(k, on);
             try {
-                choices.set(k, localStorage.getItem(k) !== null);
+                if (on)
+                    localStorage.setItem(k, "");
+                else
+                    localStorage.removeItem(k);
             }
             catch {
-                choices.set(k, false); // storage is off
+                // Storage is off or full: the choice lasts until the page is left.
             }
-        }
-        return choices.get(k);
+        };
+        return { get, set };
     }
-    // sizeOf returns what the columns of a memo depend on, besides its text:
+    const columnsOff = choice("columns-off");
+    const tocOpen = choice("toc-open");
+    const fixed = (memo) => memo.hasAttribute("data-maximised") || memo.style.getPropertyValue("--h") !== "";
+    // sizeOf returns what the layout of a memo depends on, besides its text:
     // its width and the most height its body can have.
     function sizeOf(memo) {
-        const style = getComputedStyle(memo);
-        const fixed = memo.hasAttribute("data-maximised") || memo.style.getPropertyValue("--h") !== "";
-        return `${memo.clientWidth} ${fixed ? memo.clientHeight : style.maxHeight}`;
+        return `${memo.clientWidth} ${fixed(memo) ? memo.clientHeight : getComputedStyle(memo).maxHeight}`;
     }
-    function layout(memo) {
+    const parts = (memo) => {
         const content = memo.querySelector("[data-content]");
         const body = content?.closest("[data-scroll]");
-        if (!content || !body)
+        const toc = memo.querySelector("[data-toc]");
+        return content && body && toc ? { content, body, toc } : undefined;
+    };
+    const headingsOf = (content) => [...content.querySelectorAll("h1, h2, h3, h4")];
+    function layout(memo) {
+        const p = parts(memo);
+        if (!p)
             return;
-        done.set(memo, { content, size: sizeOf(memo) });
-        memo.toggleAttribute("data-columns-off", off(memo));
+        const changed = done.get(memo)?.content !== p.content;
+        done.set(memo, { content: p.content, size: sizeOf(memo) });
+        columns(memo, p.content, p.body);
+        if (changed)
+            fill(memo, p.content, p.toc);
+        place(memo, p.content, p.body, p.toc);
+    }
+    function columns(memo, content, body) {
+        memo.toggleAttribute("data-columns-off", columnsOff.get(memo));
+        memo.toggleAttribute("data-cols-flow", false);
         memo.setAttribute("data-cols", "1");
         const style = getComputedStyle(content);
         const gap = px(style, "--col-gap");
@@ -680,21 +729,77 @@ document.addEventListener("click", async (e) => {
             return;
         // The height the body can have. A memo without a set height grows with
         // its content up to its max-height.
-        const fixed = memo.hasAttribute("data-maximised") || memo.style.getPropertyValue("--h") !== "";
-        const tallest = fixed ? memo.offsetHeight : Number.parseFloat(getComputedStyle(memo).maxHeight) || memo.offsetHeight;
+        const tallest = fixed(memo)
+            ? memo.offsetHeight
+            : Number.parseFloat(getComputedStyle(memo).maxHeight) || memo.offsetHeight;
         const space = body.clientHeight + tallest - memo.offsetHeight;
         // Only the memo's own text has to fit, not the inputs below it.
+        let cols = 1;
         let height = content.offsetHeight;
-        for (let cols = 2; cols <= room && height > space; cols++) {
-            memo.setAttribute("data-cols", String(cols));
+        while (height > space && cols < room) {
+            memo.setAttribute("data-cols", String(cols + 1));
             const next = content.offsetHeight;
             if (next >= height) {
                 // No better, for example for a single long image.
-                memo.setAttribute("data-cols", String(cols - 1));
-                break;
+                memo.setAttribute("data-cols", String(cols));
+                return;
             }
+            cols++;
             height = next;
         }
+        if (height > space)
+            memo.toggleAttribute("data-cols-flow", true);
+    }
+    // fill lists the headings of the text in the contents.
+    function fill(memo, content, toc) {
+        const headings = headingsOf(content);
+        memo.toggleAttribute("data-has-toc", headings.length >= 2);
+        const top = Math.min(...headings.map((h) => Number(h.tagName[1])));
+        const list = toc.querySelector("[data-toc-list]");
+        list?.replaceChildren(...headings.map((h, i) => {
+            const item = document.createElement("li");
+            const button = document.createElement("button");
+            button.type = "button";
+            button.dataset.tocEntry = String(i);
+            button.textContent = h.textContent;
+            button.title = h.textContent ?? "";
+            button.style.setProperty("--level", String(Number(h.tagName[1]) - top));
+            item.append(button);
+            return item;
+        }));
+    }
+    // place shows or hides the contents and puts them left of the text, if
+    // there is room for them there, or else over its top left corner. They are
+    // not in the body, so they stay in place while it scrolls.
+    function place(memo, content, body, toc) {
+        const open = memo.hasAttribute("data-has-toc") && tocOpen.get(memo);
+        memo.toggleAttribute("data-toc-open", open);
+        toc.hidden = !open;
+        if (!open)
+            return;
+        const text = content.offsetLeft + Number.parseFloat(getComputedStyle(content).paddingLeft);
+        const side = text - 2 * tocMargin >= tocLeast;
+        const width = side ? Math.min(tocWidth, text - 2 * tocMargin) : Math.min(tocWidth, body.clientWidth - 2 * tocMargin);
+        toc.toggleAttribute("data-float", !side);
+        Object.assign(toc.style, {
+            top: `${body.offsetTop + (side ? tocMargin : tocMargin / 2)}px`,
+            left: `${side ? text - tocMargin - width : tocMargin / 2}px`,
+            width: `${width}px`,
+            maxHeight: `${body.clientHeight - tocMargin}px`,
+        });
+    }
+    // go scrolls the body to the heading: down to it, and in flowing columns
+    // across to its column.
+    function go(memo, heading, body) {
+        const view = body.getBoundingClientRect();
+        const at = heading.getBoundingClientRect();
+        const scale = view.width / body.offsetWidth || 1; // the canvas may be zoomed
+        const flow = memo.hasAttribute("data-cols-flow") && !memo.hasAttribute("data-columns-off");
+        body.scrollTo({
+            top: body.scrollTop + (at.top - view.top) / scale - tocMargin,
+            left: flow ? body.scrollLeft + (at.left - view.left) / scale - 16 : body.scrollLeft,
+            behavior: "smooth",
+        });
     }
     // update lays out the memos whose text or size changed, or all of them.
     function update(all = false) {
@@ -717,23 +822,63 @@ document.addEventListener("click", async (e) => {
         }
     });
     document.addEventListener("click", (e) => {
-        const memo = e.target instanceof Element ? e.target.closest("[data-columns-toggle]")?.closest("[data-memo]") : null;
+        if (!(e.target instanceof Element))
+            return;
+        const memo = e.target.closest("[data-memo]");
         if (!memo)
             return;
-        const k = key(memo);
-        const now = !off(memo);
-        choices.set(k, now);
-        try {
-            if (now)
-                localStorage.setItem(k, "");
-            else
-                localStorage.removeItem(k);
+        if (e.target.closest("[data-columns-toggle]")) {
+            columnsOff.set(memo, !columnsOff.get(memo));
+            layout(memo);
         }
-        catch {
-            // Storage is off or full: the choice lasts until the page is left.
+        else if (e.target.closest("[data-toc-toggle]")) {
+            tocOpen.set(memo, !tocOpen.get(memo));
+            layout(memo);
         }
-        layout(memo);
+        else if (e.target.closest("[data-toc-close]")) {
+            tocOpen.set(memo, false);
+            layout(memo);
+        }
+        else {
+            const entry = e.target.closest("[data-toc-entry]");
+            const p = parts(memo);
+            const heading = p && entry ? headingsOf(p.content)[Number(entry.dataset.tocEntry)] : undefined;
+            if (!p || !heading)
+                return;
+            go(memo, heading, p.body);
+            // Floating contents cover the text: out of the way once used.
+            if (p.toc.hasAttribute("data-float")) {
+                tocOpen.set(memo, false);
+                layout(memo);
+            }
+        }
     });
+    // Over flowing columns, the wheel scrolls sideways through them, and down to
+    // what is below them at the end. What scrolls on its own inside them, such
+    // as a high table, scrolls first.
+    document.addEventListener("wheel", (e) => {
+        if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY))
+            return;
+        if (!(e.target instanceof Element) || !e.target.closest("[data-content]"))
+            return;
+        const body = e.target.closest("[data-scroll]");
+        if (!body?.closest("[data-cols-flow]:not([data-columns-off])"))
+            return;
+        const down = e.deltaY > 0;
+        for (let el = e.target; el && el !== body; el = el.parentElement) {
+            const y = getComputedStyle(el).overflowY;
+            if (y !== "auto" && y !== "scroll")
+                continue;
+            if (down ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0)
+                return;
+        }
+        const end = body.scrollWidth - body.clientWidth;
+        if (down ? body.scrollLeft >= end - 1 : body.scrollLeft <= 0)
+            return;
+        e.preventDefault();
+        const line = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 40 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? body.clientWidth : 1;
+        body.scrollLeft += e.deltaY * line;
+    }, { passive: false });
     // Images have no height until they are loaded. Load events do not bubble.
     document.addEventListener("load", (e) => {
         const memo = e.target instanceof HTMLImageElement ? e.target.closest("[data-memo]") : null;
