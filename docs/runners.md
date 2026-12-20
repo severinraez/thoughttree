@@ -69,10 +69,11 @@ stateDiagram-v2
 3. **Drop.** If the connection ends, running agents on the runner fail, the
    runner goes back to *stopped*, and the next spawn runs `start` and
    `connect` again.
-4. **Stop.** At app exit, and with the *Stop runner* button, the app closes
-   the connection (the runner interrupts its claude processes) and runs
-   `stop`, but only if a `start` in this app session printed `started`. A
-   VM you started yourself keeps running.
+4. **Stop.** At app exit the app closes the connection (the runner
+   interrupts its claude processes) and runs `stop`, but only if a `start`
+   in this app session printed `started`: a VM you started yourself keeps
+   running. The *Stop runner* button does the same, but always runs `stop`,
+   since you press it on purpose.
 
 Errors the app shows:
 

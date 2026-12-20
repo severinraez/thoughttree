@@ -86,7 +86,7 @@ type Options struct {
 	// runner. A line "started" on its stdout means it started the runner's
 	// machine; stderr is logged.
 	Start []string
-	// Stop is run when the Executor is stopped, if a start printed
+	// Stop is run by Stop always, and by Close if a start printed
 	// "started". Empty means none.
 	Stop []string
 	// Connect is the command that reaches the runner, such as ssh. The
@@ -127,8 +127,9 @@ func OptionsFor(r *runners.Runner, port int) Options {
 // command, and does the handshake. Concurrent callers share that attempt.
 // If the connection drops, the running processes fail, the state goes back
 // to stopped, and the next Run brings the runner up again. Close (at app
-// exit) and Stop (the UI's button) end the connection and run the stop
-// command if a start reported that it started the runner's machine.
+// exit) ends the connection and runs the stop command if a start reported
+// that it started the runner's machine; Stop (the UI's button) always runs
+// it.
 type Executor struct {
 	opts Options
 
@@ -491,17 +492,21 @@ func (e *Executor) SessionCost(dir, sessionID string) (float64, error) {
 }
 
 // Stop ends the connection, interrupting the runner's processes, and runs
-// the stop command if a start printed "started". The next Run brings the
-// runner up again. It is the UI's Stop button.
+// the stop command, whether or not this app started the runner's machine:
+// it is the UI's Stop button, pressed on purpose. The next Run brings the
+// runner up again.
 func (e *Executor) Stop(ctx context.Context) error {
 	return e.shutdown(ctx, false)
 }
 
-// Close is Stop at app exit: afterwards every call fails with ErrClosed.
+// Close ends the connection at app exit, and runs the stop command only if
+// a start in this app session printed "started", so that a machine the user
+// started is left running. Afterwards every call fails with ErrClosed.
 func (e *Executor) Close(ctx context.Context) error {
 	return e.shutdown(ctx, true)
 }
 
+// shutdown is Close if final, Stop otherwise.
 func (e *Executor) shutdown(ctx context.Context, final bool) error {
 	e.mu.Lock()
 	if final {
@@ -521,7 +526,7 @@ func (e *Executor) shutdown(ctx context.Context, final bool) error {
 	e.mu.Lock()
 	c, l := e.conn, e.link
 	e.conn, e.link = nil, nil
-	runStop := e.started && len(e.opts.Stop) > 0
+	runStop := (e.started || !final) && len(e.opts.Stop) > 0
 	e.started = false
 	if c != nil || e.state != StateStopped {
 		e.state, e.err = StateStopped, nil
