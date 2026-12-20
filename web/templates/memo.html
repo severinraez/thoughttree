@@ -2,7 +2,7 @@
      alone and swaps the rest. Data: memoView. */}}
 {{define "memo"}}
 <article id="{{.ID}}" data-memo class="memo-pos group/memo flex flex-col rounded-lg border bg-white shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}} data-unread:border-violet-400 data-unread:ring-2 data-unread:ring-violet-200"
-         style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-resize="/ideas/{{.IdeaID}}/memos/{{.ID}}/size" data-link-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/link" data-unlink-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/unlink" data-see="/ideas/{{.IdeaID}}/memos/{{.ID}}/seen"{{with .Unread}} data-unread="{{.Version}}"{{end}}>
+         style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-resize="/ideas/{{.IdeaID}}/memos/{{.ID}}/size" data-link-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/link" data-unlink-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/unlink"{{if .Working}} data-working{{end}} data-see="/ideas/{{.IdeaID}}/memos/{{.ID}}/seen"{{with .Unread}} data-unread="{{.Version}}"{{end}}>
   {{/* The header is the handle to drag the memo by; see live.ts. */}}
   <header id="head-{{.ID}}" data-live data-drag class="flex cursor-grab touch-none select-none shrink-0 items-center justify-between gap-2 border-b border-stone-100 px-4 py-2.5">
     <h2 class="min-w-0 flex-1 truncate text-sm font-semibold" title="{{.Title}}">{{.Title}}</h2>

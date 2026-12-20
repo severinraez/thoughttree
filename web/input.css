@@ -337,7 +337,8 @@
 .canvas:has([data-maximised]) > :not([data-maximised]) {
   interactivity: inert;
 }
-main:has([data-maximised]) ~ #canvas-tools {
+main:has([data-maximised]) ~ #canvas-tools,
+main:has([data-maximised]) ~ #minimap {
   visibility: hidden;
 }
 
