@@ -375,19 +375,22 @@ function redrawLinks(canvas, memo) {
             path.setAttribute("d", d);
     }
 }
-// connect returns the path of a link, like connect in view.go.
-function connect(canvas, from, to) {
-    const linkY = Number(canvas.dataset.linkY);
+// boxOf returns the place of a memo card as it is drawn now.
+function boxOf(canvas, m) {
     const num = (el, name) => Number.parseFloat(el.style.getPropertyValue(name));
-    const box = (m) => ({
+    return {
         x: num(m, "--x"),
         y: num(m, "--y"),
         w: num(m, "--w"),
         // A maximised memo fills the view; it is drawn where it was.
         h: m.hasAttribute("data-maximised") ? num(m, "--h") || num(canvas, "--card-h") : m.offsetHeight,
-    });
-    let a = box(from);
-    let b = box(to);
+    };
+}
+// connect returns the path of a link, like connect in view.go.
+function connect(canvas, from, to) {
+    const linkY = Number(canvas.dataset.linkY);
+    let a = boxOf(canvas, from);
+    let b = boxOf(canvas, to);
     const gapX = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
     const gapY = Math.max(b.y - (a.y + a.h), a.y - (b.y + b.h));
     const path = (x1, y1, c1x, c1y, c2x, c2y, x2, y2) => `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`;
@@ -432,6 +435,16 @@ function connect(canvas, from, to) {
     all();
     document.addEventListener("live:refreshed", all);
 })();
+// edgeSpeed returns how far to scroll the view on this frame of a drag with
+// the pointer at x, y in the window: the closer it is to an edge of the view,
+// the faster, and not at all when it is further away than 48 pixels.
+function edgeSpeed(view, x, y) {
+    const edge = 48;
+    const box = view.getBoundingClientRect();
+    const near = (distance) => Math.max(0, edge - Math.max(0, distance));
+    const speed = (p, lo, hi) => Math.trunc((near(hi - p) - near(p - lo)) / 3);
+    return { dx: speed(x, box.left, box.right), dy: speed(y, box.top, box.bottom) };
+}
 // dragged reports whether the last press on the page became a drag of a memo.
 // The browser sends a click after one too.
 let dragged = false;
@@ -440,7 +453,6 @@ let dragged = false;
 // fails or the drag is cancelled, the next refresh puts the memo back.
 (() => {
     const start = 4; // pixels the pointer moves before a press becomes a drag
-    const edge = 48; // dragging this close to the edge of the view scrolls it
     let press;
     let drag;
     const prop = (el, name) => Number.parseFloat(el.style.getPropertyValue(name));
@@ -504,11 +516,7 @@ let dragged = false;
     function scroll() {
         if (!drag)
             return;
-        const box = drag.view.getBoundingClientRect();
-        const near = (distance) => Math.max(0, edge - Math.max(0, distance));
-        const speed = (p, lo, hi) => Math.trunc((near(hi - p) - near(p - lo)) / 3);
-        let dx = speed(drag.x, box.left, box.right);
-        let dy = speed(drag.y, box.top, box.bottom);
+        let { dx, dy } = edgeSpeed(drag.view, drag.x, drag.y);
         if (drag.resize) {
             // A grip is often near an edge to begin with. The memo must not grow
             // or shrink on its own until the pointer goes towards that edge.
@@ -586,6 +594,342 @@ let dragged = false;
     });
     // The wheel scrolls during a drag too. Scroll events do not bubble.
     document.addEventListener("scroll", () => drag && move(drag), true);
+})();
+// Linking and unlinking memos. The server stores the change and tells the
+// control agent with its next prompt; the update that follows draws the link
+// and the chips, or takes them away. A toast offers to undo the change.
+const links = (() => {
+    const titleOf = (memo) => memo.querySelector("h2")?.textContent?.trim() ?? memo.id;
+    // post links (linked) or unlinks memos a and b, and says so in a toast with
+    // an Undo button, unless it is the undo itself.
+    async function post(a, b, linked, undo = false) {
+        const what = linked ? "linked" : "unlinked";
+        try {
+            const res = await fetch((linked ? a.dataset.linkUrl : a.dataset.unlinkUrl) ?? "", {
+                method: "POST",
+                body: new URLSearchParams({ to: b.id }),
+            });
+            if (!res.ok) {
+                alert(`The memos could not be ${what}: ${(await res.text()).trim()}`);
+                return;
+            }
+        }
+        catch {
+            alert(`The memos could not be ${what}: the server cannot be reached.`);
+            return;
+        }
+        if (undo) {
+            toast.hidden = true;
+            return;
+        }
+        if (linked) {
+            // The memo it went to flashes, like one shown from the updates sidebar.
+            b.toggleAttribute("data-flash", true);
+            window.setTimeout(() => b.removeAttribute("data-flash"), 1600);
+        }
+        say(`${linked ? "Linked" : "Unlinked"} “${titleOf(a)}” and “${titleOf(b)}”`, () => void post(a, b, !linked, true));
+    }
+    // The toast, at the bottom of the canvas; live updates leave it alone.
+    const toast = document.createElement("div");
+    toast.id = "link-toast";
+    toast.setAttribute("role", "status");
+    toast.hidden = true;
+    toast.className =
+        "absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-4 rounded-lg bg-stone-800 px-4 py-2.5 text-sm text-white shadow-lg";
+    toast.innerHTML = `<div><p data-text></p><p class="text-xs text-stone-400">The control agent hears of it with its next message.</p></div>
+    <button type="button" data-undo class="cursor-pointer rounded-md px-2 py-1 font-semibold text-emerald-300 hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-emerald-500">Undo</button>`;
+    document.getElementById("canvas-tools")?.parentElement?.append(toast);
+    let hiding;
+    let undoing;
+    toast.querySelector("[data-undo]")?.addEventListener("click", () => {
+        undoing?.();
+        undoing = undefined;
+    });
+    function say(text, undo) {
+        const p = toast.querySelector("[data-text]");
+        if (p)
+            p.textContent = text;
+        undoing = undo;
+        toast.hidden = false;
+        clearTimeout(hiding);
+        hiding = window.setTimeout(() => (toast.hidden = true), 8000);
+    }
+    // linked returns the memos linked to memo, as the canvas draws them.
+    function linked(canvas, memo) {
+        const ids = new Set();
+        for (const path of canvas.querySelectorAll("path.link")) {
+            const from = path.dataset.from;
+            const to = path.dataset.to;
+            if (from === memo.id && to)
+                ids.add(to);
+            if (to === memo.id && from)
+                ids.add(from);
+        }
+        return ids;
+    }
+    // mark marks the link between memos a and b on the canvas, or no link.
+    function mark(a, b) {
+        for (const path of document.querySelectorAll("path.link[data-hot]"))
+            path.removeAttribute("data-hot");
+        if (!a || !b)
+            return;
+        for (const path of document.querySelectorAll("path.link")) {
+            const { from, to } = path.dataset;
+            if ((from === a && to === b) || (from === b && to === a))
+                path.toggleAttribute("data-hot", true);
+        }
+    }
+    return { post, linked, mark, titleOf };
+})();
+// Dragging a connector dot of a memo onto another memo links the two. The
+// memo under the pointer counts, wherever on it the pointer is; the link then
+// snaps to it and is drawn as it will be. Memos already linked, and the memo
+// itself, are refused. Escape, or dropping elsewhere, cancels.
+(() => {
+    const canvas = document.getElementById("canvas");
+    const view = canvas?.closest("main");
+    if (!canvas || !view)
+        return;
+    const start = 4; // pixels the pointer moves before a press becomes a drag
+    const ns = "http://www.w3.org/2000/svg";
+    const preview = document.createElementNS(ns, "svg");
+    preview.classList.add("link-preview");
+    const line = document.createElementNS(ns, "path");
+    preview.append(line);
+    const label = document.createElement("div");
+    label.className =
+        "pointer-events-none absolute z-[100002] rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-white shadow-md";
+    let drag;
+    // pathTo returns the path of a link from the box a to the point x, y, from
+    // the edge of a nearest to it, like connect does between two cards.
+    function pathTo(a, x, y) {
+        const linkY = Number(canvas.dataset.linkY);
+        const gapX = Math.max(x - (a.x + a.w), a.x - x);
+        const gapY = Math.max(y - (a.y + a.h), a.y - y);
+        if (gapY > gapX) {
+            const x1 = a.x + Math.trunc(a.w / 2);
+            const y1 = y > a.y ? a.y + a.h : a.y;
+            const c = (y1 + y) / 2;
+            return `M ${x1} ${y1} C ${x1} ${c}, ${x} ${c}, ${x} ${y}`;
+        }
+        const x1 = x > a.x ? a.x + a.w : a.x;
+        const y1 = a.y + linkY;
+        const c = (x1 + x) / 2;
+        return `M ${x1} ${y1} C ${c} ${y1}, ${c} ${y}, ${x} ${y}`;
+    }
+    function begin(d) {
+        d.started = true;
+        dragged = true;
+        d.release = live?.hold();
+        d.refused = links.linked(canvas, d.source);
+        d.refused.add(d.source.id);
+        canvas.toggleAttribute("data-linking", true);
+        d.source.toggleAttribute("data-link-source", true);
+        for (const id of d.refused)
+            document.getElementById(id)?.toggleAttribute("data-link-refused", true);
+        d.dot.toggleAttribute("data-hot", true);
+        preview.setAttribute("width", String(canvas.offsetWidth));
+        preview.setAttribute("height", String(canvas.offsetHeight));
+        canvas.append(preview, label);
+        d.frame = requestAnimationFrame(scroll);
+    }
+    // move follows the pointer: it finds the memo under it, if any, and draws
+    // the link to it or to the pointer.
+    function move(d) {
+        const under = document.elementFromPoint(d.x, d.y)?.closest(".canvas [data-memo]") ?? undefined;
+        const refused = under !== undefined && d.refused.has(under.id);
+        const target = under && !refused ? under : undefined;
+        if (target !== d.target) {
+            d.target?.toggleAttribute("data-link-target", false);
+            target?.toggleAttribute("data-link-target", true);
+            d.target = target;
+        }
+        const origin = canvas.getBoundingClientRect();
+        const x = (d.x - origin.left) / zoom.level();
+        const y = (d.y - origin.top) / zoom.level();
+        line.setAttribute("d", target ? connect(canvas, d.source, target) : pathTo(boxOf(canvas, d.source), x, y));
+        preview.toggleAttribute("data-refused", refused);
+        label.hidden = !under || under === d.source;
+        label.textContent = refused ? "Already linked" : `Link to “${links.titleOf(under ?? d.source)}”`;
+        label.classList.toggle("bg-emerald-600", !refused);
+        label.classList.toggle("bg-stone-600", refused);
+        label.style.left = `${x + 16}px`;
+        label.style.top = `${y + 16}px`;
+    }
+    function scroll() {
+        if (!drag?.started)
+            return;
+        const { dx, dy } = edgeSpeed(view, drag.x, drag.y);
+        if (dx || dy) {
+            view.scrollBy(dx, dy);
+            move(drag);
+        }
+        drag.frame = requestAnimationFrame(scroll);
+    }
+    function end(drop) {
+        const d = drag;
+        if (!d)
+            return;
+        drag = undefined;
+        if (!d.started)
+            return;
+        cancelAnimationFrame(d.frame);
+        preview.remove();
+        label.remove();
+        canvas.toggleAttribute("data-linking", false);
+        d.dot.toggleAttribute("data-hot", false);
+        for (const el of document.querySelectorAll("[data-link-source], [data-link-target], [data-link-refused]")) {
+            el.removeAttribute("data-link-source");
+            el.removeAttribute("data-link-target");
+            el.removeAttribute("data-link-refused");
+        }
+        d.release?.();
+        if (drop && d.target)
+            void links.post(d.source, d.target, true);
+    }
+    canvas.addEventListener("pointerdown", (e) => {
+        if (drag || !e.isPrimary || e.button !== 0 || !(e.target instanceof HTMLElement))
+            return;
+        const dot = e.target.closest("[data-connector]");
+        const source = dot?.closest("[data-memo]");
+        if (!dot || !source)
+            return;
+        e.preventDefault(); // no text selection
+        dot.setPointerCapture(e.pointerId);
+        drag = {
+            pointer: e.pointerId,
+            source,
+            dot,
+            refused: new Set(),
+            startX: e.clientX,
+            startY: e.clientY,
+            x: e.clientX,
+            y: e.clientY,
+            started: false,
+            frame: 0,
+        };
+    });
+    document.addEventListener("pointermove", (e) => {
+        if (drag?.pointer !== e.pointerId)
+            return;
+        drag.x = e.clientX;
+        drag.y = e.clientY;
+        if (!drag.started) {
+            if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < start)
+                return;
+            begin(drag);
+        }
+        move(drag);
+    });
+    document.addEventListener("pointerup", (e) => {
+        if (drag?.pointer === e.pointerId)
+            end(true);
+    });
+    document.addEventListener("pointercancel", (e) => {
+        if (drag?.pointer === e.pointerId)
+            end(false);
+    });
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && drag) {
+            e.stopPropagation();
+            end(false);
+        }
+    });
+    document.addEventListener("scroll", () => drag?.started && move(drag), true);
+})();
+// Unlinking: with the × on a link chip in a memo, or with the × that shows in
+// the middle of a link on the canvas while it is hovered. Either marks the
+// link while it is hovered.
+(() => {
+    const canvas = document.getElementById("canvas");
+    if (!canvas)
+        return;
+    // The × on the canvas, for the hovered link. Live updates leave it alone.
+    const button = document.createElement("button");
+    button.type = "button";
+    button.hidden = true;
+    button.title = "Unlink";
+    button.className =
+        "absolute z-[100001] flex size-6 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-rose-600 bg-white text-rose-600 shadow-md hover:bg-rose-600 hover:text-white focus-visible:outline-2 focus-visible:outline-emerald-500";
+    button.innerHTML = `<span class="sr-only">Unlink</span><svg viewBox="0 0 16 16" class="size-3 fill-none stroke-current stroke-2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>`;
+    canvas.append(button);
+    let link;
+    let hiding;
+    function show(path) {
+        const { from, to } = path.dataset;
+        if (!from || !to)
+            return;
+        clearTimeout(hiding);
+        link = { from, to };
+        const mid = path.getPointAtLength(path.getTotalLength() / 2);
+        button.style.left = `${mid.x}px`;
+        button.style.top = `${mid.y}px`;
+        const a = document.getElementById(from);
+        const b = document.getElementById(to);
+        button.title = a && b ? `Unlink “${links.titleOf(a)}” and “${links.titleOf(b)}”` : "Unlink";
+        button.hidden = false;
+        links.mark(from, to);
+    }
+    // hide hides the × soon, unless the pointer goes on to it or back to the link.
+    function hide() {
+        clearTimeout(hiding);
+        hiding = window.setTimeout(() => {
+            button.hidden = true;
+            link = undefined;
+            links.mark();
+        }, 300);
+    }
+    canvas.addEventListener("pointerover", (e) => {
+        if (e.pointerType === "touch")
+            return;
+        const path = e.target instanceof SVGPathElement && e.target.matches("[data-hit]") ? e.target : undefined;
+        if (path)
+            show(path);
+        else if (e.target === button || button.contains(e.target))
+            clearTimeout(hiding);
+    });
+    canvas.addEventListener("pointerout", (e) => {
+        const from = e.target;
+        if ((from instanceof SVGPathElement && from.matches("[data-hit]")) || from === button || button.contains(from))
+            hide();
+    });
+    button.addEventListener("click", () => {
+        const a = link && document.getElementById(link.from);
+        const b = link && document.getElementById(link.to);
+        button.hidden = true;
+        link = undefined;
+        links.mark();
+        if (a && b)
+            void links.post(a, b, false);
+    });
+    // A refresh may have moved or removed the link.
+    document.addEventListener("live:refreshed", () => {
+        if (!link)
+            return;
+        button.hidden = true;
+        link = undefined;
+        links.mark();
+    });
+    // The chips: hovering the × marks the link, clicking it unlinks.
+    document.addEventListener("pointerover", (e) => {
+        const x = e.target instanceof Element ? e.target.closest("[data-unlink-to]") : null;
+        const memo = x?.closest("[data-memo]");
+        if (x && memo)
+            links.mark(memo.id, x.dataset.unlinkTo);
+    });
+    document.addEventListener("pointerout", (e) => {
+        if (e.target instanceof Element && e.target.closest("[data-unlink-to]") && !link)
+            links.mark();
+    });
+    document.addEventListener("click", (e) => {
+        const x = e.target instanceof Element ? e.target.closest("[data-unlink-to]") : null;
+        const a = x?.closest("[data-memo]");
+        const b = document.getElementById(x?.dataset.unlinkTo ?? "");
+        if (!x || !a || !b)
+            return;
+        links.mark();
+        void links.post(a, b, false);
+    });
 })();
 // A click anywhere on an unread memo marks it as seen, at the version the page
 // shows. Dragging it does not.

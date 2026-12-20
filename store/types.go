@@ -36,6 +36,24 @@ type Idea struct {
 	// Resetting is set while the user resets the idea's agents: the app waits
 	// for them to finish and then archives them.
 	Resetting bool `json:"resetting,omitempty"`
+	// LinkChanges are the links the user made or removed that the control
+	// agent has not been told about yet, oldest first. A change undone before
+	// it was told is not in it.
+	LinkChanges []LinkChange `json:"link_changes,omitempty"`
+}
+
+// LinkChange is a link between memos A and B that the user made (Linked) or
+// removed.
+type LinkChange struct {
+	A      string `json:"a"`
+	B      string `json:"b"`
+	Linked bool   `json:"linked,omitempty"`
+}
+
+// joins reports whether c is about the link between memos a and b, in either
+// direction.
+func (c LinkChange) joins(a, b string) bool {
+	return c.A == a && c.B == b || c.A == b && c.B == a
 }
 
 // Memo is one linked part of an idea. Content is Markdown. A link is stored

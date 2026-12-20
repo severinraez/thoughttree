@@ -679,6 +679,7 @@ func (a *App) promptLocked(ag *agent, msg store.Message) string {
 		// One that is retiring would only pass it on in its summary.
 		if !msg.FinishWork {
 			prompt += a.archivedNoteLocked(ag.rec.IdeaID)
+			prompt += a.linksNoteLocked(ag.rec.IdeaID)
 		}
 	}
 	return prompt

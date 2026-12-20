@@ -207,6 +207,80 @@ func (s *Store) LinkMemos(ideaID, a, b string) error {
 	return nil
 }
 
+// UnlinkMemos removes the link between memos a and b from both. It reports
+// whether they were linked. The link of an archived memo cannot be removed:
+// it is kept to restore the memo with.
+func (s *Store) UnlinkMemos(ideaID, a, b string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ma, err := s.memo(ideaID, a)
+	if err != nil {
+		return false, err
+	}
+	mb, err := s.memo(ideaID, b)
+	if err != nil {
+		return false, err
+	}
+	for _, m := range []Memo{ma, mb} {
+		if m.Archived() {
+			return false, archived(m.ID)
+		}
+	}
+	t := now()
+	found := false
+	for _, p := range []struct {
+		m     *Memo
+		other string
+	}{{&ma, b}, {&mb, a}} {
+		if !p.m.hasLink(p.other) {
+			continue
+		}
+		found = true
+		p.m.Links = slices.DeleteFunc(slices.Clone(p.m.Links), func(l Link) bool { return l.ID == p.other })
+		p.m.Version++
+		p.m.Updated = t
+		if err := writeJSON(s.memoFile(ideaID, p.m.ID), *p.m); err != nil {
+			return false, err
+		}
+	}
+	return found, nil
+}
+
+// NoteLinkChange notes in the idea that the user linked (linked) or unlinked
+// memos a and b, to tell the control agent later. A change that undoes one
+// noted before cancels it, so that only the net change is told.
+func (s *Store) NoteLinkChange(ideaID, a, b string, linked bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idea, err := s.idea(ideaID)
+	if err != nil {
+		return err
+	}
+	if i := slices.IndexFunc(idea.LinkChanges, func(c LinkChange) bool { return c.joins(a, b) }); i >= 0 {
+		if idea.LinkChanges[i].Linked == linked {
+			return nil
+		}
+		idea.LinkChanges = slices.Delete(slices.Clone(idea.LinkChanges), i, i+1)
+	} else {
+		idea.LinkChanges = append(idea.LinkChanges, LinkChange{A: a, B: b, Linked: linked})
+	}
+	return writeJSON(s.ideaFile(ideaID), idea)
+}
+
+// TakeLinkChanges returns the link changes noted by NoteLinkChange and
+// forgets them.
+func (s *Store) TakeLinkChanges(ideaID string) ([]LinkChange, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idea, err := s.idea(ideaID)
+	if err != nil || len(idea.LinkChanges) == 0 {
+		return nil, err
+	}
+	changes := idea.LinkChanges
+	idea.LinkChanges = nil
+	return changes, writeJSON(s.ideaFile(ideaID), idea)
+}
+
 // ArchiveMemo archives a memo on behalf of by (ArchivedByUser or an agent
 // ID): it sets its ArchivedAt and ArchivedBy and marks its links archived, on
 // both memos that store each of them. It raises the version of every memo it

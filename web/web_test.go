@@ -35,6 +35,7 @@ type fakeBackend struct {
 	moved      []string          // "idea/memo/x,y"
 	archived   []string          // "idea/memo"
 	unarchived []string          // "idea/memo"
+	links      []string          // "link idea/a/b" or "unlink idea/a/b"
 	resized    []string          // "idea/memo/w,h"
 	unread     store.Unread
 	activities []store.Activity
@@ -184,6 +185,21 @@ func (f *fakeBackend) UnarchiveMemo(ideaID, memoID string) error {
 		return fmt.Errorf("memo %s: %w", memoID, store.ErrNotFound)
 	}
 	f.unarchived = append(f.unarchived, ideaID+"/"+memoID)
+	return nil
+}
+
+func (f *fakeBackend) Link(ideaID, a, b string) error   { return f.changeLink("link", ideaID, a, b) }
+func (f *fakeBackend) Unlink(ideaID, a, b string) error { return f.changeLink("unlink", ideaID, a, b) }
+
+func (f *fakeBackend) changeLink(verb, ideaID, a, b string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, id := range []string{a, b} {
+		if !slices.ContainsFunc(f.memos[ideaID], func(m store.Memo) bool { return m.ID == id }) {
+			return fmt.Errorf("memo %s: %w", id, store.ErrNotFound)
+		}
+	}
+	f.links = append(f.links, fmt.Sprintf("%s %s/%s/%s", verb, ideaID, a, b))
 	return nil
 }
 
@@ -617,6 +633,28 @@ func TestUnarchive(t *testing.T) {
 	}
 	if want := []string{"i1/m3"}; !slices.Equal(b.unarchived, want) {
 		t.Errorf("unarchived %q, want %q", b.unarchived, want)
+	}
+}
+
+func TestLink(t *testing.T) {
+	b := houseBackend()
+	h := Handler(b)
+	for _, tt := range []struct {
+		path, to string
+		code     int
+	}{
+		{"/ideas/i1/memos/m2/link", "m3", http.StatusNoContent},
+		{"/ideas/i1/memos/m1/unlink", "m2", http.StatusNoContent},
+		{"/ideas/i1/memos/m1/link", "nope", http.StatusNotFound},
+		{"/ideas/i1/memos/m1/link", "", http.StatusBadRequest},
+		{"/ideas/i1/memos/m1/link", "m1", http.StatusBadRequest},
+	} {
+		if w := post(t, h, tt.path, url.Values{"to": {tt.to}}); w.Code != tt.code {
+			t.Errorf("%s to %q: status %d, want %d", tt.path, tt.to, w.Code, tt.code)
+		}
+	}
+	if want := []string{"link i1/m2/m3", "unlink i1/m1/m2"}; !slices.Equal(b.links, want) {
+		t.Errorf("links %q, want %q", b.links, want)
 	}
 }
 
