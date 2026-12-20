@@ -34,8 +34,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 	events, cancel := s.b.SubscribeTranscript(ideaID, agentID)
 	defer cancel()
 
-	head, err := s.sessionHead(ideaID, agentID)
-	if err != nil {
+	if _, err := s.sessionHead(ideaID, agentID, nil); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -45,15 +44,43 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 	}
 
 	es := newEventStream(w)
-	if !es.send("head", "", head) {
-		return
+	head := ""
+	// The memos the agent read, in the order it first read them. A client
+	// that reconnects gets only the entries it missed, so the head goes by
+	// the whole transcript.
+	var read []string
+	seenRead := map[string]bool{}
+	if offset > 0 {
+		before, _, _, err := s.b.Transcript(ideaID, agentID, 0)
+		if err != nil {
+			return
+		}
+		read = readMemos(before, seenRead)
+	}
+	// sendHead sends the head if it changed.
+	sendHead := func() bool {
+		h, err := s.sessionHead(ideaID, agentID, read)
+		if err != nil {
+			return false
+		}
+		if h == head {
+			return true
+		}
+		head = h
+		return es.send("head", "", head)
 	}
 	first, lastPartial := true, ""
 	inputs := &inputIndex{b: s.b, ideaID: ideaID}
-	// update sends what is new in the transcript.
+	// update sends what is new in the transcript, and the head first if the
+	// agent read more memos.
 	update := func() bool {
 		entries, partial, next, err := s.b.Transcript(ideaID, agentID, offset)
 		if err != nil {
+			return false
+		}
+		more := readMemos(entries, seenRead)
+		read = append(read, more...)
+		if (head == "" || len(more) > 0) && !sendHead() {
 			return false
 		}
 		if len(entries) > 0 {
@@ -99,15 +126,8 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 			case <-time.After(streamPause):
 			}
 		case <-ideaEvents:
-			h, err := s.sessionHead(ideaID, agentID)
-			if err != nil {
+			if !sendHead() {
 				return
-			}
-			if h != head {
-				head = h
-				if !es.send("head", "", head) {
-					return
-				}
 			}
 		case <-tick.C:
 			if !es.ping() {
@@ -117,8 +137,9 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// sessionHead renders the top of an agent's transcript.
-func (s *server) sessionHead(ideaID, agentID string) (string, error) {
+// sessionHead renders the top of an agent's transcript, with the memos it
+// changed and those it read (their IDs in the order it first read them).
+func (s *server) sessionHead(ideaID, agentID string, read []string) (string, error) {
 	agents, err := s.b.Agents(ideaID)
 	if err != nil {
 		return "", err
@@ -144,13 +165,23 @@ func (s *server) sessionHead(ideaID, agentID string) (string, error) {
 		v.ForceCancellable = agents[i].Status == store.StatusRunning || agents[i].Status == store.StatusSuspended
 		v.Cancellable = false
 	}
-	return s.execute("session-head", sessionHead{Agent: v, IdeaID: ideaID})
+	acts, err := s.b.Activities(ideaID)
+	if err != nil {
+		return "", err
+	}
+	unread, err := s.b.Unread(ideaID)
+	if err != nil {
+		return "", err
+	}
+	ms := newAgentMemos(agents[i], acts, read, memos, agents, unread, s.now())
+	return s.execute("session-head", sessionHead{Agent: v, IdeaID: ideaID, Memos: ms})
 }
 
 // sessionHead is the data for the "session-head" template.
 type sessionHead struct {
 	Agent  agentView
 	IdeaID string
+	Memos  agentMemos // only in the tooltip, not for the circle
 }
 
 // entryView is one transcript entry.

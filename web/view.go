@@ -33,6 +33,7 @@ type ideaPage struct {
 	Limits       limitsView
 	Rate         rateView
 	Suspended    suspendedView
+	Updates      updatesView
 	Resetting    bool // the agents are being reset
 	ResetWaiting int  // agents the reset waits for
 	Width        int  // canvas size in pixels
@@ -348,7 +349,8 @@ func renderMarkdown(src string) template.HTML {
 // navData is the data for the "header" template.
 type navData struct {
 	Ideas   []store.Idea
-	Current string // ID of the idea shown, "new" on the new-idea page
+	Current string       // ID of the idea shown, "new" on the new-idea page
+	Updates *updatesView // on an idea's page, for the button of the updates sidebar
 }
 
 var funcs = template.FuncMap{
@@ -358,9 +360,12 @@ var funcs = template.FuncMap{
 	"maxImageSize": func() int { return store.MaxImageSize },
 
 	"sessionIn": func(a agentView, ideaID string) sessionHead { return sessionHead{Agent: a, IdeaID: ideaID} },
-	"nav":       func(ideas []store.Idea, current string) navData { return navData{ideas, current} },
-	"tokens":    formatTokens,
-	"rate":      formatRate,
+	"nav":       func(ideas []store.Idea, current string) navData { return navData{Ideas: ideas, Current: current} },
+	"navUpdates": func(ideas []store.Idea, current string, u updatesView) navData {
+		return navData{Ideas: ideas, Current: current, Updates: &u}
+	},
+	"tokens": formatTokens,
+	"rate":   formatRate,
 }
 
 // formatTokens formats a token count compactly, for example 112400 as "112k".

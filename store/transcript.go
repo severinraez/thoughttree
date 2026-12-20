@@ -8,7 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
 )
 
 // AppendTranscript adds e to the end of an agent's transcript. It sets the
@@ -22,33 +21,7 @@ func (s *Store) AppendTranscript(ideaID, agentID string, e TranscriptEntry) erro
 	if e.Time.IsZero() {
 		e.Time = now()
 	}
-	line, err := json.Marshal(e)
-	if err != nil {
-		return fmt.Errorf("append transcript: %w", err)
-	}
-	line = append(line, '\n')
-
-	path := s.transcriptFile(ideaID, agentID)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("append transcript: %w", err)
-	}
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o600)
-	if err != nil {
-		return fmt.Errorf("append transcript: %w", err)
-	}
-	// A crash can leave half a line at the end. End it, so that only that
-	// entry is lost and not this one too.
-	if size, err := f.Seek(0, io.SeekEnd); err == nil && size > 0 {
-		var last [1]byte
-		if _, err := f.ReadAt(last[:], size-1); err == nil && last[0] != '\n' {
-			line = append([]byte{'\n'}, line...)
-		}
-	}
-	_, err = f.Write(line)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
+	if err := appendLine(s.transcriptFile(ideaID, agentID), e); err != nil {
 		return fmt.Errorf("append transcript: %w", err)
 	}
 	return nil

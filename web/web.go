@@ -35,7 +35,8 @@ type Backend interface {
 	Idea(id string) (store.Idea, error)
 	Memos(ideaID string) ([]store.Memo, error)
 	Layout(ideaID string) (store.Layout, error)
-	Unread(ideaID string) (store.Unread, error) // the agents' changes the user has not seen
+	Unread(ideaID string) (store.Unread, error)         // the agents' changes the user has not seen
+	Activities(ideaID string) ([]store.Activity, error) // what agents did to memos, the oldest first
 	Agents(ideaID string) ([]store.AgentRecord, error)
 	ContextBudget(role string) int     // in tokens
 	Limits() agents.Limits             // of the user's account; empty if there are none
@@ -66,7 +67,7 @@ type Backend interface {
 	SeeMemo(ideaID, memoID string, version int) error
 	ArchiveMemo(ideaID, memoID string) error   // it cannot be changed until it is unarchived
 	UnarchiveMemo(ideaID, memoID string) error // back on the canvas, placed like a new memo
-	ResetLayout(ideaID string) error         // drops all sizes and places all memos automatically
+	ResetLayout(ideaID string) error           // drops all sizes and places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	// Transcript returns what happened in the agent's session from offset on,
 	// the entry being written (nil if none) and the offset to continue from.
@@ -219,8 +220,14 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	acts, err := s.b.Activities(id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	now := s.now()
 	p := buildIdeaPage(ideas, idea, memos, frames, unread, agents, s.b.ContextBudget, now)
+	p.Updates = newUpdatesView(acts, memos, agents, unread, now)
 	p.Limits = newLimitsView(s.b.Limits(), now)
 	p.Rate = newRateView(s.b.Calls(id), now)
 	p.Suspended = newSuspendedView(id, agents, s.b.CannotResume)

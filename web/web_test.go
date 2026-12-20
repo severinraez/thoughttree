@@ -37,6 +37,7 @@ type fakeBackend struct {
 	unarchived []string          // "idea/memo"
 	resized    []string          // "idea/memo/w,h"
 	unread     store.Unread
+	activities []store.Activity
 	seen       []string // "idea/memo/version"
 	reset      []string // idea
 	started    []string
@@ -186,6 +187,8 @@ func (f *fakeBackend) UnarchiveMemo(ideaID, memoID string) error {
 }
 
 func (f *fakeBackend) Unread(ideaID string) (store.Unread, error) { return f.unread, nil }
+
+func (f *fakeBackend) Activities(ideaID string) ([]store.Activity, error) { return f.activities, nil }
 
 func (f *fakeBackend) SeeMemo(ideaID, memoID string, version int) error {
 	f.mu.Lock()

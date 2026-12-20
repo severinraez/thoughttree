@@ -126,6 +126,7 @@ func (a *App) CreateMemo(c Caller, title, content string, linkTo []string, r Mem
 			return store.Memo{}, err
 		}
 	}
+	a.noteActivity(c, m, store.ActivityCreated)
 	a.events.publish(c.IdeaID)
 	a.recordChange(c, m, true, linkTo, r)
 	return m, nil
@@ -234,6 +235,7 @@ func (a *App) writeMemo(c Caller, memoID string, version int, r MemoReport, chan
 		}
 		if m.ContentVersion != old.ContentVersion {
 			a.markUnread(c.IdeaID, m, false)
+			a.noteActivity(c, m, store.ActivityUpdated)
 		}
 		a.events.publish(c.IdeaID)
 		a.recordChange(c, m, false, nil, r)

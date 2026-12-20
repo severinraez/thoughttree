@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/severinraez/thoughttree/store"
 )
@@ -63,10 +64,10 @@ func TestInputDuringReset(t *testing.T) {
 func TestSessionHeadForceCancel(t *testing.T) {
 	b := houseBackend()
 	b.agents["i1"] = append(b.agents["i1"], store.AgentRecord{ID: "a5", IdeaID: "i1", Role: store.RoleSubagent, Status: store.StatusSuspended, Task: "Cut off"})
-	s := &server{b: b, tmpl: template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))}
+	s := &server{b: b, now: time.Now, tmpl: template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))}
 	head := func(agent string) string {
 		t.Helper()
-		h, err := s.sessionHead("i1", agent)
+		h, err := s.sessionHead("i1", agent, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

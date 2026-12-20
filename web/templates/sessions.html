@@ -95,7 +95,7 @@
 </div>
 <div class="mt-1 flex items-center gap-3 text-xs text-stone-500">
   <span class="shrink-0 tabular-nums">{{tokens .Context.Used}} of {{tokens .Context.Budget}} context</span>
-  {{with .Memo}}<a href="#{{.ID}}" class="truncate hover:text-stone-900">↳ {{.Title}}</a>{{end}}
+  {{with .Memo}}<a href="#{{.ID}}" data-jump="{{.ID}}" title="Show this memo" class="truncate hover:text-stone-900">↳ {{.Title}}</a>{{end}}
   {{if .Cancellable}}
     <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/cancel" class="ml-auto">
       <button type="submit" class="cursor-pointer text-stone-400 hover:text-red-600">Cancel</button>
@@ -109,6 +109,7 @@
 </div>
 {{if .Error}}<p class="mt-1 text-xs break-words text-red-700">{{.Error}}</p>{{end}}
 {{end}}
+{{template "agent-memos" .Memos}}
 {{end}}
 
 {{/* status: a pill for an agent status. Data: the status string.

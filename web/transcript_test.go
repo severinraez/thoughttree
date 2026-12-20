@@ -179,3 +179,41 @@ func TestPassedInputs(t *testing.T) {
 		t.Errorf("Bash: %+v", v)
 	}
 }
+
+// The head lists the memos the agent read, and is sent again when it reads
+// another; a client that reconnects gets them all.
+func TestTranscriptHeadListsReadMemos(t *testing.T) {
+	b := houseBackend()
+	b.transcriptEvents = make(chan struct{})
+	getMemo := func(id string) store.TranscriptEntry {
+		return store.TranscriptEntry{Kind: store.EntryToolUse, Tool: "mcp__thoughttree__get_memo", ToolID: id, Input: json.RawMessage(`{"memo_id":"` + id + `"}`)}
+	}
+	b.transcript = []store.TranscriptEntry{getMemo("m1")}
+	signal := func() {
+		t.Helper()
+		select {
+		case b.transcriptEvents <- struct{}{}:
+		case <-time.After(5 * time.Second):
+			t.Fatal("handler did not receive the event")
+		}
+	}
+	body := stream(t, b, "/ideas/i1/agents/a3/transcript", "", func() {
+		signal() // received only once the first head and entries are sent
+		b.mu.Lock()
+		b.transcript = append(b.transcript, getMemo("m3"))
+		b.mu.Unlock()
+		signal()
+	})
+	heads := strings.Split(body, "event: head\n")[1:]
+	if len(heads) != 2 || !strings.Contains(heads[0], "read 1") || !strings.Contains(heads[1], "read 2") {
+		t.Errorf("want two heads, with 1 and 2 memos read; got:\n%s", body)
+	}
+	if strings.Index(body, "event: head") > strings.Index(body, "event: entries") {
+		t.Error("the first head comes after the entries")
+	}
+
+	body = stream(t, b, "/ideas/i1/agents/a3/transcript", "2", func() {})
+	if !strings.Contains(body, "read 2") {
+		t.Errorf("reconnected at the end: head lacks the memos read before; got:\n%s", body)
+	}
+}
