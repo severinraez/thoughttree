@@ -239,7 +239,7 @@ func TestHues(t *testing.T) {
 		if c.Hue != name {
 			t.Errorf("%s: Hue = %q", name, c.Hue)
 		}
-		for _, cls := range []string{c.Active, c.Inactive, c.InactiveText, c.Text, c.Stroke} {
+		for _, cls := range []string{c.Active, c.Inactive, c.InactiveText, c.Text, c.Stroke, c.Border} {
 			if !strings.Contains(cls, "-"+name+"-") {
 				t.Errorf("%s: class %q is of another hue", name, cls)
 			}

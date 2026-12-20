@@ -257,12 +257,15 @@ func loadRunners(path, addr string, onChange func()) (*runners.Config, map[strin
 }
 
 // runnerExecutor adapts *remote.Executor to app.RunnerExecutor, whose
-// Connect only reports whether the runner came up. Run, SessionExists and
-// SessionCost are promoted from the embedded Executor; Connect here shadows
-// its Connect.
+// Connect only reports whether the runner came up. Run, SessionExists,
+// SessionCost and Stop are promoted from the embedded Executor; Connect here
+// shadows its Connect.
 type runnerExecutor struct{ *remote.Executor }
 
-var _ app.RunnerStatuser = runnerExecutor{}
+var (
+	_ app.RunnerStatuser = runnerExecutor{}
+	_ app.RunnerStopper  = runnerExecutor{}
+)
 
 func (r runnerExecutor) Connect(ctx context.Context) error {
 	_, err := r.Executor.Connect(ctx)

@@ -109,6 +109,13 @@ type Backend interface {
 	// the entry being written (nil if none) and the offset to continue from.
 	Transcript(ideaID, agentID string, offset int64) (entries []store.TranscriptEntry, partial *store.TranscriptEntry, next int64, err error)
 	SubscribeTranscript(ideaID, agentID string) (events <-chan struct{}, cancel func())
+	// IdeaRunnerStates returns the runners the idea's agent bar lists in
+	// its legend, with their state; none if only host is configured.
+	IdeaRunnerStates(ideaID string) ([]runners.IdeaRunner, error)
+	// StopRunner ends the connection to a runner, failing the agents
+	// running on it, and runs its stop command; it returns once that is
+	// done. runners.ErrNoSuchRunner for host or an unknown runner.
+	StopRunner(name string) error
 }
 
 // heartbeat is how often the event stream sends a comment to keep the
@@ -163,6 +170,7 @@ func WithLabel(label string) Option {
 //	POST /ideas/{id}/agents/{agent}/leave  leave a suspended agent stopped
 //	POST /ideas/{id}/suspended/resume      let all suspended agents continue
 //	POST /ideas/{id}/suspended/leave       leave all suspended agents stopped
+//	POST /ideas/{id}/runners/{runner}/stop stop a runner (the page asks the user first)
 //	GET  /ideas/{id}/agents/{agent}/transcript server-sent events with the agent's transcript
 //	GET  /ideas/{id}/events                server-sent events, one "change" per update
 //	GET  /static/                          stylesheet and scripts
@@ -215,6 +223,7 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/leave", s.onAgent(b.LeaveStopped))
 	mux.HandleFunc("POST /ideas/{id}/suspended/resume", s.onAgent(b.ResumeAgents))
 	mux.HandleFunc("POST /ideas/{id}/suspended/leave", s.onAgent(b.LeaveStopped))
+	mux.HandleFunc("POST /ideas/{id}/runners/{runner}/stop", s.stopRunner)
 	mux.HandleFunc("GET /ideas/{id}/agents/{agent}/transcript", s.transcript)
 	mux.HandleFunc("GET /ideas/{id}/events", s.events)
 	return mux
@@ -315,6 +324,11 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	}
 	p.setRunners(newRunnerChoices(s.b.RunnerConfig(), allowed, def))
 	p.Settings = newSettingsView(idea, s.b.RunnerConfig(), s.b.RunnerStatus)
+	if rs, err := s.b.IdeaRunnerStates(id); err != nil {
+		log.Printf("web: runners of idea %s: %v", id, err)
+	} else {
+		p.setLegend(rs)
+	}
 	s.render(w, "idea", p)
 }
 

@@ -59,6 +59,24 @@ type fakeBackend struct {
 	transcript       []store.TranscriptEntry // of every agent; offsets count entries
 	partial          *store.TranscriptEntry
 	transcriptEvents chan struct{}
+
+	legend  map[string][]runners.IdeaRunner // idea → its legend
+	stopped []string                        // runner names
+	stopErr error                           // what StopRunner returns, if set
+}
+
+func (f *fakeBackend) IdeaRunnerStates(ideaID string) ([]runners.IdeaRunner, error) {
+	return f.legend[ideaID], nil
+}
+
+func (f *fakeBackend) StopRunner(name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.stopErr != nil {
+		return f.stopErr
+	}
+	f.stopped = append(f.stopped, name)
+	return nil
 }
 
 func (f *fakeBackend) Ideas() ([]store.Idea, error) { return f.ideas, nil }
