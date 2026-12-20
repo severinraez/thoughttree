@@ -366,6 +366,9 @@ var funcs = template.FuncMap{
 	},
 	"tokens": formatTokens,
 	"rate":   formatRate,
+
+	// The instance's label (see WithLabel); Handler replaces this one.
+	"label": func() string { return "" },
 }
 
 // formatTokens formats a token count compactly, for example 112400 as "112k".
