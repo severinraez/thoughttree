@@ -167,11 +167,15 @@ func (a *App) waitForRunner(ctx context.Context, ag *agent, ex RunnerExecutor) e
 	ag.waiting = false
 	a.events.publish(ag.rec.IdeaID)
 	a.mu.Unlock()
-	if err != nil && ctx.Err() == nil {
+	if err != nil && ctx.Err() == nil && !strings.Contains(err.Error(), "runner "+name) {
 		return fmt.Errorf("runner %s did not start: %w", name, err)
 	}
 	return err
 }
+
+// RunnersChanged tells every idea's pages that a runner's state changed, for
+// the executors' change callbacks.
+func (a *App) RunnersChanged() { a.events.publishAll() }
 
 // remoteMCPURL is the MCP URL for agents on an ssh runner: the runner's
 // connection forwards 127.0.0.1:<port> there to the app's port, on IPv4 only,
