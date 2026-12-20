@@ -28,6 +28,7 @@
   background-size: 24px 24px;
   cursor: grab; /* live.ts pans the canvas */
   user-select: none;
+  isolation: isolate; /* the z-index of the memos, which live.ts sets, stays inside */
 }
 [data-panning],
 [data-panning] .canvas {
@@ -57,14 +58,12 @@
   --editor-h: clamp(32px, var(--h, 440) * 1px - 5.5rem, 10rem);
 }
 
-/* The toolbar of a card's editor may reach over the cards next to it. */
-.memo-pos:focus-within {
-  z-index: 1;
-}
-
+/* live.ts brings the memo that is clicked or focused to the front with its
+   z-index, so that it, and the toolbar of its editor, cover the cards next to
+   it. A memo being dragged, or a maximised one, is above all of them. */
 .memo-pos[data-dragging],
 .memo-pos[data-resizing] {
-  z-index: 10;
+  z-index: 100000;
   box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.15);
 }
 .memo-pos[data-dragging] > [data-drag] {
@@ -80,7 +79,7 @@
 .memo-pos[data-maximised] {
   position: fixed;
   inset: clamp(0.75rem, 3vw, 2.5rem);
-  z-index: 30;
+  z-index: 100001;
   zoom: calc(1 / var(--zoom, 1));
   width: auto;
   height: auto;
