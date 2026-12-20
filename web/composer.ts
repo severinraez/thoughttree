@@ -117,7 +117,98 @@ export function pauseComposers(on: boolean): void {
 
 // composeAll sets up the composers in root.
 export function composeAll(root: ParentNode): void {
-  for (const form of root.querySelectorAll<HTMLFormElement>("form[data-composer]")) compose(form);
+  for (const form of root.querySelectorAll<HTMLFormElement>("form[data-composer]")) {
+    if (form.dataset.composer === "instructions") composeInstructions(form);
+    else compose(form);
+  }
+}
+
+// composeInstructions sets up the editor of an idea's instructions in the
+// settings sidebar (settings.html): Markdown without images, which starts
+// with the stored instructions (rendered in a template[data-initial]) and is
+// saved with its button or Ctrl+Enter, where Enter makes a new line. It keeps
+// its text after saving, and is not paused while the agents are reset.
+function composeInstructions(form: HTMLFormElement): void {
+  const editor = form.querySelector<HTMLElement>("[data-editor]")!;
+  const notice = form.querySelector<HTMLElement>("[data-notice]")!;
+  const save = form.querySelector<HTMLButtonElement>("button[type=submit]")!;
+  const label = editor.dataset.placeholder ?? "";
+  const quill = new Quill(editor, {
+    theme: "bubble",
+    bounds: form.closest("aside") ?? document.body,
+    placeholder: label,
+    formats: ["bold", "italic", "code", "link", "list", "indent", "blockquote", "code-block"],
+    modules: {
+      toolbar: [
+        ["bold", "italic", "code", "link"],
+        [{ list: "bullet" }, { list: "ordered" }, "blockquote", "code-block"],
+      ],
+      keyboard: { bindings },
+      clipboard: {
+        matchers: [
+          ["img", () => (say("Images are left out of the instructions."), new Delta())],
+          ["script, noscript, template, title", () => new Delta()],
+        ],
+      },
+    },
+  });
+  quill.root.setAttribute("role", "textbox");
+  quill.root.setAttribute("aria-multiline", "true");
+  quill.root.setAttribute("aria-label", "Instructions for this idea");
+  quill.uploader.upload = () => say("Images are left out of the instructions.");
+
+  const initial = form.querySelector<HTMLTemplateElement>("template[data-initial]")?.innerHTML.trim() ?? "";
+  if (initial) quill.setContents(quill.clipboard.convert({ html: initial }));
+  quill.history.clear();
+  const markdown = () => toMarkdown(quill.getContents().ops, () => "");
+  let saved = markdown();
+
+  function say(text: string, ok = false): void {
+    notice.textContent = text;
+    notice.hidden = text === "";
+    notice.toggleAttribute("data-saved", ok);
+  }
+  quill.on("text-change", () => {
+    save.disabled = markdown() === saved;
+    if (!save.disabled) say("");
+  });
+
+  let saving = false;
+  async function send(): Promise<void> {
+    const text = markdown();
+    if (saving || text === saved) return;
+    saving = true;
+    save.disabled = true;
+    say("");
+    try {
+      const data = new FormData();
+      data.set("text", text);
+      const res = await fetch(form.action, { method: "POST", body: data }).catch(() => {
+        throw new Error("Could not reach the app. The instructions were not saved.");
+      });
+      if (!res.ok) throw new Error((await res.text()).trim() || `Not saved: ${res.statusText}`);
+      saved = text;
+      say("Saved.", true);
+    } catch (err) {
+      say((err as Error).message);
+    } finally {
+      saving = false;
+      save.disabled = markdown() === saved;
+    }
+  }
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void send();
+  });
+  quill.root.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Enter" || e.isComposing || !(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      void send();
+    },
+    { capture: true }, // before Quill
+  );
 }
 
 // compose sets up a composer. Its form has data-composer="message", where

@@ -1,0 +1,133 @@
+{{/* settings: the sidebar of the idea's settings: the runners its subagents
+     may run on, and the user's instructions for its control agent. It takes
+     the same place as the updates and archive sidebars; live.ts shows at
+     most one of them. The runners are live (their states change); a change
+     to a checkbox or radio is saved at once (live.ts). The instructions are
+     a composer (composer.ts, data-composer="instructions") that updates
+     leave alone, saved with its button. Data: settingsView. */}}
+{{define "settings"}}
+<aside id="settings" hidden aria-label="Idea settings"
+       class="absolute inset-y-0 right-0 z-30 flex w-96 max-w-[85vw] flex-col border-l border-stone-200 bg-white shadow-xl lg:static lg:shadow-none [&[hidden]]:hidden">
+  <div class="flex h-10 shrink-0 items-center justify-between border-b border-stone-200 pr-2 pl-4">
+    <h2 class="text-sm font-medium">Settings</h2>
+    <button type="button" data-sidebar-toggle="settings" aria-label="Hide the settings" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
+  </div>
+  <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+    <section class="border-b border-stone-200 px-4 py-3" aria-labelledby="settings-runners-head">
+      <h3 id="settings-runners-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Runners</h3>
+      {{if .Runners}}
+        <p class="mt-1 text-xs text-stone-500">Where this idea's subagents may run. The control agent picks one for each; it starts on the default unless told otherwise. Changes apply at once.</p>
+        {{template "settings-runners" .}}
+        <p id="settings-runners-notice" role="status" hidden class="mt-2 text-xs break-words text-red-700"></p>
+      {{else}}
+        <p class="mt-1 text-xs text-stone-500">Subagents run on this machine (<span class="font-medium text-stone-700">host</span>). To let them run elsewhere, such as in a VM, define runners in <code class="text-[11px]">~/.config/thoughttree/runners.json</code>.</p>
+      {{end}}
+    </section>
+    <section class="px-4 py-3" aria-labelledby="settings-instructions-head">
+      <h3 id="settings-instructions-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Instructions</h3>
+      <p class="mt-1 text-xs text-stone-500">Guidance for the control agent on this idea, such as how to choose runners. It gets them with its next message.</p>
+      <form id="settings-instructions" method="post" action="/ideas/{{.IdeaID}}/settings/instructions" enctype="multipart/form-data" data-composer="instructions" class="mt-2">
+        <template data-initial>{{.Instructions}}</template>
+        <div class="composer rounded-md border border-stone-200 bg-stone-50 text-sm focus-within:border-emerald-300 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-200">
+          <div data-editor data-placeholder="For example: put tasks that change code on devvm, research on host." class="min-h-24"></div>
+        </div>
+        <div class="mt-2 flex items-center justify-end gap-3">
+          <p data-notice role="status" hidden class="mr-auto text-xs break-words text-red-700 data-saved:text-emerald-700"></p>
+          <span class="text-xs text-stone-400">Ctrl+Enter</span>
+          <button type="submit" disabled class="cursor-pointer rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-default disabled:bg-stone-300">Save</button>
+        </div>
+      </form>
+    </section>
+  </div>
+</aside>
+{{end}}
+
+{{/* settings-runners: the form of the runners, one row each: allowed,
+     default, colour, name, state and description. A runner the idea allows
+     that is no longer configured shows greyed out: it can be unticked, not
+     made the default. Data: settingsView. */}}
+{{define "settings-runners"}}
+<form id="settings-runners-form" data-live data-settings-runners method="post" action="/ideas/{{.IdeaID}}/settings/runners" class="mt-3">
+  <input type="hidden" name="runners" value="1">
+  <table class="w-full text-xs">
+    <thead class="text-left text-[11px] text-stone-400">
+      <tr><th class="w-12 pb-1 font-normal">Allowed</th><th class="w-12 pb-1 font-normal">Default</th><th class="pb-1 font-normal">Runner</th></tr>
+    </thead>
+    <tbody class="align-top">
+    {{range .Runners}}
+      <tr data-runner="{{.Name}}" {{if .Configured}}data-configured{{end}} class="border-t border-stone-100 {{if not .Configured}}text-stone-400{{end}}">
+        <td class="py-2">
+          <input type="checkbox" name="allowed" value="{{.Name}}" aria-label="Allow {{.Name}}" {{if .Allowed}}checked{{end}} {{if and (not .Configured) (not .Allowed)}}disabled{{end}} class="size-3.5 cursor-pointer accent-emerald-600 disabled:cursor-default">
+        </td>
+        <td class="py-2">
+          <input type="radio" name="default" value="{{.Name}}" aria-label="Make {{.Name}} the default" {{if .Default}}checked{{end}} {{if or (not .Configured) (not .Allowed)}}disabled{{end}} class="size-3.5 cursor-pointer accent-emerald-600 disabled:cursor-default">
+        </td>
+        <td class="min-w-0 py-2">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            {{if .Configured}}
+              <span class="flex shrink-0 overflow-hidden rounded-full" aria-hidden="true" title="Its colour in the agent bar: running | inactive">
+                <span class="h-3 w-2 {{.Color.Active}}"></span><span class="h-3 w-2 {{.Color.Inactive}}"></span>
+              </span>
+            {{end}}
+            <span class="font-medium {{if .Configured}}text-stone-800{{end}}">{{.Name}}</span>
+            {{template "runner-state" .}}
+          </div>
+          {{with .Description}}<p class="mt-0.5 text-stone-500">{{.}}</p>{{end}}
+          {{with .UseFor}}<p class="mt-0.5 text-stone-400">For: {{.}}</p>{{end}}
+          {{with .Err}}<p class="mt-0.5 break-words text-red-700">{{.}}</p>{{end}}
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</form>
+{{end}}
+
+{{/* runner-state: a small badge with a runner's state. Data: runnerSetting. */}}
+{{define "runner-state"}}
+{{- if not .Configured}}
+  <span class="rounded-full bg-stone-100 px-1.5 py-px text-[11px] text-stone-500" title="No longer in runners.json: untick it, or add it to runners.json again">not configured</span>
+{{- else if .Host}}
+  <span class="rounded-full bg-stone-100 px-1.5 py-px text-[11px] text-stone-500" title="This machine; the control agent always runs here">built in</span>
+{{- else if eq .State "connected"}}
+  <span class="rounded-full bg-emerald-50 px-1.5 py-px text-[11px] text-emerald-700" {{with .Versions}}title="{{.}}"{{end}}>connected</span>
+{{- else if eq .State "starting"}}
+  <span class="animate-pulse rounded-full bg-amber-50 px-1.5 py-px text-[11px] text-amber-700">starting…</span>
+{{- else if eq .State "error"}}
+  <span class="rounded-full bg-red-50 px-1.5 py-px text-[11px] text-red-700">error</span>
+{{- else if eq .State "stopped"}}
+  <span class="rounded-full bg-stone-100 px-1.5 py-px text-[11px] text-stone-500" title="Started with the first agent that runs on it">stopped</span>
+{{- end}}
+{{- end}}
+
+{{/* settings-toggle: the button in the header that shows or hides the
+     sidebar; live.ts marks it pressed while the sidebar is open. */}}
+{{define "settings-toggle"}}
+<div id="settings-toggle" class="shrink-0">
+  <button type="button" data-sidebar-toggle="settings" aria-controls="settings" title="Runners and instructions for this idea"
+          class="cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
+    Settings
+  </button>
+</div>
+{{end}}
+
+{{/* new-idea-runners: the row on the new-idea page to choose the runners the
+     idea allows and its default, prefilled from runners.json. Data:
+     []newIdeaRunner, with more than one runner. */}}
+{{define "new-idea-runners"}}
+<fieldset class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-600">
+  <input type="hidden" name="runners" value="1">
+  <legend class="float-left mr-1 text-stone-500" title="Where this idea's subagents may run; you can change it later in the idea's settings">Runners:</legend>
+  {{range .}}
+    <label class="flex cursor-pointer items-center gap-1">
+      <input type="checkbox" name="allowed" value="{{.Name}}" {{if .Allowed}}checked{{end}} class="size-3.5 accent-emerald-600">
+      <span class="size-2 rounded-full {{.Color.Active}}" aria-hidden="true"></span>{{.Name}}
+    </label>
+  {{end}}
+  <label class="ml-auto flex items-center gap-1.5 text-stone-500">default
+    <select name="default" class="rounded border border-stone-200 bg-white px-1 py-0.5 text-xs text-stone-700">
+      {{range .}}<option value="{{.Name}}" {{if .Default}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </label>
+</fieldset>
+{{end}}

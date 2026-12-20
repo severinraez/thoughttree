@@ -54,6 +54,7 @@ type fakeBackend struct {
 	limits       agents.Limits
 	limitsRead   time.Time // when limits were read
 	calls        []agents.Call
+	settingsFake // runner status and instructions, in settings_test.go
 
 	transcript       []store.TranscriptEntry // of every agent; offsets count entries
 	partial          *store.TranscriptEntry
@@ -90,14 +91,20 @@ func (f *fakeBackend) Limits() (agents.Limits, time.Time) { return f.limits, f.l
 
 func (f *fakeBackend) Calls(ideaID string) []agents.Call { return f.calls }
 
-func (f *fakeBackend) StartIdea(text string, images map[string][]byte) (store.Idea, error) {
+func (f *fakeBackend) StartIdeaWithRunners(text string, images map[string][]byte, r store.IdeaRunners) (store.Idea, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return store.Idea{}, f.err
 	}
+	if r.Allowed != nil || r.Default != "" {
+		if err := f.checkRunners(nil, r.Allowed, r.Default); err != nil {
+			return store.Idea{}, err
+		}
+	}
 	f.images = images
 	f.started = append(f.started, text)
+	f.startRunners = append(f.startRunners, r)
 	return store.Idea{ID: "new1", Title: text}, nil
 }
 
@@ -557,7 +564,7 @@ func TestComposers(t *testing.T) {
 		count := 0
 		for _, form := range strings.Split(body, "<form")[1:] {
 			form, _, _ = strings.Cut(form, "</form>")
-			if strings.Contains(form, "/layout/reset") || strings.Contains(form, "/agents/reset") {
+			if strings.Contains(form, "/layout/reset") || strings.Contains(form, "/agents/reset") || strings.Contains(form, "/settings/") {
 				continue
 			}
 			count++

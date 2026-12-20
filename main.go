@@ -262,9 +262,21 @@ func loadRunners(path, addr string, onChange func()) (*runners.Config, map[strin
 // its Connect.
 type runnerExecutor struct{ *remote.Executor }
 
+var _ app.RunnerStatuser = runnerExecutor{}
+
 func (r runnerExecutor) Connect(ctx context.Context) error {
 	_, err := r.Executor.Connect(ctx)
 	return err
+}
+
+// RunnerStatus reports the runner's state for the UI (app.RunnerStatuser).
+func (r runnerExecutor) RunnerStatus() runners.Status {
+	st := r.Status()
+	s := runners.Status{State: runners.State(st.State), Version: st.Info.Version, ClaudeVersion: st.Info.ClaudeVersion}
+	if st.Err != nil {
+		s.Err = st.Err.Error()
+	}
+	return s
 }
 
 // closeRunners ends the runners' connections at app exit. Each runs its

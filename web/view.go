@@ -39,6 +39,7 @@ type ideaPage struct {
 	Suspended    suspendedView
 	Updates      updatesView
 	Archive      archiveView
+	Settings     settingsView
 	Resetting    bool // the agents are being reset
 	ResetWaiting int  // agents the reset waits for
 	Prunable     int  // idle agents that "Prune idle" would drop
@@ -63,7 +64,8 @@ func (p *ideaPage) setRunners(c runnerChoices) {
 
 // newPage is the data for the "new" template.
 type newPage struct {
-	Ideas []store.Idea
+	Ideas   []store.Idea
+	Runners []newIdeaRunner // to allow for the new idea; empty if only host is configured
 }
 
 type memoView struct {

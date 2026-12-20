@@ -1,0 +1,176 @@
+package web
+
+import (
+	"cmp"
+	"errors"
+	"html/template"
+	"net/http"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/severinraez/thoughttree/runners"
+	"github.com/severinraez/thoughttree/store"
+)
+
+// maxInstructionsSize is how large the instructions form may be.
+const maxInstructionsSize = 1 << 20
+
+// settingsView is the settings sidebar of an idea: the runners its subagents
+// may run on, and the user's instructions for its control agent.
+type settingsView struct {
+	IdeaID string
+	// Runners lists the configured runners, host first, then any runner the
+	// idea allows that is no longer configured. Empty if only host is
+	// configured and the idea names no other.
+	Runners []runnerSetting
+	// Instructions is the idea's instructions, rendered, for the editor to
+	// start with.
+	Instructions template.HTML
+}
+
+// runnerSetting is one runner in the settings sidebar.
+type runnerSetting struct {
+	Name        string
+	Description string
+	UseFor      string
+	Color       runners.Color // zero if not configured
+	Configured  bool
+	Allowed     bool
+	Default     bool
+	Host        bool
+	State       runners.State
+	Err         string // why its last start failed or its connection ended
+	Versions    string // what it reported when it connected, for the tooltip
+}
+
+// newSettingsView returns the settings sidebar of idea.
+func newSettingsView(idea store.Idea, cfg *runners.Config, status func(string) runners.Status) settingsView {
+	v := settingsView{IdeaID: idea.ID, Instructions: renderMarkdown(idea.Instructions)}
+	allowed := idea.Runners.AllowedOrHost()
+	def := idea.Runners.DefaultOrHost()
+	for _, r := range cfg.Runners() {
+		st := status(r.Name)
+		s := runnerSetting{
+			Name:        r.Name,
+			Description: r.Description,
+			UseFor:      r.UseFor,
+			Color:       r.Color,
+			Configured:  true,
+			Allowed:     slices.Contains(allowed, r.Name),
+			Default:     r.Name == def,
+			Host:        r.Type == runners.TypeHost,
+			State:       st.State,
+			Err:         st.Err,
+		}
+		if st.Version != "" || st.ClaudeVersion != "" {
+			s.Versions = "runner " + cmp.Or(st.Version, "?") + ", claude " + cmp.Or(st.ClaudeVersion, "?")
+		}
+		v.Runners = append(v.Runners, s)
+	}
+	for _, name := range allowed {
+		if _, ok := cfg.Get(name); !ok {
+			v.Runners = append(v.Runners, runnerSetting{Name: name, Allowed: true, Default: name == def})
+		}
+	}
+	if len(v.Runners) == 1 {
+		v.Runners = nil // only host: nothing to choose
+	}
+	return v
+}
+
+// newIdeaRunner is a runner on the new-idea page.
+type newIdeaRunner struct {
+	Name    string
+	Color   runners.Color
+	Allowed bool // what runners.json gives new ideas
+	Default bool
+}
+
+// newIdeaRunners returns the runners a new idea can allow, prefilled from
+// runners.json; none if only host is configured.
+func newIdeaRunners(cfg *runners.Config) []newIdeaRunner {
+	rs := cfg.Runners()
+	if len(rs) < 2 {
+		return nil
+	}
+	var cs []newIdeaRunner
+	for _, r := range rs {
+		cs = append(cs, newIdeaRunner{
+			Name:    r.Name,
+			Color:   r.Color,
+			Allowed: slices.Contains(cfg.NewIdea.Allowed, r.Name),
+			Default: r.Name == cfg.NewIdea.Default,
+		})
+	}
+	return cs
+}
+
+// formRunners reads the runners chosen in a form: the fields "allowed", one
+// per runner, and "default". ok is false if the form has no runner choice,
+// marked by the field "runners".
+func formRunners(r *http.Request) (rs store.IdeaRunners, ok bool) {
+	if r.FormValue("runners") == "" {
+		return store.IdeaRunners{}, false
+	}
+	return store.IdeaRunners{Allowed: r.Form["allowed"], Default: r.FormValue("default")}, true
+}
+
+// setRunners sets the runners an idea allows and its default, from the
+// fields "allowed", one per runner, and "default". The rules (at least one allowed, the default
+// among them, only configured runners added) are the app's; breaking one
+// answers 400 with the reason.
+func (s *server) setRunners(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "The form could not be read.", http.StatusBadRequest)
+		return
+	}
+	if err := s.b.SetIdeaRunners(r.PathValue("id"), r.Form["allowed"], r.FormValue("default")); err != nil {
+		s.failRunners(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// setInstructions stores the idea's instructions, the Markdown in the field
+// "text"; empty removes them.
+func (s *server) setInstructions(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxInstructionsSize)
+	if err := r.ParseMultipartForm(maxInstructionsSize); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		http.Error(w, "The instructions could not be read: are they too long?", http.StatusBadRequest)
+		return
+	}
+	text := strings.ReplaceAll(r.FormValue("text"), "\r\n", "\n")
+	if err := s.b.SetIdeaInstructions(r.PathValue("id"), text); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// failRunners answers an error of runner settings with 400 and the reason as
+// a sentence, and any other error as fail does. Unlike fail's answer for a
+// refused runner, which is about a message not sent, it says nothing more.
+func (s *server) failRunners(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrRunnerNotAllowed) {
+		http.Error(w, runnerMessage(err), http.StatusBadRequest)
+		return
+	}
+	s.fail(w, err)
+}
+
+// runnerMessage turns an error of runner settings into a sentence for the
+// user: the reason after "runner not allowed: ", capitalised.
+func runnerMessage(err error) string {
+	msg := err.Error()
+	if i := strings.Index(msg, store.ErrRunnerNotAllowed.Error()+": "); i >= 0 {
+		msg = msg[i+len(store.ErrRunnerNotAllowed.Error())+2:]
+	}
+	r, n := utf8.DecodeRuneInString(msg)
+	msg = string(unicode.ToUpper(r)) + msg[n:]
+	if !strings.HasSuffix(msg, ".") {
+		msg += "."
+	}
+	return msg
+}

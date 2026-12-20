@@ -359,6 +359,13 @@ func (a *App) Authenticate(token string) (Caller, bool) {
 // refers to them by their keys in images, which become their URLs. A key must
 // not occur in text otherwise.
 func (a *App) StartIdea(text string, images map[string][]byte) (store.Idea, error) {
+	return a.StartIdeaWithRunners(text, images, store.IdeaRunners{})
+}
+
+// StartIdeaWithRunners starts an idea as StartIdea does, allowing the runners
+// in r, by the rules of SetIdeaRunners. A zero r means what runners.json
+// gives new ideas.
+func (a *App) StartIdeaWithRunners(text string, images map[string][]byte, r store.IdeaRunners) (store.Idea, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return store.Idea{}, errors.New("app: empty idea")
@@ -366,13 +373,20 @@ func (a *App) StartIdea(text string, images map[string][]byte) (store.Idea, erro
 	if err := checkImages(images); err != nil {
 		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
 	}
+	if len(r.Allowed) == 0 && r.Default == "" {
+		ni := a.runnersCfg().NewIdea
+		r = store.IdeaRunners{Allowed: ni.Allowed, Default: ni.Default}
+	}
+	r, err := a.cleanIdeaRunners(nil, r.Allowed, r.Default)
+	if err != nil {
+		return store.Idea{}, err
+	}
 	idea, err := a.st.CreateIdea(title(text))
 	if err != nil {
 		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
 	}
-	if ni := a.runnersCfg().NewIdea; a.multiRunner() && !slices.Equal(ni.Allowed, []string{store.HostRunner}) {
+	if len(r.Allowed) > 0 {
 		// The control agent gets them with its first prompt; no note.
-		r := store.IdeaRunners{Allowed: slices.Clone(ni.Allowed), Default: ni.Default}
 		if _, err := a.st.SetIdeaRunners(idea.ID, r); err != nil {
 			return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
 		}

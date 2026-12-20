@@ -25,7 +25,8 @@ var ErrConflict = errors.New("version conflict")
 var ErrArchived = errors.New("memo is archived")
 
 // ErrRunnerNotAllowed is returned for a runner an idea does not allow, or
-// that is not configured. The store does not return it; the app does, and
+// that is not configured, and for runner settings that break the rules. The
+// store does not return it; the app does, and
 // the web UI answers it with 400.
 var ErrRunnerNotAllowed = errors.New("runner not allowed")
 
