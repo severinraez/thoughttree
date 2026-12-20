@@ -11,9 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -61,8 +58,12 @@ type Config struct {
 	AddDirs []string
 
 	// Env holds extra environment variables for claude (or Command), as
-	// "KEY=value". Nil means the app's environment unchanged.
+	// "KEY=value". Nil means the executor's environment unchanged.
 	Env []string
+
+	// Exec runs claude and reads its transcripts. Nil means Local: claude
+	// runs on this machine. Command, Dir and Env are as Exec sees them.
+	Exec Executor
 
 	// Dir is the working directory of claude. It also decides where claude
 	// stores the session transcript (see TranscriptPath). Empty means the
@@ -191,7 +192,8 @@ func (s *Session) Fork(ctx context.Context, prompt string, schema json.RawMessag
 }
 
 // Usage returns the token usage of the whole session, read from its
-// transcript. See TranscriptUsage.
+// transcript. See TranscriptUsage. It reads the transcript on this machine,
+// whatever cfg.Exec is.
 func (s *Session) Usage() (Usage, error) {
 	return TranscriptUsage(s.cfg.Dir, s.id)
 }
@@ -204,8 +206,8 @@ func (s *Session) loadCost() {
 		return
 	}
 	s.costKnown = true
-	if u, err := TranscriptUsage(s.cfg.Dir, s.id); err == nil {
-		s.cost = u.CostUSD
+	if cost, err := s.cfg.executor().SessionCost(s.cfg.Dir, s.id); err == nil {
+		s.cost = cost
 	}
 }
 
@@ -320,26 +322,18 @@ func run(ctx context.Context, cfg Config, prompt string, schema json.RawMessage,
 	if len(command) == 0 {
 		command = []string{"claude"}
 	}
-	argv := append(append([]string(nil), command[1:]...), cfg.args(schema, extra...)...)
+	argv := append(append([]string(nil), command...), cfg.args(schema, extra...)...)
 
-	cmd := exec.CommandContext(ctx, command[0], argv...)
-	cmd.Dir = cfg.Dir
-	if len(cfg.Env) > 0 {
-		cmd.Env = append(os.Environ(), cfg.Env...)
-	}
-	cmd.Stdin = strings.NewReader(prompt)
 	out := &streamParser{onEvent: cfg.OnEvent}
 	var stderr bytes.Buffer
-	cmd.Stdout = out
-	cmd.Stderr = &stderr
-	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
-	cmd.WaitDelay = interruptGrace
-	isolate(cmd)
-	// For isolate: the thread that starts claude must live as long as claude.
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-
-	runErr := cmd.Run()
+	runErr := cfg.executor().Run(ctx, Proc{
+		Argv:   argv,
+		Dir:    cfg.Dir,
+		Env:    cfg.Env,
+		Stdin:  strings.NewReader(prompt),
+		Stdout: out,
+		Stderr: &stderr,
+	})
 	out.flush()
 	res := out.res
 
