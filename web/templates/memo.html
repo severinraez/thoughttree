@@ -78,23 +78,26 @@
        on its own, except for code in an input; what isn't content sticks to
        the left edge. */}}
   <div id="body-{{.ID}}" data-live data-scroll data-quotable class="min-h-0 flex-1 overflow-auto">
-  {{/* live.ts flows it into columns: see data-cols in input.css. In flowing
-       columns it scrolls sideways itself; data-scroll keeps its place over
-       updates. */}}
-  {{/* What the agent said when it last wrote the memo: its status, and
-       questions for the user. */}}
-  {{if or .Status .Questions}}
-    <section class="memo-text sticky left-0 space-y-2 px-4 pt-3">
-      {{with .Status}}<p><span title="Status" class="rounded-full px-2 py-0.5 text-xs font-medium {{if eq . "answer"}}bg-emerald-50 text-emerald-700{{else if eq . "options"}}bg-sky-50 text-sky-700{{else if eq . "built"}}bg-teal-50 text-teal-700{{else}}bg-amber-100 text-amber-800{{end}}">{{if eq . "waiting for user"}}waiting for your answer{{else}}{{.}}{{end}}</span></p>{{end}}
+  {{/* live.ts flows the text into columns: see data-cols in input.css. In
+       flowing columns it scrolls sideways itself; data-scroll keeps its place
+       over updates. */}}
+  {{/* The memo's text. What the agent said when it last wrote the memo, its
+       status and questions for the user (data-asked), comes first in it, so
+       that it flows into the columns with the content. live.ts leaves it out
+       of the contents and of what is copied. */}}
+  <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 py-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">
+    {{- if or .Status .Questions}}
+    <section data-asked class="mb-3 space-y-2">
+      {{with .Status}}<div><span title="Status" class="rounded-full px-2 py-0.5 text-xs font-medium {{if eq . "answer"}}bg-emerald-50 text-emerald-700{{else if eq . "options"}}bg-sky-50 text-sky-700{{else if eq . "built"}}bg-teal-50 text-teal-700{{else}}bg-amber-100 text-amber-800{{end}}">{{if eq . "waiting for user"}}waiting for your answer{{else}}{{.}}{{end}}</span></div>{{end}}
       {{with .Questions}}
-        <div class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
-          <h3 class="text-xs font-semibold text-amber-900">Questions for you</h3>
+        <div class="break-inside-avoid rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+          <h3>Questions for you</h3>
           <div class="prose prose-sm prose-stone max-w-none">{{.}}</div>
         </div>
       {{end}}
     </section>
-  {{end}}
-  <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 py-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">{{.Content}}</div>
+    {{end -}}
+    {{.Content}}</div>
 
   {{if .Inputs}}
     <ul class="memo-text sticky left-0 space-y-2 border-t border-stone-100 px-4 py-2.5">
