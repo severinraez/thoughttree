@@ -82,7 +82,7 @@ Nothing else.`, sc.AgentID, created.ID, root.ID, root.ID)
 	}
 
 	// A follow-up reports only its own changes.
-	if err := a.SendToAgent(c, sc.AgentID, nil, "more"); err != nil {
+	if err := a.SendToAgent(c, sc.AgentID, nil, "more", false); err != nil {
 		t.Fatal(err)
 	}
 	f.next(t).answer("No changes needed.")

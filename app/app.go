@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/severinraez/thoughttree/agents"
 	"github.com/severinraez/thoughttree/store"
@@ -21,8 +22,10 @@ import (
 
 // Defaults for Options fields left zero.
 const (
-	DefaultMaxSubagents = 4
-	DefaultRotateAt     = 250_000
+	DefaultMaxSubagents      = 4
+	DefaultRotateAt          = 250_000
+	DefaultWarmHandoverAfter = 55 * time.Minute
+	DefaultWarmHandoverMin   = 50_000
 )
 
 // SubagentCompactAt is the context size, in tokens, near which claude compacts
@@ -55,6 +58,7 @@ var subagentMCPTools = append(slices.Clone(queryTools),
 	mcpToolPrefix+ToolUpdateMemo,
 	mcpToolPrefix+ToolEditMemo,
 	mcpToolPrefix+ToolAddImage,
+	mcpToolPrefix+ToolLinkMemos,
 )
 
 // Options configure an App.
@@ -86,6 +90,17 @@ type Options struct {
 	// ReadLimits reads the usage limits of the user's account; nil means
 	// they are not shown.
 	ReadLimits func(context.Context) (agents.Limits, error)
+	// WarmHandoverAfter is how long a control agent may be idle before it
+	// hands over while its prompt cache is still warm (default 55 minutes);
+	// negative turns warm handovers off.
+	WarmHandoverAfter time.Duration
+	// WarmHandoverMin is the least context size, in tokens, at which a
+	// control agent does a warm handover (default 50000).
+	WarmHandoverMin int
+	// AfterFunc runs f in its own goroutine after d and returns a function
+	// that stops it; nil means time.AfterFunc. Tests replace it with a fake
+	// clock.
+	AfterFunc func(d time.Duration, f func()) (stop func() bool)
 }
 
 // Caller identifies the agent behind an MCP request.
@@ -112,12 +127,15 @@ type App struct {
 
 	mu        sync.Mutex
 	closed    bool
-	agents    map[string]*agent // ideaID/agentID → agent
-	tokens    map[string]*agent // bearer token → agent
-	control   map[string]*agent // ideaID → current control agent
-	summaries map[string]string // ideaID → summary of the last rotated-out control agent
-	resetting map[string]bool   // ideaID → the user is resetting its agents
-	layoutMu  sync.Mutex        // serializes changes to layouts
+	agents    map[string]*agent     // ideaID/agentID → agent
+	tokens    map[string]*agent     // bearer token → agent
+	control   map[string]*agent     // ideaID → current control agent
+	summaries map[string]string     // ideaID → summary of the last rotated-out control agent
+	resetting map[string]bool       // ideaID → the user is resetting its agents
+	warm      map[string]*warmTimer // ideaID → the timer of the control agent's warm handover
+	// layoutMu serializes changes to layouts. Whoever holds it must not take
+	// mu; mu may be held when taking it.
+	layoutMu sync.Mutex
 }
 
 // agent is the app's in-memory state of one agent. All fields are guarded
@@ -135,6 +153,12 @@ type agent struct {
 	finishRequested bool   // control: "finish work" was queued
 	retired         bool   // control: finished work; a successor takes over
 	toldSuspended   string // control: the suspended subagents it was told about
+
+	// The handover memo of the handover turn running, and its version at the
+	// start of the turn: if it is unchanged at the end, the app writes the
+	// agent's answer into its State section.
+	handoverMemo    string
+	handoverVersion int
 }
 
 // New returns an App using opts. Agents that a previous process left with
@@ -153,6 +177,15 @@ func New(opts Options) (*App, error) {
 	if opts.Starter == nil {
 		opts.Starter = ClaudeStarter{}
 	}
+	if opts.WarmHandoverAfter == 0 {
+		opts.WarmHandoverAfter = DefaultWarmHandoverAfter
+	}
+	if opts.WarmHandoverMin <= 0 {
+		opts.WarmHandoverMin = DefaultWarmHandoverMin
+	}
+	if opts.AfterFunc == nil {
+		opts.AfterFunc = func(d time.Duration, f func()) func() bool { return time.AfterFunc(d, f).Stop }
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &App{
 		opts:        opts,
@@ -168,6 +201,7 @@ func New(opts Options) (*App, error) {
 		control:     make(map[string]*agent),
 		summaries:   make(map[string]string),
 		resetting:   make(map[string]bool),
+		warm:        make(map[string]*warmTimer),
 	}
 	if err := a.restore(); err != nil {
 		cancel()
@@ -245,6 +279,9 @@ func (a *App) restore() error {
 func (a *App) Close() {
 	a.mu.Lock()
 	a.closed = true
+	for id := range a.warm {
+		a.stopWarmLocked(id)
+	}
 	a.mu.Unlock()
 	a.cancel()
 	a.wg.Wait()
@@ -346,6 +383,17 @@ func (a *App) StartIdea(text string, images map[string][]byte) (store.Idea, erro
 // to the idea's control agent. Target is what it is about within the memo.
 // Text and images are as for StartIdea.
 func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byte) error {
+	return a.input(ideaID, memoID, target, text, images, false)
+}
+
+// InputAfterHandover stores a user input on the idea, like Input, and has the
+// control agent hand over first: it writes its handover for the input, and a
+// new control agent gets the input.
+func (a *App) InputAfterHandover(ideaID, text string, images map[string][]byte) error {
+	return a.input(ideaID, "", "", text, images, true)
+}
+
+func (a *App) input(ideaID, memoID, target, text string, images map[string][]byte, handover bool) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return errors.New("app: empty input")
@@ -365,6 +413,9 @@ func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byt
 		if m.Archived() {
 			return fmt.Errorf("app: input: %w", errArchived(m.ID))
 		}
+		if m.AgentMemo() {
+			return fmt.Errorf("app: input: memo %s is an agent memo, which takes no inputs", m.ID)
+		}
 		memo = &m
 	} else if _, err := a.st.Idea(ideaID); err != nil {
 		return fmt.Errorf("app: input: %w", err)
@@ -380,7 +431,12 @@ func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byt
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.events.publish(ideaID)
-	if err := a.toControlMsgLocked(ideaID, store.Message{Text: inputHeader(in, memo) + "\n" + text, Input: true}); err != nil {
+	msg := store.Message{Text: inputHeader(in, memo) + "\n" + text, Input: true}
+	if ctl := a.control[ideaID]; handover && ctl != nil && !ctl.retired && !ctl.finishRequested && (ctl.rec.SessionID != "" || ctl.sess != nil) {
+		ctl.finishRequested = true
+		a.enqueueLocked(ctl, store.Message{Handover: true, FinishWork: true, Text: "The user asked for it, with the message below.", HandoverFor: msg.Text})
+	}
+	if err := a.toControlMsgLocked(ideaID, msg); err != nil {
 		return err
 	}
 	// The user wants an answer, so this resumes a suspended control agent.
@@ -575,9 +631,7 @@ func (a *App) toControlMsgLocked(ideaID string, msg store.Message) error {
 	if ag == nil || ag.retired {
 		var err error
 		rec := store.AgentRecord{IdeaID: ideaID, Role: store.RoleControl, Task: "control"}
-		if summary, ok := a.summaries[ideaID]; ok {
-			rec.Note = continuePrompt(summary)
-		}
+		rec.Note = a.continueNoteLocked(ideaID)
 		if ag, err = a.newAgentLocked(rec); err != nil {
 			return err
 		}
@@ -590,7 +644,9 @@ func (a *App) toControlMsgLocked(ideaID string, msg store.Message) error {
 // enqueueLocked adds msg to ag's mailbox and has ag work on it, unless ag is
 // suspended or the app is closed: then the message waits.
 func (a *App) enqueueLocked(ag *agent, msg store.Message) {
-	if msg.FinishWork {
+	// A handover for a request comes in order, before the request; others
+	// come right after the current turn.
+	if msg.FinishWork && msg.HandoverFor == "" || msg.Handover && msg.HandoverFor == "" {
 		ag.rec.Queue = append([]store.Message{msg}, ag.rec.Queue...)
 	} else {
 		ag.rec.Queue = append(ag.rec.Queue, msg)
@@ -678,8 +734,22 @@ func (a *App) mailbox(ag *agent) {
 // promptLocked returns the prompt that gives msg to ag.
 func (a *App) promptLocked(ag *agent, msg store.Message) string {
 	prompt := msg.Text
+	if msg.Handover {
+		p, err := a.handoverPromptLocked(ag, msg)
+		if err != nil {
+			log.Printf("app: handover memo of agent %s: %v", ag.rec.ID, err)
+			p = fmt.Sprintf("[handover]\nThe app could not prepare your handover memo (%v). Put your handover into your answer instead: what you need to continue your work in a fresh session.", err)
+			if ag.rec.Role == store.RoleControl {
+				p += " Then call finish_work with it as the summary."
+			}
+		}
+		prompt = p
+	}
 	if msg.CutOff {
-		prompt = resumePrompt(msg.Text, ag.rec.SessionID != "")
+		prompt = resumePrompt(prompt, ag.rec.SessionID != "")
+	}
+	if start := a.sessionStartLocked(ag); start != "" {
+		prompt = start + "\n\n" + prompt
 	}
 	if ag.rec.Note != "" {
 		prompt = ag.rec.Note + "\n\n" + prompt
@@ -743,6 +813,11 @@ func (a *App) endTurnLocked(ag *agent, msg store.Message, sess Session, answer s
 		if !isControl {
 			report += "\n" + DescribeChanges(takeChangesLocked(ag))
 		}
+	case msg.Handover && !isControl:
+		// A subagent's handover: it continues in a fresh session.
+		a.fallbackStateLocked(ag, answer)
+		a.restartLocked(ag)
+		rec.Status = store.StatusFinished
 	default:
 		rec.Result = answer
 		if isControl {
@@ -783,14 +858,27 @@ func (a *App) endTurnLocked(ag *agent, msg store.Message, sess Session, answer s
 	// No rotation during a reset: this agent is about to end anyway.
 	if rec.Context >= a.opts.RotateAt && !ag.finishRequested && !a.resetting[rec.IdeaID] {
 		ag.finishRequested = true
-		a.enqueueLocked(ag, store.Message{Text: finishWorkPrompt, FinishWork: true})
+		a.enqueueLocked(ag, store.Message{Handover: true, FinishWork: true, Text: rotateReason})
+		return
 	}
+	a.armWarmLocked(ag)
 }
 
 // retireLocked marks a control agent finished and hands its queued
 // messages to a new control agent, which starts with the summary.
 func (a *App) retireLocked(ag *agent, summary string) {
 	ideaID := ag.rec.IdeaID
+	if ag.handoverMemo == "" {
+		// It hands over without having been asked: make sure the summary
+		// reaches the memo.
+		if m, err := a.handoverMemoLocked(ag); err != nil {
+			log.Printf("app: handover memo of control agent %s: %v", ag.rec.ID, err)
+		} else {
+			ag.handoverMemo, ag.handoverVersion = m.ID, m.Version
+		}
+	}
+	a.fallbackStateLocked(ag, summary)
+	a.stopWarmLocked(ideaID)
 	ag.retired = true
 	ag.rec.Status = store.StatusFinished
 	ag.rec.Result = summary

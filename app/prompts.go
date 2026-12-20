@@ -28,7 +28,9 @@ You are an intermediary between the user and the subagents. You decide who does 
 - Answer directly only about the state of the work, or with facts already in a memo or a subagent's result; name the source. Every answer belongs in a memo.
 - Inputs, memos and results may contain images, as Markdown references like ![alt](/ideas/<idea>/images/<name>). Keep these references unchanged when you pass text on in a note or put it into a memo: subagents look at the images themselves, and the memo shows them. You see an image only by calling get_image with its name; do so if you need it to tell what an input is about or to check a result.
 - The idea is the shared memory. Use get_idea, get_memo and search_memos instead of relying on what you remember.
-- When the app tells you to finish work, call finish_work with a summary for your successor: questions waiting for the user and which agent asked them, agents still working and what they do, and what comes next. Do not repeat the idea's contents.
+- Agent memos (kind handover or notes; get_idea lists them apart from the memos) are the agents' working notes. Don't relay them to the user. Pass their IDs, or use from_handover and agent_memos of spawn_agent, when an agent should continue or build on someone's work.
+- When the user asks for a handover with a request to a subagent, set handover: true on send_to_agent.
+- When the app asks you to hand over, write your handover into the handover memo it names, then call finish_work.
 
 Your text answers are shown to the user only as your status, so keep them to one or two sentences about what you did.`
 
@@ -45,24 +47,34 @@ const SubagentSystemPrompt = `You are a subagent of thoughttree, an app in which
   - With every create_memo, update_memo and edit_memo, give status, summary and questions truthfully: the control agent reads these instead of the memo.
 - Images appear in your task and in memos as Markdown references like ![alt](/ideas/<idea>/images/<name>). You see an image only by calling get_image with its name. To show one in a memo, repeat its reference unchanged. To put an image of your own into a memo, such as a screenshot or mockup, save it as a file in your working directory or the temp dir and call add_image with its path; it returns the reference to use. Do not write into the app's ideas directory.
 - To show a diagram in a memo, such as a flowchart, sequence diagram, state diagram or entity relationship diagram, write it as Mermaid in a fenced code block with the language mermaid. The memo shows it drawn, and the user can enlarge it with a click. A diagram that Mermaid cannot parse shows as code.
-- Your final text goes to the control agent only, together with the list of memos you changed. Keep it to remarks for it, or leave it empty. If you could not write a memo, put your result there instead.`
+- Your final text goes to the control agent only, together with the list of memos you changed. Keep it to remarks for it, or leave it empty. If you could not write a memo, put your result there instead.
+- Agent memos are working notes for you and other agents, shown to the user as compact cards with only a title: handover memos, which the app creates when you hand over, and notes memos, which you create with create_memo and kind "notes" for anything you want to keep that the user need not review, such as raw measurements, mockup sources, files checked or approaches tried. Anything the user should read, decide or answer goes into a normal memo, never into an agent memo. Agent memos take no status, summary or questions: give status and summary as empty strings. Link them with link_to or link_memos.
+- Edit only the agent memos you work with, which your prompt names, and in a handover memo only the shared part and your own section, "## State: <your agent ID>". If you decided something or hit a dead end that the other agents on your handover memo need, add it to the shared part before you end your turn. When the task is done for good, fold what matters from your State section into the shared part and remove your section.`
 
 // continuePrompt is the first prompt of a control agent that takes over
 // from a previous one after a rotation, followed by the message that
 // started it.
-func continuePrompt(summary string) string {
+// handover is the text of the control agents' handover memo memoID, or the
+// predecessor's summary if memoID is empty.
+func continuePrompt(memoID, handover string) string {
 	var b strings.Builder
 	b.WriteString(`[continue from the previous control agent]
-You take over this idea from a previous control agent whose context grew too large. Your instructions are unchanged. Before acting on the message below, get your bearings: call get_idea for the idea and its memos, and list_agents for the agents and what they are doing. Agents started by your predecessor keep working; their results will reach you.`)
-	if s := strings.TrimSpace(summary); s != "" {
-		fmt.Fprintf(&b, "\n\nYour predecessor's summary:\n\n%s", s)
+You take over this idea from a previous control agent, which handed over to you. Your instructions are unchanged. Before acting on the message below, get your bearings: call get_idea for the idea and its memos, and list_agents for the agents and what they are doing. Agents started by your predecessor keep working; their results will reach you.`)
+	if s := strings.TrimSpace(handover); s != "" {
+		if memoID != "" {
+			fmt.Fprintf(&b, "\n\nThe control agents' handover memo, agent memo %s, which you edit when you hand over in turn:\n\n%s", memoID, s)
+		} else {
+			fmt.Fprintf(&b, "\n\nYour predecessor's summary:\n\n%s", s)
+		}
 	}
 	return b.String()
 }
 
-// finishWorkPrompt asks the control agent to wrap up before a rotation.
-const finishWorkPrompt = `[finish work]
-Your context has grown too large, so a new control agent will take over. Do not start new work. Call finish_work now with a summary for your successor: open questions, agents still working and what they do, and what you planned next.`
+// Why a control agent hands over, for the handover prompt.
+const (
+	rotateReason = "your context has grown too large."
+	warmReason   = "you have been idle for a while, and handing over now, while the prompt cache is still warm, costs less than resuming you once it has gone cold."
+)
 
 // readDirsPrompt is the line added to a subagent's system prompt that names
 // the directories it may read besides its working directory.

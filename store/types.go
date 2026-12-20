@@ -43,6 +43,11 @@ type Idea struct {
 	// PrunedAgents are the agents the user pruned that the control agent has
 	// not been told about yet, oldest first.
 	PrunedAgents []PrunedAgent `json:"pruned_agents,omitempty"`
+	// ControlHandover is the ID of the control agents' handover memo, which
+	// each control agent edits before it hands over to its successor; empty
+	// until the first handover. Control agents change ID at each handover, so
+	// the reference lives on the idea.
+	ControlHandover string `json:"control_handover,omitempty"`
 }
 
 // PrunedAgent is an agent the user pruned: its ID and task.
@@ -79,6 +84,10 @@ func (c LinkChange) joins(a, b string) bool {
 // at which Title, Content, Status or Questions last changed, so that an
 // agent can tell whether what it read is still current; 0 if unknown,
 // because the memo was last changed before the field existed.
+//
+// Kind is empty for a normal memo, which is for the user, and KindHandover or
+// KindNotes for an agent memo: agents' working notes, shown as a compact card
+// that only has a header. Agent memos have no status, questions or inputs.
 type Memo struct {
 	ID             string    `json:"id"`
 	Version        int       `json:"version"`
@@ -87,6 +96,7 @@ type Memo struct {
 	Content        string    `json:"content"`
 	Status         string    `json:"status,omitempty"`
 	Questions      string    `json:"questions,omitempty"`
+	Kind           string    `json:"kind,omitempty"`
 	Links          []Link    `json:"links,omitempty"`
 	Inputs         []Input   `json:"inputs,omitempty"`
 	Created        time.Time `json:"created"`
@@ -96,6 +106,20 @@ type Memo struct {
 	// UnarchivedAt is newer than ArchivedAt if the memo was archived again.
 	UnarchivedAt time.Time `json:"unarchived_at,omitzero"`
 }
+
+// Kinds of agent memos (Memo.Kind).
+const (
+	// KindHandover is an agent memo with the state agents need to continue
+	// their work in a fresh session. Only the app creates one.
+	KindHandover = "handover"
+	// KindNotes is an agent memo with anything else an agent wants to keep
+	// that the user need not review.
+	KindNotes = "notes"
+)
+
+// AgentMemo reports whether m is an agent memo rather than a memo for the
+// user.
+func (m Memo) AgentMemo() bool { return m.Kind != "" }
 
 // ArchivedByUser is Memo.ArchivedBy for a memo the user archived.
 const ArchivedByUser = "user"
@@ -184,6 +208,13 @@ type Message struct {
 	FinishWork bool   `json:"finish_work,omitempty"` // the app asks a control agent to wrap up
 	CutOff     bool   `json:"cut_off,omitempty"`     // the app stopped during the turn
 	Input      bool   `json:"input,omitempty"`       // user input, not a report from the app or a subagent
+	// Handover asks the agent to write its handover memo. A subagent then
+	// continues in a fresh session; a control agent hands over to a new
+	// control agent.
+	Handover bool `json:"handover,omitempty"`
+	// HandoverFor is the request the handover is for, if any: the handover
+	// prompt quotes it, so that the agent writes down what it needs.
+	HandoverFor string `json:"handover_for,omitempty"`
 }
 
 // Memo statuses a subagent reports when it writes a memo.
@@ -233,8 +264,17 @@ type AgentRecord struct {
 	Queue     []Message    `json:"queue,omitempty"`   // the messages waiting for it, the next one first
 	Note      string       `json:"note,omitempty"`    // put before its next message
 	Changes   []MemoChange `json:"changes,omitempty"` // subagent: memos it changed and the control agent has not been told of
-	Created   time.Time    `json:"created"`
-	Updated   time.Time    `json:"updated"`
+	// AgentMemos are the IDs of the agent memos it works with, its handover
+	// memo first if it has one. Several records may list the same memo.
+	AgentMemos []string `json:"agent_memos,omitempty"`
+	// Handovers counts the handovers after which a subagent continued in a
+	// fresh session; it is in session Handovers+1.
+	Handovers int `json:"handovers,omitempty"`
+	// FirstPrompt is a subagent's first message, its task, which a fresh
+	// session after a handover starts with.
+	FirstPrompt string    `json:"first_prompt,omitempty"`
+	Created     time.Time `json:"created"`
+	Updated     time.Time `json:"updated"`
 }
 
 // Cancellable reports whether there is anything to cancel: only a running
@@ -260,6 +300,7 @@ const (
 	EntryToolUse    = "tool_use"    // a tool call
 	EntryToolResult = "tool_result" // what a tool call returned
 	EntryError      = "error"       // why a turn ended early
+	EntrySession    = "session"     // a new session begins here, after a handover
 )
 
 // TranscriptEntry is one thing that happened in an agent's session.

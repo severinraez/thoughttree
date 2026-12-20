@@ -26,9 +26,19 @@ type MemoReport struct {
 // for example because it was cancelled while the call was on its way.
 var errNotWorking = errors.New("you are not working on a task any more, so you cannot change memos")
 
+// errAgentMemoReport refuses a status or questions on an agent memo.
+var errAgentMemoReport = errors.New("this is an agent memo, which has no status and no questions: leave them out. Anything the user should read, decide or answer goes into a normal memo")
+
 // checkReport checks the report that comes with a memo change by c. Only
-// subagents must give one.
-func checkReport(c Caller, r MemoReport) error {
+// subagents must give one, and only for a normal memo: an agent memo
+// (agentMemo) takes no status and no questions, and needs no summary.
+func checkReport(c Caller, r MemoReport, agentMemo bool) error {
+	if agentMemo {
+		if r.Status != "" || r.Questions != nil && strings.TrimSpace(*r.Questions) != "" {
+			return errAgentMemoReport
+		}
+		return nil
+	}
 	if c.Role != store.RoleSubagent {
 		if r.Status != "" && !slices.Contains(store.MemoStatuses, r.Status) {
 			return fmt.Errorf("status %q is not one of: %s", r.Status, strings.Join(store.MemoStatuses, ", "))

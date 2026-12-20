@@ -19,6 +19,14 @@ const (
 	RowGap     = 40
 )
 
+// AgentCardHeight is the height of an agent memo's compact card, which has
+// only a header, and AgentGap the gap between such cards stacked under the
+// memo they belong to.
+const (
+	AgentCardHeight = 44
+	AgentGap        = 8
+)
+
 // Columns is how many cards wide Place and Rings fill the canvas. Nine cards
 // and their gaps are 3520 pixels: with the canvas's padding they fit a 4K
 // screen (3840 pixels wide) at 100% zoom.
@@ -132,14 +140,46 @@ func near(l store.Layout, linked []store.Frame) store.Position {
 // free reports whether a card at p, with the gaps around it, overlaps none of
 // the cards in l.
 func free(l store.Layout, p store.Position) bool {
+	return freeBox(l, store.Frame{X: p.X, Y: p.Y, W: CardWidth, H: CardHeight}, ColumnGap, RowGap)
+}
+
+// freeBox reports whether f, with gaps of gapX and gapY around it, overlaps
+// none of the cards in l.
+func freeBox(l store.Layout, f store.Frame, gapX, gapY int) bool {
 	for _, o := range l {
 		size := Size(o)
-		if p.X < o.X+size.W+ColumnGap && o.X < p.X+CardWidth+ColumnGap &&
-			p.Y < o.Y+size.H+RowGap && o.Y < p.Y+CardHeight+RowGap {
+		if f.X < o.X+size.W+gapX && o.X < f.X+f.W+gapX &&
+			f.Y < o.Y+size.H+gapY && o.Y < f.Y+f.H+gapY {
 			return false
 		}
 	}
 	return true
+}
+
+// PlaceAgentMemo returns a free frame for the compact card of a new agent
+// memo linked to the memos in links: as wide as a card and AgentCardHeight
+// high. It goes right under the first of the linked memos that is in l, at
+// its left edge, below the agent cards already there, in steps smaller than a
+// card place, so that several stack under one memo. Without a linked memo in
+// l, it takes a card place as Place does.
+func PlaceAgentMemo(l store.Layout, links ...string) store.Frame {
+	for _, id := range links {
+		parent, ok := l[id]
+		if !ok {
+			continue
+		}
+		size := Size(parent)
+		f := store.Frame{X: parent.X, Y: parent.Y + size.H + AgentGap, W: CardWidth, H: AgentCardHeight}
+		for range 200 {
+			if freeBox(l, f, AgentGap, AgentGap) {
+				return f
+			}
+			f.Y += AgentCardHeight + AgentGap
+		}
+		break
+	}
+	p := Place(l, links...)
+	return store.Frame{X: p.X, Y: p.Y, W: CardWidth, H: AgentCardHeight}
 }
 
 // PlaceMissing adds a position to l for each of the memos that has none, in
@@ -156,8 +196,12 @@ func PlaceMissing(l store.Layout, memos []store.Memo) {
 		if _, ok := l[m.ID]; ok || m.Archived() {
 			continue
 		}
-		p := Place(visible, m.LinkIDs(false)...)
-		visible[m.ID] = store.Frame{X: p.X, Y: p.Y}
+		if m.AgentMemo() {
+			visible[m.ID] = PlaceAgentMemo(visible, m.LinkIDs(false)...)
+		} else {
+			p := Place(visible, m.LinkIDs(false)...)
+			visible[m.ID] = store.Frame{X: p.X, Y: p.Y}
+		}
 		l[m.ID] = visible[m.ID]
 	}
 }
@@ -176,8 +220,12 @@ func PlaceMissing(l store.Layout, memos []store.Memo) {
 // side by side. The groups are then packed side by side and below each other,
 // each where its top is highest and of those leftmost, so that there are no
 // large empty areas.
+//
+// Agent memos are left out of the rings: each then gets its compact card
+// under the memo it links to, with PlaceMissing.
 func Rings(memos []store.Memo) store.Layout {
-	ids, adj := graph(memos)
+	normal := slices.DeleteFunc(slices.Clone(memos), store.Memo.AgentMemo)
+	ids, adj := graph(normal)
 	var blocks []block
 	for _, group := range groups(ids, adj) {
 		blocks = append(blocks, ring(group, adj))
@@ -186,6 +234,28 @@ func Rings(memos []store.Memo) store.Layout {
 	for id, c := range pack(blocks).cells {
 		l[id] = store.Frame{X: c.x * column, Y: c.y * row}
 	}
+	// Linked to a normal memo first, so that they stack under it.
+	agentMemos := slices.DeleteFunc(slices.Clone(memos), func(m store.Memo) bool { return !m.AgentMemo() })
+	for i, m := range agentMemos {
+		ids := m.LinkIDs(false)
+		slices.SortStableFunc(ids, func(a, b string) int {
+			_, okA := l[a]
+			_, okB := l[b]
+			switch {
+			case okA && !okB:
+				return -1
+			case okB && !okA:
+				return 1
+			}
+			return 0
+		})
+		m.Links = nil
+		for _, id := range ids {
+			m.Links = append(m.Links, store.Link{ID: id})
+		}
+		agentMemos[i] = m
+	}
+	PlaceMissing(l, agentMemos)
 	return l
 }
 

@@ -178,7 +178,7 @@ func TestSuccessorToldOfArchivedMemos(t *testing.T) {
 	ctl.reply <- reply{answer: "ok", usage: usage(150)}
 
 	ctl = f.next(t)
-	if ctl.prompt != finishWorkPrompt {
+	if !strings.HasPrefix(ctl.prompt, "[hand over]") {
 		t.Fatalf("expected finish work, got %q", ctl.prompt)
 	}
 	if err := a.ArchiveMemo(idea.ID, g.ID); err != nil {

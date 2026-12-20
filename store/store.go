@@ -402,6 +402,18 @@ func (s *Store) SetArchiveToldAt(ideaID string, t time.Time) error {
 	return writeJSON(s.ideaFile(ideaID), idea)
 }
 
+// SetControlHandover stores the ID of the control agents' handover memo.
+func (s *Store) SetControlHandover(ideaID, memoID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idea, err := s.idea(ideaID)
+	if err != nil {
+		return err
+	}
+	idea.ControlHandover = memoID
+	return writeJSON(s.ideaFile(ideaID), idea)
+}
+
 // Layout returns the positions and sizes of an idea's memos. A memo without a
 // stored position is missing from it.
 func (s *Store) Layout(ideaID string) (Layout, error) {

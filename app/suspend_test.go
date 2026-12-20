@@ -280,7 +280,7 @@ func TestLeaveSubagentStopped(t *testing.T) {
 	c := Caller{IdeaID: w.idea, AgentID: w.control, Role: store.RoleControl}
 	_, cancelErr := a.CancelSubagent(c, w.sub)
 	for what, err := range map[string]error{
-		"send_to_agent": a.SendToAgent(c, w.sub, nil, "go on"), "cancel_agent": cancelErr,
+		"send_to_agent": a.SendToAgent(c, w.sub, nil, "go on", false), "cancel_agent": cancelErr,
 	} {
 		if err == nil || !strings.Contains(err.Error(), "suspended") {
 			t.Errorf("%s to a suspended agent: %v", what, err)
@@ -302,7 +302,7 @@ func TestLeaveSubagentStopped(t *testing.T) {
 	}
 	wantStatus(t, a, w.idea, w.sub, store.StatusCancelled)
 
-	if err := a.SendToAgent(c, w.sub, nil, "go on after all"); err != nil {
+	if err := a.SendToAgent(c, w.sub, nil, "go on after all", false); err != nil {
 		t.Fatal(err)
 	}
 	job := f.next(t)
@@ -419,7 +419,7 @@ func TestCrashDuringRotation(t *testing.T) {
 	w.a.Close()
 	rec := agentStatus(t, w.a, w.idea, w.control)
 	rec.Status, rec.Result = store.StatusFinished, "Doors are under way."
-	rec.Queue = []store.Message{{Text: finishWorkPrompt, FinishWork: true}, {Text: "waiting input"}}
+	rec.Queue = []store.Message{{Text: rotateReason, FinishWork: true, Handover: true}, {Text: "waiting input"}}
 	if _, err := w.a.st.SaveAgent(rec); err != nil {
 		t.Fatal(err)
 	}

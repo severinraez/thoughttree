@@ -60,7 +60,7 @@ func TestPruneAgents(t *testing.T) {
 	if ids := a.Prunable(idea.ID); len(ids) != 0 {
 		t.Errorf("Prunable after pruning = %q", ids)
 	}
-	if err := a.SendToAgent(c, done, nil, "more"); err == nil || !strings.Contains(err.Error(), "pruned") {
+	if err := a.SendToAgent(c, done, nil, "more", false); err == nil || !strings.Contains(err.Error(), "pruned") {
 		t.Errorf("send_to_agent to a pruned agent: %v", err)
 	}
 
