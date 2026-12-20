@@ -47,6 +47,10 @@ type Call struct {
 	Start time.Time // when the answer began to arrive
 	End   time.Time // when it was complete
 	Usage Usage     // without the cost, which claude gives only per exchange
+
+	// Control is set by the app, which knows the agent's role: the call is
+	// the control agent's. The parser leaves it false.
+	Control bool
 }
 
 // streamParser reads what claude -p --output-format stream-json prints: one

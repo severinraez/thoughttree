@@ -447,7 +447,9 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 		case agents.EventContext:
 			a.setContext(ag, e.Context)
 		case agents.EventCall:
-			a.addCall(rec.IdeaID, *e.Call)
+			c := *e.Call
+			c.Control = rec.Role == store.RoleControl
+			a.addCall(rec.IdeaID, c)
 		case agents.EventSession:
 			a.setSession(ag, e.Session)
 		default:
