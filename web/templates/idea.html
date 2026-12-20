@@ -18,7 +18,7 @@
         <svg class="canvas-links" width="{{.Width}}" height="{{.Height}}">
           {{range .Links}}
             <path data-from="{{.From}}" data-to="{{.To}}" d="{{.D}}"
-                  class="link fill-none stroke-stone-400" stroke-width="1.5" stroke-dasharray="4 4"/>
+                  class="link fill-none {{if .Agent}}stroke-blue-300{{else}}stroke-stone-400{{end}}" stroke-width="1.5" stroke-dasharray="4 4"/>
             {{/* A wider, invisible copy to hover the link by: live.ts then
                  shows a button to unlink it. */}}
             <path data-from="{{.From}}" data-to="{{.To}}" d="{{.D}}" data-hit/>

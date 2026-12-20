@@ -51,6 +51,13 @@ type Backend interface {
 	Input(ideaID, memoID, target, text string, images map[string][]byte) error
 	Image(ideaID, name string) (store.Image, error)
 	CancelAgent(ideaID, agentID string) error
+	// HandOver asks an agent to write its handover memo: an idle one at
+	// once, a running one after its current turn. A subagent then continues
+	// in a fresh session; a control agent hands over to a new one.
+	HandOver(ideaID, agentID string) error
+	// InputAfterHandover sends a message on the idea, as Input does, after
+	// the control agent has handed over to a new one, for the message.
+	InputAfterHandover(ideaID, text string, images map[string][]byte) error
 	// ResetAgents starts a reset of the idea's agents: those working finish
 	// their turn, then all are archived and the next input starts a new
 	// control agent. The idea takes no input meanwhile.
@@ -175,6 +182,7 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/layout/reset", s.resetLayout)
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.onAgent(b.CancelAgent))
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/force-cancel", s.onAgent(b.ForceCancelAgent))
+	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/handover", s.onAgent(b.HandOver))
 	mux.HandleFunc("POST /ideas/{id}/agents/reset", s.onAgent(func(ideaID, _ string) error { return b.ResetAgents(ideaID) }))
 	mux.HandleFunc("POST /ideas/{id}/agents/prune", s.onAgent(func(ideaID, _ string) error { return b.PruneAgents(ideaID) }))
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/prune", s.onAgent(b.PruneAgent))
@@ -288,7 +296,13 @@ func (s *server) input(w http.ResponseWriter, r *http.Request) {
 	memo := r.FormValue("memo")
 	if m.text != "" {
 		target := strings.TrimSpace(r.FormValue("target"))
-		if err := s.b.Input(id, memo, target, m.text, m.images); err != nil {
+		var err error
+		if memo == "" && r.FormValue("handover") != "" {
+			err = s.b.InputAfterHandover(id, m.text, m.images)
+		} else {
+			err = s.b.Input(id, memo, target, m.text, m.images)
+		}
+		if err != nil {
 			s.fail(w, err)
 			return
 		}

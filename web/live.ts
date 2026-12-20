@@ -1597,6 +1597,34 @@ const showMemo = (() => {
   return show;
 })();
 
+// In an agent's tooltip, the agent memos it works with: Open shows one on the
+// canvas and maximises it, Copy ID copies its ID.
+document.addEventListener("click", (e) => {
+  if (!(e.target instanceof Element)) return;
+  const open = e.target.closest<HTMLElement>("[data-open-memo]");
+  if (open) {
+    const memo = document.getElementById(open.dataset.openMemo ?? "");
+    if (!memo?.matches("[data-memo]")) return;
+    e.preventDefault();
+    const other = document.querySelector("[data-maximised]");
+    if (other && other !== memo) other.toggleAttribute("data-maximised", false);
+    memo.scrollIntoView({ block: "nearest", inline: "nearest" });
+    memo.toggleAttribute("data-maximised", true);
+    return;
+  }
+  const copy = e.target.closest<HTMLElement>("[data-copy-text]");
+  if (copy) {
+    const label = copy.textContent;
+    navigator.clipboard.writeText(copy.dataset.copyText ?? "").then(
+      () => {
+        copy.textContent = "Copied";
+        setTimeout(() => (copy.textContent = label), 1200);
+      },
+      () => alert("Could not copy."),
+    );
+  }
+});
+
 // The sidebars, updates and archive, shown or hidden with their buttons in
 // the header or the × in the sidebar. At most one is open: opening one hides
 // the other. The choice is kept in the browser, for each idea. The buttons may

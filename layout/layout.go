@@ -234,28 +234,13 @@ func Rings(memos []store.Memo) store.Layout {
 	for id, c := range pack(blocks).cells {
 		l[id] = store.Frame{X: c.x * column, Y: c.y * row}
 	}
-	// Linked to a normal memo first, so that they stack under it.
-	agentMemos := slices.DeleteFunc(slices.Clone(memos), func(m store.Memo) bool { return !m.AgentMemo() })
-	for i, m := range agentMemos {
-		ids := m.LinkIDs(false)
-		slices.SortStableFunc(ids, func(a, b string) int {
-			_, okA := l[a]
-			_, okB := l[b]
-			switch {
-			case okA && !okB:
-				return -1
-			case okB && !okA:
-				return 1
-			}
-			return 0
-		})
-		m.Links = nil
-		for _, id := range ids {
-			m.Links = append(m.Links, store.Link{ID: id})
+	// Under the first linked memo that has a place.
+	for _, m := range memos {
+		if !m.AgentMemo() || m.Archived() {
+			continue
 		}
-		agentMemos[i] = m
+		l[m.ID] = PlaceAgentMemo(l, m.LinkIDs(false)...)
 	}
-	PlaceMissing(l, agentMemos)
 	return l
 }
 
