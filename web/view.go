@@ -47,8 +47,18 @@ type ideaPage struct {
 	CardHeight   int // the most a memo that was not resized takes up
 	MinWidth     int // the least size of a memo
 	MinHeight    int
-	Padding      int // the least distance of a memo from the canvas's top and left edge
-	LinkY        int // where links meet cards, below their top
+	Padding      int          // the least distance of a memo from the canvas's top and left edge
+	LinkY        int          // where links meet cards, below their top
+	Runner       runnerSelect // the runner select of the idea composer
+}
+
+// setRunners gives the idea composer and every memo's composer its runner
+// select.
+func (p *ideaPage) setRunners(c runnerChoices) {
+	p.Runner = c.forIdea("idea-composer")
+	for i := range p.Memos {
+		p.Memos[i].RunnerSelect = c.forMemo(p.Memos[i].ID, p.Memos[i].Runner)
+	}
 }
 
 // newPage is the data for the "new" template.
@@ -81,6 +91,9 @@ type memoView struct {
 	Updated string   // how long ago it last changed, for example "5 min"
 	UsedBy  []string // the agents whose records list it
 	Editing string   // the agent writing its handover into it now; empty if none
+
+	Runner       string       // of the agent that wrote it, as stored: empty for host
+	RunnerSelect runnerSelect // under its composer
 }
 
 // KindLabel names an agent memo's kind, for example "Handover".
@@ -291,6 +304,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 			Status:  m.Status,
 			Inputs:  inputViews(m.Inputs, now, refs),
 			Working: working[m.ID] && !m.AgentMemo(),
+			Runner:  m.Runner,
 		}
 		if m.AgentMemo() {
 			v.Kind, v.Version, v.UsedBy, v.Editing = m.Kind, m.Version, users[m.ID], editing[m.ID]

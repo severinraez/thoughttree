@@ -24,6 +24,22 @@ var ErrConflict = errors.New("version conflict")
 // ErrArchived is returned when a change to an archived memo is refused.
 var ErrArchived = errors.New("memo is archived")
 
+// ErrRunnerNotAllowed is returned for a runner an idea does not allow, or
+// that is not configured. The store does not return it; the app does, and
+// the web UI answers it with 400.
+var ErrRunnerNotAllowed = errors.New("runner not allowed")
+
+// InputOptions are the choices the user made with an input, besides its
+// text and images.
+type InputOptions struct {
+	// Handover is "Hand over first".
+	Handover bool
+	// Runner is the runner the user chose for the work on the input; empty
+	// means the memo's runner, or the idea's default for an input on the
+	// idea. Input.Runner stores it if it differs from that.
+	Runner string
+}
+
 // Idea is what is being worked on. Its inputs are the ones not about a memo,
 // such as the question that started it. ArchiveToldAt is the latest archive
 // time of a memo the control agent has been told about; zero if none.

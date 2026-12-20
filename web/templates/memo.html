@@ -161,10 +161,13 @@
   <form method="post" action="/ideas/{{.IdeaID}}/inputs" enctype="multipart/form-data" data-composer="message" class="memo-text shrink-0 border-t border-stone-100 p-2">
     <input type="hidden" name="memo" value="{{.ID}}">
     {{template "editor" "Write to this memo…"}}
-    {{/* composer.ts clears it once the message is sent. */}}
-    <label title="The agent that continues on this input first writes its handover memo for it, then gets the input in a fresh session. The control agent decides which agent that is." class="flex w-fit cursor-pointer items-center gap-1.5 px-1.5 pt-1 text-xs text-stone-500 hover:text-stone-900">
-      <input type="checkbox" name="handover" value="1" data-once class="size-3 accent-blue-600"> Hand over first
-    </label>
+    {{/* composer.ts resets both once the message is sent. */}}
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 pt-1">
+      {{template "runner" .RunnerSelect}}
+      <label title="The agent that continues on this input first writes its handover memo for it, then gets the input in a fresh session. The control agent decides which agent that is." class="flex w-fit cursor-pointer items-center gap-1.5 text-xs text-stone-500 hover:text-stone-900">
+        <input type="checkbox" name="handover" value="1" data-once class="size-3 accent-blue-600"> Hand over first
+      </label>
+    </div>
   </form>
 
   {{/* The connector dots, shown while the memo is hovered: dragging one onto

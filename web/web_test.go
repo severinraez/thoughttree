@@ -13,44 +13,47 @@ import (
 	"time"
 
 	"github.com/severinraez/thoughttree/agents"
+	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
 )
 
 // fakeBackend is an in-memory Backend that records the calls it gets.
 type fakeBackend struct {
-	mu         sync.Mutex
-	ideas      []store.Idea
-	memos      map[string][]store.Memo
-	layouts    map[string]store.Layout
-	agents     map[string][]store.AgentRecord
-	inputs     []string            // "idea/memo/target/text"
-	images     map[string][]byte   // the images of the last message
-	cancelled  []string            // "idea/agent"
-	handovers  []string            // "idea/agent"
-	forced     []string            // "idea/agent"
-	resetting  map[string]int      // idea → agents the reset waits for
-	resetAgts  []string            // idea
-	pruned     []string            // idea, or "idea/agent" for one
-	prunable   map[string][]string // idea → agents PruneAgents would drop
-	resumed    []string            // "idea/agent"
-	left       []string            // "idea/agent"
-	blocked    map[string]string   // agent → why it cannot be resumed
-	moved      []string            // "idea/memo/x,y"
-	archived   []string            // "idea/memo"
-	unarchived []string            // "idea/memo"
-	links      []string            // "link idea/a/b" or "unlink idea/a/b"
-	resized    []string            // "idea/memo/w,h"
-	unread     store.Unread
-	activities []store.Activity
-	seen       []string // "idea/memo/version"
-	reset      []string // idea
-	started    []string
-	err        error        // what StartIdea and Input return, if set
-	st         *store.Store // has the images
-	events     chan struct{}
-	limits     agents.Limits
-	limitsRead time.Time // when limits were read
-	calls      []agents.Call
+	mu           sync.Mutex
+	ideas        []store.Idea
+	memos        map[string][]store.Memo
+	layouts      map[string]store.Layout
+	agents       map[string][]store.AgentRecord
+	inputs       []string            // "idea/memo/target/text"; target "handover" for "Hand over first"
+	inputRunners []string            // the runner chosen with each input
+	runners      *runners.Config     // nil: host only
+	images       map[string][]byte   // the images of the last message
+	cancelled    []string            // "idea/agent"
+	handovers    []string            // "idea/agent"
+	forced       []string            // "idea/agent"
+	resetting    map[string]int      // idea → agents the reset waits for
+	resetAgts    []string            // idea
+	pruned       []string            // idea, or "idea/agent" for one
+	prunable     map[string][]string // idea → agents PruneAgents would drop
+	resumed      []string            // "idea/agent"
+	left         []string            // "idea/agent"
+	blocked      map[string]string   // agent → why it cannot be resumed
+	moved        []string            // "idea/memo/x,y"
+	archived     []string            // "idea/memo"
+	unarchived   []string            // "idea/memo"
+	links        []string            // "link idea/a/b" or "unlink idea/a/b"
+	resized      []string            // "idea/memo/w,h"
+	unread       store.Unread
+	activities   []store.Activity
+	seen         []string // "idea/memo/version"
+	reset        []string // idea
+	started      []string
+	err          error        // what StartIdea and Input return, if set
+	st           *store.Store // has the images
+	events       chan struct{}
+	limits       agents.Limits
+	limitsRead   time.Time // when limits were read
+	calls        []agents.Call
 
 	transcript       []store.TranscriptEntry // of every agent; offsets count entries
 	partial          *store.TranscriptEntry
@@ -98,27 +101,64 @@ func (f *fakeBackend) StartIdea(text string, images map[string][]byte) (store.Id
 	return store.Idea{ID: "new1", Title: text}, nil
 }
 
-func (f *fakeBackend) Input(ideaID, memoID, target, text string, images map[string][]byte) error {
+func (f *fakeBackend) InputWith(ideaID, memoID, target, text string, images map[string][]byte, o store.InputOptions) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return f.err
 	}
+	if o.Runner != "" {
+		allowed, _, _ := f.ideaRunnersLocked(ideaID)
+		if !slices.Contains(allowed, o.Runner) {
+			return fmt.Errorf("%w: runner %q is not one of the runners this idea allows: %s", store.ErrRunnerNotAllowed, o.Runner, strings.Join(allowed, ", "))
+		}
+	}
 	f.images = images
+	if o.Handover {
+		target = "handover"
+	}
 	f.inputs = append(f.inputs, ideaID+"/"+memoID+"/"+target+"/"+text)
+	f.inputRunners = append(f.inputRunners, o.Runner)
 	return nil
+}
+
+func (f *fakeBackend) IdeaRunners(ideaID string) ([]string, string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.ideaRunnersLocked(ideaID)
+}
+
+// ideaRunnersLocked filters the idea's runners by the configuration, as the
+// app does.
+func (f *fakeBackend) ideaRunnersLocked(ideaID string) ([]string, string, error) {
+	var r store.IdeaRunners
+	for _, idea := range f.ideas {
+		if idea.ID == ideaID {
+			r = idea.Runners
+		}
+	}
+	var allowed []string
+	for _, run := range f.RunnerConfig().Runners() {
+		if slices.Contains(r.AllowedOrHost(), run.Name) {
+			allowed = append(allowed, run.Name)
+		}
+	}
+	def := r.DefaultOrHost()
+	if !slices.Contains(allowed, def) {
+		def = ""
+	}
+	return allowed, def, nil
+}
+
+func (f *fakeBackend) RunnerConfig() *runners.Config {
+	if f.runners == nil {
+		return runners.Default()
+	}
+	return f.runners
 }
 
 func (f *fakeBackend) Image(ideaID, name string) (store.Image, error) {
 	return f.st.Image(ideaID, name)
-}
-
-func (f *fakeBackend) InputAfterHandover(ideaID, memoID, target, text string, images map[string][]byte) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.images = images
-	f.inputs = append(f.inputs, ideaID+"/"+memoID+"/handover/"+text)
-	return nil
 }
 
 func (f *fakeBackend) HandOver(ideaID, agentID string) error {
