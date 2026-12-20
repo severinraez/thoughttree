@@ -4,175 +4,31 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/severinraez/thoughttree/internal/fakeclaude"
 )
 
-// The tests run a fake claude: the test binary itself, re-executed with
-// fakeEnv set to a mode. It records its arguments, stdin and working
-// directory in the file named by recordEnv and prints a canned result.
-const (
-	fakeEnv   = "AGENTS_FAKE_CLAUDE"
-	recordEnv = "AGENTS_FAKE_RECORD"
-)
-
+// The tests run a fake claude: the test binary itself, re-executed as
+// fakeclaude.Main.
 func TestMain(m *testing.M) {
-	if mode := os.Getenv(fakeEnv); mode != "" {
-		os.Exit(fakeClaude(mode))
+	if mode := os.Getenv(fakeclaude.ModeEnv); mode != "" {
+		os.Exit(fakeclaude.Main(mode))
 	}
 	os.Exit(m.Run())
 }
 
-// record is what the fake claude saw.
-type record struct {
-	Args     []string
-	Stdin    string
-	Dir      string
-	ReadDirs string // $NONO_READ_DIRS, to check Config.Env
-}
-
-// fakeClaude acts like claude -p --output-format stream-json in the given mode and
-// returns the exit status.
-func fakeClaude(mode string) int {
-	// Listen for SIGINT before anything else, so that an early interrupt
-	// is not lost.
-	interrupt := make(chan os.Signal, 1)
-	signal.Notify(interrupt, os.Interrupt)
-
-	args := os.Args[1:]
-	stdin, _ := io.ReadAll(os.Stdin)
-	dir, _ := os.Getwd()
-	if path := os.Getenv(recordEnv); path != "" {
-		b, _ := json.Marshal(record{Args: args, Stdin: string(stdin), Dir: dir, ReadDirs: os.Getenv("NONO_READ_DIRS")})
-		if err := os.WriteFile(path, b, 0o600); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 3
-		}
-	}
-
-	flag := func(name string) (string, bool) {
-		i := slices.Index(args, name)
-		if i < 0 || i+1 >= len(args) {
-			return "", false
-		}
-		return args[i+1], true
-	}
-	id, cost := "sess-new", 0.10
-	if r, ok := flag("--resume"); ok {
-		id, cost = r, 0.30
-		if slices.Contains(args, "--fork-session") {
-			id, cost = "sess-fork", 0.35
-		}
-	}
-	res := map[string]any{
-		"type":           "result",
-		"subtype":        "success",
-		"is_error":       false,
-		"session_id":     id,
-		"result":         "echo: " + string(stdin),
-		"total_cost_usd": cost,
-		"usage": map[string]any{
-			// Two API calls: 100+20+30 and 200+40+60 input tokens.
-			"input_tokens":                300,
-			"output_tokens":               7,
-			"cache_creation_input_tokens": 60,
-			"cache_read_input_tokens":     90,
-			"iterations": []map[string]any{{
-				"input_tokens":                200,
-				"output_tokens":               4,
-				"cache_creation_input_tokens": 40,
-				"cache_read_input_tokens":     60,
-			}},
-		},
-	}
-	if _, ok := flag("--json-schema"); ok {
-		res["structured_output"] = map[string]any{"ok": true}
-	}
-
-	print := func(v any) {
-		b, _ := json.Marshal(v)
-		os.Stdout.Write(b)
-	}
-	switch mode {
-	case "ok":
-	case "stream":
-		fmt.Print(streamLines)
-	case "noschema":
-		delete(res, "structured_output")
-	case "error":
-		res["subtype"] = "error_during_execution"
-		res["is_error"] = true
-		res["result"] = ""
-		res["errors"] = []string{"boom"}
-		print(res)
-		return 1
-	case "exit":
-		fmt.Fprintln(os.Stderr, "error: unknown option '--bogus'")
-		return 2
-	case "limits":
-		fmt.Print(limitsLines)
-		return 0
-	case "garbage":
-		fmt.Println("not json")
-		return 0
-	case "sleep":
-		// Like claude: on SIGINT, print an error result and exit 0.
-		select {
-		case <-interrupt:
-		case <-time.After(30 * time.Second):
-			return 4
-		}
-		res["subtype"] = "error_during_execution"
-		res["is_error"] = true
-		res["result"] = ""
-		res["usage"] = map[string]any{}
-	case "hang":
-		// Ignore SIGINT; only SIGKILL stops it.
-		time.Sleep(30 * time.Second)
-		return 4
-	default:
-		fmt.Fprintln(os.Stderr, "unknown mode", mode)
-		return 3
-	}
-	print(res)
-	return 0
-}
-
 // fake sets up the fake claude in mode and returns a Config that runs it,
 // and a function that returns what the last call saw.
-func fake(t *testing.T, mode string) (Config, func() record) {
+func fake(t *testing.T, mode string) (Config, func() fakeclaude.Record) {
 	t.Helper()
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), "record.json")
-	t.Setenv(fakeEnv, mode)
-	t.Setenv(recordEnv, path)
-	// Under -race, the fake would otherwise wait a second before exiting.
-	t.Setenv("GORACE", "atexit_sleep_ms=0")
-	// Transcripts go to a throwaway config dir.
-	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	cfg := Config{Command: []string{exe}, Dir: t.TempDir()}
-	return cfg, func() record {
-		t.Helper()
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var r record
-		if err := json.Unmarshal(b, &r); err != nil {
-			t.Fatal(err)
-		}
-		return r
-	}
+	command, seen := fakeclaude.Setup(t, mode)
+	return Config{Command: command, Dir: t.TempDir()}, seen
 }
 
 // value returns the argument after name, failing if there is none.

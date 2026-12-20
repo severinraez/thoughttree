@@ -1,5 +1,9 @@
 // Command thoughttree runs the thoughttree app: the web UI, the MCP server
 // the agents use, and the agents themselves.
+//
+// "thoughttree runner" runs the other side of a runner instead: started by
+// the app on another machine (over ssh), it runs claude there for the app,
+// speaking the protocol of package remote over its stdin and stdout.
 package main
 
 import (
@@ -20,14 +24,38 @@ import (
 	"github.com/severinraez/thoughttree/agents"
 	"github.com/severinraez/thoughttree/app"
 	"github.com/severinraez/thoughttree/mcpserver"
+	"github.com/severinraez/thoughttree/remote"
 	"github.com/severinraez/thoughttree/store"
 	"github.com/severinraez/thoughttree/web"
 )
 
 func main() {
+	// A subcommand comes before the flags, so it is dispatched before
+	// flag.Parse.
+	if len(os.Args) > 1 && os.Args[1] == "runner" {
+		if err := runner(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// runner is "thoughttree runner": it serves the app on stdin and stdout
+// until stdin ends or it gets a signal to stop. Its log goes to stderr,
+// which the app logs.
+func runner(args []string) error {
+	if len(args) > 0 {
+		return fmt.Errorf("runner takes no arguments, got %q", args)
+	}
+	// SIGHUP too: the ssh session may end that way.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	return remote.Serve(ctx, os.Stdin, os.Stdout, remote.ServeOptions{
+		Log: log.New(os.Stderr, "runner: ", log.LstdFlags),
+	})
 }
 
 func run() error {
