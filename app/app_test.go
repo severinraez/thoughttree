@@ -699,6 +699,29 @@ func restartedControl(t *testing.T, st *store.Store, ideaID string) (*App, *fake
 	return a, f, f.next(t)
 }
 
+func TestSubagentReadDirs(t *testing.T) {
+	a, f := newApp(t, Options{WorkDir: "/work", Launcher: []string{"/bin/nagent", "/work"}, ReadDirs: []string{"/lib/a", "/lib/b"}})
+	if _, err := a.StartIdea("Use the libraries.", nil); err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	if _, err := a.SpawnAgent(ctl.caller(t, a), Spawn{Task: "t", Note: "n", Tools: []string{"Read"}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(ctl.cfg.AddDirs) != 0 || len(ctl.cfg.Env) != 0 || ctl.cfg.AppendSystemPrompt != ControlSystemPrompt {
+		t.Errorf("control agent config = %+v", ctl.cfg)
+	}
+	ctl.answer("Spawned.")
+	sub := f.next(t)
+	if !slices.Equal(sub.cfg.AddDirs, []string{"/lib/a", "/lib/b"}) || !slices.Equal(sub.cfg.Env, []string{"NONO_READ_DIRS=/lib/a:/lib/b"}) {
+		t.Errorf("subagent add dirs %v, env %v", sub.cfg.AddDirs, sub.cfg.Env)
+	}
+	if !strings.HasPrefix(sub.cfg.AppendSystemPrompt, SubagentSystemPrompt) || !strings.Contains(sub.cfg.AppendSystemPrompt, "read these directories, but not write them: /lib/a, /lib/b.") {
+		t.Errorf("subagent prompt ends %q", sub.cfg.AppendSystemPrompt[len(SubagentSystemPrompt):])
+	}
+	sub.answer("done")
+}
+
 func TestRestartKeepsSubagentTools(t *testing.T) {
 	for _, tools := range [][]string{{"Read", "Bash"}, nil} {
 		t.Run(fmt.Sprint(tools), func(t *testing.T) {

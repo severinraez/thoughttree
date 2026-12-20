@@ -32,9 +32,10 @@ func TestMain(m *testing.M) {
 
 // record is what the fake claude saw.
 type record struct {
-	Args  []string
-	Stdin string
-	Dir   string
+	Args     []string
+	Stdin    string
+	Dir      string
+	ReadDirs string // $NONO_READ_DIRS, to check Config.Env
 }
 
 // fakeClaude acts like claude -p --output-format stream-json in the given mode and
@@ -49,7 +50,7 @@ func fakeClaude(mode string) int {
 	stdin, _ := io.ReadAll(os.Stdin)
 	dir, _ := os.Getwd()
 	if path := os.Getenv(recordEnv); path != "" {
-		b, _ := json.Marshal(record{Args: args, Stdin: string(stdin), Dir: dir})
+		b, _ := json.Marshal(record{Args: args, Stdin: string(stdin), Dir: dir, ReadDirs: os.Getenv("NONO_READ_DIRS")})
 		if err := os.WriteFile(path, b, 0o600); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 3
@@ -194,6 +195,8 @@ func TestNewArgs(t *testing.T) {
 	cfg.AppendSystemPrompt = "-be brief"
 	cfg.Tools = []string{"WebSearch", "WebFetch"}
 	cfg.AutoCompact = 400_000
+	cfg.AddDirs = []string{"/lib/a", "/lib/b"}
+	cfg.Env = []string{"NONO_READ_DIRS=/lib/a:/lib/b"}
 
 	s, answer, u, err := New(context.Background(), cfg, "--hello", schema)
 	if err != nil {
@@ -233,7 +236,10 @@ func TestNewArgs(t *testing.T) {
 			t.Errorf("%s %q, want %q", name, got, want)
 		}
 	}
-	for _, a := range []string{"-p", "--verbose", "--include-partial-messages", "--strict-mcp-config", "--append-system-prompt=-be brief"} {
+	if r.ReadDirs != "/lib/a:/lib/b" {
+		t.Errorf("NONO_READ_DIRS = %q", r.ReadDirs)
+	}
+	for _, a := range []string{"-p", "--verbose", "--include-partial-messages", "--strict-mcp-config", "--append-system-prompt=-be brief", "--add-dir=/lib/a", "--add-dir=/lib/b"} {
 		if !slices.Contains(r.Args, a) {
 			t.Errorf("no %s in %q", a, r.Args)
 		}

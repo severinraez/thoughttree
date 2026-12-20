@@ -19,6 +19,14 @@ The sandbox scripts (`nclaude`, `nthoughttree`, `scripts/nagent`) need Linux: th
 
    `-ideas` is the directory the ideas are stored in. Keep it outside the directory subagents work in (`-workdir`, by default the current one). Agents in the sandbox can only reach the app on ports 8080-8089, so stay in that range when you change `-addr`.
 
+### Extra read-only directories
+
+To let agents read other directories, say a library you work on next to this one, list them in `~/.config/thoughttree/read-dirs` (`$XDG_CONFIG_HOME` if set), one per line. `nono/read-dirs.example` shows the format. `nclaude`, `nthoughttree` and `scripts/nagent` grant them read-only in their sandbox; restart to apply a change. `NONO_READ_DIRS=dir1:dir2` overrides the file for one run.
+
+The file lies outside every sandbox on purpose, so agents can't add to it. A grant covers the whole tree, `.git` and any secrets in it included, and agents can send what they read to the web.
+
+When you start the app yourself, pass the directories as `-read-dir` (repeatable): the app tells the subagents about them, and passes them to `scripts/nagent` in place of the file. `nthoughttree` does that for you.
+
 ### Develop with nclaude
 
 `./nclaude` runs Claude Code in a sandbox scoped to this repository. On top of the steps above, do these once, outside the sandbox:

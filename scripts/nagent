@@ -29,6 +29,11 @@ args=(
 	--allow "$workdir"
 )
 
+# Extra read-only directories: $NONO_READ_DIRS, which the app sets from its
+# -read-dir flags, or else ~/.config/thoughttree/read-dirs.
+source "$repo/nono/read-dirs.sh"
+read_dirs
+
 # Private temp dir: the host /tmp is only writable, not readable, in the
 # sandbox.
 export TMPDIR="/tmp/nagent-$(id -u)"

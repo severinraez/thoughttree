@@ -66,6 +66,11 @@ type Options struct {
 	// example a sandbox wrapper. Nil means plain claude. The control agent
 	// always runs plain claude.
 	Launcher []string
+	// ReadDirs are directories subagents may read but not write, as absolute
+	// paths. Subagents get them as --add-dir and are told about them in
+	// their system prompt; the launcher gets them in NONO_READ_DIRS so that
+	// its sandbox grants them read-only. The sandbox enforces read-only.
+	ReadDirs []string
 	// MCPURL is the URL of the app's MCP server, given to every agent.
 	MCPURL string
 	// MaxSubagents is how many subagents may run at once (default 4).
@@ -495,6 +500,13 @@ func (a *App) config(role, token string, tools []string) (agents.Config, error) 
 	cfg.AutoCompact = SubagentCompactAt
 	cfg.AllowedTools = append(slices.Clone(tools), subagentMCPTools...)
 	cfg.AppendSystemPrompt = SubagentSystemPrompt
+	if len(a.opts.ReadDirs) > 0 {
+		cfg.AddDirs = slices.Clone(a.opts.ReadDirs)
+		cfg.AppendSystemPrompt += "\n" + readDirsPrompt(a.opts.ReadDirs)
+		if len(cfg.Command) > 0 {
+			cfg.Env = []string{"NONO_READ_DIRS=" + strings.Join(a.opts.ReadDirs, ":")}
+		}
+	}
 	return cfg, nil
 }
 

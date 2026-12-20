@@ -1,8 +1,9 @@
 # Sourced by nclaude and nthoughttree, so that both get the same sandbox: one
 # scoped to this repository, with the profile nono/claude.json.
 #
-# Sets repo (this checkout) and args (the options for "nono run"), exports
-# TMPDIR and PATH, and changes to the repository.
+# Sets repo (this checkout), args (the options for "nono run") and read_dirs
+# (extra read-only directories, see nono/read-dirs.sh), exports TMPDIR and
+# PATH, and changes to the repository.
 
 repo=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 
@@ -39,6 +40,10 @@ args+=(--allow "$trees")
 ideas="$HOME/ideas"
 mkdir -p "$ideas"
 args+=(--allow "$ideas")
+
+# Extra read-only directories from ~/.config/thoughttree/read-dirs.
+source "$repo/nono/read-dirs.sh"
+read_dirs
 
 # Private temp dir: the host /tmp is only writable, not readable, in the sandbox.
 export TMPDIR="/tmp/nclaude-$(id -u)"

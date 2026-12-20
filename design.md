@@ -90,6 +90,7 @@ For the first prototype, agents can access only the directory the app was starte
 
 - The control agent has no built-in tools, so no file access at all. It sees the app only through MCP.
 - Subagents run with that directory as their working directory, inside the `nono` sandbox (like `nclaude`). The sandbox allows only that directory, the temp dir and what Claude Code needs to store transcripts. Claude Code's own scoping of file tools to the working directory is a permission default, not enforcement; the sandbox enforces it.
+- Extra read-only directories (`-read-dir`, from `~/.config/thoughttree/read-dirs` via `nthoughttree`): the sandbox grants them with nono's `--read`. Subagents get them as `--add-dir` and a line in their system prompt that names them; `scripts/nagent` gets them in `NONO_READ_DIRS`. The list lives outside every sandbox grant so agents cannot widen it. See `nono/read-dirs.sh`.
 
 Settings sources (user, project and local `settings.json`) are separate from file access: they configure permissions, hooks and MCP servers. For the prototype, sessions load user and project settings (the default). `--bare` would skip hooks and scope the file tools, but it does not use the OAuth login, so it needs an API key.
 
@@ -239,6 +240,7 @@ Decisions made for the first version. Where they differ from the sections above,
 - `-workdir <dir>` (default `.`): the directory subagents work in.
 - `-addr` (default `localhost:8080`).
 - `-launcher <path>` (default `scripts/nagent`): runs `claude` for subagents inside a nono sandbox scoped to the workdir: `nagent <workdir> <claude args...>`. Empty means plain `claude` (no sandbox). The control agent always runs plain `claude`: it has no built-in tools.
+- `-read-dir <dir>` (repeatable): a directory subagents may read but not write. Passed to them as `--add-dir`, named in their system prompt, and given to the launcher as `NONO_READ_DIRS` (colon-separated). The sandbox enforces read-only.
 - `-max-subagents` (default 4), `-rotate-at` (default 250000).
 - `-migrate-to N`: migrate the ideas directory to schema version N and exit without starting the app (see Schema migrations). It still takes `-addr` first. `-force` lets a migration down lose data; it is only valid with `-migrate-to`.
 

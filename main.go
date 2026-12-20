@@ -40,6 +40,18 @@ func run() error {
 	model := flag.String("model", "", "model for all agents; empty means claude's default")
 	migrateTo := flag.Int("migrate-to", -1, "migrate the ideas directory to this schema version, then exit without starting the app; -1 means don't")
 	label := flag.String("label", "", "mark every page with this label and an amber header, to tell a test instance apart; empty leaves the pages unmarked")
+	var readDirs []string
+	flag.Func("read-dir", "directory subagents may read but not write; repeat for several (nthoughttree passes those from ~/.config/thoughttree/read-dirs)", func(v string) error {
+		d, err := filepath.Abs(v)
+		if err != nil {
+			return err
+		}
+		if fi, err := os.Stat(d); err != nil || !fi.IsDir() {
+			return fmt.Errorf("%s is not a directory", d)
+		}
+		readDirs = append(readDirs, d)
+		return nil
+	})
 	force := flag.Bool("force", false, "with -migrate-to: let a migration down lose data it cannot convert")
 	flag.Parse()
 
@@ -97,6 +109,7 @@ func run() error {
 	a, err := app.New(app.Options{
 		Store:        st,
 		WorkDir:      workDir,
+		ReadDirs:     readDirs,
 		Launcher:     command,
 		MCPURL:       mcpURL,
 		MaxSubagents: *maxSubagents,
@@ -120,6 +133,9 @@ func run() error {
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	log.Printf("ideas in %s, subagents work in %s", ideasDir, workDir)
+	if len(readDirs) > 0 {
+		log.Printf("subagents may also read %s", strings.Join(readDirs, ", "))
+	}
 	log.Printf("listening on http://%s", *addr)
 
 	select {

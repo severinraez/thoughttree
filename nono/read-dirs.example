@@ -1,0 +1,11 @@
+# Extra directories agents may read but not write. Copy this file to
+# ~/.config/thoughttree/read-dirs ($XDG_CONFIG_HOME if set) and restart
+# nclaude or nthoughttree: a sandbox is fixed when it starts.
+#
+# One directory per line; ~ and $HOME are expanded; # starts a comment.
+# Each grant covers the whole tree, .git and any secrets in it included.
+#
+# For one run, NONO_READ_DIRS overrides this file (colon-separated):
+#   NONO_READ_DIRS=~/dev/other-lib ./nthoughttree
+
+# ~/dev/other-lib

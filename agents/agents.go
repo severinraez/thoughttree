@@ -56,6 +56,14 @@ type Config struct {
 	// (--append-system-prompt). Empty means none.
 	AppendSystemPrompt string
 
+	// AddDirs are directories besides Dir that claude's file tools may use
+	// (--add-dir). Whether they are also writable is up to the sandbox.
+	AddDirs []string
+
+	// Env holds extra environment variables for claude (or Command), as
+	// "KEY=value". Nil means the app's environment unchanged.
+	Env []string
+
 	// Dir is the working directory of claude. It also decides where claude
 	// stores the session transcript (see TranscriptPath). Empty means the
 	// current directory.
@@ -281,6 +289,11 @@ func (cfg Config) args(schema json.RawMessage, extra ...string) []string {
 	if len(cfg.AllowedTools) > 0 {
 		args = append(args, "--allowedTools", strings.Join(cfg.AllowedTools, ","))
 	}
+	for _, d := range cfg.AddDirs {
+		// The = form, since --add-dir takes several values and would
+		// swallow the arguments after it.
+		args = append(args, "--add-dir="+d)
+	}
 	if cfg.AppendSystemPrompt != "" {
 		// The = form keeps a prompt that starts with "-" from being read
 		// as an option.
@@ -311,6 +324,9 @@ func run(ctx context.Context, cfg Config, prompt string, schema json.RawMessage,
 
 	cmd := exec.CommandContext(ctx, command[0], argv...)
 	cmd.Dir = cfg.Dir
+	if len(cfg.Env) > 0 {
+		cmd.Env = append(os.Environ(), cfg.Env...)
+	}
 	cmd.Stdin = strings.NewReader(prompt)
 	out := &streamParser{onEvent: cfg.OnEvent}
 	var stderr bytes.Buffer

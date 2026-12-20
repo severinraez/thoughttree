@@ -12,6 +12,13 @@ source "$(dirname "$(readlink -f "$0")")/nono/sandbox.sh"
 # offer to stop them here, outside it. See scripts/testapp.
 "$repo/scripts/testapp" prune || true
 
+# Tell the app about the extra read-only directories, so that it lets the
+# subagents' file tools read them and names them in their system prompt.
+read_flags=()
+for d in "${read_dirs[@]}"; do
+	read_flags+=(-read-dir "$d")
+done
+
 # -launcher '': scripts/nagent cannot start a sandbox inside this one. The
 # subagents' claude processes inherit this sandbox instead.
-exec nono run "${args[@]}" -- go run . -ideas "$ideas" -launcher '' "$@"
+exec nono run "${args[@]}" -- go run . -ideas "$ideas" -launcher '' "${read_flags[@]}" "$@"

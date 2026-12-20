@@ -62,3 +62,9 @@ You take over this idea from a previous control agent whose context grew too lar
 // finishWorkPrompt asks the control agent to wrap up before a rotation.
 const finishWorkPrompt = `[finish work]
 Your context has grown too large, so a new control agent will take over. Do not start new work. Call finish_work now with a summary for your successor: open questions, agents still working and what they do, and what you planned next.`
+
+// readDirsPrompt is the line added to a subagent's system prompt that names
+// the directories it may read besides its working directory.
+func readDirsPrompt(dirs []string) string {
+	return "- Besides your working directory, you can read these directories, but not write them: " + strings.Join(dirs, ", ") + ". Use absolute paths for them."
+}
