@@ -3,7 +3,9 @@
 // line-based JSON protocol over its stdin and stdout. The app reaches it
 // through any byte stream, in practice an ssh connection.
 //
-// The app's side is Conn, which satisfies agents.Executor. The runner's side
+// The app's side is Conn, one connection, which satisfies agents.Executor;
+// Executor wraps it with the runner's lifecycle (start, connect, restart
+// after a drop, stop) and is what the app uses per runner. The runner's side
 // is Serve.
 //
 // # Protocol
