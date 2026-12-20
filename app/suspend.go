@@ -170,7 +170,9 @@ func (a *App) LeaveStopped(ideaID, agentID string) error {
 	for _, ag := range ags {
 		if ag.rec.Role == store.RoleSubagent {
 			subs = append(subs, ag)
-			told = append(told, describeSuspended(ag.rec))
+			// Indented, under its list item.
+			changes := strings.ReplaceAll(DescribeChanges(ag.rec.Changes), "\n", "\n  ")
+			told = append(told, describeSuspended(ag.rec)+"\n  "+changes)
 		}
 		leaveLocked(ag)
 		if ag.rec.Role == store.RoleControl {
@@ -202,6 +204,7 @@ func leaveLocked(ag *agent) {
 	if rec.Role == store.RoleSubagent {
 		dropped, rec.Queue = rec.Queue, nil
 		rec.Status = store.StatusCancelled
+		rec.Changes = nil // the control agent is told of them
 	} else {
 		if len(rec.Queue) > 0 && rec.Queue[0].CutOff {
 			dropped, rec.Queue = rec.Queue[:1:1], rec.Queue[1:]

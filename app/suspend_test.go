@@ -278,8 +278,9 @@ func TestLeaveSubagentStopped(t *testing.T) {
 
 	a, f := reopen(t, w.dir, Options{})
 	c := Caller{IdeaID: w.idea, AgentID: w.control, Role: store.RoleControl}
+	_, cancelErr := a.CancelSubagent(c, w.sub)
 	for what, err := range map[string]error{
-		"send_to_agent": a.SendToAgent(c, w.sub, "go on"), "cancel_agent": a.CancelSubagent(c, w.sub),
+		"send_to_agent": a.SendToAgent(c, w.sub, "go on"), "cancel_agent": cancelErr,
 	} {
 		if err == nil || !strings.Contains(err.Error(), "suspended") {
 			t.Errorf("%s to a suspended agent: %v", what, err)

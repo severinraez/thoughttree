@@ -215,7 +215,7 @@ func TestStartIdeaSendsInputToControlAgent(t *testing.T) {
 	}
 
 	// Input on a memo reaches the same session.
-	m, err := a.CreateMemo(c, "List", "- balcony", nil)
+	m, err := a.CreateMemo(c, "List", "- balcony", nil, MemoReport{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestSpawnResultReachesControlAgent(t *testing.T) {
 	if sub.prompt != "List the parts of a house." {
 		t.Errorf("subagent prompt = %q", sub.prompt)
 	}
-	wantAllowed := []string{"WebSearch", "mcp__thoughttree__get_idea", "mcp__thoughttree__get_memo", "mcp__thoughttree__search_memos", "mcp__thoughttree__get_image"}
+	wantAllowed := []string{"WebSearch", "mcp__thoughttree__get_idea", "mcp__thoughttree__get_memo", "mcp__thoughttree__search_memos", "mcp__thoughttree__get_image", "mcp__thoughttree__create_memo", "mcp__thoughttree__update_memo"}
 	if !slices.Equal(sub.cfg.Tools, []string{"WebSearch"}) || !slices.Equal(sub.cfg.AllowedTools, wantAllowed) ||
 		sub.cfg.Dir != "/work" || !slices.Equal(sub.cfg.Command, []string{"/bin/nagent", "/work"}) {
 		t.Errorf("subagent config = %+v", sub.cfg)
@@ -263,8 +263,8 @@ func TestSpawnResultReachesControlAgent(t *testing.T) {
 	if sub.cfg.AutoCompact != 400_000 || ctl.cfg.AutoCompact != 0 {
 		t.Errorf("auto-compact: subagent %d, control agent %d", sub.cfg.AutoCompact, ctl.cfg.AutoCompact)
 	}
-	if _, err := a.CreateMemo(sc, "x", "y", nil); !errors.Is(err, ErrNotControl) {
-		t.Errorf("subagent CreateMemo: %v", err)
+	if _, err := a.CreateMemo(sc, "x", "y", nil, MemoReport{}); err == nil {
+		t.Error("subagent CreateMemo without a report succeeded")
 	}
 	if _, _, err := a.ArchiveMemos(sc, []string{"00000000"}); !errors.Is(err, ErrNotControl) {
 		t.Errorf("subagent ArchiveMemos: %v", err)
@@ -272,7 +272,7 @@ func TestSpawnResultReachesControlAgent(t *testing.T) {
 	sub.answer("door, window, balcony")
 
 	ctl = f.next(t)
-	if ctl.session != "session-1" || !strings.HasPrefix(ctl.prompt, `[result from agent `+id+`, task "parts"]`) ||
+	if ctl.session != "session-1" || !strings.HasPrefix(ctl.prompt, `[result from agent `+id+`, task "parts"]`+"\nMemos changed: none\n\n") ||
 		!strings.Contains(ctl.prompt, "door, window, balcony") {
 		t.Errorf("control turn: session=%s prompt=%q", ctl.session, ctl.prompt)
 	}
@@ -364,7 +364,7 @@ func TestCancelAgent(t *testing.T) {
 	if rec := agentStatus(t, a, idea.ID, id); rec.Status != store.StatusCancelled {
 		t.Errorf("status = %s", rec.Status)
 	}
-	if err := a.CancelSubagent(c, id); err == nil {
+	if _, err := a.CancelSubagent(c, id); err == nil {
 		t.Error("cancelling a stopped agent succeeded")
 	}
 }
@@ -464,7 +464,7 @@ func TestEventsPublished(t *testing.T) {
 	case <-events:
 	default:
 	}
-	if _, err := a.CreateMemo(ctl.caller(t, a), "m", "c", nil); err != nil {
+	if _, err := a.CreateMemo(ctl.caller(t, a), "m", "c", nil, MemoReport{}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -484,7 +484,7 @@ func TestMemoLayout(t *testing.T) {
 	c := ctl.caller(t, a)
 	create := func(title string, links ...string) store.Memo {
 		t.Helper()
-		m, err := a.CreateMemo(c, title, "", links)
+		m, err := a.CreateMemo(c, title, "", links, MemoReport{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -506,7 +506,7 @@ func TestMemoLayout(t *testing.T) {
 	if !slices.Contains(a1.LinkIDs(false), root.ID) {
 		t.Errorf("a1 links = %v", a1.Links)
 	}
-	if _, err := a.CreateMemo(c, "bad", "", []string{"nope0000"}); !errors.Is(err, store.ErrNotFound) {
+	if _, err := a.CreateMemo(c, "bad", "", []string{"nope0000"}, MemoReport{}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("link to missing memo: %v", err)
 	}
 }
@@ -697,7 +697,7 @@ func TestRestartKeepsSubagentTools(t *testing.T) {
 			if sub.isNew || sub.prompt != "go on" {
 				t.Errorf("subagent turn: new=%v prompt=%q", sub.isNew, sub.prompt)
 			}
-			if !slices.Equal(sub.cfg.Tools, tools) || !slices.Equal(sub.cfg.AllowedTools, append(slices.Clone(tools), queryTools...)) {
+			if !slices.Equal(sub.cfg.Tools, tools) || !slices.Equal(sub.cfg.AllowedTools, append(slices.Clone(tools), subagentMCPTools...)) {
 				t.Errorf("after restart: tools %v, allowed %v; want tools %v", sub.cfg.Tools, sub.cfg.AllowedTools, tools)
 			}
 		})
@@ -731,7 +731,7 @@ func TestRestartDropsForbiddenTools(t *testing.T) {
 	}
 	ctl.answer("ok")
 	sub := f.next(t)
-	if !slices.Equal(sub.cfg.Tools, []string{"Read"}) || !slices.Equal(sub.cfg.AllowedTools, append([]string{"Read"}, queryTools...)) {
+	if !slices.Equal(sub.cfg.Tools, []string{"Read"}) || !slices.Equal(sub.cfg.AllowedTools, append([]string{"Read"}, subagentMCPTools...)) {
 		t.Errorf("subagent: tools %v, allowed %v; want only Read", sub.cfg.Tools, sub.cfg.AllowedTools)
 	}
 }

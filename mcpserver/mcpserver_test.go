@@ -299,20 +299,52 @@ func TestUpdateMemoConflict(t *testing.T) {
 	}
 }
 
-func TestSubagentSeesOnlyQueryTools(t *testing.T) {
+// A subagent sees the query tools and the memo tools, whose report fields it
+// must fill in, but none of the control tools.
+func TestSubagentTools(t *testing.T) {
 	_, f, h, _ := setup(t)
 	control := connect(t, h, f.token(t, 0))
 	call(t, control, "spawn_agent", map[string]any{"task": "t", "prompt": "p"}, nil)
 
 	sub := connect(t, h, f.token(t, 1))
-	if got := toolNames(t, sub); !slices.Equal(got, []string{"get_idea", "get_image", "get_memo", "search_memos"}) {
+	if got := toolNames(t, sub); !slices.Equal(got, []string{"create_memo", "get_idea", "get_image", "get_memo", "search_memos", "update_memo"}) {
 		t.Errorf("subagent tools = %v", got)
 	}
 	if res := call(t, sub, "get_idea", nil, nil); res.IsError {
 		t.Errorf("get_idea: %s", text(res))
 	}
-	if res, err := sub.CallTool(context.Background(), &mcp.CallToolParams{Name: "create_memo", Arguments: map[string]any{"title": "x", "content": "y"}}); err == nil && !res.IsError {
-		t.Error("subagent called create_memo")
+	tools, err := sub.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if tool.Name != "create_memo" && tool.Name != "update_memo" {
+			continue
+		}
+		raw, err := json.Marshal(tool.InputSchema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var schema struct {
+			Required []string `json:"required"`
+		}
+		if err := json.Unmarshal(raw, &schema); err != nil {
+			t.Fatal(err)
+		}
+		for _, field := range []string{"status", "summary", "questions_for_user"} {
+			if !slices.Contains(schema.Required, field) {
+				t.Errorf("%s: %s is not required; required = %v", tool.Name, field, schema.Required)
+			}
+		}
+	}
+	// Its turn is over (the fake answers at once), so it may not write.
+	args := map[string]any{"title": "x", "content": "y", "link_to": []string{}, "status": "answer", "summary": "s", "questions_for_user": false}
+	res, err := sub.CallTool(context.Background(), &mcp.CallToolParams{Name: "create_memo", Arguments: args})
+	if err == nil && (!res.IsError || !strings.Contains(text(res), "not working")) {
+		t.Errorf("create_memo after the turn: IsError %v, %q", res.IsError, text(res))
+	}
+	if res, err := sub.CallTool(context.Background(), &mcp.CallToolParams{Name: "archive_memos", Arguments: map[string]any{"memo_ids": []string{}}}); err == nil && !res.IsError {
+		t.Error("subagent called archive_memos")
 	}
 }
 

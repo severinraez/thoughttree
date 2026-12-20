@@ -29,7 +29,7 @@ thoughttree is for working on ideas together with agents. An idea grows as a gra
 1. Next to "balcony" in the list memo, the user writes "research alternatives".
 2. The app sends the input and the memo it concerns to the control agent.
 3. The control agent delegates. It either spawns a new subagent or, if an existing subagent already has the context, calls `send_to_agent` to continue that subagent's session.
-4. The result comes back to the control agent. It creates a memo "balcony alternatives" and links it to the list memo.
+4. The subagent creates a memo "balcony alternatives", linked to the list memo. When its turn ends, the app tells the control agent which memos it changed.
 
 ### The idea grows
 
@@ -68,7 +68,9 @@ The token identifies the calling agent, so the app knows who made each call and 
   - Memos: `create_memo`, `update_memo`, `link_memos`, `archive_memos`
   - Agents: `spawn_agent`, `send_to_agent`, `list_agents`, `cancel_agent`
   - Lifecycle: `finish_work`
-- **Subagents:** query tools only. They report results; the control agent decides the changes.
+- **Subagents:**
+  - Query: `get_idea`, `get_memo`, `search_memos`, `get_image`
+  - Memos: `create_memo`, `update_memo`, with three required fields more than the control agent's: `status` (answer, options, built, waiting for user), `summary` (two or three sentences) and `questions_for_user`. Linking happens through `link_to`; archiving stays with the control agent.
 
 ### Locking down the control agent
 
@@ -92,7 +94,24 @@ Settings sources (user, project and local `settings.json`) are separate from fil
 
 ### Subagent results
 
-A subagent finishes with plain text (Markdown). The app passes it to the control agent, which turns it into memos with its tools. Per-task result schemas may come later, as an optional `spawn_agent` argument.
+A subagent writes its result into memos itself. The app notes each `create_memo` and `update_memo` it makes during a turn, with status, summary and `questions_for_user`, in its agent record (`changes`), so that they outlive a restart. Several changes to one memo count as one, with the last summary.
+
+The control agent hears of them once, at the end of the subagent's turn, in the message the app sends it then anyway. Telling it after every change would cost a control-agent turn each, at a time when it cannot act on the work yet:
+
+```
+[result from agent 3f2a…, task "…"]
+Memos changed:
+- created 9c1d… "Balcony alternatives" (linked to 56cb…), waiting for user, with questions for the user: <summary>
+- updated 1c68… "House parts", answer: <summary>
+
+<the subagent's final text: remarks for the control agent>
+```
+
+- If it failed, the list follows the error. If the user cancelled it, the list is in the cancel message; if the control agent cancelled it, `cancel_agent` returns the list. Changes that come in after the cancel are reported when the turn ends.
+- A subagent can only write during a turn; after a cancel its calls are refused.
+- If the user leaves a suspended subagent stopped, the list is in the message that says so.
+- A reset of the agents drops the list: nobody is told.
+- The user sees no marker for who changed a memo; changed memos are marked unread as before.
 
 ## Web UI
 

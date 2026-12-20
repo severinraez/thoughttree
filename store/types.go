@@ -141,30 +141,55 @@ type Message struct {
 	Input      bool   `json:"input,omitempty"`       // user input, not a report from the app or a subagent
 }
 
+// Memo statuses a subagent reports when it writes a memo.
+const (
+	MemoAnswer         = "answer"           // it answers the question
+	MemoOptions        = "options"          // it lays out options for the user to choose from
+	MemoBuilt          = "built"            // something was built, as the memo describes
+	MemoWaitingForUser = "waiting for user" // the work waits for the user's answer
+)
+
+// MemoStatuses are the memo statuses, in the order they are documented.
+var MemoStatuses = []string{MemoAnswer, MemoOptions, MemoBuilt, MemoWaitingForUser}
+
+// MemoChange is a memo a subagent created or updated during a turn, with what
+// it said about the memo. Several changes to one memo are kept as one: the
+// latest title, status, summary and questions.
+type MemoChange struct {
+	MemoID           string   `json:"memo_id"`
+	Title            string   `json:"title"`
+	Created          bool     `json:"created,omitempty"` // created in this turn, not only updated
+	LinkTo           []string `json:"link_to,omitempty"` // the memos it was linked to when created
+	Status           string   `json:"status"`
+	Summary          string   `json:"summary"`
+	QuestionsForUser bool     `json:"questions_for_user,omitempty"`
+}
+
 // AgentRecord is the app's entry for an agent. Current, Queue and Note hold
 // what the agent still has to do, so that it outlives the app. Tools are the built-in tools a
 // subagent was given when it was spawned: empty if it got none, nil if they
 // are unknown because the record was stored before Tools existed. A control
 // agent has none, and Tools is nil.
 type AgentRecord struct {
-	ID        string    `json:"id"`
-	IdeaID    string    `json:"idea_id"`
-	Role      string    `json:"role"`
-	SessionID string    `json:"session_id,omitempty"`
-	Task      string    `json:"task"`
-	Status    string    `json:"status"`
-	MemoID    string    `json:"memo_id,omitempty"` // the memo it concerns, if any
-	Tools     []string  `json:"tools,omitzero"`    // omitzero, unlike omitempty, keeps an empty list
-	Tokens    int       `json:"tokens"`            // total tokens over all exchanges
-	Context   int       `json:"context"`           // context size after the last exchange
-	CostUSD   float64   `json:"cost_usd"`
-	Result    string    `json:"result,omitempty"` // last answer (Markdown)
-	Error     string    `json:"error,omitempty"`
-	Current   *Message  `json:"current,omitempty"` // the message it is working on
-	Queue     []Message `json:"queue,omitempty"`   // the messages waiting for it, the next one first
-	Note      string    `json:"note,omitempty"`    // put before its next message
-	Created   time.Time `json:"created"`
-	Updated   time.Time `json:"updated"`
+	ID        string       `json:"id"`
+	IdeaID    string       `json:"idea_id"`
+	Role      string       `json:"role"`
+	SessionID string       `json:"session_id,omitempty"`
+	Task      string       `json:"task"`
+	Status    string       `json:"status"`
+	MemoID    string       `json:"memo_id,omitempty"` // the memo it concerns, if any
+	Tools     []string     `json:"tools,omitzero"`    // omitzero, unlike omitempty, keeps an empty list
+	Tokens    int          `json:"tokens"`            // total tokens over all exchanges
+	Context   int          `json:"context"`           // context size after the last exchange
+	CostUSD   float64      `json:"cost_usd"`
+	Result    string       `json:"result,omitempty"` // last answer (Markdown)
+	Error     string       `json:"error,omitempty"`
+	Current   *Message     `json:"current,omitempty"` // the message it is working on
+	Queue     []Message    `json:"queue,omitempty"`   // the messages waiting for it, the next one first
+	Note      string       `json:"note,omitempty"`    // put before its next message
+	Changes   []MemoChange `json:"changes,omitempty"` // subagent: memos it changed and the control agent has not been told of
+	Created   time.Time    `json:"created"`
+	Updated   time.Time    `json:"updated"`
 }
 
 // Cancellable reports whether there is anything to cancel: only a running
