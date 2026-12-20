@@ -42,12 +42,12 @@ func TestTranscript(t *testing.T) {
 	b := houseBackend()
 	b.transcriptEvents = make(chan struct{}) // unbuffered, see TestEvents
 	b.transcript = []store.TranscriptEntry{
-		{Kind: store.EntryPrompt, Text: "Find prices"},
+		{Kind: store.EntryPrompt, Text: "Find prices", Time: time.Now().Add(-25 * time.Hour)},
 		{Kind: store.EntryThinking, Text: "Let me *see*."},
 		{Kind: store.EntryToolUse, Tool: "WebSearch", ToolID: "t1", Input: json.RawMessage(`{"query":"balcony <b>price</b>"}`)},
 		{Kind: store.EntryToolUse, Tool: "mcp__thoughttree__get_idea", ToolID: "t2", Input: json.RawMessage(`{}`)},
 		{Kind: store.EntryToolResult, ToolID: "t1", Text: "first\r\nsecond\rthird\n<script>alert(1)</script>"},
-		{Kind: store.EntryToolResult, ToolID: "t2", Text: "nope", IsError: true},
+		{Kind: store.EntryToolResult, ToolID: "t2", Text: "nope", IsError: true, Time: time.Date(2026, 1, 2, 15, 4, 5, 0, time.Local)},
 	}
 	b.partial = &store.TranscriptEntry{Kind: store.EntryText, Text: "So **fa"}
 
@@ -82,6 +82,8 @@ func TestTranscript(t *testing.T) {
 		"Result, 4 lines: first second third",
 		"\ndata: third\n", // the whole result is there, and no line lacks "data:"
 		"Error, 1 line: nope",
+		">15:04:05</time>", // the result's time
+		`<span class="block">` + time.Now().Add(-25*time.Hour).Format("Jan 2") + "</span>", // the prompt is from yesterday
 		"event: partial\ndata: ",
 		"So **fa",
 		"event: entries\nid: 7\n",
@@ -117,5 +119,25 @@ func TestTranscriptMissing(t *testing.T) {
 		if w := get(t, Handler(houseBackend()), path); w.Code != http.StatusNotFound {
 			t.Errorf("%s: status %d, want 404", path, w.Code)
 		}
+	}
+}
+
+func TestEntryTime(t *testing.T) {
+	now := time.Date(2026, 12, 20, 11, 30, 0, 0, time.Local)
+	for _, c := range []struct {
+		at         time.Time
+		clock, day string
+	}{
+		{now.Add(-time.Minute), "11:29:00", ""},
+		{time.Date(2026, 12, 19, 23, 59, 59, 0, time.Local), "23:59:59", "Dec 19"},
+		{time.Date(2025, 12, 20, 8, 0, 1, 0, time.Local), "08:00:01", "Dec 20, 2025"},
+	} {
+		w := newEntryTime(c.at, now)
+		if w == nil || w.Clock != c.clock || w.Day != c.day {
+			t.Errorf("newEntryTime(%v) = %+v, want clock %q, day %q", c.at, w, c.clock, c.day)
+		}
+	}
+	if w := newEntryTime(time.Time{}, now); w != nil {
+		t.Errorf("zero time gives %+v, want nil", w)
 	}
 }

@@ -56,7 +56,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		if len(entries) > 0 {
-			html, err := s.execute("entries", entryViews(entries))
+			html, err := s.execute("entries", entryViews(entries, s.now()))
 			if err != nil || !es.send("entries", strconv.FormatInt(next, 10), html) {
 				return false
 			}
@@ -64,7 +64,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		offset = next
 		html := ""
 		if partial != nil {
-			v := entryViewOf(*partial)
+			v := entryViewOf(*partial, s.now())
 			v.Partial = true
 			if html, err = s.execute("entries", []entryView{v}); err != nil {
 				return false
@@ -166,18 +166,48 @@ type entryView struct {
 	Arg     string // the most telling part of the tool's input, in one line
 	Input   string // the tool's whole input, indented JSON
 	IsError bool
+
+	When *entryTime // when the entry was recorded; nil while it is being written
 }
 
-func entryViews(entries []store.TranscriptEntry) []entryView {
+// entryTime is when a transcript entry was recorded, in the server's time
+// zone, like the other times on the page.
+type entryTime struct {
+	Clock    string // 15:04:05
+	Day      string // Jan 2, or "" if it is today
+	Full     string // the whole date and time, for the tooltip
+	Datetime string // for the datetime attribute
+}
+
+func newEntryTime(t, now time.Time) *entryTime {
+	if t.IsZero() {
+		return nil
+	}
+	t, now = t.Local(), now.Local()
+	w := &entryTime{
+		Clock:    t.Format("15:04:05"),
+		Full:     t.Format("Mon Jan 2, 2006 15:04:05 MST"),
+		Datetime: t.Format(time.RFC3339),
+	}
+	switch y, m, d := t.Date(); {
+	case y != now.Year():
+		w.Day = t.Format("Jan 2, 2006")
+	case m != now.Month() || d != now.Day():
+		w.Day = t.Format("Jan 2")
+	}
+	return w
+}
+
+func entryViews(entries []store.TranscriptEntry, now time.Time) []entryView {
 	vs := make([]entryView, len(entries))
 	for i, e := range entries {
-		vs[i] = entryViewOf(e)
+		vs[i] = entryViewOf(e, now)
 	}
 	return vs
 }
 
-func entryViewOf(e store.TranscriptEntry) entryView {
-	v := entryView{Kind: e.Kind, ToolID: e.ToolID, IsError: e.IsError}
+func entryViewOf(e store.TranscriptEntry, now time.Time) entryView {
+	v := entryView{Kind: e.Kind, ToolID: e.ToolID, IsError: e.IsError, When: newEntryTime(e.Time, now)}
 	switch e.Kind {
 	case store.EntryText, store.EntryThinking:
 		v.HTML = renderMarkdown(e.Text)

@@ -141,46 +141,75 @@
 {{end}}
 {{end}}
 
-{{/* entries: entries of a transcript. live.ts moves a result into its call:
-     data-result names the data-call it belongs to. Data: []entryView. */}}
+{{/* entries: entries of a transcript, each with the time it was recorded in
+     a column on the left. live.ts moves a result into its call, below the
+     call's row: data-result names the data-call it belongs to.
+     Data: []entryView. */}}
 {{define "entries"}}
 {{- range . -}}
 {{if eq .Kind "prompt"}}
-<details class="rounded-md bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-900">
-  <summary class="cursor-pointer truncate">{{.Summary}}</summary>
-  <pre class="mt-1.5 max-h-72 overflow-auto font-sans break-words whitespace-pre-wrap">{{.Text}}</pre>
-</details>
+<div class="flex gap-2">
+  {{template "entry-time" .When}}
+  <details class="min-w-0 flex-1 rounded-md bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-900">
+    <summary class="cursor-pointer truncate">{{.Summary}}</summary>
+    <pre class="mt-1.5 max-h-72 overflow-auto font-sans break-words whitespace-pre-wrap">{{.Text}}</pre>
+  </details>
+</div>
 {{else if eq .Kind "text"}}
-<div class="prose prose-sm prose-stone max-w-none break-words">{{.HTML}}</div>
+<div class="flex gap-2">
+  {{template "entry-time" .When}}
+  <div class="prose prose-sm prose-stone max-w-none min-w-0 flex-1 break-words">{{.HTML}}</div>
+</div>
 {{else if eq .Kind "thinking"}}
-<div class="border-l-2 border-stone-200 pl-2.5 text-stone-500 italic">
-  {{if .Partial}}<p class="animate-pulse text-xs motion-reduce:animate-none">Thinking…</p>{{end}}
-  <div class="prose prose-sm max-w-none break-words text-stone-500">{{.HTML}}</div>
+<div class="flex gap-2">
+  {{template "entry-time" .When}}
+  <div class="min-w-0 flex-1 border-l-2 border-stone-200 pl-2.5 text-stone-500 italic">
+    {{if .Partial}}<p class="animate-pulse text-xs motion-reduce:animate-none">Thinking…</p>{{end}}
+    <div class="prose prose-sm max-w-none break-words text-stone-500">{{.HTML}}</div>
+  </div>
 </div>
 {{else if eq .Kind "tool_use"}}
 <div data-call="{{.ToolID}}" class="text-xs">
-  {{if .Partial}}
-    <p class="animate-pulse font-mono text-stone-500 motion-reduce:animate-none">{{.Tool}}…</p>
-  {{else}}
-    <details>
-      <summary class="cursor-pointer truncate font-mono"><span class="font-semibold text-sky-800">{{.Tool}}</span> <span class="text-stone-500">{{.Arg}}</span></summary>
-      <pre class="mt-1 max-h-72 overflow-auto rounded-md bg-stone-50 p-2 break-words whitespace-pre-wrap">{{.Input}}</pre>
-    </details>
-  {{end}}
+  <div class="flex gap-2">
+    {{template "entry-time" .When}}
+    {{if .Partial}}
+      <p class="min-w-0 flex-1 animate-pulse font-mono text-stone-500 motion-reduce:animate-none">{{.Tool}}…</p>
+    {{else}}
+      <details class="min-w-0 flex-1">
+        <summary class="cursor-pointer truncate font-mono"><span class="font-semibold text-sky-800">{{.Tool}}</span> <span class="text-stone-500">{{.Arg}}</span></summary>
+        <pre class="mt-1 max-h-72 overflow-auto rounded-md bg-stone-50 p-2 break-words whitespace-pre-wrap">{{.Input}}</pre>
+      </details>
+    {{end}}
+  </div>
 </div>
 {{else if eq .Kind "tool_result"}}
-<div data-result="{{.ToolID}}" class="mt-1 pl-3.5 text-xs {{if .IsError}}text-red-700{{else}}text-stone-500{{end}}">
-  {{if .Text}}
-    <details>
-      <summary class="cursor-pointer truncate">{{if .IsError}}Error{{else}}Result{{end}}, {{.Lines}} {{if eq .Lines 1}}line{{else}}lines{{end}}: {{.Summary}}</summary>
-      <pre class="mt-1 max-h-72 overflow-auto rounded-md bg-stone-50 p-2 break-words whitespace-pre-wrap">{{.Text}}</pre>
-    </details>
-  {{else}}
-    <p>No output</p>
-  {{end}}
+<div data-result="{{.ToolID}}" class="mt-1 flex gap-2 text-xs {{if .IsError}}text-red-700{{else}}text-stone-500{{end}}">
+  {{template "entry-time" .When}}
+  <div class="min-w-0 flex-1 pl-3.5">
+    {{if .Text}}
+      <details>
+        <summary class="cursor-pointer truncate">{{if .IsError}}Error{{else}}Result{{end}}, {{.Lines}} {{if eq .Lines 1}}line{{else}}lines{{end}}: {{.Summary}}</summary>
+        <pre class="mt-1 max-h-72 overflow-auto rounded-md bg-stone-50 p-2 break-words whitespace-pre-wrap">{{.Text}}</pre>
+      </details>
+    {{else}}
+      <p>No output</p>
+    {{end}}
+  </div>
 </div>
 {{else if eq .Kind "error"}}
-<p class="rounded-md bg-red-50 px-2.5 py-1.5 text-xs break-words text-red-700">{{.Text}}</p>
+<div class="flex gap-2">
+  {{template "entry-time" .When}}
+  <p class="min-w-0 flex-1 rounded-md bg-red-50 px-2.5 py-1.5 text-xs break-words text-red-700">{{.Text}}</p>
+</div>
 {{end}}
 {{- end -}}
+{{end}}
+
+{{/* entry-time: the column on the left of a transcript entry with the time
+     it was recorded, and its day if that is not today. Empty for an entry
+     still being written, which has no time yet. Data: *entryTime. */}}
+{{define "entry-time"}}
+<span class="w-13 shrink-0 pt-px text-[11px] leading-4 text-stone-400 not-italic tabular-nums">
+  {{- with .}}<time datetime="{{.Datetime}}" title="{{.Full}}">{{with .Day}}<span class="block">{{.}}</span>{{end}}{{.Clock}}</time>{{end -}}
+</span>
 {{end}}
