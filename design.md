@@ -152,7 +152,8 @@ The browser scripts are TypeScript (settings and the list of files in `web/tscon
 - `markdown.ts`: turns what is in an editor into Markdown.
 - `composer.ts`: the composers, see [Composers](#composers). The new-idea page loads only this one, which imports `markdown.ts`.
 - `diagram.ts`: draws the Mermaid code blocks in memos as diagrams, see [Diagrams](#diagrams).
-- `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts` and `diagram.ts`.
+- `copy.ts`: the copy buttons of code blocks, see [Copying code](#copying-code).
+- `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts`, `diagram.ts` and `copy.ts`.
 - `quill.d.ts`: types for the parts of Quill in use, written by hand.
 
 How they are built and loaded:
@@ -426,6 +427,15 @@ A fenced code block with the language `mermaid` in a memo's content is shown as 
 - Drawn diagrams are kept by their source. Before an update compares a fetched memo with the one on the page, the code blocks in it that are drawn already are replaced too, so a memo whose text did not change compares equal and is left alone, and a changed one keeps its diagrams without drawing them again.
 - A diagram that Mermaid cannot parse stays a code block, with the error in the browser console. Mermaid runs with `securityLevel: "strict"`, and an SVG in an `<img>` runs no scripts.
 - The server lets browsers keep `static/mermaid/` for good; `diagram.ts` asks for it with its version.
+
+### Copying code
+
+Each code block in a memo's text and in the inputs on a memo has a button in its top right corner that copies its code as plain text, as written. It shows while the block is hovered (always on touch screens), and a check shows for a moment after copying.
+
+- `copy.ts` adds the buttons in the browser, so the sanitizer and the Markdown of memos stay as they are. Like the diagrams and folds, they are added to a fetched page before it is compared, so a memo compares equal, and they are stripped when a memo is copied.
+- What is copied is the text of the `<code>`, so highlighting (spans) is left out.
+- A code block may be wider than the text, which then scrolls sideways (`prose-pre:w-max`). The button floats right with `position: sticky`, so it stays at the right edge of what is in view; negative margins keep the lines from making room for it.
+- Diagrams get none: they are images by then. One that Mermaid cannot draw stays code and has a button.
 
 ### Composers
 

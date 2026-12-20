@@ -1,6 +1,7 @@
 // The idea page: live updates, the canvas with its memos, and the session bar
 // with its transcripts.
 import { composeAll, pauseComposers } from "./composer.js";
+import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { showDiagrams } from "./diagram.js";
 import { prepareFolds, stripFolds, unfoldTo } from "./fold.js";
 // Live updates: on each "change" event from the server, fetch the page again
@@ -55,10 +56,11 @@ const live = (() => {
         const nextCanvas = doc.getElementById("canvas");
         if (!nextCanvas)
             return;
-        // Diagrams already drawn and headings folded, so that the memos with
-        // them compare equal.
+        // Diagrams already drawn, headings folded and code blocks with their
+        // copy buttons, so that the memos with them compare equal.
         showDiagrams(doc);
         prepareFolds(doc);
+        prepareCopyButtons(doc);
         const focusID = document.activeElement?.id;
         copyAttributes(canvas, nextCanvas);
         for (const card of canvas.querySelectorAll("[data-memo]")) {
@@ -141,6 +143,7 @@ const live = (() => {
 })();
 showDiagrams(document);
 prepareFolds(document);
+prepareCopyButtons(document);
 // Forms with data-confirm ask before they are submitted.
 document.addEventListener("submit", (e) => {
     const question = e.target instanceof HTMLElement ? e.target.dataset.confirm : undefined;
@@ -1957,6 +1960,7 @@ document.addEventListener("click", (e) => {
             const content = memo.querySelector("[data-content]").cloneNode(true);
             content.querySelector("[data-asked]")?.remove(); // not part of the content
             stripFolds(content); // all of it, also what is collapsed
+            stripCopyButtons(content);
             doc.append(title, ...content.childNodes);
             // Full URLs, which hold wherever the text is pasted.
             for (const a of doc.querySelectorAll("a[href]"))
