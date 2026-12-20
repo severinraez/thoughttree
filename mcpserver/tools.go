@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/severinraez/thoughttree/app"
@@ -193,6 +194,7 @@ type spawnInput struct {
 	MemoID       string   `json:"memo_id,omitempty" jsonschema:"the memo the task concerns, if any"`
 	FromHandover string   `json:"from_handover,omitempty" jsonschema:"ID of a handover memo to branch off from: the subagent shares it with the agents working with it, gets a State section in it, and starts with it"`
 	AgentMemos   []string `json:"agent_memos,omitempty" jsonschema:"IDs of further agent memos it should work with, such as another agent's notes"`
+	Runner       string   `json:"runner,omitempty" jsonschema:"the runner it runs on, which it keeps; see Runners in your prompt"`
 }
 
 type spawnOutput struct {
@@ -218,6 +220,8 @@ type agentInfo struct {
 	MemoID  string `json:"memo_id,omitempty"`
 	Context int    `json:"context" jsonschema:"context size in tokens after its last turn"`
 	Error   string `json:"error,omitempty"`
+	Runner  string `json:"runner,omitempty" jsonschema:"the runner it runs on; missing if only host is configured"`
+	Waiting bool   `json:"waiting,omitempty" jsonschema:"it is running but waits for its runner to start"`
 }
 
 type listAgentsOutput struct {
@@ -514,25 +518,6 @@ func addControlTools(s *mcp.Server, a *app.App) {
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name: "spawn_agent",
-		Description: "Delegate a piece of work to a new subagent. This is the only way to get research or other work done. " +
-			"The subagent runs in its own session; it sees only its prompt and can read the idea with get_idea, get_memo, search_memos and get_image, and add images of its own to memos with add_image. " +
-			"Its prompt is the user's inputs you name in inputs, verbatim, followed by your note. Give at least one of the two. " +
-			"It writes its result into memos itself, with create_memo, edit_memo and update_memo; pass memo_id so that it knows which memo the task concerns. " +
-			"If the task is about an image that is not in one of the inputs, put its Markdown reference into the note. " +
-			"Give it the built-in tools it needs (for research usually WebSearch and WebFetch). " +
-			"To have it continue or build on another agent's work, pass from_handover (it then shares that agent's handover memo) and agent_memos. " +
-			"Returns the agent ID at once; the subagent's result arrives later as a separate message, with the memos it changed, so end your turn instead of waiting. " +
-			"Refused when too many subagents are running: then wait for results or reuse an agent with send_to_agent.",
-	}, tool(func(c app.Caller, in spawnInput) (spawnOutput, error) {
-		id, err := a.SpawnAgent(c, app.Spawn{Task: in.Task, Inputs: in.Inputs, Note: in.Note, Tools: in.Tools, MemoID: in.MemoID, FromHandover: in.FromHandover, AgentMemos: in.AgentMemos})
-		if err != nil {
-			return spawnOutput{}, err
-		}
-		return spawnOutput{AgentID: id}, nil
-	}))
-
-	mcp.AddTool(s, &mcp.Tool{
 		Name: "send_to_agent",
 		Description: "Continue an existing subagent's session with a new message, for a follow-up that needs the context it already has. " +
 			"The message is the user's inputs you name in inputs, verbatim, followed by your note. Give at least one of the two. " +
@@ -556,7 +541,11 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		}
 		out := listAgentsOutput{Agents: make([]agentInfo, 0, len(recs))}
 		for _, r := range recs {
-			out.Agents = append(out.Agents, agentInfo{ID: r.ID, Role: r.Role, Task: r.Task, Status: r.Status, MemoID: r.MemoID, Context: r.Context, Error: r.Error})
+			info := agentInfo{ID: r.ID, Role: r.Role, Task: r.Task, Status: r.Status, MemoID: r.MemoID, Context: r.Context, Error: r.Error, Waiting: r.Waiting}
+			if a.MultiRunner() {
+				info.Runner = store.RunnerOrHost(r.Runner)
+			}
+			out.Agents = append(out.Agents, info)
 		}
 		return out, nil
 	}))
@@ -584,4 +573,56 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		}
 		return "ok; a new control agent takes over with your summary", nil
 	}))
+}
+
+// spawnSchema is spawn_agent's input schema, inferred from spawnInput.
+var spawnSchema = func() *jsonschema.Schema {
+	s, err := jsonschema.For[spawnInput](nil)
+	if err != nil {
+		panic(err)
+	}
+	return s
+}()
+
+// addSpawnTool adds spawn_agent to a control agent's server, or replaces it.
+// Its runner parameter is an enum of the allowed runners, with the default;
+// without allowed runners (only host configured), it has none.
+func addSpawnTool(s *mcp.Server, a *app.App, allowed []string, def string) {
+	schema := spawnSchema.CloneSchemas()
+	runnerDoc := ""
+	if len(allowed) == 0 {
+		delete(schema.Properties, "runner")
+	} else {
+		r := schema.Properties["runner"]
+		r.Enum = nil
+		for _, n := range allowed {
+			r.Enum = append(r.Enum, n)
+		}
+		runnerDoc = " Pass runner to choose where it runs, among the runners this idea allows"
+		if def != "" {
+			r.Description += "; default " + def
+			runnerDoc += "; without it, it runs on " + def
+		}
+		runnerDoc += ". An agent keeps its runner."
+	}
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "spawn_agent",
+		InputSchema: schema,
+		Description: "Delegate a piece of work to a new subagent. This is the only way to get research or other work done. " +
+			"The subagent runs in its own session; it sees only its prompt and can read the idea with get_idea, get_memo, search_memos and get_image, and add images of its own to memos with add_image. " +
+			"Its prompt is the user's inputs you name in inputs, verbatim, followed by your note. Give at least one of the two. " +
+			"It writes its result into memos itself, with create_memo, edit_memo and update_memo; pass memo_id so that it knows which memo the task concerns. " +
+			"If the task is about an image that is not in one of the inputs, put its Markdown reference into the note. " +
+			"Give it the built-in tools it needs (for research usually WebSearch and WebFetch). " +
+			"To have it continue or build on another agent's work, pass from_handover (it then shares that agent's handover memo) and agent_memos. " +
+			"Returns the agent ID at once; the subagent's result arrives later as a separate message, with the memos it changed, so end your turn instead of waiting. " +
+			"Refused when too many subagents are running: then wait for results or reuse an agent with send_to_agent." + runnerDoc,
+	}, tool(func(c app.Caller, in spawnInput) (spawnOutput, error) {
+		id, err := a.SpawnAgent(c, app.Spawn{Task: in.Task, Inputs: in.Inputs, Note: in.Note, Tools: in.Tools, MemoID: in.MemoID, FromHandover: in.FromHandover, AgentMemos: in.AgentMemos, Runner: in.Runner})
+		if err != nil {
+			return spawnOutput{}, err
+		}
+		return spawnOutput{AgentID: id}, nil
+	}))
+
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -164,5 +165,22 @@ func TestRunnerOrHost(t *testing.T) {
 	r.AllowedOrHost()[0] = "x"
 	if r.Allowed[0] != "devvm" {
 		t.Errorf("AllowedOrHost let the caller change the idea's list: %v", r.Allowed)
+	}
+}
+
+func TestSettingChanges(t *testing.T) {
+	s := openTest(t)
+	idea := mustIdea(t, s, "idea")
+	for _, setting := range []string{SettingRunners, SettingInstructions, SettingRunners} {
+		if err := s.NoteSettingChange(idea.ID, setting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.TakeSettingChanges(idea.ID)
+	if err != nil || !slices.Equal(got, []string{SettingRunners, SettingInstructions}) {
+		t.Errorf("TakeSettingChanges = %v, %v", got, err)
+	}
+	if got, err := s.TakeSettingChanges(idea.ID); err != nil || got != nil {
+		t.Errorf("TakeSettingChanges again = %v, %v", got, err)
 	}
 }
