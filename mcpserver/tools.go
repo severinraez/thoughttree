@@ -266,7 +266,7 @@ func addQueryTools(s *mcp.Server, a *app.App) {
 // Descriptions of the memo tools, shared by both roles.
 const (
 	createMemoDoc = "Create a memo in the idea and show it to the user. Content is concise Markdown. " +
-		"Pass link_to to link it to the memos it grew from; the first one is its parent, and the new memo is placed to the right of it. Returns the new memo's ID and version."
+		"Pass link_to to link it to the memos it grew from; the first one is its parent, and the new memo is placed below it. Returns the new memo's ID and version."
 	updateMemoDoc = "Change a memo's title and/or content. The content replaces the old content as a whole, so read the memo first with get_memo when you extend it. " +
 		"Pass the version your change is based on. The update is refused if the memo has changed since, for example because the user wrote to it: " +
 		"then read it again, reconcile your change with what is new, and retry with the new version. Archived memos cannot be changed."

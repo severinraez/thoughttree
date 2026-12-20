@@ -74,7 +74,8 @@ func (a *App) SearchMemos(c Caller, query string, archived bool) ([]store.Memo, 
 }
 
 // CreateMemo creates a memo linked to the memos in linkTo and places it on
-// the canvas: one column right of the first linked memo, or in column 0. A
+// the canvas: below the first linked memo, or at the first free place from
+// the top left without one (see layout.Place). A
 // subagent must give a report, which reaches the control agent when its turn
 // ends; the control agent's report is ignored.
 func (a *App) CreateMemo(c Caller, title, content string, linkTo []string, r MemoReport) (store.Memo, error) {
@@ -126,12 +127,22 @@ func (a *App) CreateMemo(c Caller, title, content string, linkTo []string, r Mem
 	return m, nil
 }
 
-// place puts a memo on the canvas, next to the first of the linked memos
-// that has a position. The caller holds a.layoutMu.
+// place puts a memo on the canvas, below the first of the linked memos that
+// has a position. Archived memos do not take up room. The caller holds
+// a.layoutMu.
 func (a *App) place(ideaID, memoID string, links []string) error {
 	l, err := a.st.Layout(ideaID)
 	if err != nil {
 		return err
+	}
+	memos, err := a.st.Memos(ideaID)
+	if err != nil {
+		return err
+	}
+	for _, m := range memos {
+		if m.Archived() {
+			delete(l, m.ID)
+		}
 	}
 	return a.st.SetPosition(ideaID, memoID, layout.Place(l, links...))
 }

@@ -499,9 +499,17 @@ func TestMemoLayout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := store.Layout{root.ID: {X: 0, Y: 0}, a1.ID: {X: 400, Y: 0}, a2.ID: {X: 400, Y: 480}, b.ID: {X: 800, Y: 0}, other.ID: {X: 0, Y: 480}}
+	want := store.Layout{root.ID: {X: 0, Y: 0}, a1.ID: {X: 0, Y: 480}, a2.ID: {X: 400, Y: 480}, b.ID: {X: 0, Y: 960}, other.ID: {X: 400, Y: 0}}
 	if !maps.Equal(l, want) {
 		t.Errorf("layout = %v; want %v", l, want)
+	}
+	// An archived memo takes up no room.
+	if _, err := a.st.ArchiveMemo(c.IdeaID, other.ID, store.ArchivedByUser); err != nil {
+		t.Fatal(err)
+	}
+	next := create("next")
+	if l, err := a.Layout(c.IdeaID); err != nil || l[next.ID] != (store.Frame{X: 400, Y: 0}) {
+		t.Errorf("after archiving: layout = %v, %v; want %s at 400,0", l, err, next.ID)
 	}
 	if !slices.Contains(a1.LinkIDs(false), root.ID) {
 		t.Errorf("a1 links = %v", a1.Links)
@@ -549,7 +557,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 	if err := a.MoveMemo(idea.ID, ids[0], store.Position{X: 700, Y: 300}); err != nil {
 		t.Fatal(err)
 	}
-	check("move", store.Layout{ids[0]: {X: 700, Y: 300}, ids[1]: {X: 400, Y: 0}})
+	check("move", store.Layout{ids[0]: {X: 700, Y: 300}, ids[1]: {X: 0, Y: 480}})
 	if err := a.MoveMemo(idea.ID, ids[1], store.Position{X: -20, Y: 50}); err != nil {
 		t.Fatal(err)
 	}
@@ -571,7 +579,18 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 	if err := a.ResetLayout(idea.ID); err != nil {
 		t.Fatal(err)
 	}
-	check("reset", store.Layout{ids[0]: {X: 0, Y: 0}, ids[1]: {X: 400, Y: 0}})
+	check("reset", store.Layout{ids[0]: {X: 0, Y: 0}, ids[1]: {X: 0, Y: 480}})
+	archived, err := st.CreateMemo(idea.ID, store.Memo{Title: "archived"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ArchiveMemo(idea.ID, archived.ID, store.ArchivedByUser); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ResetLayout(idea.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("reset leaves out archived memos", store.Layout{ids[0]: {X: 0, Y: 0}, ids[1]: {X: 0, Y: 480}})
 
 	if err := a.MoveMemo(idea.ID, "nope0000", store.Position{}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("move a missing memo: %v", err)
@@ -615,7 +634,7 @@ func TestStartPlacesUnplacedMemos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := store.Layout{ids[0]: {X: 0, Y: 0}, ids[1]: {X: 400, Y: 0}, ids[2]: {X: 7, Y: 900}}
+	want := store.Layout{ids[0]: {X: 0, Y: 0}, ids[1]: {X: 800, Y: 480}, ids[2]: {X: 7, Y: 900}} // child: below root, but "moved" is in the way
 	if !maps.Equal(l, want) {
 		t.Errorf("layout = %v; want %v", l, want)
 	}
