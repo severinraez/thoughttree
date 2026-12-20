@@ -243,7 +243,7 @@ Decisions made for the first version. Where they differ from the sections above,
 - `-addr` (default `localhost:8080`).
 - `-launcher <path>` (default `scripts/nagent`): runs `claude` for subagents inside a nono sandbox scoped to the workdir: `nagent <workdir> <claude args...>`. Empty means plain `claude` (no sandbox). The control agent always runs plain `claude`: it has no built-in tools.
 - `-read-dir <dir>` (repeatable): a directory subagents may read but not write. Passed to them as `--add-dir`, named in their system prompt, and given to the launcher as `NONO_READ_DIRS` (colon-separated). The sandbox enforces read-only.
-- `-max-subagents` (default 4), `-rotate-at` (default 250000).
+- `-max-subagents` (default 10), `-rotate-at` (default 250000).
 - `-warm-handover-after` (default 55m; 0 turns it off), `-warm-handover-min` (default 50000 tokens of context).
 - `-migrate-to N`: migrate the ideas directory to schema version N and exit without starting the app (see Schema migrations). It still takes `-addr` first. `-force` lets a migration down lose data; it is only valid with `-migrate-to`.
 

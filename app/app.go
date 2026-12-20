@@ -22,7 +22,7 @@ import (
 
 // Defaults for Options fields left zero.
 const (
-	DefaultMaxSubagents      = 4
+	DefaultMaxSubagents      = 10
 	DefaultRotateAt          = 250_000
 	DefaultWarmHandoverAfter = 55 * time.Minute
 	DefaultWarmHandoverMin   = 50_000
@@ -78,7 +78,7 @@ type Options struct {
 	ReadDirs []string
 	// MCPURL is the URL of the app's MCP server, given to every agent.
 	MCPURL string
-	// MaxSubagents is how many subagents may run at once (default 4).
+	// MaxSubagents is how many subagents may run at once (default 10).
 	MaxSubagents int
 	// RotateAt is the control agent's context size, in tokens, at which it
 	// is asked to finish work (default 250000).
