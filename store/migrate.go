@@ -28,7 +28,9 @@ type migration struct {
 // migrations are the schema migrations in order: migrations[i] takes the
 // ideas folder from version i to i+1. A new migration is appended; existing
 // ones never change. It is a variable so that tests can swap it.
-var migrations = []migration{}
+var migrations = []migration{
+	linksAsRecords, // 0 -> 1, in migrate_links.go
+}
 
 // latest returns the latest schema version this build knows.
 func latest() int { return len(migrations) }

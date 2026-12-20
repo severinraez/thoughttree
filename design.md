@@ -303,7 +303,7 @@ Archiving a memo raises the versions of its neighbours too, because it marks the
 ### Archived memos
 
 - A memo's `archived_at` is when the user archived it; the field is missing while it is not. Links are records, `{"id": ..., "archived": true}`, stored on both memos as before; archiving a memo marks each of its links on both sides.
-- TODO: describe migration 1 (string links in older memo files become link records) once the migration system is in.
+- Migration 1, "links as records" (`store/migrate_links.go`), brings older folders over: up turns each string in a memo's `links` into `{"id": ...}`. Down turns link records back into ID strings and removes `archived_at` from memos and `archive_told_at` from `idea.json`; if any memo is archived it refuses without `-force`, since the archive would be lost.
 - The store refuses every change to an archived memo with `store.ErrArchived`: `UpdateMemo`, `LinkMemos` (either side), `AddInput`, `SetPosition`, `SetSize`. Reading still returns it; filtering is up to the callers. Its frame stays in `layout.json`, unused.
 - The app refuses `update_memo`, `link_memos`, `create_memo` with an archived memo in `link_to`, `spawn_agent` with an archived `memo_id`, and the user's input on it, with an error that tells the agent the memo is archived. Subagents already working on it go on; their results reach the control agent as usual.
 - `App.ArchiveMemo` is for the user only (there is no tool for it). It clears the memo's unread mark and publishes an event.
