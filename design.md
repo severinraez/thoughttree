@@ -292,6 +292,8 @@ func (s *Store) TakeLinkChanges(ideaID string) ([]LinkChange, error)  // returns
 func (s *Store) ArchiveMemo(ideaID, memoID, by string) (bool, error)  // by: ArchivedByUser or an agent ID; marks the memo and its links on both sides; raises the versions of all memos it writes; idempotent, false if it was archived already
 func (s *Store) UnarchiveMemo(ideaID, memoID string) (bool, error)    // clears ArchivedAt/By, sets UnarchivedAt, unmarks its links to memos that are not archived; raises the versions of all memos it writes; false if it was not archived
 func (s *Store) SetArchiveToldAt(ideaID string, t time.Time) error    // up to which archive time the control agent has been told
+func (s *Store) SetIdeaRunners(ideaID string, r IdeaRunners) (bool, error) // allowed runners and default, stored unchecked; false if unchanged
+func (s *Store) SetIdeaInstructions(ideaID, instructions string) (bool, error) // the user's Markdown for the control agent; false if unchanged
 func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) // memoID "" adds to the idea; sets ID, Time
 func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error)     // case-insensitive substring of title or content
 func (s *Store) AddImage(ideaID string, data []byte) (name string, err error) // ErrImageType or ErrImageSize if refused
@@ -308,6 +310,10 @@ func (s *Store) ArchiveAgents(ideaID string) (dir string, err error) // moves ag
 
 func (m Memo) Archived() bool                  // ArchivedAt is set
 func (m Memo) LinkIDs(archived bool) []string  // IDs of linked memos, archived links only if archived
+
+func RunnerOrHost(name string) string          // "" means HostRunner ("host") on ideas, memos, inputs and agent records
+func (r IdeaRunners) AllowedOrHost() []string  // [host] if none stored
+func (r IdeaRunners) DefaultOrHost() string    // host if none stored
 
 func CheckImage(data []byte) error // whether AddImage would refuse data
 func ImageTypes() []string         // the media types an image may have
