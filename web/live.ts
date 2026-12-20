@@ -1188,7 +1188,9 @@ document.addEventListener("click", async (e) => {
     const toc = memo.querySelector<HTMLElement>("[data-toc]");
     return content && body && toc ? { content, body, toc } : undefined;
   };
-  const headingsOf = (content: Element) => [...content.querySelectorAll<HTMLElement>("h1, h2, h3, h4")];
+  // The headings of the content, not of the questions above it.
+  const headingsOf = (content: Element) =>
+    [...content.querySelectorAll<HTMLElement>("h1, h2, h3, h4")].filter((h) => !h.closest("[data-asked]"));
 
   function layout(memo: HTMLElement): void {
     const p = parts(memo);
@@ -1899,6 +1901,7 @@ document.addEventListener("click", async (e) => {
       const title = document.createElement("h1");
       title.textContent = memo.querySelector("h2")?.textContent ?? "";
       const content = memo.querySelector<HTMLElement>("[data-content]")!.cloneNode(true) as HTMLElement;
+      content.querySelector("[data-asked]")?.remove(); // not part of the content
       doc.append(title, ...content.childNodes);
       // Full URLs, which hold wherever the text is pasted.
       for (const a of doc.querySelectorAll<HTMLAnchorElement>("a[href]")) a.setAttribute("href", a.href);
