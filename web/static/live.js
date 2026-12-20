@@ -968,9 +968,9 @@ document.addEventListener("click", async (e) => {
         alert("The memo could not be archived: the server cannot be reached.");
     }
 });
-// Unarchiving a memo with its link chip on a memo that links to it. The update
-// that follows draws the memo where the server placed it; then the canvas
-// shows it.
+// Unarchiving a memo with its link chip on a memo that links to it, or with
+// its button in the archive sidebar. The update that follows draws the memo
+// where the server placed it; then the canvas shows it (see showMemo).
 document.addEventListener("click", async (e) => {
     const chip = e.target instanceof Element ? e.target.closest("[data-unarchive]") : null;
     if (!chip)
@@ -992,7 +992,7 @@ document.addEventListener("click", async (e) => {
         const memo = document.getElementById(id);
         if (memo?.matches("[data-move]")) {
             document.querySelector("[data-maximised]")?.toggleAttribute("data-maximised", false);
-            memo.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+            showMemo(memo);
             return;
         }
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -1505,21 +1505,16 @@ document.addEventListener("click", async (e) => {
     });
 })();
 // Showing a memo from a link marked data-jump, in the updates sidebar or in an
-// agent's tooltip: the canvas scrolls until the memo is in the middle of the
-// view (its top, if it is higher than the view), brings it to the front and
-// lets it flash. A maximised memo is shrunk first. A click with a modifier key
-// is left to the browser.
-(() => {
+// agent's tooltip, or one just restored from the archive: the canvas scrolls
+// until the memo is in the middle of the view (its top, if it is higher than
+// the view), brings it to the front and lets it flash. A maximised memo is
+// shrunk first. A click with a modifier key is left to the browser.
+const showMemo = (() => {
     const view = document.querySelector("main");
     let flashing;
-    document.addEventListener("click", (e) => {
-        const link = e.target instanceof Element ? e.target.closest("[data-jump]") : null;
-        if (!link || !view || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)
+    function show(memo) {
+        if (!view)
             return;
-        const memo = document.getElementById(link.dataset.jump ?? "");
-        if (!memo?.matches("[data-memo]"))
-            return;
-        e.preventDefault();
         const open = document.querySelector("[data-maximised]");
         if (open && open !== memo)
             open.toggleAttribute("data-maximised", false);
@@ -1536,37 +1531,53 @@ document.addEventListener("click", async (e) => {
         memo.toggleAttribute("data-flash", true);
         clearTimeout(flashing);
         flashing = window.setTimeout(() => memo.removeAttribute("data-flash"), 1600);
+    }
+    document.addEventListener("click", (e) => {
+        const link = e.target instanceof Element ? e.target.closest("[data-jump]") : null;
+        if (!link || !view || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)
+            return;
+        const memo = document.getElementById(link.dataset.jump ?? "");
+        if (!memo?.matches("[data-memo]"))
+            return;
+        e.preventDefault();
+        show(memo);
     });
+    return show;
 })();
-// The updates sidebar, shown or hidden with the Updates button in the header
-// or the button in the sidebar. The choice is kept in the browser, for each
-// idea. The button is replaced when the page updates, so it is marked again
-// then.
+// The sidebars, updates and archive, shown or hidden with their buttons in
+// the header or the × in the sidebar. At most one is open: opening one hides
+// the other. The choice is kept in the browser, for each idea. The buttons may
+// be replaced when the page updates, so they are marked again then.
 (() => {
-    const sidebar = document.getElementById("updates");
-    if (!sidebar)
+    const names = ["updates", "archive"].filter((name) => document.getElementById(name));
+    if (names.length === 0)
         return;
-    const key = `updates:${location.pathname}`;
-    let open = false;
+    const key = `sidebar:${location.pathname}`;
+    const legacy = `updates:${location.pathname}`; // before there was an archive
+    let open = "";
     try {
-        open = localStorage.getItem(key) !== null;
+        open = localStorage.getItem(key) ?? (localStorage.getItem(legacy) !== null ? "updates" : "");
+        localStorage.removeItem(legacy);
     }
     catch {
         // Storage is off.
     }
     function show() {
-        sidebar.hidden = !open;
-        for (const button of document.querySelectorAll("#updates-toggle [data-updates-toggle]")) {
-            button.setAttribute("aria-pressed", String(open));
+        for (const name of names)
+            document.getElementById(name).hidden = name !== open;
+        for (const button of document.querySelectorAll("header [data-sidebar-toggle]")) {
+            button.setAttribute("aria-pressed", String(button.getAttribute("data-sidebar-toggle") === open));
         }
     }
     document.addEventListener("click", (e) => {
-        if (!(e.target instanceof Element && e.target.closest("[data-updates-toggle]")))
+        const button = e.target instanceof Element ? e.target.closest("[data-sidebar-toggle]") : null;
+        if (!button)
             return;
-        open = !open;
+        const name = button.getAttribute("data-sidebar-toggle") ?? "";
+        open = open === name ? "" : name;
         try {
             if (open)
-                localStorage.setItem(key, "");
+                localStorage.setItem(key, open);
             else
                 localStorage.removeItem(key);
         }

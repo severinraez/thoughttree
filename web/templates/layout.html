@@ -16,8 +16,8 @@
 </html>
 {{end}}
 
-{{/* header: the top bar with the ideas and, on an idea's page, the button
-     for the updates sidebar on the right. Data: navData. */}}
+{{/* header: the top bar with the ideas and, on an idea's page, the buttons
+     for the updates and archive sidebars on the right. Data: navData. */}}
 {{define "header"}}
 {{/* With a label (a test instance), the header is amber and shows it. */}}
 {{- with label}}
@@ -42,6 +42,11 @@
       <a href="/ideas/new" class="shrink-0 rounded-md px-3 py-1.5 text-stone-400 hover:text-stone-900">+ New idea</a>
     {{end}}
   </nav>
-  {{with .Updates}}{{template "updates-toggle" .}}{{end}}
+  {{if .Updates}}
+    <div class="ml-auto flex shrink-0 items-center gap-2">
+      {{template "updates-toggle" .Updates}}
+      {{template "archive-toggle"}}
+    </div>
+  {{end}}
 </header>
 {{end}}

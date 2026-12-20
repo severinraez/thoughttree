@@ -3,11 +3,11 @@
      cards around their forms, and takes over the attributes of the canvas. */}}
 {{define "idea"}}{{template "head" .Idea.Title}}
 <div class="flex h-full flex-col" data-events="/ideas/{{.Idea.ID}}/events">
-  {{template "header" (navUpdates .Ideas .Idea.ID .Updates)}}
+  {{template "header" (navIdea .)}}
   {{template "suspended" .Suspended}}
 
-  {{/* The canvas, and the sidebar of updates to its right, or over it in a
-       narrow window. */}}
+  {{/* The canvas, and the sidebar of updates or the archive to its right,
+       or over it in a narrow window. */}}
   <div class="relative flex min-h-0 flex-1">
   {{/* contain-layout: a maximised memo, which is fixed, fills this box. */}}
   <div class="relative min-w-0 flex-1 contain-layout">
@@ -60,6 +60,7 @@
   <div id="minimap" hidden class="group/minimap absolute top-5 right-5 z-20 rounded-md p-1 data-closed:p-0 border border-stone-200 bg-stone-100/90 shadow-sm backdrop-blur-sm data-closed:bg-white"></div>
   </div>
   {{template "updates" .}}
+  {{template "archive" .Archive}}
   </div>
 
   {{template "sessions" .}}

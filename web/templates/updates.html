@@ -1,5 +1,6 @@
 {{/* updates: the sidebar of the latest changes by agents. live.ts shows or
-     hides it (the user's choice, kept in the browser) and handles the rows:
+     hides it (the user's choice, kept in the browser; at most one sidebar is
+     open) and handles the rows:
      data-jump shows the memo on the canvas, data-open-session the agent's
      transcript. Only the list is live, so that the sidebar stays open or
      closed across updates. Data: ideaPage. */}}
@@ -8,7 +9,7 @@
        class="absolute inset-y-0 right-0 z-30 flex w-80 max-w-[85vw] flex-col border-l border-stone-200 bg-white shadow-xl lg:static lg:shadow-none [&[hidden]]:hidden">
   <div class="flex h-10 shrink-0 items-center justify-between border-b border-stone-200 pr-2 pl-4">
     <h2 class="text-sm font-medium">Latest updates</h2>
-    <button type="button" data-updates-toggle aria-label="Hide the updates" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
+    <button type="button" data-sidebar-toggle="updates" aria-label="Hide the updates" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
   </div>
   <ol id="updates-list" data-live class="min-h-0 flex-1 divide-y divide-stone-100 overflow-y-auto overscroll-contain">
     {{range .Updates.Rows}}<li>{{template "update-row" .}}</li>{{end}}
@@ -21,8 +22,8 @@
      sidebar; live.ts marks it pressed while the sidebar is open. Data:
      updatesView. */}}
 {{define "updates-toggle"}}
-<div id="updates-toggle" class="ml-auto shrink-0">
-  <button type="button" data-updates-toggle aria-controls="updates" title="Latest updates by the agents"
+<div id="updates-toggle" class="shrink-0">
+  <button type="button" data-sidebar-toggle="updates" aria-controls="updates" title="Latest updates by the agents"
           class="cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
     Updates
   </button>
