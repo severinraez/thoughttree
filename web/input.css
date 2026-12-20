@@ -412,6 +412,61 @@
   }
 }
 
+/* Copy buttons of code blocks (copy.ts): in the top right corner of the
+   block, shown while it is hovered or the button focused, and always where
+   there is no hover. A check shows for a moment once the code is copied.
+   A block may be wider than the text and scroll sideways with it, so the
+   button floats right and sticks to the right edge of what is in view. Its
+   negative margins take it out of the flow: the lines don't make room for
+   it, and it is laid over the end of the first one. */
+[data-copy-code] {
+  position: sticky;
+  right: 0.25rem;
+  float: right;
+  margin: -0.5rem -0.5rem -1.5rem -1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, var(--color-stone-800) 85%, transparent);
+  color: var(--color-stone-300);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 150ms;
+  user-select: none;
+  svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+  &:hover {
+    background: var(--color-stone-700);
+    color: white;
+  }
+  &:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--color-emerald-500);
+  }
+  &[data-copied] {
+    opacity: 1;
+  }
+  &[data-copied="ok"] {
+    color: var(--color-emerald-400);
+  }
+  &[data-copied="failed"] {
+    color: var(--color-red-400);
+  }
+}
+pre:hover > [data-copy-code] {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  [data-copy-code] {
+    opacity: 1; /* there is no hover */
+  }
+}
+
 /* The contents (data-toc), which live.ts fills. */
 [data-toc-list] button {
   display: block;
