@@ -608,9 +608,33 @@ form[data-paused] .composer [data-pick] {
   text-decoration: none;
   white-space: nowrap;
 }
-a.memo-ref:hover {
+a.memo-ref:hover,
+button.memo-ref:hover,
+.memo-link:hover,
+.memo-link:focus-within {
   background: var(--color-stone-200);
   color: var(--color-stone-800);
+}
+/* A link chip at the bottom of a memo (memo.html) looks the same, with an ×
+   to unlink at its end that shows while it is hovered. */
+.memo-link {
+  display: inline-flex;
+  align-items: center;
+}
+.memo-link > a {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 9999px;
+}
+.memo-link:hover,
+.memo-link:focus-within {
+  padding-right: 0.125rem;
+}
+@media (pointer: coarse) {
+  .memo-link {
+    padding-right: 0.125rem;
+  }
 }
 .memo-ref code {
   margin-right: 0.25rem;

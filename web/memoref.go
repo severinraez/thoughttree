@@ -11,6 +11,8 @@ import (
 	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
+
+	"github.com/severinraez/thoughttree/store"
 )
 
 // Memo references: where a memo of the idea is named by its ID in Markdown,
@@ -24,6 +26,15 @@ const refTitleLen = 30
 
 // memoRefs are the memos that a text may refer to, by ID.
 type memoRefs map[string]memoRef
+
+// refsOf returns the memos as memoRefs, archived ones included.
+func refsOf(memos []store.Memo) memoRefs {
+	refs := make(memoRefs, len(memos))
+	for _, m := range memos {
+		refs[m.ID] = memoRef{ID: m.ID, Title: m.DisplayTitle(), Archived: m.Archived()}
+	}
+	return refs
+}
 
 var (
 	refsKey = parser.NewContextKey()

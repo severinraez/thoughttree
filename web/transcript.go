@@ -71,6 +71,20 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 	}
 	first, lastPartial := true, ""
 	inputs := &inputIndex{b: s.b, ideaID: ideaID}
+	// The idea's memos, for the chips of memo IDs in text (memoref.go). They
+	// are read again after the idea changes. Entries already sent keep the
+	// titles they were rendered with.
+	var refs memoRefs
+	memoRefsNow := func() memoRefs {
+		if refs == nil {
+			memos, err := s.b.Memos(ideaID)
+			if err != nil {
+				return nil
+			}
+			refs = refsOf(memos)
+		}
+		return refs
+	}
 	// update sends what is new in the transcript, and the head first if the
 	// agent read more memos.
 	update := func() bool {
@@ -84,7 +98,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		if len(entries) > 0 {
-			html, err := s.execute("entries", entryViews(entries, s.now(), inputs.find))
+			html, err := s.execute("entries", entryViews(entries, s.now(), inputs.find, memoRefsNow()))
 			if err != nil || !es.send("entries", strconv.FormatInt(next, 10), html) {
 				return false
 			}
@@ -92,7 +106,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		offset = next
 		html := ""
 		if partial != nil {
-			v := entryViewOf(*partial, s.now(), inputs.find)
+			v := entryViewOf(*partial, s.now(), inputs.find, memoRefsNow())
 			v.Partial = true
 			if html, err = s.execute("entries", []entryView{v}); err != nil {
 				return false
@@ -126,6 +140,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 			case <-time.After(streamPause):
 			}
 		case <-ideaEvents:
+			refs = nil
 			if !sendHead() {
 				return
 			}
@@ -242,19 +257,21 @@ func newEntryTime(t, now time.Time) *entryTime {
 	return w
 }
 
-func entryViews(entries []store.TranscriptEntry, now time.Time, find findInput) []entryView {
+// entryViews renders transcript entries. Memo IDs in text and thinking
+// become chips if they are IDs of memos in refs.
+func entryViews(entries []store.TranscriptEntry, now time.Time, find findInput, refs memoRefs) []entryView {
 	vs := make([]entryView, len(entries))
 	for i, e := range entries {
-		vs[i] = entryViewOf(e, now, find)
+		vs[i] = entryViewOf(e, now, find, refs)
 	}
 	return vs
 }
 
-func entryViewOf(e store.TranscriptEntry, now time.Time, find findInput) entryView {
+func entryViewOf(e store.TranscriptEntry, now time.Time, find findInput, refs memoRefs) entryView {
 	v := entryView{Kind: e.Kind, ToolID: e.ToolID, IsError: e.IsError, When: newEntryTime(e.Time, now)}
 	switch e.Kind {
 	case store.EntryText, store.EntryThinking:
-		v.HTML = renderMarkdown(e.Text)
+		v.HTML = renderMarkdownRefs(e.Text, refs)
 	case store.EntryToolUse:
 		v.Tool = strings.TrimPrefix(e.Tool, "mcp__thoughttree__")
 		v.Arg = toolArg(e.Input)
