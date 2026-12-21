@@ -1242,6 +1242,10 @@ document.addEventListener("click", async (e) => {
     columns(memo, p.content, p.body);
     if (changed) fill(memo, p.content, p.toc);
     place(memo, p.content, p.body, p.toc);
+    showMore(memo);
+    // The height of the columns, and so their number, also changes without a
+    // new layout, for example when the composer grows.
+    contents.observe(p.content);
   }
 
   function columns(memo: HTMLElement, content: HTMLElement, body: HTMLElement): void {
@@ -1341,6 +1345,54 @@ document.addEventListener("click", async (e) => {
     return Math.max(0, Math.min(end, by > 0 ? Math.round(x / by) * by : x));
   }
 
+  // showMore shows a triangle (data-cols-more) beside the first and last column
+  // in view if there are more columns in that direction. It stands halfway up
+  // the columns, in the gap to the next one, and moves with the text when that
+  // is scrolled up to see the inputs below it.
+  function showMore(memo: HTMLElement): void {
+    const p = parts(memo);
+    if (!p) return;
+    const { content, body } = p;
+    const style = getComputedStyle(content);
+    const gap = (Number.parseFloat(style.columnGap) || 0) / 2; // up to the rule between columns
+    const first = content.offsetLeft + Number.parseFloat(style.paddingLeft);
+    const last = content.offsetLeft + content.offsetWidth - Number.parseFloat(style.paddingRight);
+    const middle = content.clientHeight / 2 - body.scrollTop;
+    const end = content.scrollWidth - content.clientWidth;
+    for (const arrow of memo.querySelectorAll<HTMLElement>("[data-cols-more]")) {
+      const left = arrow.dataset.colsMore === "left";
+      const more = left ? content.scrollLeft > 1 : content.scrollLeft < end - 1;
+      arrow.hidden = !flowing(memo) || !more || middle < 24; // half its height
+      if (arrow.hidden) continue;
+      arrow.style.top = `${body.offsetTop + middle}px`;
+      arrow.style.left = `${left ? first - gap : last}px`;
+      arrow.style.width = `${gap}px`;
+    }
+  }
+  const contents = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      const memo = target.closest<HTMLElement>("[data-memo]");
+      if (memo) showMore(memo);
+    }
+  });
+  // Scroll events do not bubble. Both the text and the body around it scroll.
+  document.addEventListener(
+    "scroll",
+    (e) => {
+      const memo = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-memo]") : null;
+      if (memo && flowing(memo)) showMore(memo);
+    },
+    { capture: true, passive: true },
+  );
+
+  // more scrolls by as many columns as are in view.
+  function more(memo: HTMLElement, arrow: HTMLElement): void {
+    const content = parts(memo)?.content;
+    if (!content) return;
+    const by = step(content) * (Number(memo.dataset.cols) || 1) * (arrow.dataset.colsMore === "left" ? -1 : 1);
+    content.scrollTo({ left: edge(content, content.scrollLeft + by), behavior: "smooth" });
+  }
+
   // go scrolls to the heading: down to it, or in flowing columns across to
   // its column.
   function go(memo: HTMLElement, heading: HTMLElement, content: HTMLElement, body: HTMLElement): void {
@@ -1383,7 +1435,10 @@ document.addEventListener("click", async (e) => {
     if (!(e.target instanceof Element)) return;
     const memo = e.target.closest<HTMLElement>("[data-memo]");
     if (!memo) return;
-    if (e.target.closest("[data-columns-toggle]")) {
+    const arrow = e.target.closest<HTMLElement>("[data-cols-more]");
+    if (arrow) {
+      more(memo, arrow);
+    } else if (e.target.closest("[data-columns-toggle]")) {
       columnsOff.set(memo, !columnsOff.get(memo));
       layout(memo);
     } else if (e.target.closest("[data-toc-toggle]")) {
@@ -1407,7 +1462,7 @@ document.addEventListener("click", async (e) => {
   });
 
   // Flowing columns are scrolled sideways with the scrollbar under them (the
-  // wheel keeps scrolling down), a touchpad or the contents. However they are
+  // wheel keeps scrolling down), the triangles, a touchpad or the contents. However they are
   // scrolled, they come to rest at the edge of a column.
   // Scroll events do not bubble.
   document.addEventListener(
