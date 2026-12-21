@@ -150,29 +150,35 @@ func wordByte(source []byte, i int) bool {
 	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= utf8.RuneSelf
 }
 
-// refRenderer renders refNodes as chips. A chip of an archived memo, which
-// isn't on the canvas, shows it in the archive sidebar (live.ts).
+// refRenderer renders refNodes as chips (memoChip).
 type refRenderer struct{}
 
 func (refRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(kindMemoRef, func(w util.BufWriter, _ []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
-		if !entering {
-			return ast.WalkContinue, nil
+		if entering {
+			_, _ = w.WriteString(string(memoChip(n.(*refNode).Ref)))
 		}
-		ref := n.(*refNode).Ref
-		id, title := template.HTMLEscapeString(ref.ID), template.HTMLEscapeString(ref.Title)
-		if ref.Archived {
-			_, _ = w.WriteString(`<a href="#archive" data-archived-ref="` + id + `" class="memo-ref memo-ref-archived" title="` + title + ` (archived)">`)
-		} else {
-			_, _ = w.WriteString(`<a href="#` + id + `" data-jump="` + id + `" class="memo-ref" title="` + title + `">`)
-		}
-		_, _ = w.WriteString(`<code>` + id + `</code>`)
-		if short := shortTitle(ref.Title); short != "" {
-			_, _ = w.WriteString(template.HTMLEscapeString(short))
-		}
-		_, _ = w.WriteString(`</a>`)
 		return ast.WalkSkipChildren, nil
 	})
+}
+
+// memoChip returns the chip that links to a memo. It is the only one: texts
+// have it for memo IDs, and the templates wherever they link to a memo. A
+// click shows the memo on the canvas, or if it is archived, in the archive
+// sidebar (live.ts).
+func memoChip(ref memoRef) template.HTML {
+	id, title := template.HTMLEscapeString(ref.ID), template.HTMLEscapeString(ref.Title)
+	open := `<a href="#` + id + `" data-jump="` + id + `" class="memo-ref" title="` + title + `">`
+	if ref.Archived {
+		open = `<a href="#archive" data-archived-ref="` + id + `" class="memo-ref memo-ref-archived" title="` + title + ` (archived)">`
+	}
+	return template.HTML(open) + memoChipLabel(ref) + `</a>`
+}
+
+// memoChipLabel returns what a chip shows: the memo's ID and the start of its
+// title.
+func memoChipLabel(ref memoRef) template.HTML {
+	return template.HTML(`<code>` + template.HTMLEscapeString(ref.ID) + `</code>` + template.HTMLEscapeString(shortTitle(ref.Title)))
 }
 
 // shortTitle returns title cut to refTitleLen characters.
