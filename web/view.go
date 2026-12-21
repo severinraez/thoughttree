@@ -171,6 +171,7 @@ type agentView struct {
 	// once the bar is colour-coded by runner (byRunner, see setLegend).
 	Runner      string
 	Waiting     bool
+	Blocked     []store.BlockedAction // in its last turn
 	RunnerColor runners.Color
 	byRunner    bool
 }
@@ -207,6 +208,7 @@ func newAgentView(a store.AgentRecord, memo *memoRef, budget int) agentView {
 		HandOver:    canHandOver(a),
 		Runner:      store.RunnerOrHost(a.Runner),
 		Waiting:     a.Waiting,
+		Blocked:     a.Blocked,
 	}
 	if v.Control {
 		v.Runner = store.HostRunner // control agents always run on host

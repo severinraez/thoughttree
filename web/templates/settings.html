@@ -87,6 +87,8 @@
 {{define "runner-state"}}
 {{- if not .Configured}}
   <span class="rounded-full bg-stone-100 px-1.5 py-px text-[11px] text-stone-500" title="No longer in runners.json: untick it, or add it to runners.json again">not configured</span>
+{{- else if and .Host (ne .Name "host")}}
+  <span class="rounded-full bg-stone-100 px-1.5 py-px text-[11px] text-stone-500" title="Runs on this machine, with a claude command of its own from runners.json">this machine</span>
 {{- else if .Host}}
   <span class="rounded-full bg-stone-100 px-1.5 py-px text-[11px] text-stone-500" title="This machine; the control agent always runs here">built in</span>
 {{- else if eq .State "connected"}}

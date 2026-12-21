@@ -40,6 +40,12 @@ func TestDocsConfig(t *testing.T) {
 	if w := c.Warnings(MeltShares, home); len(w) != 0 {
 		t.Errorf("warnings: %v", w)
 	}
+	if h, _ := c.Get("host"); !h.ApproveTools || !slices.Equal(h.HostCommand("/work"), []string{home + "/dev/thoughttree/scripts/nagent", "/work"}) {
+		t.Errorf("host = %+v", h)
+	}
+	if a, ok := c.Get("host-no-sandbox-auto"); !ok || a.ApproveTools || !slices.Equal(a.Claude, []string{"claude", "--permission-mode", "auto"}) {
+		t.Errorf("host-no-sandbox-auto = %+v", a)
+	}
 	r, ok := c.Get("devvm")
 	if !ok {
 		t.Fatal("no devvm")

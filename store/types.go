@@ -327,6 +327,14 @@ type MemoChange struct {
 	QuestionsForUser bool     `json:"questions_for_user,omitempty"`
 }
 
+// BlockedAction is a tool call that claude's permission check refused, for
+// example in auto mode. It did not run.
+type BlockedAction struct {
+	Tool   string `json:"tool"`
+	Action string `json:"action"`           // the command, the file or the like, in one line
+	Reason string `json:"reason,omitempty"` // what the check said, in one line
+}
+
 // AgentRecord is the app's entry for an agent. Current, Queue and Note hold
 // what the agent still has to do, so that it outlives the app. Tools are the built-in tools a
 // subagent was given when it was spawned: empty if it got none, nil if they
@@ -352,6 +360,8 @@ type AgentRecord struct {
 	Queue     []Message    `json:"queue,omitempty"`   // the messages waiting for it, the next one first
 	Note      string       `json:"note,omitempty"`    // put before its next message
 	Changes   []MemoChange `json:"changes,omitempty"` // subagent: memos it changed and the control agent has not been told of
+	// Blocked are the actions that were blocked in its last turn.
+	Blocked []BlockedAction `json:"blocked,omitempty"`
 	// AgentMemos are the IDs of the agent memos it works with, its handover
 	// memo first if it has one. Several records may list the same memo.
 	AgentMemos []string `json:"agent_memos,omitempty"`

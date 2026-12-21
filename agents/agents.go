@@ -71,7 +71,8 @@ type Config struct {
 	Dir string
 
 	// OnEvent is called for what happens in the session while a call runs:
-	// text, thinking, tool calls and their results, the size of the context,
+	// text, thinking, tool calls and their results, calls that claude's
+	// permission check refused, the size of the context,
 	// the finished API calls and the session's ID. Calls come one at a time,
 	// in order, and the last one returns before New, Send or Fork does. claude waits while OnEvent runs, so it should be quick. Nil
 	// means nobody is told.
@@ -220,7 +221,14 @@ type result struct {
 	StructuredOutput json.RawMessage `json:"structured_output"`
 	Errors           []string        `json:"errors"`
 	TotalCostUSD     float64         `json:"total_cost_usd"`
-	Usage            struct {
+	// PermissionDenials are the tool calls of this exchange that claude's
+	// permission check refused, for example in auto mode. They did not run.
+	PermissionDenials []struct {
+		ToolName  string          `json:"tool_name"`
+		ToolUseID string          `json:"tool_use_id"`
+		ToolInput json.RawMessage `json:"tool_input"`
+	} `json:"permission_denials"`
+	Usage struct {
 		rawUsage
 		// Iterations holds the exchange's last API call.
 		Iterations []rawUsage `json:"iterations"`

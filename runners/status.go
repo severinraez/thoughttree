@@ -4,8 +4,8 @@ package runners
 type State string
 
 const (
-	// StateNone is a runner without a lifecycle: host, which is always
-	// there, or a runner the app has no executor for.
+	// StateNone is a runner without a lifecycle: one on this machine,
+	// which is always there, or a runner the app has no executor for.
 	StateNone State = ""
 	// StateStopped: not connected. The next spawn starts it.
 	StateStopped State = "stopped"

@@ -47,6 +47,30 @@ func TestEvents(t *testing.T) {
 	}
 }
 
+// blockedLines is what claude printed (2.1.353) for a call that auto mode
+// refused, shortened.
+const blockedLines = `{"type":"system","subtype":"permission_denied","tool_name":"Bash","tool_use_id":"t1","decision_reason_type":"classifier","decision_reason":"[Destructive or Unwanted Actions]","message":"Permission for this action was denied"}
+{"type":"user","message":{"content":[{"type":"tool_result","content":"Permission for this action was denied","is_error":true,"tool_use_id":"t1"}]}}
+{"type":"result","subtype":"success","session_id":"s","permission_denials":[{"tool_name":"Bash","tool_use_id":"t1","tool_input":{"command":"./x"}},{"tool_name":"Write","tool_use_id":"t2","tool_input":{}}]}`
+
+func TestBlockedEvents(t *testing.T) {
+	var got []Event
+	p := &streamParser{onEvent: func(e Event) {
+		if e.Kind == EventBlocked {
+			got = append(got, e)
+		}
+	}}
+	p.Write([]byte(blockedLines))
+	p.flush()
+	want := []Event{
+		{Kind: EventBlocked, Tool: "Bash", ToolID: "t1", Input: json.RawMessage(`{"command":"./x"}`), Text: "[Destructive or Unwanted Actions]"},
+		{Kind: EventBlocked, Tool: "Write", ToolID: "t2", Input: json.RawMessage(`{}`)},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("events:\n%+v\nwant:\n%+v", got, want)
+	}
+}
+
 // Lines can arrive in any pieces.
 func TestStreamParserSplitWrites(t *testing.T) {
 	count := func(size int) int {

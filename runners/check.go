@@ -24,10 +24,11 @@ var MeltShares = ShareCheck{
 	Allow:  []string{"~/dev/melt/dev-vm/bin/sandbox"},
 }
 
-// Warnings lists every argument of a runner's start, stop or connect command
-// that is a path inside one of the shares and not on the allow list, as
-// messages for the log. The claude command runs on the runner, not on the
-// host, so it isn't checked. home is what ~ stands for in sc.
+// Warnings lists every argument of a runner's start, stop or connect command,
+// and of a host runner's claude command, that is a path inside one of the
+// shares and not on the allow list, as messages for the log. An ssh runner's
+// claude command runs there, not on the host, so it isn't checked. home is
+// what ~ stands for in sc.
 func (c *Config) Warnings(sc ShareCheck, home string) []string {
 	shares := make([]string, len(sc.Shares))
 	for i, s := range sc.Shares {
@@ -39,10 +40,14 @@ func (c *Config) Warnings(sc ShareCheck, home string) []string {
 	}
 	var out []string
 	for _, r := range c.runners {
+		var claude []string
+		if r.Type == TypeHost {
+			claude = r.Claude
+		}
 		for _, cmd := range []struct {
 			name string
 			args []string
-		}{{"start", r.Start}, {"stop", r.Stop}, {"connect", r.Connect}} {
+		}{{"start", r.Start}, {"stop", r.Stop}, {"connect", r.Connect}, {"claude", claude}} {
 			for _, a := range cmd.args {
 				p := pathOf(a)
 				if p == "" || allow[p] {

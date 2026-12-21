@@ -1,20 +1,35 @@
 # Runners
 
-A runner is a place where subagents run. `host` is built in: claude runs on
-this machine, as it always has. A runner of type `ssh` runs claude
-elsewhere, for example in a VM: the app copies its own binary there and
-starts it as `thoughttree runner`, over one connection that it keeps open.
+A runner is a place where subagents run, and a way to start claude there.
+Runners of type `host` run it on this machine; there can be several, for
+example one in a sandbox and one in claude's auto mode. The one called `host`
+always exists. A runner of type `ssh` runs claude elsewhere, for example in a
+VM: the app copies its own binary there and starts it as `thoughttree
+runner`, over one connection that it keeps open.
 
 Runners are configured in `~/.config/thoughttree/runners.json`. It must lie
 outside every repository, share and ideas directory, because the app runs
 the commands it names on the host. The same goes for the `start` script.
 
-## The devvm runner
+## Example
 
 ```json
 {
   "runners": {
-    "host": { "type": "host", "description": "the user's machine, in its sandbox", "use_for": "web research, reading docs and code" },
+    "host": {
+      "type": "host",
+      "description": "the user's machine, in a sandbox",
+      "use_for": "web research, reading docs and code",
+      "claude": ["~/dev/thoughttree/scripts/nagent", "{workdir}"],
+      "approve_tools": true
+    },
+    "host-no-sandbox-auto": {
+      "type": "host",
+      "description": "the user's machine without a sandbox; claude's auto mode checks risky actions",
+      "use_for": "only tasks that need the user's own logins or tools, such as git push, gh or ssh",
+      "claude": ["claude", "--permission-mode", "auto"],
+      "approve_tools": false
+    },
     "devvm": {
       "type": "ssh",
       "description": "Ubuntu VM with the code under /home/srz/dev/melt, devcontainers, full network",
@@ -32,6 +47,53 @@ the commands it names on the host. The same goes for the `start` script.
   "new_idea": { "allowed": ["host"], "default": "host" }
 }
 ```
+
+## Runners on this machine (type `host`)
+
+- `claude` is the command that starts claude, before the app's own arguments.
+  A leading `~/` is expanded, and `{workdir}` stands for the app's `-workdir`.
+  The program must be an absolute path or a name on the PATH; the app doesn't
+  start if it is missing.
+- **Whether there is a sandbox is up to this command.** The app logs at start
+  how each of these runners starts claude.
+- `approve_tools` says whether the built-in tools an agent is given run
+  without a permission check:
+  - `true` for a sandbox without auto mode. Nobody can answer claude's
+    questions, so tools that aren't approved are refused.
+  - `false`, the default, for auto mode. Otherwise Write and Edit outside the
+    working directory skip its check, even for `autoMode.hard_deny`.
+- With `false`, the read-only directories (`-read-dir`) are only named in the
+  agent's prompt, not passed as `--add-dir`: auto mode doesn't check Write and
+  Edit in such directories.
+- **`host` without `claude`** is started with the app's `-launcher` (by default
+  `scripts/nagent`), with the tools approved. With `claude`, `-launcher` is not
+  used. Other runners of this type need `claude`.
+- Auto mode inside the sandbox: `"claude": ["~/dev/thoughttree/scripts/nagent",
+  "{workdir}", "--permission-mode", "auto"]` with `"approve_tools": false`.
+- The control agent always runs plain claude, whatever `host` says.
+- Under `./nthoughttree` the app can't read `runners.json`, so there is only
+  `host`, in the sandbox around the app.
+
+**An agent on `host-no-sandbox-auto` has your full rights,** limited only by a
+model's judgement. Allow it only in ideas that need it, leave it out of
+`new_idea`, and don't use it for web research. Put what must never happen into
+`autoMode.hard_deny` or `permissions.deny` in your claude settings, for
+example touching `~/.config/thoughttree` and `~/ideas`. Keep `"$defaults"` in
+the `hard_deny` list, or claude's built-in rules in it are lost. `autoMode`
+rules must be in `~/.claude/settings.json`: claude ignores them in a project's
+settings, and a `--settings` in the runner's `claude` command is replaced by
+the app's own.
+
+### Blocked actions
+
+When claude's permission check refuses an action, the action doesn't run and
+nobody is asked. The agent then has a `!` in the agent bar, and its tooltip
+lists the actions that were blocked in its last turn, with the reason. The
+control agent is told too, and that the decision is yours. To allow an action,
+write an input that names it exactly; `hard_deny` rules can't be lifted that
+way. This works on every runner.
+
+## The devvm runner
 
 - `claude` is an **absolute path**: the remote command runs in a non-login
   shell, and in dev-vm `~/.local/bin` is on the PATH only through

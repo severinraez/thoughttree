@@ -9,7 +9,7 @@ type IdeaRunner struct {
 	Description string
 	// Color is the runner's colour; the zero Color if it is not configured.
 	Color Color
-	// Host is the built-in runner on this machine, which is always up.
+	// Host is set for runners on this machine, which are always up.
 	Host bool
 	// Configured is false for a runner that runners.json no longer lists,
 	// which the idea still allows or one of its agents still runs on.
@@ -17,7 +17,8 @@ type IdeaRunner struct {
 	// Allowed and Default say whether the idea allows the runner, and
 	// whether it is its default.
 	Allowed, Default bool
-	// Status is the state of the runner's connection; StateNone for host.
+	// Status is the state of the runner's connection; StateNone for
+	// runners on this machine.
 	Status Status
 	// Stopping is set while the user's Stop runner runs its stop command.
 	Stopping bool
@@ -30,5 +31,5 @@ type IdeaRunner struct {
 }
 
 // ErrNoSuchRunner is returned when asked to stop a runner that cannot be
-// stopped: host, or one that is not configured or has no executor.
+// stopped: one on this machine, or one that is not configured or has no executor.
 var ErrNoSuchRunner = errors.New("no such runner")

@@ -14,7 +14,7 @@ import (
 	"github.com/severinraez/thoughttree/store"
 )
 
-// RunnerExecutor runs agents on a runner other than host: it starts claude
+// RunnerExecutor runs agents on an ssh runner: it starts claude
 // there and reads its transcripts there (agents.Executor), and it brings the
 // runner up. One serves every agent on the runner.
 type RunnerExecutor interface {
@@ -141,11 +141,21 @@ func (a *App) runnerOf(rec store.AgentRecord) (*runners.Runner, bool) {
 	return a.runnersCfg().Get(store.RunnerOrHost(rec.Runner))
 }
 
+// onHost reports whether an agent runs on this machine: a control agent, or
+// one on the runner host or another runner of type host.
+func (a *App) onHost(rec store.AgentRecord) bool {
+	if rec.Role == store.RoleControl {
+		return true
+	}
+	r, ok := a.runnerOf(rec)
+	return ok && r.Type == runners.TypeHost
+}
+
 // executorOf returns the executor of an agent's runner, or nil if it runs on
-// host. Control agents always run on host.
+// this machine.
 func (a *App) executorOf(rec store.AgentRecord) (RunnerExecutor, error) {
 	name := store.RunnerOrHost(rec.Runner)
-	if rec.Role == store.RoleControl || name == store.HostRunner {
+	if a.onHost(rec) {
 		return nil, nil
 	}
 	if _, ok := a.runnerOf(rec); !ok {
@@ -187,8 +197,8 @@ type RunnerStatuser interface {
 	RunnerStatus() runners.Status
 }
 
-// RunnerStatus returns the state of a configured runner for the UI. Host and
-// runners without an executor that reports one have StateNone.
+// RunnerStatus returns the state of a configured runner for the UI. Host
+// runners and runners without an executor that reports one have StateNone.
 func (a *App) RunnerStatus(name string) runners.Status {
 	if s, ok := a.opts.Executors[name].(RunnerStatuser); ok {
 		return s.RunnerStatus()

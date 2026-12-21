@@ -247,6 +247,39 @@ func TestSessionHeadRunner(t *testing.T) {
 	}
 }
 
+// Actions that were blocked in an agent's last turn mark its circle and are
+// listed in its tooltip.
+func TestBlockedShown(t *testing.T) {
+	b := legendBackend(t)
+	for i := range b.agents["i1"] {
+		if r := &b.agents["i1"][i]; r.ID == "vmdone" {
+			r.Blocked = []store.BlockedAction{{Tool: "Bash", Action: "git push <x>", Reason: "[Git Destructive]"}}
+		}
+	}
+	s := &server{b: b, tmpl: template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html")), now: time.Now}
+	var bar strings.Builder
+	for _, a := range b.agents["i1"] {
+		if err := s.tmpl.ExecuteTemplate(&bar, "session", sessionHead{Agent: newAgentView(a, nil, 1000), IdeaID: "i1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c := circle(t, bar.String(), "vmdone"); !strings.Contains(c, "data-blocked") || !strings.Contains(c, "1 blocked") {
+		t.Errorf("circle of an agent with a blocked action:\n%s", c)
+	}
+	if n := strings.Count(bar.String(), "data-blocked"); n != 1 {
+		t.Errorf("%d circles are marked, want 1", n)
+	}
+	head, err := s.sessionHead("i1", "vmdone", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Blocked in its last turn", "git push &lt;x&gt;", "[Git Destructive]"} {
+		if !strings.Contains(head, want) {
+			t.Errorf("no %q in the tooltip:\n%s", want, head)
+		}
+	}
+}
+
 // Stop runner only takes POST, and passes on what the backend says.
 func TestStopRunnerHandler(t *testing.T) {
 	b := legendBackend(t)
