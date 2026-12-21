@@ -21,9 +21,6 @@ type runnerSelect struct {
 	// order. Empty when there is nothing to choose, so the row stays empty.
 	Options []runnerOption
 	Preset  string
-	// Note says what the preset is, for example "the memo's runner"; it is
-	// shown while the preset is chosen.
-	Note string
 }
 
 type runnerOption struct {
@@ -74,20 +71,16 @@ func (c runnerChoices) allows(name string) bool {
 func (c runnerChoices) forMemo(memoID, memoRunner string) runnerSelect {
 	s := runnerSelect{ID: "runner-" + memoID, Options: c.options}
 	if r := store.RunnerOrHost(memoRunner); c.allows(r) {
-		s.Preset, s.Note = r, "the memo's runner"
+		s.Preset = r
 		return s
 	}
 	s.Preset = c.idea()
-	if s.Preset == c.def {
-		s.Note = "the idea's default"
-	}
 	return s
 }
 
 // forIdea is the select for the idea composer in the session bar, preset to
 // the idea's default.
 func (c runnerChoices) forIdea(form string) runnerSelect {
-	// No note: the bar has no room for it, and the title says it.
 	return runnerSelect{ID: "runner-idea", Form: form, Options: c.options, Preset: c.idea()}
 }
 

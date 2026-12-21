@@ -72,8 +72,8 @@ func TestRunnerSelects(t *testing.T) {
 	if got := selected(selectOf(t, page, "runner-m2")); got != "devvm" {
 		t.Errorf("m2 preset = %q, want devvm", got)
 	}
-	if !regexp.MustCompile(`(?s)id="runner-m2".*?rounded-full bg-pink-500.*?· the memo&#39;s runner`).MatchString(page) {
-		t.Error("m2: no pink dot or note")
+	if !regexp.MustCompile(`(?s)id="runner-m2".*?rounded-full bg-pink-500`).MatchString(page) {
+		t.Error("m2: no pink dot")
 	}
 
 	// The idea composer's, in the session bar, belongs to its form.
@@ -115,9 +115,6 @@ func TestRunnerSelectMemoRunnerNoLongerAllowed(t *testing.T) {
 	if got := selected(selectOf(t, page, "runner-m2")); got != "lab" {
 		t.Errorf("m2 preset = %q, want the default lab", got)
 	}
-	if !regexp.MustCompile(`(?s)id="runner-m2".*?· the idea&#39;s default`).MatchString(page) {
-		t.Error("m2: no note on the default")
-	}
 }
 
 func TestInputRunner(t *testing.T) {
@@ -157,13 +154,13 @@ func TestRunnerChoices(t *testing.T) {
 	cfg := twoRunners(t)
 	c := newRunnerChoices(cfg, []string{"host", "devvm"}, "")
 	// The default is not configured: the idea's work goes to the first.
-	if s := c.forIdea("f"); s.Preset != "host" || s.Note != "" || s.Form != "f" {
+	if s := c.forIdea("f"); s.Preset != "host" || s.Form != "f" {
 		t.Errorf("forIdea = %+v", s)
 	}
-	if s := c.forMemo("m", "lab"); s.Preset != "host" || s.Note != "" {
+	if s := c.forMemo("m", "lab"); s.Preset != "host" {
 		t.Errorf("forMemo(lab) = %+v", s)
 	}
-	if s := c.forMemo("m", ""); s.Preset != "host" || s.Note != "the memo's runner" || s.Dot() != "bg-sky-500" {
+	if s := c.forMemo("m", ""); s.Preset != "host" || s.Dot() != "bg-sky-500" {
 		t.Errorf("forMemo(host) = %+v", s)
 	}
 	if c := newRunnerChoices(cfg, []string{"devvm"}, "devvm"); c.forMemo("m", "devvm").Options != nil {
