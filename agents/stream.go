@@ -20,6 +20,7 @@ const (
 	EventContext    EventKind = "context"     // the size of the context, at the start of each API call
 	EventCall       EventKind = "call"        // an API call finished
 	EventSession    EventKind = "session"     // the session's ID, when claude has started
+	EventBlocked    EventKind = "blocked"     // claude's permission check refused a tool call; reported when the turn ends
 	EventLimits     EventKind = "limits"      // the account's usage limits, after an API call's response headers
 )
 
@@ -31,10 +32,10 @@ const (
 type Event struct {
 	Kind    EventKind
 	Partial bool
-	Text    string          // the text, the thinking or the tool's result
-	Tool    string          // EventToolUse: the tool's name
-	ToolID  string          // EventToolUse, EventToolResult: pairs a call with its result
-	Input   json.RawMessage // EventToolUse: the tool's input
+	Text    string          // the text, the thinking or the tool's result; EventBlocked: the reason, may be empty
+	Tool    string          // EventToolUse, EventBlocked: the tool's name
+	ToolID  string          // EventToolUse, EventToolResult, EventBlocked: pairs a call with its result
+	Input   json.RawMessage // EventToolUse, EventBlocked: the tool's input
 	IsError bool            // EventToolResult: the call failed
 	Context int             // EventContext: input tokens, as in Usage.Context
 	Call    *Call           // EventCall: the call
@@ -65,6 +66,10 @@ type streamParser struct {
 
 	line    bytes.Buffer // the line read so far
 	partial Event        // the block being written
+
+	// reasons holds why calls were refused, by tool use ID. claude says so
+	// at once, but lists the refused calls with their input in the result.
+	reasons map[string]string
 
 	// calls holds the API calls under way. claude's own subagents make theirs
 	// at the same time, so the key is the parent tool use ID ("" for the
@@ -106,6 +111,8 @@ func (p *streamParser) flush() {
 		Type      string `json:"type"`
 		Subtype   string `json:"subtype"`
 		SessionID string `json:"session_id"`
+		ToolUseID string `json:"tool_use_id"`     // permission_denied
+		Reason    string `json:"decision_reason"` // permission_denied
 	}
 	if json.Unmarshal(line, &head) != nil {
 		p.other.Write(line)
@@ -117,10 +124,19 @@ func (p *streamParser) flush() {
 		if head.Subtype == "init" && head.SessionID != "" {
 			p.emit(Event{Kind: EventSession, Session: head.SessionID})
 		}
+		if head.Subtype == "permission_denied" {
+			if p.reasons == nil {
+				p.reasons = make(map[string]string)
+			}
+			p.reasons[head.ToolUseID] = head.Reason
+		}
 	case "result":
 		var r result
 		if json.Unmarshal(line, &r) == nil {
 			p.res = &r
+			for _, d := range r.PermissionDenials {
+				p.emit(Event{Kind: EventBlocked, Tool: d.ToolName, ToolID: d.ToolUseID, Input: d.ToolInput, Text: p.reasons[d.ToolUseID]})
+			}
 		}
 	case "assistant", "user":
 		p.message(line, head.Type == "assistant")

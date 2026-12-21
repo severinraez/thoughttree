@@ -5,7 +5,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+
+	"github.com/severinraez/thoughttree/runners"
 )
 
 // In the sandbox of nthoughttree the default runners file can't be read, and
@@ -47,5 +50,37 @@ func TestLoadRunnersUnreadable(t *testing.T) {
 	}
 	if _, _, err := loadRunners("", "localhost:8080", nil); err == nil {
 		t.Error("a broken default file is not an error")
+	}
+}
+
+// The claude command of a host runner must exist, and one for host replaces
+// the launcher, which then need not exist.
+func TestHostRunnerCommands(t *testing.T) {
+	dir := t.TempDir()
+	path, nagent := filepath.Join(dir, "runners.json"), filepath.Join(dir, "nagent")
+	write := func(p, s string, mode fs.FileMode) {
+		t.Helper()
+		if err := os.WriteFile(p, []byte(s), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(path, `{"runners": {"host": {"type": "host", "claude": ["`+nagent+`", "{workdir}"], "approve_tools": true}}}`, 0o600)
+	if _, _, err := loadRunners(path, "localhost:8080", nil); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("missing command: err = %v", err)
+	}
+	write(nagent, "#!/bin/sh\n", 0o755)
+	cfg, executors, err := loadRunners(path, "localhost:8080", nil)
+	if err != nil || len(executors) != 0 {
+		t.Fatalf("%d executors, err %v", len(executors), err)
+	}
+	if cmd, err := launcherCommand(cfg, "/nope", "/work"); cmd != nil || err != nil {
+		t.Errorf("host has a command: launcher %q, %v", cmd, err)
+	}
+
+	if _, err := launcherCommand(runners.Default(), "/nope", "/work"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("missing launcher: err = %v", err)
+	}
+	if cmd, err := launcherCommand(runners.Default(), nagent, "/work"); err != nil || !slices.Equal(cmd, []string{nagent, "/work"}) {
+		t.Errorf("launcher = %q, %v", cmd, err)
 	}
 }

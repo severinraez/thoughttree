@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -66,7 +67,7 @@ func run() error {
 	ideas := flag.String("ideas", "", "directory that holds the ideas, one folder per idea (required; created if missing)")
 	workdir := flag.String("workdir", ".", "directory subagents work in")
 	addr := flag.String("addr", "localhost:8080", "address to listen on")
-	launcher := flag.String("launcher", "scripts/nagent", "program that runs claude for subagents in a sandbox, called as `launcher <workdir> <claude args...>`; empty runs plain claude")
+	launcher := flag.String("launcher", "scripts/nagent", "program that runs claude for subagents in a sandbox, called as `launcher <workdir> <claude args...>`; empty runs plain claude. Not used if the runners file gives the runner host a claude command")
 	maxSubagents := flag.Int("max-subagents", app.DefaultMaxSubagents, "maximum number of subagents running at once")
 	rotateAt := flag.Int("rotate-at", app.DefaultRotateAt, "context size in tokens at which the control agent hands over to a new one")
 	warmAfter := flag.Duration("warm-handover-after", app.DefaultWarmHandoverAfter, "how long the control agent may be idle before it hands over while its prompt cache is still warm; 0 turns warm handovers off")
@@ -114,18 +115,6 @@ func run() error {
 		log.Printf("warning: the ideas directory %s lies inside the workdir %s, so subagents can change ideas directly", ideasDir, workDir)
 	}
 
-	var command []string
-	if *launcher != "" {
-		path, err := filepath.Abs(*launcher)
-		if err != nil {
-			return err
-		}
-		if _, err := os.Stat(path); err != nil {
-			return fmt.Errorf("-launcher: %w (use -launcher '' to run subagents without a sandbox)", err)
-		}
-		command = []string{path, workDir}
-	}
-
 	mcpURL, err := mcpURL(*addr)
 	if err != nil {
 		return err
@@ -138,6 +127,10 @@ func run() error {
 			a.RunnersChanged()
 		}
 	})
+	if err != nil {
+		return err
+	}
+	command, err := launcherCommand(runnerCfg, *launcher, workDir)
 	if err != nil {
 		return err
 	}
@@ -210,9 +203,44 @@ func run() error {
 	return nil
 }
 
+// launcherCommand returns the command that starts claude for subagents on the
+// runner host: the launcher, unless the runners file gives host a claude
+// command of its own. Then the launcher is not needed and need not exist.
+func launcherCommand(cfg *runners.Config, launcher, workDir string) ([]string, error) {
+	if r, ok := cfg.Get(runners.HostName); ok && r.Claude != nil || launcher == "" {
+		return nil, nil
+	}
+	path, err := filepath.Abs(launcher)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(path); err != nil {
+		return nil, fmt.Errorf("-launcher: %w (use -launcher '' to run subagents without a sandbox)", err)
+	}
+	return []string{path, workDir}, nil
+}
+
+// checkHostRunner checks that the claude command of a host runner exists, so
+// that a mistyped sandbox is noticed at start, and logs how the runner starts
+// claude: whether there is a sandbox is up to that command.
+func checkHostRunner(r *runners.Runner) error {
+	if r.Claude == nil {
+		return nil
+	}
+	if _, err := exec.LookPath(r.Claude[0]); err != nil {
+		return fmt.Errorf("runner %q: claude: %w", r.Name, err)
+	}
+	approved := "tools are not approved in advance"
+	if r.ApproveTools {
+		approved = "tools are approved in advance"
+	}
+	log.Printf("runner %s starts claude on this machine with %q; %s", r.Name, r.Claude, approved)
+	return nil
+}
+
 // loadRunners reads the runners file at path, or at the default path if path
 // is empty, logs what it defines and the warnings about it, and returns the
-// executors of the runners other than host. Their connections forward the
+// executors of the ssh runners. Their connections forward the
 // port of addr, the app's address; onChange is called when a runner's state
 // changes. A default file that may not be read counts as missing.
 func loadRunners(path, addr string, onChange func()) (*runners.Config, map[string]app.RunnerExecutor, error) {
@@ -251,6 +279,9 @@ func loadRunners(path, addr string, onChange func()) (*runners.Config, map[strin
 	for _, r := range cfg.Runners() {
 		names = append(names, r.Name)
 		if r.Type != runners.TypeSSH {
+			if err := checkHostRunner(r); err != nil {
+				return nil, nil, err
+			}
 			continue
 		}
 		opts := remote.OptionsFor(r, port)

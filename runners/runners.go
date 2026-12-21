@@ -1,7 +1,9 @@
 // Package runners reads the runner configuration, runners.json: the places
-// where subagents can run. The built-in runner "host" runs claude on this
-// machine as before; runners of type "ssh" run it elsewhere, through a
-// runner process that the app reaches with a connect command such as ssh.
+// where subagents can run. Runners of type "host" run claude on this machine,
+// each with its own command, for example in a sandbox or in auto mode; the
+// built-in one is called "host" too. Runners of type "ssh" run it elsewhere,
+// through a runner process that the app reaches with a connect command such
+// as ssh.
 //
 // The file lives outside every repository, share and ideas directory, by
 // default ~/.config/thoughttree/runners.json, because the app runs the
@@ -30,17 +32,24 @@ const HostName = "host"
 type Type string
 
 const (
-	// TypeHost runs claude on this machine, as the app always has.
+	// TypeHost runs claude on this machine.
 	TypeHost Type = "host"
 	// TypeSSH runs claude through a runner process reached by a connect
 	// command, such as ssh into a VM.
 	TypeSSH Type = "ssh"
 )
 
-// Host defaults, used when runners.json doesn't describe "host" itself.
+// Host defaults, used when runners.json doesn't describe "host" itself. The
+// app's launcher puts it into a sandbox; what a claude command of its own does
+// is not known.
 const (
-	hostDescription = "the user's machine, in its sandbox"
+	hostDescription        = "the user's machine, in its sandbox"
+	hostCommandDescription = "the user's machine"
 )
+
+// WorkdirArg is the placeholder in a host runner's claude command that stands
+// for the subagents' working directory.
+const WorkdirArg = "{workdir}"
 
 // Runner is one configured runner.
 type Runner struct {
@@ -54,14 +63,34 @@ type Runner struct {
 	// Color is the runner's colour in the agent bar.
 	Color Color
 	// Claude is the command that starts claude on the runner, before the
-	// app's arguments. Only for ssh runners; it runs there, so it is used
-	// as written (no ~ expansion).
+	// app's arguments. For an ssh runner it runs there, so it is used as
+	// written. For a host runner, ~ is expanded, and HostCommand fills in
+	// the working directory. It is nil only for the runner "host" if
+	// runners.json gives it no command: then the app's launcher applies.
 	Claude []string
+	// ApproveTools says that the built-in tools an agent is given run
+	// without a permission check. In a sandbox without auto mode they need
+	// that, since nobody can answer claude's questions. In auto mode it
+	// would let Write and Edit skip the check. True for ssh runners.
+	ApproveTools bool
 	// Start, Stop and Connect are host commands, with ~ expanded. Start and
 	// Connect are set for every ssh runner, Stop may be empty.
 	Start   []string
 	Stop    []string
 	Connect []string
+}
+
+// HostCommand returns the command that starts claude for a host runner, with
+// workDir in the place of WorkdirArg, or nil if the runner has none.
+func (r *Runner) HostCommand(workDir string) []string {
+	if r.Claude == nil {
+		return nil
+	}
+	cmd := make([]string, len(r.Claude))
+	for i, a := range r.Claude {
+		cmd[i] = strings.ReplaceAll(a, WorkdirArg, workDir)
+	}
+	return cmd
 }
 
 // NewIdea is what a new idea starts with: the runners it allows and the
@@ -142,6 +171,7 @@ type fileRunner struct {
 	UseFor      string   `json:"use_for"`
 	Color       string   `json:"color"`
 	Claude      []string `json:"claude"`
+	Approve     *bool    `json:"approve_tools"`
 	Start       []string `json:"start"`
 	Stop        []string `json:"stop"`
 	Connect     []string `json:"connect"`
@@ -162,7 +192,7 @@ func parse(data []byte, home string) (*Config, error) {
 	}
 
 	c := &Config{}
-	host := &Runner{Name: HostName, Type: TypeHost, Description: hostDescription}
+	host := &Runner{Name: HostName, Type: TypeHost, Description: hostDescription, ApproveTools: true}
 	c.runners = append(c.runners, host)
 	var explicit []Color // colours set with "color", which the palette skips
 	type pending struct {
@@ -176,8 +206,28 @@ func parse(data []byte, home string) (*Config, error) {
 			return nil, fmt.Errorf("runner %q: %w", name, err)
 		}
 		if name == HostName {
-			if err := checkHost(fr); err != nil {
+			if fr.Type != TypeHost {
+				return nil, fmt.Errorf("runner %q: type must be %q", HostName, TypeHost)
+			}
+			if fr.Color != "" && fr.Color != hostHue {
+				return nil, fmt.Errorf("runner %q: its color is always %s", HostName, hostHue)
+			}
+			if fr.Claude != nil {
+				r, err := newHost(name, fr, home)
+				if err != nil {
+					return nil, err
+				}
+				*host = *r
+				if host.Description == "" {
+					host.Description = hostCommandDescription
+				}
+				continue
+			}
+			if err := checkHostFields(name, fr); err != nil {
 				return nil, err
+			}
+			if fr.Approve != nil {
+				return nil, fmt.Errorf("runner %q: approve_tools needs claude: without it, the app's launcher starts claude with the tools approved", name)
 			}
 			if fr.Description != "" {
 				host.Description = fr.Description
@@ -188,7 +238,7 @@ func parse(data []byte, home string) (*Config, error) {
 		if !validName.MatchString(name) {
 			return nil, fmt.Errorf("runner %q: a name has lowercase letters, digits, - and _, and starts with a letter or digit", name)
 		}
-		r, err := newSSH(name, fr, home)
+		r, err := newRunner(name, fr, home)
 		if err != nil {
 			return nil, err
 		}
@@ -223,28 +273,59 @@ func parse(data []byte, home string) (*Config, error) {
 	return c, nil
 }
 
-func checkHost(fr fileRunner) error {
-	if fr.Type != TypeHost {
-		return fmt.Errorf("runner %q: type must be %q", HostName, TypeHost)
+// newRunner returns the runner that fr describes, of either type.
+func newRunner(name string, fr fileRunner, home string) (*Runner, error) {
+	switch fr.Type {
+	case TypeSSH:
+		return newSSH(name, fr, home)
+	case TypeHost:
+		return newHost(name, fr, home)
+	case "":
+		return nil, fmt.Errorf("runner %q: type is missing (%q or %q)", name, TypeHost, TypeSSH)
 	}
-	if fr.Color != "" && fr.Color != hostHue {
-		return fmt.Errorf("runner %q: its color is always %s", HostName, hostHue)
-	}
-	if fr.Claude != nil || fr.Start != nil || fr.Stop != nil || fr.Connect != nil {
-		return fmt.Errorf("runner %q: claude, start, stop and connect are only for type %q", HostName, TypeSSH)
+	return nil, fmt.Errorf("runner %q: unknown type %q (%q or %q)", name, fr.Type, TypeHost, TypeSSH)
+}
+
+// checkHostFields refuses the fields that only ssh runners have.
+func checkHostFields(name string, fr fileRunner) error {
+	if fr.Start != nil || fr.Stop != nil || fr.Connect != nil {
+		return fmt.Errorf("runner %q: start, stop and connect are only for type %q", name, TypeSSH)
 	}
 	return nil
 }
 
+// newHost returns a host runner with a claude command of its own. Without
+// approve_tools, tools are not approved: a runner whose command forgets the
+// sandbox then refuses tools rather than running them unchecked.
+func newHost(name string, fr fileRunner, home string) (*Runner, error) {
+	if err := checkHostFields(name, fr); err != nil {
+		return nil, err
+	}
+	if fr.Claude == nil {
+		return nil, fmt.Errorf("runner %q: type %q needs claude, the command that starts claude; only the runner %q goes without", name, TypeHost, HostName)
+	}
+	if len(fr.Claude) == 0 || fr.Claude[0] == "" {
+		return nil, fmt.Errorf("runner %q: claude has an empty command", name)
+	}
+	claude := expandAll(fr.Claude, home)
+	// A relative path would be looked up in the agents' working directory,
+	// which they can write.
+	if strings.Contains(claude[0], "/") && !filepath.IsAbs(claude[0]) {
+		return nil, fmt.Errorf("runner %q: claude starts with the relative path %q; use an absolute one, or ~/", name, claude[0])
+	}
+	return &Runner{
+		Name:         name,
+		Type:         TypeHost,
+		Description:  fr.Description,
+		UseFor:       fr.UseFor,
+		Claude:       claude,
+		ApproveTools: fr.Approve != nil && *fr.Approve,
+	}, nil
+}
+
 func newSSH(name string, fr fileRunner, home string) (*Runner, error) {
-	switch fr.Type {
-	case TypeSSH:
-	case TypeHost:
-		return nil, fmt.Errorf("runner %q: only the runner %q has type %q", name, HostName, TypeHost)
-	case "":
-		return nil, fmt.Errorf("runner %q: type is missing (%q)", name, TypeSSH)
-	default:
-		return nil, fmt.Errorf("runner %q: unknown type %q (%q or %q)", name, fr.Type, TypeHost, TypeSSH)
+	if fr.Approve != nil {
+		return nil, fmt.Errorf("runner %q: approve_tools is only for type %q", name, TypeHost)
 	}
 	if len(fr.Start) == 0 || fr.Start[0] == "" {
 		return nil, fmt.Errorf("runner %q: type %q needs start", name, TypeSSH)
@@ -271,6 +352,8 @@ func newSSH(name string, fr fileRunner, home string) (*Runner, error) {
 		Start:       expandAll(fr.Start, home),
 		Stop:        expandAll(fr.Stop, home),
 		Connect:     expandAll(fr.Connect, home),
+
+		ApproveTools: true,
 	}, nil
 }
 

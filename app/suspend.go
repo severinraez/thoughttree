@@ -29,11 +29,10 @@ func suspendLocked(ag *agent) {
 func (a *App) restoreSuspendedLocked(ag *agent) {
 	crashed := ag.rec.Status == store.StatusRunning
 	suspendLocked(ag)
-	// Only on host: asking a remote runner would start it (a VM, say) while
+	// Only on this machine: asking a remote runner would start it (a VM, say) while
 	// the app starts, and an unreachable one would answer "no". If the
 	// session is gone there, resuming it fails and the agent shows that.
-	local := store.RunnerOrHost(ag.rec.Runner) == store.HostRunner || ag.rec.Role == store.RoleControl
-	lost := local && ag.rec.SessionID != "" && ag.rec.Tokens == 0 && !a.starter.Exists(ag.cfg, ag.rec.SessionID)
+	lost := a.onHost(ag.rec) && ag.rec.SessionID != "" && ag.rec.Tokens == 0 && !a.starter.Exists(ag.cfg, ag.rec.SessionID)
 	if lost {
 		// Stopped before its first turn got anywhere: start over.
 		ag.rec.SessionID = ""

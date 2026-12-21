@@ -70,7 +70,8 @@ type Options struct {
 	WorkDir string
 	// Launcher is the argv prefix that runs claude for subagents, for
 	// example a sandbox wrapper. Nil means plain claude. The control agent
-	// always runs plain claude.
+	// always runs plain claude. It applies to the runner host unless Runners
+	// gives that a claude command of its own.
 	Launcher []string
 	// ReadDirs are directories subagents may read but not write, as absolute
 	// paths. Subagents get them as --add-dir and are told about them in
@@ -102,12 +103,12 @@ type Options struct {
 	// that stops it; nil means time.AfterFunc. Tests replace it with a fake
 	// clock.
 	AfterFunc func(d time.Duration, f func()) (stop func() bool)
-	// Runners are the configured runners; nil means only host. Launcher,
-	// ReadDirs and MCPURL apply to host; agents on ssh runners get the
+	// Runners are the configured runners; nil means only host.
+	// ReadDirs and MCPURL apply to host runners; agents on ssh runners get the
 	// runner's claude command and reach MCPURL's port on 127.0.0.1.
 	Runners *runners.Config
-	// Executors run the agents of each runner other than host, by runner
-	// name. An agent on a runner without one fails.
+	// Executors run the agents of each ssh runner, by runner name. An
+	// agent on an ssh runner without one fails.
 	Executors map[string]RunnerExecutor
 }
 
@@ -570,6 +571,8 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 			a.setSession(ag, e.Session)
 		case agents.EventLimits:
 			a.sessionLimits(*e.Limits)
+		case agents.EventBlocked:
+			a.addBlocked(ag, e)
 		default:
 			a.transcripts.event(rec.IdeaID, rec.ID, e)
 		}
@@ -581,15 +584,22 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 }
 
 // config builds the session settings of an agent: rec's role, built-in tools
-// (a control agent gets none) and runner. A subagent on an ssh runner runs
+// (a control agent gets none) and runner. A subagent on a host runner runs its
+// claude command, or the launcher if it has none. A subagent on an ssh runner runs
 // the runner's claude command through its executor, without the launcher and
 // the read-dirs, which are the host's. If its runner is not configured (any
 // longer), it gets the host settings: its turns fail before they start.
 func (a *App) config(rec store.AgentRecord, token string) (agents.Config, error) {
 	role, tools := rec.Role, rec.Tools
-	var remote *runners.Runner
-	if r, ok := a.runnerOf(rec); ok && role == store.RoleSubagent && r.Type == runners.TypeSSH {
-		remote = r
+	var remote *runners.Runner // an ssh runner
+	launcher, approve := a.opts.Launcher, true
+	if r, ok := a.runnerOf(rec); ok && role == store.RoleSubagent {
+		if r.Type == runners.TypeSSH {
+			remote = r
+		} else if cmd := r.HostCommand(a.opts.WorkDir); cmd != nil {
+			launcher = cmd
+		}
+		approve = r.ApproveTools
 	}
 	mcpURL := a.opts.MCPURL
 	if remote != nil {
@@ -617,11 +627,16 @@ func (a *App) config(rec store.AgentRecord, token string) (agents.Config, error)
 		cfg.AppendSystemPrompt = ControlSystemPrompt
 		return cfg, nil
 	}
-	cfg.Command = a.opts.Launcher
+	cfg.Command = launcher
 	cfg.Tools = tools
 	cfg.AutoCompact = SubagentCompactAt
-	cfg.AllowedTools = append(slices.Clone(tools), subagentMCPTools...)
+	cfg.AllowedTools = slices.Clone(subagentMCPTools)
 	cfg.AppendSystemPrompt = SubagentSystemPrompt
+	if approve {
+		cfg.AllowedTools = append(slices.Clone(tools), subagentMCPTools...)
+	} else {
+		cfg.AppendSystemPrompt += "\n" + checkedPrompt
+	}
 	if remote != nil {
 		cfg.Command = slices.Clone(remote.Claude)
 		if ex := a.opts.Executors[remote.Name]; ex != nil {
@@ -630,7 +645,9 @@ func (a *App) config(rec store.AgentRecord, token string) (agents.Config, error)
 		return cfg, nil
 	}
 	if len(a.opts.ReadDirs) > 0 {
-		cfg.AddDirs = slices.Clone(a.opts.ReadDirs)
+		if approve {
+			cfg.AddDirs = slices.Clone(a.opts.ReadDirs)
+		} // Otherwise not: auto mode lets Write and Edit in these directories skip the check.
 		cfg.AppendSystemPrompt += "\n" + readDirsPrompt(a.opts.ReadDirs)
 		if len(cfg.Command) > 0 {
 			cfg.Env = []string{"NONO_READ_DIRS=" + strings.Join(a.opts.ReadDirs, ":")}
@@ -776,6 +793,7 @@ func (a *App) mailbox(ag *agent) {
 		ag.cancelCall, ag.cancelled = cancel, false
 		ag.rec.Status = store.StatusRunning
 		ag.rec.Error = ""
+		ag.rec.Blocked = nil
 		a.saveLocked(ag)
 		if ag.sess == nil && ag.rec.SessionID != "" {
 			ag.sess = a.starter.Resume(ag.cfg, ag.rec.SessionID)
@@ -897,7 +915,7 @@ func (a *App) endTurnLocked(ag *agent, msg store.Message, sess Session, answer s
 		log.Printf("app: agent %s of idea %s failed: %v", rec.ID, rec.IdeaID, err)
 		report = fmt.Sprintf("[agent %s failed, task %q]\n%s", rec.ID, rec.Task, err)
 		if !isControl {
-			report += "\n" + DescribeChanges(takeChangesLocked(ag))
+			report += "\n" + DescribeChanges(takeChangesLocked(ag)) + describeBlocked(rec.Blocked)
 		}
 	case msg.Handover && !isControl:
 		// A subagent's handover: it continues in a fresh session.
@@ -913,7 +931,7 @@ func (a *App) endTurnLocked(ag *agent, msg store.Message, sess Session, answer s
 		}
 		report = fmt.Sprintf("[result from agent %s, task %q]\n", rec.ID, rec.Task)
 		if !isControl {
-			report += DescribeChanges(takeChangesLocked(ag)) + "\n\n"
+			report += DescribeChanges(takeChangesLocked(ag)) + describeBlocked(rec.Blocked) + "\n\n"
 		}
 		report += answer
 	}

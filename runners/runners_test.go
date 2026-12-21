@@ -51,14 +51,15 @@ func TestParseExample(t *testing.T) {
 		t.Fatal("no devvm")
 	}
 	want := &Runner{
-		Name:        "devvm",
-		Type:        TypeSSH,
-		Description: "Ubuntu VM with the code under /home/srz/dev/melt, devcontainers, full network",
-		UseFor:      "editing code, builds, tests, git, test apps",
-		Color:       hues["pink"],
-		Claude:      []string{"/home/dev/.local/bin/claude", "--dangerously-skip-permissions"},
-		Start:       []string{"/home/u/.config/thoughttree/runners/devvm-start"},
-		Stop:        []string{"/home/u/dev/melt/dev-vm/bin/sandbox", "stop"},
+		Name:         "devvm",
+		Type:         TypeSSH,
+		Description:  "Ubuntu VM with the code under /home/srz/dev/melt, devcontainers, full network",
+		UseFor:       "editing code, builds, tests, git, test apps",
+		Color:        hues["pink"],
+		Claude:       []string{"/home/dev/.local/bin/claude", "--dangerously-skip-permissions"},
+		Start:        []string{"/home/u/.config/thoughttree/runners/devvm-start"},
+		Stop:         []string{"/home/u/dev/melt/dev-vm/bin/sandbox", "stop"},
+		ApproveTools: true,
 		Connect: []string{"ssh", "-T", "-a", "-o", "ControlPath=none", "-o", "SendEnv=CLAUDE_CODE_OAUTH_TOKEN",
 			"-o", "UserKnownHostsFile=/home/u/.local/share/melt-sandbox/dev-vm/known_hosts", "dev@192.168.100.2"},
 	}
@@ -154,7 +155,12 @@ func TestParseErrors(t *testing.T) {
 		{"bad name", `{"runners": {"Dev VM": {` + ssh + `}}}`, `runner "Dev VM": a name has`},
 		{"missing type", `{"runners": {"a": {"start": ["/s"], "connect": ["c"]}}}`, `runner "a": type is missing`},
 		{"unknown type", `{"runners": {"a": {"type": "docker"}}}`, `unknown type "docker"`},
-		{"second host", `{"runners": {"a": {"type": "host"}}}`, `only the runner "host" has type "host"`},
+		{"second host without claude", `{"runners": {"a": {"type": "host"}}}`, `needs claude`},
+		{"second host with connect", `{"runners": {"a": {"type": "host", "claude": ["claude"], "connect": ["ssh"]}}}`, `only for type "ssh"`},
+		{"second host empty claude", `{"runners": {"a": {"type": "host", "claude": []}}}`, "claude has an empty command"},
+		{"host relative claude", `{"runners": {"host": {"type": "host", "claude": ["scripts/nagent"]}}}`, "relative path"},
+		{"host approve without claude", `{"runners": {"host": {"type": "host", "approve_tools": false}}}`, "approve_tools needs claude"},
+		{"ssh approve", `{"runners": {"a": {` + ssh + `, "approve_tools": false}}}`, `approve_tools is only for type "host"`},
 		{"host wrong type", `{"runners": {"host": {` + ssh + `}}}`, `runner "host": type must be "host"`},
 		{"host with start", `{"runners": {"host": {"type": "host", "start": ["/s"]}}}`, `only for type "ssh"`},
 		{"host colour", `{"runners": {"host": {"type": "host", "color": "pink"}}}`, "always sky"},
@@ -286,7 +292,8 @@ func TestWarnings(t *testing.T) {
     "stop": ["~/dev/melt/dev-vm/bin/sandbox", "stop"],
     "connect": ["ssh", "-o", "UserKnownHostsFile=~/dev/melt/kh", "-F", "~/dev/melt/x/../ssh_config", "dev@h"]},
   "bad": {"type": "ssh", "start": ["sh", "~/dev/melt/dev-vm/start.sh"], "stop": ["~/dev/melt"], "connect": ["~/dev/meltdown/ssh"],
-    "claude": ["~/dev/melt/claude"]}
+    "claude": ["~/dev/melt/claude"]},
+  "local": {"type": "host", "claude": ["~/dev/melt/nagent", "{workdir}"]}
 }}`
 	c, err := Parse([]byte(in), home)
 	if err != nil {
@@ -298,6 +305,7 @@ func TestWarnings(t *testing.T) {
 		`runner "devvm": connect runs /home/u/dev/melt/ssh_config, which is inside the share /home/u/dev/melt that a VM can write; the host should not run files from it`,
 		`runner "bad": start runs /home/u/dev/melt/dev-vm/start.sh, which is inside the share /home/u/dev/melt that a VM can write; the host should not run files from it`,
 		`runner "bad": stop runs /home/u/dev/melt, which is inside the share /home/u/dev/melt that a VM can write; the host should not run files from it`,
+		`runner "local": claude runs /home/u/dev/melt/nagent, which is inside the share /home/u/dev/melt that a VM can write; the host should not run files from it`,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("warnings =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -323,5 +331,52 @@ func golden(t *testing.T, name, got string) {
 	}
 	if got != string(want) {
 		t.Errorf("%s differs (go test -update rewrites it):\n--- got\n%s\n--- want\n%s", path, got, want)
+	}
+}
+
+// Runners of type host: several, each with its own command. Tools are
+// approved only where the file says so, or where the app's launcher applies.
+func TestHostRunners(t *testing.T) {
+	parse := func(in string) *Config {
+		t.Helper()
+		c, err := Parse([]byte(in), home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	c := parse(`{"runners": {
+  "auto": {"type": "host", "description": "no sandbox", "use_for": "git push", "claude": ["claude", "--permission-mode", "auto"]},
+  "host": {"type": "host", "claude": ["~/bin/nagent", "{workdir}"], "approve_tools": true}
+}}`)
+	rs := c.Runners()
+	if len(rs) != 2 || rs[0].Name != "host" || rs[1].Name != "auto" {
+		t.Fatalf("runners = %+v", rs)
+	}
+	h, a := rs[0], rs[1]
+	if got, want := h.HostCommand("/work"), []string{"/home/u/bin/nagent", "/work"}; !reflect.DeepEqual(got, want) || !h.ApproveTools {
+		t.Errorf("host: command %q, approve %v; want %q, true", got, h.ApproveTools, want)
+	}
+	if h.Color.Hue != "sky" || strings.Contains(h.Description, "sandbox") {
+		t.Errorf("host = %+v; want sky and no claim of a sandbox", h)
+	}
+	if got, want := a.HostCommand("/work"), []string{"claude", "--permission-mode", "auto"}; !reflect.DeepEqual(got, want) || a.ApproveTools {
+		t.Errorf("auto: command %q, approve %v; want %q, false", got, a.ApproveTools, want)
+	}
+	if a.Type != TypeHost || a.UseFor != "git push" || a.Color.Hue == "sky" {
+		t.Errorf("auto = %+v", a)
+	}
+
+	// Forgetting approve_tools leaves the check on.
+	h, _ = parse(`{"runners": {"host": {"type": "host", "claude": ["claude"]}}}`).Get("host")
+	if h.ApproveTools {
+		t.Error("host with a claude command approves tools by default")
+	}
+	// As before: the app's launcher, with the tools approved.
+	for _, in := range []string{`{}`, `{"runners": {"host": {"type": "host", "use_for": "research"}}}`} {
+		h, _ = parse(in).Get("host")
+		if h.HostCommand("/work") != nil || !h.ApproveTools || h.Description != "the user's machine, in its sandbox" {
+			t.Errorf("%s: host = %+v", in, h)
+		}
 	}
 }
