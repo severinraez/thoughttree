@@ -69,6 +69,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		head = h
 		return es.send("head", "", head)
 	}
+	budget := s.contextBudget(ideaID, agentID)
 	first, lastPartial := true, ""
 	inputs := &inputIndex{b: s.b, ideaID: ideaID}
 	// The idea's memos, for the chips of memo IDs in text (memoref.go). They
@@ -98,7 +99,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		if len(entries) > 0 {
-			html, err := s.execute("entries", entryViews(entries, s.now(), inputs.find, memoRefsNow()))
+			html, err := s.execute("entries", entryViews(entries, s.now(), inputs.find, memoRefsNow(), budget))
 			if err != nil || !es.send("entries", strconv.FormatInt(next, 10), html) {
 				return false
 			}
@@ -106,9 +107,9 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		offset = next
 		html := ""
 		if partial != nil {
-			v := entryViewOf(*partial, s.now(), inputs.find, memoRefsNow())
-			v.Partial = true
-			if html, err = s.execute("entries", []entryView{v}); err != nil {
+			vs := entryViews([]store.TranscriptEntry{*partial}, s.now(), inputs.find, memoRefsNow(), budget)
+			vs[0].Partial = true
+			if html, err = s.execute("entries", vs); err != nil {
 				return false
 			}
 		}
@@ -150,6 +151,21 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+// contextBudget returns the context budget of an agent, or 0 if there is no
+// such agent (any longer).
+func (s *server) contextBudget(ideaID, agentID string) int {
+	agents, err := s.b.Agents(ideaID)
+	if err != nil {
+		return 0
+	}
+	for _, a := range agents {
+		if a.ID == agentID {
+			return s.b.ContextBudget(a.Role)
+		}
+	}
+	return 0
 }
 
 // sessionHead renders the top of an agent's transcript, with the memos it
@@ -230,6 +246,42 @@ type entryView struct {
 	IsError bool
 
 	When *entryTime // when the entry was recorded; nil while it is being written
+
+	Context *stepContext // at the start of the step the entry is the first of; nil for other entries
+}
+
+// stepContext is the size of an agent's context at the start of a step.
+type stepContext struct {
+	gauge
+	Was int // at the step before; 0 if unknown
+}
+
+// Label says all about the size in words, for the tooltip and screen readers.
+func (c stepContext) Label() string {
+	s := "Context: " + groupDigits(c.Used)
+	if c.Budget > 0 {
+		s += fmt.Sprintf(" of %s tokens (%d%%)", formatTokens(c.Budget), c.Used*100/c.Budget)
+	} else {
+		s += " tokens"
+	}
+	switch d := c.Used - c.Was; {
+	case c.Was <= 0:
+	case d < 0:
+		s += ", −" + groupDigits(-d) + " since the step before"
+	default:
+		s += ", +" + groupDigits(d) + " since the step before"
+	}
+	return s
+}
+
+// groupDigits writes n, which is not negative, with commas between groups of
+// three digits.
+func groupDigits(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 // entryTime is when a transcript entry was recorded, in the server's time
@@ -261,11 +313,15 @@ func newEntryTime(t, now time.Time) *entryTime {
 }
 
 // entryViews renders transcript entries. Memo IDs in text and thinking
-// become chips if they are IDs of memos in refs.
-func entryViews(entries []store.TranscriptEntry, now time.Time, find findInput, refs memoRefs) []entryView {
+// become chips if they are IDs of memos in refs. budget is the agent's context
+// budget in tokens.
+func entryViews(entries []store.TranscriptEntry, now time.Time, find findInput, refs memoRefs, budget int) []entryView {
 	vs := make([]entryView, len(entries))
 	for i, e := range entries {
 		vs[i] = entryViewOf(e, now, find, refs)
+		if e.Context > 0 {
+			vs[i].Context = &stepContext{gauge{Used: e.Context, Budget: budget}, e.ContextWas}
+		}
 	}
 	return vs
 }

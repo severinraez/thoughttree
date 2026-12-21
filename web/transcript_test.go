@@ -217,3 +217,35 @@ func TestTranscriptHeadListsReadMemos(t *testing.T) {
 		t.Errorf("reconnected at the end: head lacks the memos read before; got:\n%s", body)
 	}
 }
+
+func TestStepContext(t *testing.T) {
+	for _, c := range []struct {
+		c    stepContext
+		want string
+	}{
+		{stepContext{gauge{88_120, 400_000}, 84_070}, "Context: 88,120 of 400k tokens (22%), +4,050 since the step before"},
+		{stepContext{gauge{950, 400_000}, 1_234_950}, "Context: 950 of 400k tokens (0%), −1,234,000 since the step before"},
+		{stepContext{gauge{7_129, 0}, 0}, "Context: 7,129 tokens"},
+	} {
+		if got := c.c.Label(); got != c.want {
+			t.Errorf("got %q, want %q", got, c.want)
+		}
+	}
+
+	b := houseBackend()
+	b.transcript = []store.TranscriptEntry{
+		{Kind: store.EntryPrompt, Text: "Find prices"},
+		{Kind: store.EntryText, Text: "One", Context: 88_120, ContextWas: 84_070},
+		{Kind: store.EntryText, Text: "Two"},
+	}
+	b.partial = &store.TranscriptEntry{Kind: store.EntryText, Text: "Three", Context: 91_000, ContextWas: 88_120}
+	body := stream(t, b, "/ideas/i1/agents/a3/transcript", "", func() { time.Sleep(50 * time.Millisecond) })
+	if n := strings.Count(body, `title="Context: `); n != 2 {
+		t.Errorf("%d context sizes shown, want 2:\n%s", n, body)
+	}
+	for _, want := range []string{">88k</span>", ">91k</span>"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q in\n%s", want, body)
+		}
+	}
+}

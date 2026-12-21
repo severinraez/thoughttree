@@ -662,12 +662,14 @@ func (a *App) config(rec store.AgentRecord, token string) (agents.Config, error)
 	return cfg, nil
 }
 
-// setContext notes the size of ag's context during a turn. The record is
+// setContext notes the size of ag's context during a turn, at the start of
+// each step (API call), also for the transcript. The record is
 // saved only when the turn ends: saving changes Updated, which orders the
 // agents.
 func (a *App) setContext(ag *agent, context int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.transcripts.step(ag.rec.IdeaID, ag.rec.ID, context, ag.rec.Context)
 	if ag.rec.Context == context {
 		return
 	}

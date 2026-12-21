@@ -419,4 +419,11 @@ type TranscriptEntry struct {
 	ToolID  string          `json:"tool_id,omitempty"`  // EntryToolUse, EntryToolResult: pairs a call with its result
 	Input   json.RawMessage `json:"input,omitempty"`    // EntryToolUse: the tool's input
 	IsError bool            `json:"is_error,omitempty"` // EntryToolResult: the call failed
+
+	// Context is the size of the agent's context, in tokens, when it began
+	// the step (API call) that this entry is the first of; 0 for the step's
+	// other entries and for those the agent did not write. ContextWas is the
+	// size at the step before, or 0 if there is none in the session.
+	Context    int `json:"context,omitempty"`
+	ContextWas int `json:"context_was,omitempty"`
 }
