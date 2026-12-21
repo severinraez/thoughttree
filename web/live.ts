@@ -1179,6 +1179,7 @@ document.addEventListener("click", async (e) => {
   const tocWidth = 224; // the most the contents take, in pixels
   const tocLeast = 144; // the least, left of the text
   const tocMargin = 12;
+  const moreWidth = 20; // of a triangle beside flowing columns, as in input.css and memo.html
   // What each memo was laid out for: its text element and its size.
   const done = new WeakMap<HTMLElement, { content: Element; size: string }>();
 
@@ -1316,12 +1317,15 @@ document.addEventListener("click", async (e) => {
     toc.hidden = !open;
     if (!open) return;
     const text = content.offsetLeft + Number.parseFloat(getComputedStyle(content).paddingLeft);
-    const side = text - 2 * tocMargin >= tocLeast;
-    const width = side ? Math.min(tocWidth, text - 2 * tocMargin) : Math.min(tocWidth, body.clientWidth - 2 * tocMargin);
+    // Where the contents end if they are left of the text: also left of the
+    // triangle beside flowing columns.
+    const end = flowing(memo) ? content.offsetLeft - moreWidth : text - tocMargin;
+    const side = end - tocMargin >= tocLeast;
+    const width = side ? Math.min(tocWidth, end - tocMargin) : Math.min(tocWidth, body.clientWidth - 2 * tocMargin);
     toc.toggleAttribute("data-float", !side);
     Object.assign(toc.style, {
       top: `${body.offsetTop + (side ? tocMargin : tocMargin / 2)}px`,
-      left: `${side ? text - tocMargin - width : tocMargin / 2}px`,
+      left: `${side ? end - width : tocMargin / 2}px`,
       width: `${width}px`,
       maxHeight: `${body.clientHeight - tocMargin}px`,
     });
@@ -1345,18 +1349,14 @@ document.addEventListener("click", async (e) => {
     return Math.max(0, Math.min(end, by > 0 ? Math.round(x / by) * by : x));
   }
 
-  // showMore shows a triangle (data-cols-more) beside the first and last column
-  // in view if there are more columns in that direction. It stands halfway up
-  // the columns, in the gap to the next one, and moves with the text when that
-  // is scrolled up to see the inputs below it.
+  // showMore shows a triangle (data-cols-more) on either side of the text if
+  // there are more columns in that direction. It stands halfway up the columns,
+  // outside the text, and moves with it when that is scrolled up to see the
+  // inputs below it.
   function showMore(memo: HTMLElement): void {
     const p = parts(memo);
     if (!p) return;
     const { content, body } = p;
-    const style = getComputedStyle(content);
-    const gap = (Number.parseFloat(style.columnGap) || 0) / 2; // up to the rule between columns
-    const first = content.offsetLeft + Number.parseFloat(style.paddingLeft);
-    const last = content.offsetLeft + content.offsetWidth - Number.parseFloat(style.paddingRight);
     const middle = content.clientHeight / 2 - body.scrollTop;
     const end = content.scrollWidth - content.clientWidth;
     for (const arrow of memo.querySelectorAll<HTMLElement>("[data-cols-more]")) {
@@ -1365,8 +1365,7 @@ document.addEventListener("click", async (e) => {
       arrow.hidden = !flowing(memo) || !more || middle < 24; // half its height
       if (arrow.hidden) continue;
       arrow.style.top = `${body.offsetTop + middle}px`;
-      arrow.style.left = `${left ? first - gap : last}px`;
-      arrow.style.width = `${gap}px`;
+      arrow.style.left = `${left ? content.offsetLeft - moreWidth : content.offsetLeft + content.offsetWidth}px`;
     }
   }
   const contents = new ResizeObserver((entries) => {
