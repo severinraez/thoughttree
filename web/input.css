@@ -55,7 +55,46 @@
   user-select: text;
   /* In a low memo, a long draft must leave room for the header and some of the
      text. 32px is one line. */
-  --editor-h: clamp(32px, var(--h, 440) * 1px - 5.5rem, 10rem);
+  --editor-h: clamp(32px, var(--h, 440) * 1px - 6.75rem, 10rem);
+}
+
+/* A memo resized when the least height was lower is raised to today's. */
+.memo-pos[style*="--h:"]:not([data-agent-memo]) {
+  min-height: var(--min-h);
+}
+
+/* The buttons in a memo's header (memo.html) lie over the end of the title's
+   first line, only while the memo is hovered, so that they take no room from
+   it. They also show while one has the keyboard's focus or the copy menu is
+   open. Above the body, for that menu. */
+.memo-actions {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  z-index: 30;
+  display: flex;
+  border-radius: var(--radius-md);
+  background: white;
+  box-shadow: 0 0 0 1px var(--color-stone-200), 0 1px 3px rgb(0 0 0 / 0.1);
+  opacity: 0;
+}
+[data-agent-memo] .memo-actions {
+  top: 10px;
+  box-shadow: 0 0 0 1px var(--color-blue-200), 0 1px 3px rgb(0 0 0 / 0.1);
+}
+.memo-pos:hover .memo-actions,
+.memo-actions:has(:focus-visible, [aria-expanded="true"]) {
+  opacity: 1;
+}
+/* Without a mouse there is no hovering: they stand beside the title. */
+@media (hover: none) {
+  .memo-pos .memo-actions {
+    position: relative;
+    inset: auto;
+    align-self: center;
+    margin-left: 0.75rem;
+    opacity: 1;
+  }
 }
 
 /* live.ts brings the memo that is clicked or focused to the front with its

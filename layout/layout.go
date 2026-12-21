@@ -42,7 +42,7 @@ const (
 // field and a line of text.
 const (
 	MinWidth  = 200
-	MinHeight = 120
+	MinHeight = 140
 )
 
 // Size returns the space a memo takes up: its own size if it was resized, the
