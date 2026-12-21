@@ -140,6 +140,18 @@
 
   </div>
 
+  {{/* The triangles on either side of the text, outside it, where flowing columns go
+       on in that direction. live.ts shows and places them, and scrolls when
+       one is clicked. They are not data-live, so updates leave them alone. */}}
+  <button type="button" data-cols-more="left" hidden title="More columns to the left" class="absolute flex h-12 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-stone-400 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+    <span class="sr-only">Show more columns to the left</span>
+    <svg viewBox="0 0 8 14" class="h-3.5 w-2 fill-current" aria-hidden="true"><path d="M8 0v14L0 7z"/></svg>
+  </button>
+  <button type="button" data-cols-more="right" hidden title="More columns to the right" class="absolute flex h-12 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-stone-400 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+    <span class="sr-only">Show more columns to the right</span>
+    <svg viewBox="0 0 8 14" class="h-3.5 w-2 fill-current" aria-hidden="true"><path d="M0 0v14l8-7z"/></svg>
+  </button>
+
   {{/* The contents of the memo, built and placed by live.ts: left of the
        text where there is room, else floating over it (data-float). It is
        not data-live, so updates leave it alone. */}}

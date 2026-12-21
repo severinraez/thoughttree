@@ -363,6 +363,7 @@
   height: var(--card-h);
 }
 .memo-pos[data-cols-flow]:not([data-columns-off]) .memo-content {
+  width: calc(100% - 2 * 20px); /* room for data-cols-more: moreWidth in live.ts */
   height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
