@@ -1606,11 +1606,11 @@ document.addEventListener("click", async (e) => {
   });
 })();
 
-// Showing a memo from a link marked data-jump, in the updates sidebar, in an
-// agent's tooltip or a memo reference in a text, or one just restored from the archive: the canvas scrolls
-// until the memo is in the middle of the view (its top, if it is higher than
-// the view), brings it to the front and lets it flash. A maximised memo is
-// shrunk first. A click with a modifier key is left to the browser.
+// Showing a memo from its chip (memoChip in memoref.go, marked data-jump), or
+// one just restored from the archive: the canvas scrolls until the memo is in
+// the middle of the view (its top, if it is higher than the view), brings it
+// to the front and lets it flash. While a memo is maximised, a chip maximises
+// the other one instead. A click with a modifier key is left to the browser.
 const showMemo = (() => {
   const view = document.querySelector<HTMLElement>("main");
   let flashing: number | undefined;
@@ -1639,8 +1639,8 @@ const showMemo = (() => {
     const memo = document.getElementById(link.dataset.jump ?? "");
     if (!memo?.matches("[data-memo]")) return;
     e.preventDefault();
-    // A reference to another memo in a maximised one (memoref.go) maximises
-    // that memo in its place.
+    // While a memo is maximised, a memo chip (memoChip in memoref.go)
+    // maximises the memo it links to in its place.
     const open = document.querySelector("[data-maximised]");
     if (link.matches(".memo-ref") && open && open !== memo) {
       open.toggleAttribute("data-maximised", false);

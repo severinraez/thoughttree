@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"html/template"
 	"strings"
 	"testing"
 	"time"
@@ -61,5 +62,45 @@ func TestMemoRefsInTranscript(t *testing.T) {
 		Input: json.RawMessage(`{"memo_id":"be42a04b"}`)}, time.Now(), nil, refs)
 	if strings.Contains(v.Input, "memo-ref") || !strings.Contains(v.Input, "be42a04b") {
 		t.Errorf("tool input: %q", v.Input)
+	}
+}
+
+// Every link to a memo outside of texts is the same chip as in texts: on the
+// page (links of memos, updates sidebar) and in an agent's tooltip.
+func TestMemoChipEverywhere(t *testing.T) {
+	b := houseBackend()
+	memos := b.memos["i1"]
+	memos[0].Links[1].Archived = true // m1 → m3
+	memos[2].Links[0].Archived = true // m3 → m1
+	memos[2].ArchivedAt = time.Now()
+	b.agents["i1"][2].MemoID = "m3"
+	b.agents["i1"][2].AgentMemos = []string{"m2"}
+	b.activities = []store.Activity{
+		{Time: time.Now(), MemoID: "m2", Kind: store.ActivityUpdated, AgentID: "a3", Role: store.RoleSubagent},
+		{Time: time.Now(), MemoID: "m3", Kind: store.ActivityUpdated, AgentID: "a2", Role: store.RoleSubagent},
+	}
+	s := &server{b: b, now: time.Now, tmpl: template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))}
+	head, err := s.sessionHead("i1", "a3", []string{"m1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := string(memoChip(memoRef{ID: "m2", Title: "Balcony alternatives"}))
+	archived := string(memoChip(memoRef{ID: "m3", Title: "Windows", Archived: true}))
+	for name, tt := range map[string]struct {
+		html           string
+		live, archived int
+	}{
+		"page":    {get(t, Handler(b), "/ideas/i1").Body.String(), 2, 1}, // m1's link and the update; the update
+		"tooltip": {head, 2, 1},                                          // its note and the changed memo; the memo it concerns
+	} {
+		if n := strings.Count(tt.html, live); n != tt.live {
+			t.Errorf("%s: %d chips of m2, want %d", name, n, tt.live)
+		}
+		if n := strings.Count(tt.html, archived); n != tt.archived {
+			t.Errorf("%s: %d chips of archived m3, want %d", name, n, tt.archived)
+		}
+		if jumps, chips := strings.Count(tt.html, "data-jump="), strings.Count(tt.html, `class="memo-ref" title=`); jumps != chips {
+			t.Errorf("%s: %d links that show a memo, but %d chips", name, jumps, chips)
+		}
 	}
 }

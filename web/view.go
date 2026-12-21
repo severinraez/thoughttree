@@ -136,8 +136,7 @@ func newUnreadView(c store.Change, now time.Time) *unreadView {
 	return v
 }
 
-// memoRef names another memo, for link chips and agents. Archived is set on
-// a link chip to an archived memo.
+// memoRef names a memo that something links to. memoChip shows it.
 type memoRef struct {
 	ID, Title string
 	Archived  bool
@@ -285,11 +284,11 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 	}
 	refs := refsOf(memos)
 	ref := func(id string) *memoRef {
-		m, ok := byID[id]
+		r, ok := refs[id]
 		if !ok {
 			return nil
 		}
-		return &memoRef{ID: m.ID, Title: m.DisplayTitle()}
+		return &r
 	}
 
 	working := map[string]bool{}
@@ -524,9 +523,10 @@ var funcs = template.FuncMap{
 	"navIdea": func(p ideaPage) navData {
 		return navData{Ideas: p.Ideas, Current: p.Idea.ID, Updates: &p.Updates}
 	},
-	"shortTitle": shortTitle, // for link chips, like memo references (memoref.go)
-	"tokens":     formatTokens,
-	"rate":       formatRate,
+	"memoChip":      memoChip,
+	"memoChipLabel": memoChipLabel,
+	"tokens":        formatTokens,
+	"rate":          formatRate,
 
 	// The instance's label (see WithLabel); Handler replaces this one.
 	"label": func() string { return "" },

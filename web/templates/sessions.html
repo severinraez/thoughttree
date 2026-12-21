@@ -119,7 +119,7 @@
   {{if .ByRunner}}<span title="The runner it runs on" class="shrink-0 font-medium {{.RunnerColor.Text}}">{{.Runner}}</span>{{end}}
   <span class="shrink-0 tabular-nums">{{tokens .Context.Used}} of {{tokens .Context.Budget}} context</span>
   {{if gt .Sessions 1}}<span title="It handed over and continued in a fresh session" class="shrink-0 tabular-nums">Sessions {{.Sessions}}</span>{{end}}
-  {{with .Memo}}<a href="#{{.ID}}" data-jump="{{.ID}}" title="Show this memo" class="truncate hover:text-stone-900">↳ {{.Title}}</a>{{end}}
+  {{with .Memo}}<span class="flex min-w-0 text-sm">{{memoChip .}}</span>{{end}}
   <div class="ml-auto flex shrink-0 items-center gap-3">
   {{if .HandOver}}
     <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/handover"
@@ -158,10 +158,9 @@
   <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
     <span class="shrink-0">Notes:</span>
     {{range .}}
-      <span class="flex min-w-0 items-center gap-1 rounded bg-blue-50 px-1.5 py-0.5 text-blue-900">
-        <span class="min-w-0 truncate" title="{{.Title}}">{{.Title}}</span>
-        {{if .Archived}}<span class="text-stone-400">(archived)</span>{{else}}
-        <a href="#{{.ID}}" data-open-memo="{{.ID}}" title="Show this memo, maximised" class="shrink-0 text-blue-600 hover:text-blue-900">Open</a>{{end}}
+      <span class="flex min-w-0 items-center gap-1.5">
+        <span class="flex min-w-0 text-sm">{{memoChip .}}</span>
+        {{if not .Archived}}<a href="#{{.ID}}" data-open-memo="{{.ID}}" title="Show this memo, maximised" class="shrink-0 text-blue-600 hover:text-blue-900">Open</a>{{end}}
         <button type="button" data-copy-text="{{.ID}}" title="Copy the memo's ID" class="shrink-0 cursor-pointer text-blue-600 hover:text-blue-900">Copy ID</button>
       </span>
     {{end}}

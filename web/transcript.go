@@ -170,7 +170,7 @@ func (s *server) sessionHead(ideaID, agentID string, read []string) (string, err
 	var memo *memoRef
 	for _, m := range memos {
 		if m.ID == agents[i].MemoID {
-			memo = &memoRef{ID: m.ID, Title: m.DisplayTitle()}
+			memo = &memoRef{ID: m.ID, Title: m.DisplayTitle(), Archived: m.Archived()}
 		}
 	}
 	v := newAgentView(agents[i], memo, s.b.ContextBudget(agents[i].Role))

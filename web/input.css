@@ -629,9 +629,9 @@ form[data-paused] .composer [data-pick] {
   cursor: zoom-in;
 }
 
-/* A reference to another memo in a text (memoref.go): a chip with the memo's
-   ID and the start of its title. The prose styles of links and code don't
-   apply to it. */
+/* The chip that links to a memo, in texts and everywhere else (memoChip in
+   memoref.go): the memo's ID and the start of its title. The prose styles of
+   links and code don't apply to it. */
 .memo-ref {
   display: inline-block;
   max-width: 100%;
@@ -649,28 +649,28 @@ form[data-paused] .composer [data-pick] {
   text-decoration: none;
   white-space: nowrap;
 }
-a.memo-ref:hover,
-button.memo-ref:hover,
-.memo-link:hover,
-.memo-link:focus-within {
+.memo-ref:hover,
+.memo-link:hover > .memo-ref,
+.memo-link:focus-within > .memo-ref {
   background: var(--color-stone-200);
   color: var(--color-stone-800);
 }
-/* A link chip at the bottom of a memo (memo.html) looks the same, with an ×
-   to unlink at its end that shows while it is hovered. */
+.memo-ref:focus-visible {
+  outline: 2px solid var(--color-emerald-500);
+}
+/* Around a chip at the bottom of a memo (memo.html): it continues the chip
+   with an × to unlink, which shows while it is hovered. */
 .memo-link {
   display: inline-flex;
   align-items: center;
-}
-.memo-link > a {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  max-width: 100%;
   border-radius: 9999px;
+  background: var(--color-stone-100);
 }
 .memo-link:hover,
 .memo-link:focus-within {
   padding-right: 0.125rem;
+  background: var(--color-stone-200);
 }
 @media (pointer: coarse) {
   .memo-link {
