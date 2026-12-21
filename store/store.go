@@ -695,6 +695,9 @@ func (s *Store) agentFile(ideaID, id string) string {
 func (s *Store) imageFile(ideaID, name string) string {
 	return filepath.Join(s.ideaDir(ideaID), "images", name)
 }
+func (s *Store) attachedFile(ideaID, name string) string {
+	return filepath.Join(s.ideaDir(ideaID), "files", name)
+}
 func (s *Store) transcriptFile(ideaID, agentID string) string {
 	return filepath.Join(s.ideaDir(ideaID), "transcripts", agentID+".jsonl")
 }

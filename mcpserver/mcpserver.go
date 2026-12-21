@@ -25,6 +25,9 @@ const callerKey = "caller"
 // Requests without a known bearer token get 401. Subagents get a server
 // with only the query tools and the memo tools, so they do not even see the
 // control tools.
+//
+// It serves /mcp and, below it, /mcp/files/{code}, where agents send and
+// fetch files with a one-time code instead of their token.
 func Handler(a *app.App) http.Handler {
 	control := &controlServers{a: a, ideas: map[string]*ideaServer{}}
 	subagent := newServer(a, store.RoleSubagent)
@@ -46,7 +49,11 @@ func Handler(a *app.App) http.Handler {
 		// UserID ties MCP sessions to the agent that opened them.
 		return &auth.TokenInfo{UserID: c.IdeaID + "/" + c.AgentID, Extra: map[string]any{callerKey: c}}, nil
 	}
-	return auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{AllowMissingExpiration: true})(h)
+	mux := http.NewServeMux()
+	mux.Handle("/mcp", auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{AllowMissingExpiration: true})(h))
+	mux.HandleFunc("GET /mcp/files/{code}", download(a))
+	mux.HandleFunc("PUT /mcp/files/{code}", upload(a))
+	return mux
 }
 
 func callerFrom(ti *auth.TokenInfo) (app.Caller, bool) {

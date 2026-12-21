@@ -22,6 +22,8 @@ const (
 	ToolUpdateMemo  = "update_memo"
 	ToolEditMemo    = "edit_memo"
 	ToolAddImage    = "add_image"
+	ToolAddFile     = "add_file"
+	ToolGetFile     = "get_file"
 	ToolLinkMemos   = "link_memos"
 )
 

@@ -9,6 +9,7 @@ thoughttree is for working on ideas together with agents. An idea grows as a gra
 - **App:** the system of record. It stores ideas and memos, owns all agent sessions, serves the MCP server that agents use, and shows everything (memos, agents, their state) in the web UI. Only the app changes the idea, when agents ask it to through tool calls.
 - **Input:** a user message on a memo or on the idea as a whole, written as rich text and kept as Markdown. Input is per memo for now; finer targets (an item in a list, a text selection) may come later.
 - **Image:** a picture that the user adds to an input, or a subagent adds for a memo (`add_image`). It belongs to the idea, and any Markdown in the idea (inputs, memos, prompts to agents) can refer to it.
+- **File:** a log, test output or any other file that a subagent attaches to the idea (`add_file`) and links in a memo. Subagents download it (`get_file`); the user opens it with a click on the link.
 - **Control agent:** one long-lived agent per idea (the app has many ideas, so many control agents). It gets input and subagent results from the app, decides what to do, changes memos and delegates work, all through the app's tools.
 - **Subagent:** an agent that does one delegated piece of work in its own session. There are no fixed agent types: the control agent decides each subagent's task, prompt and tools when it spawns it. The control agent or the user can cancel a subagent.
 - **Agent record:** the app's entry for an agent: ID, role (control or subagent), session ID, task, status (running, idle, finished, cancelled, failed, suspended), the memo it concerns, its token usage, and the messages it still has to work on. For a subagent also the built-in tools it was given.
@@ -72,6 +73,7 @@ The token identifies the calling agent, so the app knows who made each call and 
 - **Subagents:**
   - Query: `get_idea`, `get_memo`, `search_memos`, `get_image`
   - Memos: `create_memo`, `update_memo`, `edit_memo`, with two required fields more than the control agent's: `status` (answer, options, built, waiting for user) and `summary` (two or three sentences), and the optional `questions`. Linking happens through `link_to`; archiving stays with the control agent.
+  - Images and files: `add_image`, `add_file`, `get_file` (see Files)
 
 ### Locking down the control agent
 
@@ -234,7 +236,7 @@ Decisions made for the first version. Where they differ from the sections above,
 - `app`: the orchestrator. Owns sessions, mailboxes, limits, prompts, rotation, and an event broker for live updates. Uses `agents`, `store` and `layout`.
 - `mcpserver`: the MCP server over HTTP (`/mcp`), authenticated per agent by bearer token. Calls `app`.
 - `web`: the UI. Defines the `web.Backend` interface it needs; `*app.App` satisfies it.
-- `main`: flags and wiring. One HTTP server serves `/mcp` and the UI.
+- `main`: flags and wiring. One HTTP server serves `/mcp` (with `/mcp/files/`) and the UI.
 
 ### Flags
 
@@ -259,6 +261,7 @@ Decisions made for the first version. Where they differ from the sections above,
 <ideas>/<idea-id>/activity.jsonl
 <ideas>/<idea-id>/memos/<memo-id>.json
 <ideas>/<idea-id>/images/<image-id>.<png|jpeg|gif|webp>
+<ideas>/<idea-id>/files/<file-id>-<name>
 <ideas>/<idea-id>/agents/<agent-id>.json
 <ideas>/<idea-id>/transcripts/<agent-id>.jsonl
 <ideas>/<idea-id>/dropped/<time>/agents/<agent-id>.json        (after a reset of the agents)
@@ -301,6 +304,8 @@ func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) // memo
 func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error)     // case-insensitive substring of title or content
 func (s *Store) AddImage(ideaID string, data []byte) (name string, err error) // ErrImageType or ErrImageSize if refused
 func (s *Store) Image(ideaID, name string) (Image, error)             // media type and data
+func (s *Store) AddFile(ideaID, name string, data []byte) (stored string, err error) // ErrFileSize if refused
+func (s *Store) File(ideaID, name string) ([]byte, error)             // name as AddFile returned it
 func (s *Store) Agents(ideaID string) ([]AgentRecord, error)          // oldest first
 func (s *Store) Agent(ideaID, agentID string) (AgentRecord, error)
 func (s *Store) SaveAgent(rec AgentRecord) (AgentRecord, error)       // sets ID and Created if empty, Updated always; returns the saved record
@@ -320,6 +325,7 @@ func (r IdeaRunners) DefaultOrHost() string    // host if none stored
 
 func CheckImage(data []byte) error // whether AddImage would refuse data
 func ImageTypes() []string         // the media types an image may have
+func CleanFileName(name string) string // only ASCII letters, digits, ".", "-" and "_"
 ```
 
 ### Schema migrations
@@ -423,13 +429,21 @@ Images are PNG, JPEG, GIF or WebP, at most 5 MB each and 10 per message. Markdow
 - `web` refuses requests of more than 55 MB and files that the text does not refer to. The templates pass the limits on to `composer.ts`, so they are defined only in Go.
 - Only names of the form that `AddImage` makes are accepted, so a name cannot lead out of the images folder. Images are served with their type and `X-Content-Type-Options: nosniff`.
 - Agents see an image by calling `get_image`, which returns it as MCP image content. A subagent needs the reference in its prompt; the system prompts say so.
-- Subagents add images of their own (screenshots, mockups) with `add_image`: they save a file and pass its path, and get the Markdown reference back to put into a memo. The image goes through the same checks as an upload. Only subagents have it; the control agent has no files.
-  - **A path, not the data:** base64 in the call would be output tokens, the most expensive kind; a 70 KB PNG would cost tens of thousands of them.
-  - **Which files:** the app reads the file on the agent's behalf, so it reads only what the agent's sandbox lets it write: files in the working directory or the temp dir (`os.TempDir()`, the app's; under `nthoughttree` the subagents share it). Files in a `-read-dir` are refused, even inside one of those, since the agent could otherwise have the app hand over what it may only read. A relative path is taken from the working directory.
-  - **Checked on the opened file:** the app opens the file first (non-blocking, so a named pipe cannot hang it), then asks the kernel which file it got (`/proc/self/fd`, with `EvalSymlinks` as the fallback elsewhere) and checks that path. Symlinks out of the allowed directories are refused, symlinks into them work, and swapping the file during the check does not help. Only regular files of at most 5 MB are read.
-  - Under `scripts/nagent` (app on the host), a subagent's `$TMPDIR` is its own (`/tmp/nagent-<uid>`), not the app's, so it saves images in the working directory.
-  - Subagents should not write into the ideas directory themselves; the system prompt says so. Before this tool, they copied files into `images/` directly.
+- Subagents add images of their own (screenshots, mockups) with `add_image`, which uploads like `add_file` (see Files). The image goes through the same checks as an upload in the browser.
 - Images are never deleted.
+
+### Files
+
+Subagents attach files of any type, at most 20 MB, and link them in memos as `[test.log](/ideas/<idea-id>/files/<file-id>-<name>)`. The contents move with `curl` between the app and the machine the agent runs on, so they never pass through an agent's context unless it reads them. The code is in `app/files.go` and `mcpserver/files.go`.
+
+- **Upload:** `add_file` (or `add_image`) takes a path and returns a `curl` command. The agent runs it with Bash, and it prints the Markdown reference. The reference comes from the upload, not from the tool, so that no memo links to a file that never arrived.
+- **Download:** `get_file` takes the name from a link and returns the size and a `curl` command, which saves the file in the agent's temp dir and prints its path.
+- **The app makes the whole command.** It never opens the agent's path, so this works on every runner, with the agent's own rights. The path is quoted for the shell. File names keep only ASCII letters, digits, `.`, `-` and `_`, as one agent chooses them and another runs a command with them. `--noproxy '*'` keeps `curl` from using a proxy.
+- **URL:** the agent's own MCP URL (`App.agentMCPURL`: `127.0.0.1` on an ssh runner) plus `/files/<code>`. It is right wherever the agent's tools work, and lies below `/mcp`, so a port that serves only `/mcp` is enough for agents.
+- **The code** is random, kept in memory, and good for one file in one direction, once, within 10 minutes. It stands in for the bearer token, which stays out of commands and transcripts. A transfer that fails, for example a refused image, can be tried again with the same command.
+- **Subagents only,** and they need Bash: without it, the tools say so instead of returning a command.
+- **In the browser** (`web/file.go`), plain text is shown, going by the content; everything else is sent as a download, so that HTML or SVG cannot run scripts with the app's origin. `nosniff` and a `sandbox` policy back that up.
+- Files are never deleted.
 
 ### Diagrams
 
@@ -545,7 +559,9 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 | `get_memo` | `memo_id`, `archived` (optional), `since_version` (optional) | the memo (version, Markdown content, status, questions, links, inputs with IDs, `archived_at`, `archived_by`), archived or not; with `since_version`, unchanged parts left out | all |
 | `search_memos` | `query`, `archived` (optional) | matching memos (id, title, links, `archived_at`, `archived_by`) | all |
 | `get_image` | `name` (or the whole URL) | the image | all |
-| `add_image` | `path` (a file), `alt` (optional) | `reference` (Markdown), `url` | subagents |
+| `add_image` | `path`, `alt` (optional) | `command` (`curl`, prints the Markdown reference) | subagents |
+| `add_file` | `path` | `command` (`curl`, prints the Markdown link) | subagents |
+| `get_file` | `name` (or the whole URL) | `size`, `command` (`curl`, prints the path it saved to) | subagents |
 | `create_memo` | `title`, `content`, `link_to` (memo IDs, optional), `status` (optional) | `memo_id`, `version` | control |
 | `update_memo` | `memo_id`, `version`, `title` (optional), `content` (optional), `status` (optional) | new `version`; refused if the memo changed since `version` | control |
 | `link_memos` | `a`, `b` | ok | control |
@@ -607,6 +623,7 @@ type Backend interface {
 	StartIdea(text string, images map[string][]byte) (store.Idea, error)                      // creates the idea and sends the text to a new control agent
 	Input(ideaID, memoID, target, text string, images map[string][]byte) error                // memoID "" for idea-level input
 	Image(ideaID, name string) (store.Image, error)
+	File(ideaID, name string) ([]byte, error)
 	CancelAgent(ideaID, agentID string) error
 	ResetAgents(ideaID string) error                          // see Resetting the agents
 	Resetting(ideaID string) (waiting int, ok bool)           // waiting: agents running or suspended
@@ -630,7 +647,7 @@ type Backend interface {
 func Handler(b Backend) http.Handler
 ```
 
-Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/memos/{memo}/archive`, `POST /ideas/{id}/memos/{memo}/unarchive`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/prune`, `POST /ideas/{id}/agents/{agent}/prune`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
+Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `GET /ideas/{id}/files/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/memos/{memo}/archive`, `POST /ideas/{id}/memos/{memo}/unarchive`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/prune`, `POST /ideas/{id}/agents/{agent}/prune`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/events`, `GET /static/`.
 
 ### Tests
 

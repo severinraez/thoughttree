@@ -169,7 +169,9 @@ func run() error {
 	defer closeRunners(executors)
 
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", mcpserver.Handler(a))
+	mcpHandler := mcpserver.Handler(a)
+	mux.Handle("/mcp", mcpHandler)
+	mux.Handle("/mcp/", mcpHandler)
 	mux.Handle("/", web.Handler(a, web.WithLabel(*label)))
 	srv := &http.Server{Handler: mux}
 

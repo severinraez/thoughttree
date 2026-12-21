@@ -53,12 +53,14 @@ var queryTools = []string{
 }
 
 // subagentMCPTools are the MCP tools a subagent may use: the query tools,
-// creating, updating and editing memos, and adding images.
+// creating, updating and editing memos, and moving images and files.
 var subagentMCPTools = append(slices.Clone(queryTools),
 	mcpToolPrefix+ToolCreateMemo,
 	mcpToolPrefix+ToolUpdateMemo,
 	mcpToolPrefix+ToolEditMemo,
 	mcpToolPrefix+ToolAddImage,
+	mcpToolPrefix+ToolAddFile,
+	mcpToolPrefix+ToolGetFile,
 	mcpToolPrefix+ToolLinkMemos,
 )
 
@@ -129,6 +131,7 @@ type App struct {
 	transcripts *transcripts
 	limits      limits
 	calls       calls
+	transfers   transfers
 
 	ctx    context.Context // cancelled by Close
 	cancel context.CancelFunc
@@ -601,15 +604,11 @@ func (a *App) config(rec store.AgentRecord, token string) (agents.Config, error)
 		}
 		approve = r.ApproveTools
 	}
-	mcpURL := a.opts.MCPURL
-	if remote != nil {
-		mcpURL = remoteMCPURL(mcpURL)
-	}
 	mcp, err := json.Marshal(map[string]any{
 		"mcpServers": map[string]any{
 			mcpServerName: map[string]any{
 				"type":    "http",
-				"url":     mcpURL,
+				"url":     a.agentMCPURL(rec),
 				"headers": map[string]string{"Authorization": "Bearer " + token},
 			},
 		},

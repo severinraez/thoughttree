@@ -72,6 +72,7 @@ type Backend interface {
 	// gives an error that wraps store.ErrRunnerNotAllowed.
 	InputWith(ideaID, memoID, target, text string, images map[string][]byte, o store.InputOptions) error
 	Image(ideaID, name string) (store.Image, error)
+	File(ideaID, name string) ([]byte, error)
 	CancelAgent(ideaID, agentID string) error
 	// HandOver asks an agent to write its handover memo: an idle one at
 	// once, a running one after its current turn. A subagent then continues
@@ -152,6 +153,7 @@ func WithLabel(label string) Option {
 //	GET  /ideas/{id}                       an idea's memos and agents
 //	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text", "handover", "runner", and images)
 //	GET  /ideas/{id}/images/{name}         an image of the idea
+//	GET  /ideas/{id}/files/{name}          a file an agent attached: text is shown, others are downloaded
 //	GET  /ideas/{id}/memos/{memo}/markdown a memo's title and content as Markdown, to copy
 //	POST /ideas/{id}/memos/{memo}/position move a memo (form fields "x", "y": pixels on the canvas)
 //	POST /ideas/{id}/memos/{memo}/size     resize a memo (form fields "w", "h": pixels on the canvas)
@@ -201,6 +203,7 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /ideas/{id}", s.idea)
 	mux.HandleFunc("POST /ideas/{id}/inputs", s.input)
 	mux.HandleFunc("GET /ideas/{id}/images/{name}", s.image)
+	mux.HandleFunc("GET /ideas/{id}/files/{name}", s.file)
 	mux.HandleFunc("GET /ideas/{id}/memos/{memo}/markdown", s.markdown)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/position", s.move)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/size", s.resize)

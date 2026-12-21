@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"path"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -96,13 +95,25 @@ type imageInput struct {
 }
 
 type addImageInput struct {
-	Path string `json:"path" jsonschema:"the image file: absolute, or relative to your working directory. It must lie in your working directory or the temp dir"`
-	Alt  string `json:"alt,omitempty" jsonschema:"the image's alt text, for the returned reference: what it shows, in a few words"`
+	Path string `json:"path" jsonschema:"the image file's path on the machine you run on, best absolute; ~ and variables are not expanded"`
+	Alt  string `json:"alt,omitempty" jsonschema:"the image's alt text, for the reference: what it shows, in a few words"`
 }
 
-type addImageOutput struct {
-	Reference string `json:"reference" jsonschema:"Markdown that shows the image; put it into a memo's content"`
-	URL       string `json:"url" jsonschema:"where the app serves the image"`
+type addFileInput struct {
+	Path string `json:"path" jsonschema:"the file's path on the machine you run on, best absolute; ~ and variables are not expanded"`
+}
+
+type uploadOutput struct {
+	Command string `json:"command" jsonschema:"run it with Bash, as it is; it prints the Markdown reference to put into a memo"`
+}
+
+type getFileInput struct {
+	Name string `json:"name" jsonschema:"the file's name: the last part of the URL in its link, for example 1f3a9c07-test.log"`
+}
+
+type getFileOutput struct {
+	Size    int    `json:"size" jsonschema:"in bytes"`
+	Command string `json:"command" jsonschema:"run it with Bash; it saves the file in the temp dir and prints its path. You may change where it is saved"`
 }
 
 type createMemoInput struct {
@@ -441,19 +452,43 @@ func addSubagentTools(s *mcp.Server, a *app.App) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: app.ToolAddImage,
-		Description: "Add an image file to the idea, to show it in a memo: a screenshot, mockup or diagram you made. " +
-			"Save it in your working directory or the temp dir first; PNG, JPEG, GIF or WebP, at most 5 MB. " +
-			"Returns a Markdown reference, ![alt](/ideas/<idea>/images/<name>), to put into a memo with create_memo, edit_memo or update_memo. " +
-			"Adding the image alone shows it nowhere.",
-	}, tool(func(c app.Caller, in addImageInput) (addImageOutput, error) {
-		url, err := a.AddImage(c, in.Path)
-		if err != nil {
-			return addImageOutput{}, err
+		Description: "Add an image file to the idea, to show it in a memo: a screenshot, mockup or diagram you made. PNG, JPEG, GIF or WebP, at most 5 MB. " +
+			"Returns a curl command that uploads the file; run it with Bash. " +
+			"It prints a Markdown reference, ![alt](/ideas/<idea>/images/<name>), to put into a memo with create_memo, edit_memo or update_memo. " +
+			"Adding the image alone shows it nowhere." + transferDoc,
+	}, tool(func(c app.Caller, in addImageInput) (uploadOutput, error) {
+		cmd, err := a.UploadCommand(c, in.Path, true, in.Alt)
+		return uploadOutput{Command: cmd}, err
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name: app.ToolAddFile,
+		Description: "Attach a file to the idea, to link it in a memo: a log, test output, data or any other file, at most 20 MB. You need not read it. " +
+			"Returns a curl command that uploads the file; run it with Bash. " +
+			"It prints a Markdown link, [test.log](/ideas/<idea>/files/<name>), to put into a memo with create_memo, edit_memo or update_memo. " +
+			"For an image to show in a memo, use add_image." + transferDoc,
+	}, tool(func(c app.Caller, in addFileInput) (uploadOutput, error) {
+		cmd, err := a.UploadCommand(c, in.Path, false, "")
+		return uploadOutput{Command: cmd}, err
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name: app.ToolGetFile,
+		Description: "Download a file that a memo links to as [test.log](/ideas/<idea>/files/<name>). " +
+			"Returns the file's size and a curl command that saves it on the machine you run on; run it with Bash. " +
+			"Then search the file with Grep or read only the parts you need." + transferDoc,
+		Annotations: readOnly,
+	}, tool(func(c app.Caller, in getFileInput) (getFileOutput, error) {
+		size, cmd, err := a.DownloadCommand(c, path.Base(in.Name)) // the whole URL works too
+		if errors.Is(err, store.ErrNotFound) {
+			return getFileOutput{}, fmt.Errorf("this idea has no file %q: give the name from a link, so for [test.log](/ideas/<idea>/files/<name>) the part <name>. For images, use get_image", in.Name)
 		}
-		alt := strings.NewReplacer("[", "", "]", "", "\n", " ").Replace(in.Alt)
-		return addImageOutput{Reference: fmt.Sprintf("![%s](%s)", alt, url), URL: url}, nil
+		return getFileOutput{Size: size, Command: cmd}, err
 	}))
 }
+
+// transferDoc is the part of their descriptions that the file tools share.
+const transferDoc = " The command's URL works once, within 10 minutes."
 
 func addControlTools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
@@ -609,7 +644,7 @@ func addSpawnTool(s *mcp.Server, a *app.App, allowed []string, def string) {
 		Name:        "spawn_agent",
 		InputSchema: schema,
 		Description: "Delegate a piece of work to a new subagent. This is the only way to get research or other work done. " +
-			"The subagent runs in its own session; it sees only its prompt and can read the idea with get_idea, get_memo, search_memos and get_image, and add images of its own to memos with add_image. " +
+			"The subagent runs in its own session; it sees only its prompt and can read the idea with get_idea, get_memo, search_memos and get_image, and, if it has Bash, add images and files of its own to memos and download files from them. " +
 			"Its prompt is the user's inputs you name in inputs, verbatim, followed by your note. Give at least one of the two. " +
 			"It writes its result into memos itself, with create_memo, edit_memo and update_memo; pass memo_id so that it knows which memo the task concerns. " +
 			"If the task is about an image that is not in one of the inputs, put its Markdown reference into the note. " +
