@@ -206,6 +206,15 @@ func (a *App) RunnerStatus(name string) runners.Status {
 	return runners.Status{}
 }
 
+// agentMCPURL is the MCP server's URL as an agent reaches it from the machine
+// it runs on.
+func (a *App) agentMCPURL(rec store.AgentRecord) string {
+	if r, ok := a.runnerOf(rec); ok && rec.Role == store.RoleSubagent && r.Type == runners.TypeSSH {
+		return remoteMCPURL(a.opts.MCPURL)
+	}
+	return a.opts.MCPURL
+}
+
 // remoteMCPURL is the MCP URL for agents on an ssh runner: the runner's
 // connection forwards 127.0.0.1:<port> there to the app's port, on IPv4 only,
 // so "localhost" would not do (curl and others try ::1 first).

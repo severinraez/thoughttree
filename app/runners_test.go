@@ -156,6 +156,9 @@ func TestSpawnOnRunner(t *testing.T) {
 	if !slices.Equal(sub.cfg.Command, []string{"/home/dev/.local/bin/claude", "--dangerously-skip-permissions"}) {
 		t.Errorf("devvm agent command = %v", sub.cfg.Command)
 	}
+	if cmd, err := a.UploadCommand(sub.caller(t, a), "/tmp/a.log", false, ""); err != nil || !strings.Contains(cmd, " http://127.0.0.1:8080/mcp/files/") {
+		t.Errorf("devvm agent's upload command = %q, %v", cmd, err)
+	}
 	if got := mcpURLOf(t, sub.cfg); got != "http://127.0.0.1:8080/mcp" {
 		t.Errorf("devvm agent MCP URL = %s", got)
 	}

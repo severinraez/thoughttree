@@ -9,9 +9,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -310,7 +308,7 @@ func TestSubagentTools(t *testing.T) {
 	call(t, control, "spawn_agent", map[string]any{"task": "t", "note": "p"}, nil)
 
 	sub := connect(t, h, f.token(t, 1))
-	if got := toolNames(t, sub); !slices.Equal(got, []string{"add_image", "create_memo", "edit_memo", "get_idea", "get_image", "get_memo", "link_memos", "search_memos", "update_memo"}) {
+	if got := toolNames(t, sub); !slices.Equal(got, []string{"add_file", "add_image", "create_memo", "edit_memo", "get_file", "get_idea", "get_image", "get_memo", "link_memos", "search_memos", "update_memo"}) {
 		t.Errorf("subagent tools = %v", got)
 	}
 	if res := call(t, sub, "get_idea", nil, nil); res.IsError {
@@ -405,46 +403,6 @@ func TestGetImage(t *testing.T) {
 				t.Errorf("%s: get_image %q: IsError %v, %q; want an error that says how to name an image", role, arg, res.IsError, text(res))
 			}
 		}
-	}
-}
-
-// A subagent adds an image file and gets a reference to put into a memo;
-// the control agent has no such tool.
-func TestAddImage(t *testing.T) {
-	a, f, h, idea := setup(t)
-	control := connect(t, h, f.token(t, 0))
-	call(t, control, "spawn_agent", map[string]any{"task": "t", "note": "p"}, nil)
-	sub := connect(t, h, f.token(t, 1))
-
-	var door bytes.Buffer
-	if err := png.Encode(&door, image.NewGray(image.Rect(0, 0, 2, 2))); err != nil {
-		t.Fatal(err)
-	}
-	file := filepath.Join(os.TempDir(), "door.png") // setup runs the app without a working directory
-	if err := os.WriteFile(file, door.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Remove(file) })
-
-	var out struct{ Reference, URL string }
-	if res := call(t, sub, "add_image", map[string]any{"path": file, "alt": "a [front] door"}, &out); res.IsError {
-		t.Fatalf("add_image: %s", text(res))
-	}
-	if !strings.HasPrefix(out.URL, "/ideas/"+idea.ID+"/images/") || out.Reference != "![a front door]("+out.URL+")" {
-		t.Errorf("add_image = %+v", out)
-	}
-	if img, err := a.Image(idea.ID, path.Base(out.URL)); err != nil || !bytes.Equal(img.Data, door.Bytes()) {
-		t.Errorf("stored image: %d bytes, %v", len(img.Data), err)
-	}
-	self, err := filepath.Abs("mcpserver_test.go") // in the repository, outside the temp dir
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res := call(t, sub, "add_image", map[string]any{"path": self}, nil); !res.IsError || !strings.Contains(text(res), "outside") {
-		t.Errorf("add_image outside: IsError %v, %q", res.IsError, text(res))
-	}
-	if slices.Contains(toolNames(t, control), "add_image") {
-		t.Error("the control agent has add_image")
 	}
 }
 

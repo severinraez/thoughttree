@@ -84,6 +84,12 @@ rules must be in `~/.claude/settings.json`: claude ignores them in a project's
 settings, and a `--settings` in the runner's `claude` command is replaced by
 the app's own.
 
+### Images and files
+
+Agents upload images and files, and download files, with `curl`, which must be
+installed on the runner. The app gives them the whole command. Its URL starts
+with the same address as the app's tools, so it needs no setup of its own.
+
 ### Blocked actions
 
 When claude's permission check refuses an action, the action doesn't run and
