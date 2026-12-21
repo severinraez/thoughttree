@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -77,6 +79,13 @@ type Config struct {
 	// in order, and the last one returns before New, Send or Fork does. claude waits while OnEvent runs, so it should be quick. Nil
 	// means nobody is told.
 	OnEvent func(Event)
+
+	// OnInput, if set, keeps claude's input open during a call and is called
+	// with it before claude starts, so that messages can reach claude while it
+	// works. The call then ends once claude has answered, has read all
+	// messages and has no background commands left; its answer is what claude
+	// answered in between and at the end, joined.
+	OnInput func(Input)
 }
 
 // Session stands for one Claude Code session. A Session handles one call at
@@ -233,6 +242,29 @@ type result struct {
 		// Iterations holds the exchange's last API call.
 		Iterations []rawUsage `json:"iterations"`
 	} `json:"usage"`
+
+	// earlier are the texts of the answers before this one in the same call.
+	earlier []string
+}
+
+// follow adds prev, the result before r in the same call, to r. Each result
+// has the usage of its own answer, but the session's cumulative cost.
+func (r *result) follow(prev *result) {
+	if prev == nil {
+		return
+	}
+	r.earlier = prev.earlier
+	if !prev.IsError && strings.TrimSpace(prev.Result) != "" {
+		r.earlier = append(r.earlier, prev.Result)
+	}
+	r.Usage.InputTokens += prev.Usage.InputTokens
+	r.Usage.OutputTokens += prev.Usage.OutputTokens
+	r.Usage.CacheCreationInputTokens += prev.Usage.CacheCreationInputTokens
+	r.Usage.CacheReadInputTokens += prev.Usage.CacheReadInputTokens
+	if len(r.Usage.Iterations) == 0 {
+		r.Usage.Iterations = prev.Usage.Iterations
+	}
+	r.TotalCostUSD = max(r.TotalCostUSD, prev.TotalCostUSD)
 }
 
 // rawUsage is a usage object as the API reports it.
@@ -266,11 +298,15 @@ func (r *result) usage(prevCost float64) Usage {
 	return u
 }
 
-// answer returns the structured output, or with a nil schema the text result
-// as a JSON string.
+// answer returns the structured output, or with a nil schema the text results
+// of all answers as a JSON string.
 func (r *result) answer(schema json.RawMessage) (json.RawMessage, error) {
 	if schema == nil {
-		return json.Marshal(r.Result)
+		texts := r.earlier
+		if len(texts) == 0 || strings.TrimSpace(r.Result) != "" {
+			texts = append(slices.Clone(texts), r.Result)
+		}
+		return json.Marshal(strings.Join(texts, "\n\n"))
 	}
 	if len(r.StructuredOutput) == 0 || string(r.StructuredOutput) == "null" {
 		return nil, fmt.Errorf("agents: claude returned no structured output (result: %s)", truncate(r.Result, 500))
@@ -286,6 +322,10 @@ func (cfg Config) args(schema json.RawMessage, extra ...string) []string {
 		// Without this setting, thinking blocks come without their text.
 		"--settings", `{"showThinkingSummaries":true}`,
 		"--tools", strings.Join(cfg.Tools, ","),
+	}
+	if cfg.OnInput != nil {
+		// claude repeats each message when it reads it.
+		args = append(args, "--input-format", "stream-json", "--replay-user-messages")
 	}
 	if cfg.Model != "" {
 		args = append(args, "--model", cfg.Model)
@@ -333,12 +373,19 @@ func run(ctx context.Context, cfg Config, prompt string, schema json.RawMessage,
 	argv := append(append([]string(nil), command...), cfg.args(schema, extra...)...)
 
 	out := &streamParser{onEvent: cfg.OnEvent}
+	var stdin io.Reader = strings.NewReader(prompt)
+	if cfg.OnInput != nil {
+		in := newInput(prompt)
+		defer in.close()
+		out.input, stdin = in, in.feed
+		cfg.OnInput(in)
+	}
 	var stderr bytes.Buffer
 	runErr := cfg.executor().Run(ctx, Proc{
 		Argv:   argv,
 		Dir:    cfg.Dir,
 		Env:    cfg.Env,
-		Stdin:  strings.NewReader(prompt),
+		Stdin:  stdin,
 		Stdout: out,
 		Stderr: &stderr,
 	})

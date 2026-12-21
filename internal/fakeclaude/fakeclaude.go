@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -53,6 +54,7 @@ type Record struct {
 //	sleep     waits for SIGINT (30 s at most), then an error result, as claude does
 //	hang      ignores SIGINT; only SIGKILL stops it
 //	trailing  the result, then one more line, as claude sometimes prints
+//	live      streamed JSON input, see live
 //	grandchild like sleep, but first starts a child that ignores SIGINT,
 //	          writes its PID to $THOUGHTTREE_FAKE_PID and sleeps 30 s
 //
@@ -69,6 +71,9 @@ func Main(mode string) int {
 	if len(args) == 1 && args[0] == "--version" {
 		fmt.Println(Version)
 		return 0
+	}
+	if mode == "live" {
+		return live(interrupt)
 	}
 	stdin, _ := io.ReadAll(os.Stdin)
 	dir, _ := os.Getwd()
@@ -194,6 +199,126 @@ func Main(mode string) int {
 	}
 	print(res)
 	return 0
+}
+
+// live acts like claude with --input-format stream-json --replay-user-messages.
+// What it does depends on the first message:
+//
+//	quick       answers at once
+//	step        is at a tool call, reads the next message after it, and answers
+//	command     runs a command until it is moved to the background or stopped,
+//	            and answers. In the background, the command ends 100 ms after
+//	            the answer; claude then answers once more
+//	background  answers while a background command runs, until it is stopped;
+//	            it answers further messages meanwhile
+//
+// An answer is "read: " and the messages read since the last one, joined by
+// "|". It exits when stdin ends.
+func live(interrupt <-chan os.Signal) int {
+	type line struct {
+		Type    string `json:"type"`
+		UUID    string `json:"uuid"`
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+		Request struct {
+			Subtype string `json:"subtype"`
+			TaskID  string `json:"task_id"`
+		} `json:"request"`
+	}
+	print := func(format string, args ...any) { fmt.Printf(format+"\n", args...) }
+	lines := make(chan line)
+	go func() {
+		defer close(lines)
+		dec := json.NewDecoder(os.Stdin)
+		for {
+			var l line
+			if dec.Decode(&l) != nil {
+				return
+			}
+			lines <- l
+		}
+	}()
+	var queued []line
+	var read []string
+	readAll := func() {
+		for _, l := range queued {
+			content, _ := json.Marshal(l.Message.Content)
+			print(`{"type":"user","isReplay":true,"uuid":%q,"message":{"role":"user","content":%s}}`, l.UUID, content)
+			read = append(read, l.Message.Content)
+		}
+		queued = nil
+	}
+	cost := 0.0
+	answer := func(isError bool) {
+		cost += 0.10
+		subtype, text := "success", "read: "+strings.Join(read, "|")
+		if isError {
+			subtype, text = "error_during_execution", ""
+		}
+		b, _ := json.Marshal(text)
+		print(`{"type":"result","subtype":%q,"is_error":%t,"session_id":"sess-new","result":%s,"total_cost_usd":%g,"usage":{"input_tokens":10,"output_tokens":1}}`, subtype, isError, b, cost)
+		read = nil
+	}
+	const (
+		foreground = `{"type":"system","subtype":"task_started","task_id":"t1","task_type":"local_bash","is_backgrounded":false}`
+		started    = `{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"t1"}]}`
+		none       = `{"type":"system","subtype":"background_tasks_changed","tasks":[]}`
+	)
+	print(`{"type":"system","subtype":"init","session_id":"sess-new"}`)
+	var state string
+	var ended <-chan time.Time
+	for {
+		select {
+		case <-interrupt:
+			answer(true)
+			return 0
+		case <-ended:
+			ended = nil
+			print(none)
+			read = []string{"the command's end"}
+			answer(false)
+			state = "quick"
+		case l, ok := <-lines:
+			if !ok {
+				return 0
+			}
+			switch {
+			case l.Type == "user" && state == "":
+				state = l.Message.Content
+				queued = append(queued, l)
+				readAll()
+				switch state {
+				case "quick":
+					answer(false)
+				case "command":
+					print(foreground)
+				case "background":
+					print(started)
+					answer(false)
+				}
+			case l.Type == "user":
+				queued = append(queued, l)
+				if state != "command" {
+					readAll()
+					answer(false)
+				}
+			case l.Request.Subtype == "background_tasks" && state == "command":
+				print(`{"type":"system","subtype":"task_updated","task_id":"t1","patch":{"is_backgrounded":true}}`)
+				print(started)
+				readAll()
+				answer(false)
+				state = "background"
+				ended = time.After(100 * time.Millisecond)
+			case l.Request.Subtype == "interrupt" && state != "background":
+				answer(true)
+				state = "quick"
+			case l.Request.Subtype == "stop_task" && l.Request.TaskID == "t1":
+				print(none)
+				state = "quick"
+			}
+		}
+	}
 }
 
 // Setup makes the test binary act as the fake claude in mode for the rest

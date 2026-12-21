@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+
+	"github.com/severinraez/thoughttree/internal/feed"
 )
 
 // Executor runs claude and reads the transcripts claude keeps, wherever claude
@@ -51,7 +53,10 @@ type Proc struct {
 	// Env holds extra environment variables as "KEY=value", added to the
 	// executor's own environment. Nil means that environment unchanged.
 	Env []string
-	// Stdin is the process's standard input; nil means none.
+	// Stdin is the process's standard input; nil means none. It may stay open
+	// while the process runs, and is passed on as it comes. Run does not wait
+	// for its end once the process has exited, and may leave a goroutine
+	// reading it: the caller must end it after Run returns.
 	Stdin io.Reader
 	// Stdout and Stderr receive the process's output; nil discards it.
 	Stdout, Stderr io.Writer
@@ -69,7 +74,6 @@ func (Local) Run(ctx context.Context, p Proc) error {
 	if len(p.Env) > 0 {
 		cmd.Env = append(os.Environ(), p.Env...)
 	}
-	cmd.Stdin = p.Stdin
 	cmd.Stdout = p.Stdout
 	cmd.Stderr = p.Stderr
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
@@ -78,7 +82,10 @@ func (Local) Run(ctx context.Context, p Proc) error {
 	// For isolate: the thread that starts claude must live as long as claude.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	return cmd.Run()
+	if err := feed.Start(cmd, p.Stdin); err != nil {
+		return err
+	}
+	return cmd.Wait()
 }
 
 // SessionExists implements Executor.

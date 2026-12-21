@@ -163,6 +163,8 @@ type agent struct {
 	cancelCall context.CancelFunc // cancels the running turn
 	cancelled  bool               // the running turn was cancelled, not cut off by Close
 	waiting    bool               // the turn waits for the agent's runner to start
+	input      agents.Input       // passes messages into the running turn; nil if it takes none
+	sent       map[string]bool    // IDs of the messages passed into the running turn
 
 	finishRequested bool   // control: "finish work" was queued
 	retired         bool   // control: finished work; a successor takes over
@@ -533,7 +535,7 @@ func (a *App) cancelLocked(ag *agent) bool {
 	if !ag.rec.Cancellable() {
 		return false
 	}
-	ag.rec.Current, ag.rec.Queue = nil, nil
+	ag.rec.Current, ag.rec.Read, ag.rec.Queue = nil, nil, nil
 	if ag.cancelCall != nil {
 		ag.cancelled = true
 		ag.cancelCall()
@@ -576,9 +578,14 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 			a.sessionLimits(*e.Limits)
 		case agents.EventBlocked:
 			a.addBlocked(ag, e)
+		case agents.EventRead:
+			a.messageRead(ag, e.Message)
 		default:
 			a.transcripts.event(rec.IdeaID, rec.ID, e)
 		}
+	}
+	if rec.Role == store.RoleSubagent {
+		cfg.OnInput = func(in agents.Input) { a.setInput(ag, in) }
 	}
 	ag.cfg = cfg
 	a.agents[key(rec.IdeaID, rec.ID)] = ag
@@ -730,7 +737,8 @@ func (a *App) toControlMsgLocked(ideaID string, msg store.Message) error {
 }
 
 // enqueueLocked adds msg to ag's mailbox and has ag work on it, unless ag is
-// suspended or the app is closed: then the message waits.
+// suspended or the app is closed: then the message waits. A subagent that is
+// working gets it during its turn (see deliverLocked).
 func (a *App) enqueueLocked(ag *agent, msg store.Message) {
 	// A handover for a request comes in order, before the request; others
 	// come right after the current turn.
@@ -749,6 +757,7 @@ func (a *App) enqueueLocked(ag *agent, msg store.Message) {
 		a.saveLocked(ag)
 	default:
 		a.startLocked(ag)
+		a.deliverLocked(ag)
 	}
 }
 
@@ -821,6 +830,7 @@ func (a *App) mailbox(ag *agent) {
 
 		a.mu.Lock()
 		ag.cancelCall = nil
+		ag.input, ag.sent = nil, nil
 		a.endTurnLocked(ag, msg, sess, answer, u, err, interrupted)
 	}
 }
@@ -892,7 +902,7 @@ func (a *App) endTurnLocked(ag *agent, msg store.Message, sess Session, answer s
 		a.saveLocked(ag)
 		return
 	}
-	rec.Current = nil
+	rec.Current, rec.Read = nil, nil
 	if sess != nil {
 		rec.Note = ""
 	}
@@ -985,7 +995,7 @@ func (a *App) retireLocked(ag *agent, summary string) {
 	ag.retired = true
 	ag.rec.Status = store.StatusFinished
 	ag.rec.Result = summary
-	ag.rec.Current = nil
+	ag.rec.Current, ag.rec.Read = nil, nil
 	a.saveLocked(ag) // with the queue, which restore hands over if the app dies here
 	a.summaries[ideaID] = summary
 	if a.control[ideaID] == ag {

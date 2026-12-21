@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/severinraez/thoughttree/agents"
+	"github.com/severinraez/thoughttree/internal/feed"
 )
 
 // runGroup runs p in a process group of its own and waits for it. When ctx
@@ -27,7 +28,6 @@ func runGroup(ctx context.Context, p agents.Proc, grace time.Duration) error {
 	if len(p.Env) > 0 {
 		cmd.Env = append(os.Environ(), p.Env...)
 	}
-	cmd.Stdin = p.Stdin
 	cmd.Stdout = p.Stdout
 	cmd.Stderr = p.Stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGINT}
@@ -38,7 +38,7 @@ func runGroup(ctx context.Context, p agents.Proc, grace time.Duration) error {
 	// ends, so that thread must live as long as the child.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	if err := cmd.Start(); err != nil {
+	if err := feed.Start(cmd, p.Stdin); err != nil {
 		return err
 	}
 	pgid := cmd.Process.Pid

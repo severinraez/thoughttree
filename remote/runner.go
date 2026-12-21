@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/severinraez/thoughttree/agents"
+	"github.com/severinraez/thoughttree/internal/feed"
 )
 
 // DefaultGrace is how long a process gets after SIGINT before the runner
@@ -45,7 +46,7 @@ func Serve(ctx context.Context, r io.Reader, w io.Writer, opts ServeOptions) err
 	if opts.Log == nil {
 		opts.Log = log.New(io.Discard, "", 0)
 	}
-	s := &server{opts: opts, w: w, procs: map[string]context.CancelFunc{}}
+	s := &server{opts: opts, w: w, procs: map[string]*proc{}}
 
 	// A read can't be interrupted, so lines come through a channel, and
 	// Serve can stop when ctx is done.
@@ -135,9 +136,15 @@ type server struct {
 	w   io.Writer
 
 	mu       sync.Mutex
-	procs    map[string]context.CancelFunc
+	procs    map[string]*proc
 	stopping bool // Serve is ending and interrupts all processes
 	wg       sync.WaitGroup
+}
+
+// proc is a process the app started.
+type proc struct {
+	cancel context.CancelFunc // interrupts it
+	stdin  *feed.Feed         // nil if it gets none
 }
 
 // send writes m to the app. Errors are only logged: if the app has gone,
@@ -169,16 +176,25 @@ func (s *server) handle(ctx context.Context, m msg) {
 			return
 		}
 		pctx, cancel := context.WithCancel(ctx)
-		s.procs[m.ID] = cancel
+		p := &proc{cancel: cancel}
+		if m.Stdin {
+			p.stdin = feed.New()
+		}
+		s.procs[m.ID] = p
 		s.wg.Add(1)
 		s.mu.Unlock()
-		go s.spawn(pctx, m)
+		go s.spawn(pctx, m, p)
+	case typeStdin:
+		// The process may have exited already.
+		if p := s.proc(m.ID); p != nil && p.stdin != nil {
+			io.WriteString(p.stdin, m.Data)
+			if m.EOF {
+				p.stdin.Close()
+			}
+		}
 	case typeCancel:
-		s.mu.Lock()
-		cancel := s.procs[m.ID]
-		s.mu.Unlock()
-		if cancel != nil {
-			cancel()
+		if p := s.proc(m.ID); p != nil {
+			p.cancel()
 		}
 	case typeSession:
 		s.wg.Add(1)
@@ -197,16 +213,29 @@ func (s *server) handle(ctx context.Context, m msg) {
 	}
 }
 
-// spawn runs one process and reports its output and exit.
-func (s *server) spawn(ctx context.Context, m msg) {
+// proc returns the running process with the given ID, or nil.
+func (s *server) proc(id string) *proc {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.procs[id]
+}
+
+// spawn runs p, which m asked for, and reports its output and exit.
+func (s *server) spawn(ctx context.Context, m msg, p *proc) {
 	defer s.wg.Done()
+	defer p.cancel()
+	var stdin io.Reader // nil, not a nil *feed.Feed
+	if p.stdin != nil {
+		stdin = p.stdin
+		defer p.stdin.Close()
+	}
 	stdout := &lineWriter{send: func(l string) { s.send(msg{Type: typeOut, ID: m.ID, Line: l}) }}
 	stderr := &lineWriter{send: func(l string) { s.send(msg{Type: typeErr, ID: m.ID, Line: l}) }}
 	err := runGroup(ctx, agents.Proc{
 		Argv:   m.Argv,
 		Dir:    m.Dir,
 		Env:    m.Env,
-		Stdin:  strings.NewReader(m.Stdin),
+		Stdin:  stdin,
 		Stdout: stdout,
 		Stderr: stderr,
 	}, s.opts.Grace)
@@ -216,7 +245,6 @@ func (s *server) spawn(ctx context.Context, m msg) {
 	exit := msg{Type: typeExit, ID: m.ID}
 	s.mu.Lock()
 	exit.Stopping = s.stopping
-	s.procs[m.ID]()
 	delete(s.procs, m.ID)
 	s.mu.Unlock()
 

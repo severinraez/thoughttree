@@ -18,7 +18,8 @@
 //
 // After that, in any order:
 //
-//	app → runner  spawn   {id, argv, dir, env, stdin}   start a process
+//	app → runner  spawn   {id, argv, dir, env, stdin}   start a process; stdin: stdin messages follow
+//	app → runner  stdin   {id, data, eof}               more of its stdin; eof: that was the end
 //	app → runner  cancel  {id}                          interrupt it (SIGINT to its process group)
 //	app → runner  session {id, dir, session_id}         does a session exist, what did it cost
 //	runner → app  out     {id, line}                    one line of the process's stdout
@@ -42,12 +43,13 @@ import (
 
 // Protocol is the protocol version. Both sides must have the same one; it
 // changes whenever a message changes incompatibly.
-const Protocol = 1
+const Protocol = 2
 
 // Message types.
 const (
 	typeHello   = "hello"
 	typeSpawn   = "spawn"
+	typeStdin   = "stdin"
 	typeCancel  = "cancel"
 	typeSession = "session"
 	typeOut     = "out"
@@ -70,7 +72,11 @@ type msg struct {
 	Argv  []string `json:"argv,omitempty"`
 	Dir   string   `json:"dir,omitempty"`
 	Env   []string `json:"env,omitempty"`
-	Stdin string   `json:"stdin,omitempty"`
+	Stdin bool     `json:"stdin,omitempty"`
+
+	// stdin
+	Data string `json:"data,omitempty"`
+	EOF  bool   `json:"eof,omitempty"`
 
 	// session
 	SessionID string  `json:"session_id,omitempty"`

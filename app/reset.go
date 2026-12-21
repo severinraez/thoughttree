@@ -113,7 +113,7 @@ func (a *App) ForceCancelAgent(ideaID, agentID string) error {
 	ag.rec.Changes = nil // nobody is told
 	switch {
 	case ag.rec.Status == store.StatusSuspended:
-		ag.rec.Current, ag.rec.Queue = nil, nil
+		ag.rec.Current, ag.rec.Read, ag.rec.Queue = nil, nil, nil
 		ag.rec.Status = store.StatusCancelled
 		ag.finishRequested = false
 		a.saveLocked(ag)
