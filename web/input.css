@@ -240,11 +240,12 @@
 }
 
 /* A maximised memo (live.ts sets data-maximised) covers the canvas but for
-   a margin, at 100% whatever the zoom. What is behind it cannot be used, also
-   not with the Tab key. */
+   a margin of a few pixels, just enough for the ring of an unread memo, at
+   100% whatever the zoom. What is behind it cannot be used, also not with the
+   Tab key. */
 .memo-pos[data-maximised] {
   position: fixed;
-  inset: clamp(0.75rem, 3vw, 2.5rem);
+  inset: 4px;
   z-index: 100001;
   zoom: calc(1 / var(--zoom, 1));
   width: auto;
