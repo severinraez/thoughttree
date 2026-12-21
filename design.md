@@ -245,7 +245,7 @@ Decisions made for the first version. Where they differ from the sections above,
 - `-read-dir <dir>` (repeatable): a directory subagents may read but not write. Passed to them as `--add-dir`, named in their system prompt, and given to the launcher as `NONO_READ_DIRS` (colon-separated). The sandbox enforces read-only.
 - `-max-subagents` (default 10), `-rotate-at` (default 250000).
 - `-warm-handover-after` (default 55m; 0 turns it off), `-warm-handover-min` (default 50000 tokens of context).
-- `-runners <file>` (default `~/.config/thoughttree/runners.json`): the runners subagents can run on besides this machine (see Runners). A missing file means only `host`; warnings about start/stop/connect paths inside a VM share are logged at start.
+- `-runners <file>` (default `~/.config/thoughttree/runners.json`): the runners subagents can run on besides this machine (see Runners). A missing file means only `host`, and so does a default file the app may not read, as in the sandbox of `nthoughttree`; warnings about start/stop/connect paths inside a VM share are logged at start.
 - `-migrate-to N`: migrate the ideas directory to schema version N and exit without starting the app (see Schema migrations). It still takes `-addr` first. `-force` lets a migration down lose data; it is only valid with `-migrate-to`.
 
 ### Storage layout

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -213,15 +214,22 @@ func run() error {
 // is empty, logs what it defines and the warnings about it, and returns the
 // executors of the runners other than host. Their connections forward the
 // port of addr, the app's address; onChange is called when a runner's state
-// changes.
+// changes. A default file that may not be read counts as missing.
 func loadRunners(path, addr string, onChange func()) (*runners.Config, map[string]app.RunnerExecutor, error) {
-	if path == "" {
+	byDefault := path == ""
+	if byDefault {
 		var err error
 		if path, err = runners.DefaultPath(); err != nil {
 			return nil, nil, err
 		}
 	}
 	cfg, err := runners.Load(path)
+	if byDefault && errors.Is(err, fs.ErrPermission) {
+		// As in the sandbox of nthoughttree and nclaude, which keeps the file
+		// out of the agents' reach and blocks ssh anyway.
+		log.Printf("cannot read %s, so subagents run only on this machine (expected in the sandbox)", path)
+		cfg, err = runners.Default(), nil
+	}
 	if err != nil {
 		return nil, nil, err
 	}
