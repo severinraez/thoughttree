@@ -1,6 +1,7 @@
 // The composers: the forms to write a message to an idea or a memo. Each has a
 // Quill editor, whose text is sent as Markdown together with its images.
 import { toMarkdown } from "./markdown.js";
+import { resetRunner } from "./runner.js";
 // Claude sees nothing more in an image with a longer edge than this.
 const maxImageEdge = 1568;
 // The images in the editors that are not sent yet, by their blob: URL. They
@@ -102,8 +103,99 @@ export function pauseComposers(on) {
 }
 // composeAll sets up the composers in root.
 export function composeAll(root) {
-    for (const form of root.querySelectorAll("form[data-composer]"))
-        compose(form);
+    for (const form of root.querySelectorAll("form[data-composer]")) {
+        if (form.dataset.composer === "instructions")
+            composeInstructions(form);
+        else
+            compose(form);
+    }
+}
+// composeInstructions sets up the editor of an idea's instructions in the
+// settings sidebar (settings.html): Markdown without images, which starts
+// with the stored instructions (rendered in a template[data-initial]) and is
+// saved with its button or Ctrl+Enter, where Enter makes a new line. It keeps
+// its text after saving, and is not paused while the agents are reset.
+function composeInstructions(form) {
+    const editor = form.querySelector("[data-editor]");
+    const notice = form.querySelector("[data-notice]");
+    const save = form.querySelector("button[type=submit]");
+    const label = editor.dataset.placeholder ?? "";
+    const quill = new Quill(editor, {
+        theme: "bubble",
+        bounds: form.closest("aside") ?? document.body,
+        placeholder: label,
+        formats: ["bold", "italic", "code", "link", "list", "indent", "blockquote", "code-block"],
+        modules: {
+            toolbar: [
+                ["bold", "italic", "code", "link"],
+                [{ list: "bullet" }, { list: "ordered" }, "blockquote", "code-block"],
+            ],
+            keyboard: { bindings },
+            clipboard: {
+                matchers: [
+                    ["img", () => (say("Images are left out of the instructions."), new Delta())],
+                    ["script, noscript, template, title", () => new Delta()],
+                ],
+            },
+        },
+    });
+    quill.root.setAttribute("role", "textbox");
+    quill.root.setAttribute("aria-multiline", "true");
+    quill.root.setAttribute("aria-label", "Instructions for this idea");
+    quill.uploader.upload = () => say("Images are left out of the instructions.");
+    const initial = form.querySelector("template[data-initial]")?.innerHTML.trim() ?? "";
+    if (initial)
+        quill.setContents(quill.clipboard.convert({ html: initial }));
+    quill.history.clear();
+    const markdown = () => toMarkdown(quill.getContents().ops, () => "");
+    let saved = markdown();
+    function say(text, ok = false) {
+        notice.textContent = text;
+        notice.hidden = text === "";
+        notice.toggleAttribute("data-saved", ok);
+    }
+    quill.on("text-change", () => {
+        save.disabled = markdown() === saved;
+        if (!save.disabled)
+            say("");
+    });
+    let saving = false;
+    async function send() {
+        const text = markdown();
+        if (saving || text === saved)
+            return;
+        saving = true;
+        save.disabled = true;
+        say("");
+        try {
+            const data = new FormData();
+            data.set("text", text);
+            const res = await fetch(form.action, { method: "POST", body: data }).catch(() => {
+                throw new Error("Could not reach the app. The instructions were not saved.");
+            });
+            if (!res.ok)
+                throw new Error((await res.text()).trim() || `Not saved: ${res.statusText}`);
+            saved = text;
+            say("Saved.", true);
+        }
+        catch (err) {
+            say(err.message);
+        }
+        finally {
+            saving = false;
+            save.disabled = markdown() === saved;
+        }
+    }
+    form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        void send();
+    });
+    quill.root.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" || e.isComposing || !(e.ctrlKey || e.metaKey))
+            return;
+        e.preventDefault();
+        void send();
+    }, { capture: true });
 }
 // compose sets up a composer. Its form has data-composer="message", where
 // Enter sends, or "idea", where Enter makes a new line and sending goes on to
@@ -404,11 +496,16 @@ function compose(form) {
             }
             quill.setContents(new Delta());
             quill.history.clear();
-            // Options for this one message, such as "Hand over first". They may
-            // stand outside the form, tied to it by their form attribute.
+            // Options for this one message, such as "Hand over first" and the
+            // runner. They may stand outside the form, tied to it by their form
+            // attribute.
             for (const el of form.elements) {
-                if (el instanceof HTMLInputElement && el.hasAttribute("data-once"))
+                if (!el.hasAttribute("data-once"))
+                    continue;
+                if (el instanceof HTMLInputElement)
                     el.checked = false;
+                else if (el instanceof HTMLSelectElement)
+                    resetRunner(el); // back to its preset
             }
             if (startsIdea)
                 location.assign(res.url); // where the server redirected to

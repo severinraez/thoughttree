@@ -19,6 +19,7 @@ import (
 	"github.com/yuin/goldmark/util"
 
 	"github.com/severinraez/thoughttree/layout"
+	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -31,14 +32,16 @@ type ideaPage struct {
 	Idea         store.Idea
 	Memos        []memoView
 	Links        []link
-	Control      *agentView  // the current control agent; nil before the first input
-	Active       []agentView // the other running agents, the latest first
-	Idle         []agentView // the agents not running, the latest first
+	Legend       []runnerView // the agent bar's legend; empty if only host is configured
+	Control      *agentView   // the current control agent; nil before the first input
+	Active       []agentView  // the other running agents, the latest first
+	Idle         []agentView  // the agents not running, the latest first
 	Limits       limitsView
 	Rate         rateView
 	Suspended    suspendedView
 	Updates      updatesView
 	Archive      archiveView
+	Settings     settingsView
 	Resetting    bool // the agents are being reset
 	ResetWaiting int  // agents the reset waits for
 	Prunable     int  // idle agents that "Prune idle" would drop
@@ -47,13 +50,24 @@ type ideaPage struct {
 	CardHeight   int // the most a memo that was not resized takes up
 	MinWidth     int // the least size of a memo
 	MinHeight    int
-	Padding      int // the least distance of a memo from the canvas's top and left edge
-	LinkY        int // where links meet cards, below their top
+	Padding      int          // the least distance of a memo from the canvas's top and left edge
+	LinkY        int          // where links meet cards, below their top
+	Runner       runnerSelect // the runner select of the idea composer
+}
+
+// setRunners gives the idea composer and every memo's composer its runner
+// select.
+func (p *ideaPage) setRunners(c runnerChoices) {
+	p.Runner = c.forIdea("idea-composer")
+	for i := range p.Memos {
+		p.Memos[i].RunnerSelect = c.forMemo(p.Memos[i].ID, p.Memos[i].Runner)
+	}
 }
 
 // newPage is the data for the "new" template.
 type newPage struct {
-	Ideas []store.Idea
+	Ideas   []store.Idea
+	Runners []newIdeaRunner // to allow for the new idea; empty if only host is configured
 }
 
 type memoView struct {
@@ -81,6 +95,9 @@ type memoView struct {
 	Updated string   // how long ago it last changed, for example "5 min"
 	UsedBy  []string // the agents whose records list it
 	Editing string   // the agent writing its handover into it now; empty if none
+
+	Runner       string       // of the agent that wrote it, as stored: empty for host
+	RunnerSelect runnerSelect // under its composer
 }
 
 // KindLabel names an agent memo's kind, for example "Handover".
@@ -148,6 +165,14 @@ type agentView struct {
 
 	Sessions int       // how many sessions it had: one more than its handovers
 	Notes    []memoRef // the agent memos it works with, only in the tooltip
+
+	// Runner is the runner it runs on, and Waiting is set while its turn
+	// waits for the runner to start. RunnerColor is the runner's colour
+	// once the bar is colour-coded by runner (byRunner, see setLegend).
+	Runner      string
+	Waiting     bool
+	RunnerColor runners.Color
+	byRunner    bool
 }
 
 // gauge shows how much of an agent's context budget is used, in tokens.
@@ -180,6 +205,11 @@ func newAgentView(a store.AgentRecord, memo *memoRef, budget int) agentView {
 		Cancellable: a.Cancellable(),
 		Sessions:    a.Handovers + 1,
 		HandOver:    canHandOver(a),
+		Runner:      store.RunnerOrHost(a.Runner),
+		Waiting:     a.Waiting,
+	}
+	if v.Control {
+		v.Runner = store.HostRunner // control agents always run on host
 	}
 	if v.Control {
 		v.Task = "Control agent"
@@ -290,6 +320,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 			Status:  m.Status,
 			Inputs:  inputViews(m.Inputs, now, refs),
 			Working: working[m.ID] && !m.AgentMemo(),
+			Runner:  m.Runner,
 		}
 		if m.AgentMemo() {
 			v.Kind, v.Version, v.UsedBy, v.Editing = m.Kind, m.Version, users[m.ID], editing[m.ID]

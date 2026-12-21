@@ -7,6 +7,7 @@
       <h1 class="text-lg font-semibold tracking-tight">What do you want to think about?</h1>
       <p class="mt-1 text-sm text-stone-500">A control agent picks it up, delegates the research and grows it into linked memos.</p>
       <div class="mt-4">{{template "editor" "What does a house need?"}}</div>
+      {{with .Runners}}{{template "new-idea-runners" .}}{{end}}
       <div class="mt-3 flex items-center justify-end gap-3">
         <span class="text-xs text-stone-400">Ctrl+Enter</span>
         <button type="submit" class="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">Start</button>

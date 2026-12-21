@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
+	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -24,7 +26,7 @@ const callerKey = "caller"
 // with only the query tools and the memo tools, so they do not even see the
 // control tools.
 func Handler(a *app.App) http.Handler {
-	control := newServer(a, store.RoleControl)
+	control := &controlServers{a: a, ideas: map[string]*ideaServer{}}
 	subagent := newServer(a, store.RoleSubagent)
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		c, ok := callerFrom(auth.TokenInfoFromContext(r.Context()))
@@ -32,7 +34,7 @@ func Handler(a *app.App) http.Handler {
 			return nil
 		}
 		if c.Role == store.RoleControl {
-			return control
+			return control.get(c.IdeaID)
 		}
 		return subagent
 	}, nil)
@@ -79,6 +81,47 @@ func newServer(a *app.App, role string) *mcp.Server {
 		addSubagentTools(s, a)
 	}
 	return s
+}
+
+// controlServers holds a control agent server per idea: spawn_agent's runner
+// parameter lists the runners the idea allows. The servers are made when a
+// control agent of the idea first connects, and spawn_agent is replaced when
+// the idea's runners have changed since. Every turn of a control agent is a
+// new claude process with a new MCP session, so the next turn sees the
+// change.
+type controlServers struct {
+	a     *app.App
+	mu    sync.Mutex
+	ideas map[string]*ideaServer
+}
+
+type ideaServer struct {
+	s       *mcp.Server
+	runners string // the runner choices spawn_agent was added with
+}
+
+func (cs *controlServers) get(ideaID string) *mcp.Server {
+	var allowed []string
+	var def, key string
+	if cs.a.MultiRunner() {
+		var err error
+		if allowed, def, err = cs.a.IdeaRunners(ideaID); err == nil {
+			key = strings.Join(allowed, ",") + "|" + def
+		}
+	}
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	is := cs.ideas[ideaID]
+	if is == nil {
+		is = &ideaServer{s: newServer(cs.a, store.RoleControl)}
+		addSpawnTool(is.s, cs.a, allowed, def)
+		is.runners = key
+		cs.ideas[ideaID] = is
+	} else if is.runners != key {
+		addSpawnTool(is.s, cs.a, allowed, def)
+		is.runners = key
+	}
+	return is.s
 }
 
 // tool wraps a handler that needs the caller.

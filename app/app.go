@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/severinraez/thoughttree/agents"
+	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -101,6 +102,13 @@ type Options struct {
 	// that stops it; nil means time.AfterFunc. Tests replace it with a fake
 	// clock.
 	AfterFunc func(d time.Duration, f func()) (stop func() bool)
+	// Runners are the configured runners; nil means only host. Launcher,
+	// ReadDirs and MCPURL apply to host; agents on ssh runners get the
+	// runner's claude command and reach MCPURL's port on 127.0.0.1.
+	Runners *runners.Config
+	// Executors run the agents of each runner other than host, by runner
+	// name. An agent on a runner without one fails.
+	Executors map[string]RunnerExecutor
 }
 
 // Caller identifies the agent behind an MCP request.
@@ -133,6 +141,7 @@ type App struct {
 	summaries map[string]string     // ideaID → summary of the last rotated-out control agent
 	resetting map[string]bool       // ideaID → the user is resetting its agents
 	warm      map[string]*warmTimer // ideaID → the timer of the control agent's warm handover
+	stopping  map[string]bool       // runner name → the user's Stop runner is running its stop command
 	// layoutMu serializes changes to layouts. Whoever holds it must not take
 	// mu; mu may be held when taking it.
 	layoutMu sync.Mutex
@@ -149,6 +158,7 @@ type agent struct {
 	active     bool               // a mailbox goroutine is running for it
 	cancelCall context.CancelFunc // cancels the running turn
 	cancelled  bool               // the running turn was cancelled, not cut off by Close
+	waiting    bool               // the turn waits for the agent's runner to start
 
 	finishRequested bool   // control: "finish work" was queued
 	retired         bool   // control: finished work; a successor takes over
@@ -318,6 +328,7 @@ func (a *App) Agents(ideaID string) ([]store.AgentRecord, error) {
 	for i, rec := range recs {
 		if ag, ok := a.agents[key(ideaID, rec.ID)]; ok {
 			recs[i].Context = ag.rec.Context
+			recs[i].Waiting = ag.waiting
 		}
 	}
 	return recs, nil
@@ -349,6 +360,13 @@ func (a *App) Authenticate(token string) (Caller, bool) {
 // refers to them by their keys in images, which become their URLs. A key must
 // not occur in text otherwise.
 func (a *App) StartIdea(text string, images map[string][]byte) (store.Idea, error) {
+	return a.StartIdeaWithRunners(text, images, store.IdeaRunners{})
+}
+
+// StartIdeaWithRunners starts an idea as StartIdea does, allowing the runners
+// in r, by the rules of SetIdeaRunners. A zero r means what runners.json
+// gives new ideas.
+func (a *App) StartIdeaWithRunners(text string, images map[string][]byte, r store.IdeaRunners) (store.Idea, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return store.Idea{}, errors.New("app: empty idea")
@@ -356,9 +374,23 @@ func (a *App) StartIdea(text string, images map[string][]byte) (store.Idea, erro
 	if err := checkImages(images); err != nil {
 		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
 	}
+	if len(r.Allowed) == 0 && r.Default == "" {
+		ni := a.runnersCfg().NewIdea
+		r = store.IdeaRunners{Allowed: ni.Allowed, Default: ni.Default}
+	}
+	r, err := a.cleanIdeaRunners(nil, r.Allowed, r.Default)
+	if err != nil {
+		return store.Idea{}, err
+	}
 	idea, err := a.st.CreateIdea(title(text))
 	if err != nil {
 		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
+	}
+	if len(r.Allowed) > 0 {
+		// The control agent gets them with its first prompt; no note.
+		if _, err := a.st.SetIdeaRunners(idea.ID, r); err != nil {
+			return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
+		}
 	}
 	if text, err = a.addImages(idea.ID, text, images); err != nil {
 		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
@@ -383,7 +415,18 @@ func (a *App) StartIdea(text string, images map[string][]byte) (store.Idea, erro
 // to the idea's control agent. Target is what it is about within the memo.
 // Text and images are as for StartIdea.
 func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byte) error {
-	return a.input(ideaID, memoID, target, text, images, false)
+	return a.InputWith(ideaID, memoID, target, text, images, InputOptions{})
+}
+
+// InputOptions are the choices the user made with an input. Handover is
+// "Hand over first" (see InputAfterHandover). Runner must be one the idea
+// allows (else ErrRunnerNotAllowed); the control agent is told when it
+// differs from the memo's runner, or the idea's default.
+type InputOptions = store.InputOptions
+
+// InputWith stores a user input, like Input, with the user's choices.
+func (a *App) InputWith(ideaID, memoID, target, text string, images map[string][]byte, o InputOptions) error {
+	return a.input(ideaID, memoID, target, text, images, o)
 }
 
 // InputAfterHandover stores a user input, like Input, with "Hand over
@@ -392,10 +435,11 @@ func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byt
 // On a memo, the message to the control agent asks it to have the agent that
 // continues on the input hand over first (send_to_agent with handover).
 func (a *App) InputAfterHandover(ideaID, memoID, target, text string, images map[string][]byte) error {
-	return a.input(ideaID, memoID, target, text, images, true)
+	return a.InputWith(ideaID, memoID, target, text, images, InputOptions{Handover: true})
 }
 
-func (a *App) input(ideaID, memoID, target, text string, images map[string][]byte, handover bool) error {
+func (a *App) input(ideaID, memoID, target, text string, images map[string][]byte, o InputOptions) error {
+	handover := o.Handover
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return errors.New("app: empty input")
@@ -422,11 +466,15 @@ func (a *App) input(ideaID, memoID, target, text string, images map[string][]byt
 	} else if _, err := a.st.Idea(ideaID); err != nil {
 		return fmt.Errorf("app: input: %w", err)
 	}
-	text, err := a.addImages(ideaID, text, images)
+	runner, err := a.inputRunner(ideaID, memo, o.Runner)
 	if err != nil {
 		return fmt.Errorf("app: input: %w", err)
 	}
-	in, err := a.st.AddInput(ideaID, memoID, store.Input{Target: target, Text: text})
+	text, err = a.addImages(ideaID, text, images)
+	if err != nil {
+		return fmt.Errorf("app: input: %w", err)
+	}
+	in, err := a.st.AddInput(ideaID, memoID, store.Input{Target: target, Text: text, Runner: runner})
 	if err != nil {
 		return fmt.Errorf("app: input: %w", err)
 	}
@@ -505,7 +553,7 @@ func (a *App) lookupLocked(ideaID, agentID string) (*agent, error) {
 // and its configuration.
 func (a *App) register(rec store.AgentRecord) (*agent, error) {
 	token := rand.Text()
-	cfg, err := a.config(rec.Role, token, rec.Tools)
+	cfg, err := a.config(rec, token)
 	if err != nil {
 		return nil, err
 	}
@@ -532,14 +580,26 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 	return ag, nil
 }
 
-// config builds the session settings of an agent. tools are a subagent's
-// built-in tools; a control agent gets none.
-func (a *App) config(role, token string, tools []string) (agents.Config, error) {
+// config builds the session settings of an agent: rec's role, built-in tools
+// (a control agent gets none) and runner. A subagent on an ssh runner runs
+// the runner's claude command through its executor, without the launcher and
+// the read-dirs, which are the host's. If its runner is not configured (any
+// longer), it gets the host settings: its turns fail before they start.
+func (a *App) config(rec store.AgentRecord, token string) (agents.Config, error) {
+	role, tools := rec.Role, rec.Tools
+	var remote *runners.Runner
+	if r, ok := a.runnerOf(rec); ok && role == store.RoleSubagent && r.Type == runners.TypeSSH {
+		remote = r
+	}
+	mcpURL := a.opts.MCPURL
+	if remote != nil {
+		mcpURL = remoteMCPURL(mcpURL)
+	}
 	mcp, err := json.Marshal(map[string]any{
 		"mcpServers": map[string]any{
 			mcpServerName: map[string]any{
 				"type":    "http",
-				"url":     a.opts.MCPURL,
+				"url":     mcpURL,
 				"headers": map[string]string{"Authorization": "Bearer " + token},
 			},
 		},
@@ -562,6 +622,13 @@ func (a *App) config(role, token string, tools []string) (agents.Config, error) 
 	cfg.AutoCompact = SubagentCompactAt
 	cfg.AllowedTools = append(slices.Clone(tools), subagentMCPTools...)
 	cfg.AppendSystemPrompt = SubagentSystemPrompt
+	if remote != nil {
+		cfg.Command = slices.Clone(remote.Claude)
+		if ex := a.opts.Executors[remote.Name]; ex != nil {
+			cfg.Exec = ex
+		}
+		return cfg, nil
+	}
 	if len(a.opts.ReadDirs) > 0 {
 		cfg.AddDirs = slices.Clone(a.opts.ReadDirs)
 		cfg.AppendSystemPrompt += "\n" + readDirsPrompt(a.opts.ReadDirs)
@@ -715,15 +782,20 @@ func (a *App) mailbox(ag *agent) {
 		}
 		sess, cfg, prompt := ag.sess, ag.cfg, a.promptLocked(ag, msg)
 		ideaID, agentID := ag.rec.IdeaID, ag.rec.ID
+		ex, err := a.executorOf(ag.rec)
 		a.mu.Unlock()
 
 		a.transcripts.add(ideaID, agentID, store.TranscriptEntry{Kind: store.EntryPrompt, Text: prompt})
 		var answer string
 		var u agents.Usage
-		var err error
-		if sess == nil {
+		if err == nil && ex != nil {
+			err = a.waitForRunner(ctx, ag, ex)
+		}
+		switch {
+		case err != nil:
+		case sess == nil:
 			sess, answer, u, err = a.starter.New(ctx, cfg, prompt)
-		} else {
+		default:
 			answer, u, err = sess.Send(ctx, prompt)
 		}
 		interrupted := ctx.Err() != nil
@@ -759,6 +831,12 @@ func (a *App) promptLocked(ag *agent, msg store.Message) string {
 	if ag.rec.Note != "" {
 		prompt = ag.rec.Note + "\n\n" + prompt
 	}
+	freshControl := ag.rec.Role == store.RoleControl && ag.sess == nil && ag.rec.SessionID == ""
+	if freshControl {
+		if s := a.ideaSettingsLocked(ag.rec.IdeaID); s != "" {
+			prompt = s + "\n\n" + prompt
+		}
+	}
 	if ag.rec.Role == store.RoleControl {
 		prompt += a.suspendedNoteLocked(ag)
 		if a.resetting[ag.rec.IdeaID] {
@@ -769,6 +847,9 @@ func (a *App) promptLocked(ag *agent, msg store.Message) string {
 			prompt += a.archivedNoteLocked(ag.rec.IdeaID)
 			prompt += a.linksNoteLocked(ag.rec.IdeaID)
 			prompt += a.prunedNoteLocked(ag.rec.IdeaID)
+			if !freshControl { // a fresh one got the settings in full
+				prompt += a.settingsNoteLocked(ag.rec.IdeaID)
+			}
 		}
 	}
 	return prompt

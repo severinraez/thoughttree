@@ -5,6 +5,7 @@
      tooltip from the agent's transcript stream. Data: ideaPage. */}}
 {{define "sessions"}}
 <footer class="relative z-10 flex h-14 shrink-0 items-center border-t border-stone-200 bg-white">
+  {{template "runners" .}}
   <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex h-full min-w-0 flex-1 items-center gap-3 overflow-x-auto px-4">
     {{with .Control}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
     {{if .Active}}
@@ -24,11 +25,15 @@
     {{if .Limits.Rings}}{{template "limits" .Limits}}{{end}}
   </div>
   {{/* Beside the composer rather than under it, so that the empty composer
-       fits into the bar. It belongs to the form through its form attribute;
-       composer.ts clears it once the message is sent. */}}
-  <label title="The control agent first writes its handover memo for this message; a new control agent then gets the message" class="flex shrink-0 cursor-pointer items-center gap-1.5 border-l border-stone-200 pl-3 text-xs whitespace-nowrap text-stone-500 hover:text-stone-900">
-    <input type="checkbox" form="idea-composer" name="handover" value="1" data-once class="size-3 accent-blue-600"> Hand over first
-  </label>
+       fits into the bar: the runner select above "Hand over first". They
+       belong to the form through their form attribute; composer.ts resets
+       them once the message is sent. */}}
+  <div class="flex shrink-0 flex-col items-start justify-center gap-1 border-l border-stone-200 pl-3">
+    {{template "runner" .Runner}}
+    <label title="The control agent first writes its handover memo for this message; a new control agent then gets the message" class="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs whitespace-nowrap text-stone-500 hover:text-stone-900">
+      <input type="checkbox" form="idea-composer" name="handover" value="1" data-once class="size-3 accent-blue-600"> Hand over first
+    </label>
+  </div>
   {{/* The form stands on the bar's bottom and grows upwards over the canvas. */}}
   <div class="relative h-full w-88 max-w-1/2 shrink-0">
     <form id="idea-composer" method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" class="absolute inset-x-2 bottom-1.5 rounded-lg bg-white p-1">
@@ -49,21 +54,22 @@
 {{end}}
 
 {{/* session: an agent's circle in the bar, and around it the gauge: an arc for
-     the context budget, filled as far as it is used. Data: sessionHead. */}}
+     the context budget, filled as far as it is used. The circle is in the
+     colour of the agent's runner once runners are configured, and its arc
+     shows the status (see agentView.Circle and ArcColor). Data: sessionHead. */}}
 {{define "session"}}
 {{with .Agent}}
 <button type="button" id="session-{{.ID}}" data-session="/ideas/{{$.IdeaID}}/agents/{{.ID}}/transcript"
-        aria-label="{{.Task}}, {{.Status}}, {{tokens .Context.Used}} of {{tokens .Context.Budget}} tokens of context used" aria-controls="session-tip"
+        aria-label="{{.Task}}, {{if .Waiting}}waiting for runner {{.Runner}} to start{{else}}{{.Status}}{{end}}{{if .ByRunner}}, on {{.Runner}}{{end}}, {{tokens .Context.Used}} of {{tokens .Context.Budget}} tokens of context used" aria-controls="session-tip"
         class="relative flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm font-semibold focus-visible:outline-2 focus-visible:outline-emerald-500">
   <svg viewBox="0 0 48 48" class="absolute inset-0 size-12 fill-none stroke-3" aria-hidden="true">
     <g transform="rotate(135 24 24)" stroke-linecap="round">
       <circle cx="24" cy="24" r="21.5" pathLength="360" stroke-dasharray="{{.Context.Arc}} 360" class="stroke-stone-200"/>
       {{with .Context.Fill}}<circle cx="24" cy="24" r="21.5" pathLength="360" data-fill stroke-dasharray="{{.}} 360"
-              class="{{if $.Agent.Context.Near}}stroke-amber-500{{else if eq $.Agent.Status "running"}}stroke-sky-500{{else if eq $.Agent.Status "finished"}}stroke-emerald-500{{else if eq $.Agent.Status "failed"}}stroke-red-400{{else}}stroke-stone-400{{end}}"/>{{end}}
+              class="{{$.Agent.ArcColor}}"/>{{end}}
     </g>
   </svg>
-  <span class="relative flex size-9 items-center justify-center rounded-full
-               {{if eq .Status "running"}}animate-breathe bg-sky-500 text-white motion-reduce:animate-none{{else if eq .Status "finished"}}bg-emerald-50 text-emerald-700{{else if eq .Status "failed"}}bg-red-50 text-red-700{{else if eq .Status "suspended"}}bg-amber-100 text-amber-800{{else}}bg-stone-100 text-stone-500{{end}}">
+  <span class="relative flex size-9 items-center justify-center rounded-full {{.Circle}}">
     {{if .Control}}
       <svg viewBox="0 0 20 20" class="size-4 fill-current" aria-hidden="true"><path d="M10 1l2.2 6.8L19 10l-6.8 2.2L10 19l-2.2-6.8L1 10l6.8-2.2z"/></svg>
     {{else}}
@@ -109,6 +115,7 @@
   {{template "status" .Status}}
 </div>
 <div class="mt-1 flex items-center gap-3 text-xs text-stone-500">
+  {{if .ByRunner}}<span title="The runner it runs on" class="shrink-0 font-medium {{.RunnerColor.Text}}">{{.Runner}}</span>{{end}}
   <span class="shrink-0 tabular-nums">{{tokens .Context.Used}} of {{tokens .Context.Budget}} context</span>
   {{if gt .Sessions 1}}<span title="It handed over and continued in a fresh session" class="shrink-0 tabular-nums">Sessions {{.Sessions}}</span>{{end}}
   {{with .Memo}}<a href="#{{.ID}}" data-jump="{{.ID}}" title="Show this memo" class="truncate hover:text-stone-900">↳ {{.Title}}</a>{{end}}
@@ -136,6 +143,7 @@
   {{end}}
   </div>
 </div>
+{{if .Waiting}}<p role="status" class="mt-1 text-xs text-stone-500">Starting runner {{.Runner}}… The agent begins once it is connected.</p>{{end}}
 {{if .Error}}<p class="mt-1 text-xs break-words text-red-700">{{.Error}}</p>{{end}}
 {{with .Notes}}
   <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
@@ -271,4 +279,81 @@
 <span class="sticky top-1 w-13 shrink-0 self-start pt-px text-[11px] leading-4 text-stone-400 not-italic tabular-nums">
   {{- with .}}<time datetime="{{.Datetime}}" title="{{.Full}}">{{with .Day}}<span class="block">{{.}}</span>{{end}}{{.Clock}}</time>{{end -}}
 </span>
+{{end}}
+
+
+{{/* runners: the legend at the left of the agent bar, with a swatch (full
+     for running agents, pale for the others) and the name of each runner the
+     idea allows, and of runners its agents still run on. Hovering or
+     focusing an entry shows the runner's state, and for runners other than
+     host the Stop runner button, which asks first. Empty and hidden when only
+     host is configured. Data: ideaPage. */}}
+{{define "runners"}}
+<div id="runners" data-live class="{{if .Legend}}flex h-full shrink-0 items-center border-r border-stone-200 pr-2 pl-3{{else}}hidden{{end}}">
+  {{if .Legend}}
+  <ul aria-label="Runners" class="grid {{if .TwoColumns}}grid-cols-2 gap-x-3{{end}} gap-y-0.5 text-[11px] leading-4">
+    {{range .Legend}}
+    <li class="group/runner relative">
+      <button type="button" aria-describedby="runner-tip-{{.Name}}" aria-label="{{.Title}}"
+              class="flex cursor-default items-center gap-1.5 rounded px-0.5 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-emerald-500">
+        <span class="flex h-2.5 shrink-0 overflow-hidden rounded-sm" aria-hidden="true"><span class="w-2 {{.Col.Active}}"></span><span class="w-2 {{.Col.Inactive}}"></span></span>
+        <span class="{{if .Configured}}text-stone-600{{else}}text-stone-400 line-through{{end}}">{{.Name}}</span>
+        {{if .Stopping}}<span class="size-1.5 shrink-0 animate-pulse rounded-full bg-stone-400 motion-reduce:animate-none" aria-hidden="true"></span>
+        {{else if eq .Status.State "starting"}}<span class="size-1.5 shrink-0 animate-pulse rounded-full bg-amber-500 motion-reduce:animate-none" aria-hidden="true"></span>
+        {{else if eq .Status.State "error"}}<span class="size-1.5 shrink-0 rounded-full bg-red-500" aria-hidden="true"></span>{{end}}
+      </button>
+      {{/* pb-2 bridges the gap to the entry, so that the pointer can reach
+           the button in it. */}}
+      <div id="runner-tip-{{.Name}}" role="tooltip" class="invisible absolute bottom-full left-0 z-30 pb-2 group-focus-within/runner:visible group-hover/runner:visible">
+        <div class="w-72 rounded-lg border border-stone-200 bg-white p-3 text-xs text-stone-600 shadow-xl">
+          <div class="flex items-center justify-between gap-2">
+            <p class="flex items-center gap-1.5 text-sm font-medium {{.Col.Text}}">{{.Name}}{{if .Default}} <span class="text-xs font-normal text-stone-400">default</span>{{end}}</p>
+            {{template "legend-state" .}}
+          </div>
+          {{with .Description}}<p class="mt-1 text-stone-500">{{.}}</p>{{end}}
+          {{if not .Configured}}<p class="mt-1 text-stone-500">runners.json no longer lists it: its agents can't continue.</p>{{end}}
+          {{if not .Allowed}}<p class="mt-1 text-stone-500">This idea no longer allows it; its agents finish their turn.</p>{{end}}
+          {{with .Status.Err}}<p class="mt-1.5 rounded bg-red-50 px-2 py-1 break-words text-red-700">{{.}}</p>{{end}}
+          {{if or .Status.Version .Status.ClaudeVersion}}
+            <dl class="mt-1.5 grid grid-cols-[auto_1fr] gap-x-2 text-stone-500">
+              {{with .Status.Version}}<dt>Runner</dt><dd class="truncate tabular-nums">{{.}}</dd>{{end}}
+              {{with .Status.ClaudeVersion}}<dt>Claude</dt><dd class="truncate tabular-nums">{{.}}</dd>{{end}}
+            </dl>
+          {{end}}
+          <div class="mt-2 flex items-center justify-between gap-2">
+            <span class="tabular-nums text-stone-500">{{if eq .Running 0}}No agents running{{else if eq .Running 1}}1 agent running{{else}}{{.Running}} agents running{{end}}</span>
+            {{if and .Stoppable (not .Stopping)}}
+              <form data-stay method="post" action="/ideas/{{.IdeaID}}/runners/{{.Name}}/stop" data-confirm="{{.StopQuestion}}">
+                <button type="submit" title="Runs the runner's stop command" class="cursor-pointer rounded-md border border-stone-200 px-2 py-0.5 text-stone-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700">Stop runner</button>
+              </form>
+            {{end}}
+          </div>
+        </div>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{end}}
+</div>
+{{end}}
+
+{{/* legend-state: a pill for a runner's state in the legend. Data: runnerView. */}}
+{{define "legend-state"}}
+{{if or .Stopping (eq .Status.State "starting")}}
+  <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">
+    <span class="size-1.5 animate-pulse rounded-full bg-amber-500 motion-reduce:animate-none"></span>{{.StateLabel}}
+  </span>
+{{else if eq .Status.State "error"}}
+  <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 font-medium text-red-700">
+    <span class="size-1.5 rounded-full bg-red-500"></span>error
+  </span>
+{{else if and .Configured (or .Host (eq .Status.State "connected"))}}
+  <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
+    <span class="size-1.5 rounded-full bg-emerald-500"></span>{{.StateLabel}}
+  </span>
+{{else}}
+  <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 font-medium text-stone-500">
+    <span class="size-1.5 rounded-full bg-stone-300"></span>{{.StateLabel}}
+  </span>
+{{end}}
 {{end}}

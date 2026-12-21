@@ -1644,12 +1644,12 @@ document.addEventListener("click", (e) => {
         }, () => alert("Could not copy."));
     }
 });
-// The sidebars, updates and archive, shown or hidden with their buttons in
-// the header or the × in the sidebar. At most one is open: opening one hides
-// the other. The choice is kept in the browser, for each idea. The buttons may
-// be replaced when the page updates, so they are marked again then.
+// The sidebars, updates, archive and settings, shown or hidden with their
+// buttons in the header or the × in the sidebar. At most one is open: opening
+// one hides the others. The choice is kept in the browser, for each idea. The
+// buttons may be replaced when the page updates, so they are marked again then.
 (() => {
-    const names = ["updates", "archive"].filter((name) => document.getElementById(name));
+    const names = ["updates", "archive", "settings"].filter((name) => document.getElementById(name));
     if (names.length === 0)
         return;
     const key = `sidebar:${location.pathname}`;
@@ -1713,6 +1713,45 @@ document.addEventListener("click", (e) => {
     document.addEventListener("live:refreshed", show);
     show();
 })();
+// The runners in the settings sidebar (settings.html): a change to a checkbox
+// or radio is saved at once. If the server refuses it, the form goes back to
+// what it showed and the notice says why; otherwise the update that follows
+// redraws the form as stored. The form is replaced on updates, so the
+// listener is on the document.
+document.addEventListener("change", async (e) => {
+    const form = e.target instanceof Element ? e.target.closest("form[data-settings-runners]") : null;
+    if (!form)
+        return;
+    const notice = document.getElementById("settings-runners-notice");
+    const say = (text) => {
+        if (!notice)
+            return;
+        notice.textContent = text;
+        notice.hidden = text === "";
+    };
+    say("");
+    // Unticking the default makes the first other allowed runner the default.
+    const rows = [...form.querySelectorAll("[data-runner]")];
+    const allowed = (row) => row.querySelector("input[name=allowed]")?.checked ?? false;
+    const radio = (row) => row.querySelector("input[name=default]");
+    const def = rows.find((row) => radio(row)?.checked);
+    if (def && !allowed(def)) {
+        const next = rows.find((row) => row.hasAttribute("data-configured") && allowed(row));
+        if (next)
+            radio(next).checked = true;
+    }
+    const data = new FormData(form);
+    try {
+        const res = await fetch(form.action, { method: "POST", body: new URLSearchParams(data) });
+        if (res.ok)
+            return;
+        say((await res.text()).trim() || `Not saved: ${res.statusText}`);
+    }
+    catch {
+        say("Could not reach the app. The change was not saved.");
+    }
+    form.reset();
+});
 // The minimap, at the top right of the canvas: the whole canvas in small, with
 // its memos and links, and the part the view shows as a frame. Pressing it
 // moves the view there; dragging moves it along, the frame where it was

@@ -56,7 +56,7 @@ func (ClaudeStarter) Resume(cfg agents.Config, id string) Session {
 
 // Exists implements Starter.
 func (ClaudeStarter) Exists(cfg agents.Config, id string) bool {
-	return agents.SessionExists(cfg.Dir, id)
+	return cfg.SessionExists(id)
 }
 
 // claudeSession adapts *agents.Session to Session.

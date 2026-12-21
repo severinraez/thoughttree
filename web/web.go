@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/severinraez/thoughttree/agents"
+	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -42,24 +43,40 @@ type Backend interface {
 	ContextBudget(role string) int      // in tokens
 	Limits() (agents.Limits, time.Time) // of the user's account, empty if there are none, and when they were read; zero if never
 	Calls(ideaID string) []agents.Call  // the model calls of all agents that ended in the last hour
-	// StartIdea creates an idea and sends the text, which is Markdown, to a new
-	// control agent. The text refers to the images that come with it by their
-	// keys in images, which the app replaces by the images' URLs.
-	StartIdea(text string, images map[string][]byte) (store.Idea, error)
-	// Input sends a message on a memo, or on the idea if memoID is "". Text and
-	// images are as for StartIdea.
-	Input(ideaID, memoID, target, text string, images map[string][]byte) error
+	// IdeaRunners returns the runners the idea's subagents may run on, in
+	// the configuration's order, and the default; empty if it is not
+	// configured.
+	IdeaRunners(ideaID string) (allowed []string, def string, err error)
+	RunnerConfig() *runners.Config // the configured runners; host only without a runners.json
+	// StartIdeaWithRunners creates an idea and sends the text, which is
+	// Markdown, to a new control agent. The text refers to the images that
+	// come with it by their keys in images, which the app replaces by the
+	// images' URLs. The idea allows the runners in r, by the rules of
+	// SetIdeaRunners; a zero r means what runners.json gives new ideas.
+	StartIdeaWithRunners(text string, images map[string][]byte, r store.IdeaRunners) (store.Idea, error)
+	// RunnerStatus returns a configured runner's state; host has none.
+	RunnerStatus(name string) runners.Status
+	// SetIdeaRunners sets the runners an idea's subagents may run on and
+	// the default. At least one must be allowed, the default among them, and
+	// only configured runners may be added. Errors for broken rules wrap
+	// store.ErrRunnerNotAllowed.
+	SetIdeaRunners(ideaID string, allowed []string, def string) error
+	// SetIdeaInstructions sets the user's instructions for the idea's
+	// control agent, Markdown; empty removes them.
+	SetIdeaInstructions(ideaID, md string) error
+	// InputWith sends a message on a memo, or on the idea if memoID is "",
+	// with the user's choices: "Hand over first" (on the idea, the control
+	// agent hands over to a new one for it first; on a memo, it is asked to
+	// have the agent that continues on it hand over first) and the runner.
+	// Text and images are as for StartIdeaWithRunners. A runner the idea does not allow
+	// gives an error that wraps store.ErrRunnerNotAllowed.
+	InputWith(ideaID, memoID, target, text string, images map[string][]byte, o store.InputOptions) error
 	Image(ideaID, name string) (store.Image, error)
 	CancelAgent(ideaID, agentID string) error
 	// HandOver asks an agent to write its handover memo: an idle one at
 	// once, a running one after its current turn. A subagent then continues
 	// in a fresh session; a control agent hands over to a new one.
 	HandOver(ideaID, agentID string) error
-	// InputAfterHandover sends an input, as Input does, with "Hand over
-	// first": on the idea (memoID empty), the control agent hands over to a
-	// new one for it first; on a memo, the control agent is asked to have the
-	// agent that continues on it hand over first.
-	InputAfterHandover(ideaID, memoID, target, text string, images map[string][]byte) error
 	// ResetAgents starts a reset of the idea's agents: those working finish
 	// their turn, then all are archived and the next input starts a new
 	// control agent. The idea takes no input meanwhile.
@@ -92,6 +109,13 @@ type Backend interface {
 	// the entry being written (nil if none) and the offset to continue from.
 	Transcript(ideaID, agentID string, offset int64) (entries []store.TranscriptEntry, partial *store.TranscriptEntry, next int64, err error)
 	SubscribeTranscript(ideaID, agentID string) (events <-chan struct{}, cancel func())
+	// IdeaRunnerStates returns the runners the idea's agent bar lists in
+	// its legend, with their state; none if only host is configured.
+	IdeaRunnerStates(ideaID string) ([]runners.IdeaRunner, error)
+	// StopRunner ends the connection to a runner, failing the agents
+	// running on it, and runs its stop command; it returns once that is
+	// done. runners.ErrNoSuchRunner for host or an unknown runner.
+	StopRunner(name string) error
 }
 
 // heartbeat is how often the event stream sends a comment to keep the
@@ -123,9 +147,10 @@ func WithLabel(label string) Option {
 //
 //	GET  /                                 redirect to the newest idea, or to the new-idea page
 //	GET  /ideas/new                        the new-idea page
-//	POST /ideas                            start an idea (form field "text", and images: see readMessage)
+//	POST /ideas                            start an idea (form field "text", and images: see readMessage;
+//	                                       with "runners" set, the fields "allowed" and "default" too)
 //	GET  /ideas/{id}                       an idea's memos and agents
-//	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text", and images)
+//	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text", "handover", "runner", and images)
 //	GET  /ideas/{id}/images/{name}         an image of the idea
 //	GET  /ideas/{id}/memos/{memo}/markdown a memo's title and content as Markdown, to copy
 //	POST /ideas/{id}/memos/{memo}/position move a memo (form fields "x", "y": pixels on the canvas)
@@ -135,6 +160,8 @@ func WithLabel(label string) Option {
 //	POST /ideas/{id}/memos/{memo}/unarchive  restore an archived memo
 //	POST /ideas/{id}/memos/{memo}/link     link a memo to another (form field "to": its ID)
 //	POST /ideas/{id}/memos/{memo}/unlink   remove the link to another memo (form field "to")
+//	POST /ideas/{id}/settings/runners      set the allowed runners (form fields "allowed", one each, and "default")
+//	POST /ideas/{id}/settings/instructions set the instructions (form field "text", Markdown)
 //	POST /ideas/{id}/layout/reset          drop all sizes and place all memos automatically
 //	POST /ideas/{id}/agents/{agent}/cancel cancel an agent
 //	POST /ideas/{id}/agents/{agent}/force-cancel end an agent at once during a reset
@@ -143,6 +170,7 @@ func WithLabel(label string) Option {
 //	POST /ideas/{id}/agents/{agent}/leave  leave a suspended agent stopped
 //	POST /ideas/{id}/suspended/resume      let all suspended agents continue
 //	POST /ideas/{id}/suspended/leave       leave all suspended agents stopped
+//	POST /ideas/{id}/runners/{runner}/stop stop a runner (the page asks the user first)
 //	GET  /ideas/{id}/agents/{agent}/transcript server-sent events with the agent's transcript
 //	GET  /ideas/{id}/events                server-sent events, one "change" per update
 //	GET  /static/                          stylesheet and scripts
@@ -181,6 +209,8 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/unarchive", s.unarchive)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/link", s.link(b.Link))
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/unlink", s.link(b.Unlink))
+	mux.HandleFunc("POST /ideas/{id}/settings/runners", s.setRunners)
+	mux.HandleFunc("POST /ideas/{id}/settings/instructions", s.setInstructions)
 	mux.HandleFunc("POST /ideas/{id}/layout/reset", s.resetLayout)
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.onAgent(b.CancelAgent))
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/force-cancel", s.onAgent(b.ForceCancelAgent))
@@ -193,6 +223,7 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/leave", s.onAgent(b.LeaveStopped))
 	mux.HandleFunc("POST /ideas/{id}/suspended/resume", s.onAgent(b.ResumeAgents))
 	mux.HandleFunc("POST /ideas/{id}/suspended/leave", s.onAgent(b.LeaveStopped))
+	mux.HandleFunc("POST /ideas/{id}/runners/{runner}/stop", s.stopRunner)
 	mux.HandleFunc("GET /ideas/{id}/agents/{agent}/transcript", s.transcript)
 	mux.HandleFunc("GET /ideas/{id}/events", s.events)
 	return mux
@@ -217,7 +248,7 @@ func (s *server) newIdea(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.render(w, "new", newPage{Ideas: ideas})
+	s.render(w, "new", newPage{Ideas: ideas, Runners: newIdeaRunners(s.b.RunnerConfig())})
 }
 
 func (s *server) startIdea(w http.ResponseWriter, r *http.Request) {
@@ -230,9 +261,10 @@ func (s *server) startIdea(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/ideas/new", http.StatusSeeOther)
 		return
 	}
-	idea, err := s.b.StartIdea(m.text, m.images)
+	rs, _ := formRunners(r)
+	idea, err := s.b.StartIdeaWithRunners(m.text, m.images, rs)
 	if err != nil {
-		s.fail(w, err)
+		s.failRunners(w, err)
 		return
 	}
 	http.Redirect(w, r, ideaURL(idea.ID), http.StatusSeeOther)
@@ -285,6 +317,18 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	p.Suspended = newSuspendedView(id, agents, s.b.CannotResume)
 	p.ResetWaiting, p.Resetting = s.b.Resetting(id)
 	p.Prunable = len(s.b.Prunable(id))
+	allowed, def, err := s.b.IdeaRunners(id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	p.setRunners(newRunnerChoices(s.b.RunnerConfig(), allowed, def))
+	p.Settings = newSettingsView(idea, s.b.RunnerConfig(), s.b.RunnerStatus)
+	if rs, err := s.b.IdeaRunnerStates(id); err != nil {
+		log.Printf("web: runners of idea %s: %v", id, err)
+	} else {
+		p.setLegend(rs)
+	}
 	s.render(w, "idea", p)
 }
 
@@ -298,13 +342,8 @@ func (s *server) input(w http.ResponseWriter, r *http.Request) {
 	memo := r.FormValue("memo")
 	if m.text != "" {
 		target := strings.TrimSpace(r.FormValue("target"))
-		var err error
-		if r.FormValue("handover") != "" {
-			err = s.b.InputAfterHandover(id, memo, target, m.text, m.images)
-		} else {
-			err = s.b.Input(id, memo, target, m.text, m.images)
-		}
-		if err != nil {
+		o := store.InputOptions{Handover: r.FormValue("handover") != "", Runner: r.FormValue("runner")}
+		if err := s.b.InputWith(id, memo, target, m.text, m.images, o); err != nil {
 			s.fail(w, err)
 			return
 		}
@@ -513,6 +552,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		http.Error(w, fmt.Sprintf("An image was larger than %d MB.", store.MaxImageSize>>20), http.StatusRequestEntityTooLarge)
 	case errors.Is(err, store.ErrResetting):
 		http.Error(w, "The agents are being reset. Write again when that is done.", http.StatusConflict)
+	case errors.Is(err, store.ErrRunnerNotAllowed):
+		http.Error(w, "Not sent: "+strings.TrimPrefix(err.Error(), store.ErrRunnerNotAllowed.Error()+": ")+". Reload the page to see the runners this idea allows now.", http.StatusBadRequest)
 	case errors.As(err, &bad):
 		http.Error(w, bad.text, bad.status)
 	default:

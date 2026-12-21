@@ -24,6 +24,23 @@ var ErrConflict = errors.New("version conflict")
 // ErrArchived is returned when a change to an archived memo is refused.
 var ErrArchived = errors.New("memo is archived")
 
+// ErrRunnerNotAllowed is returned for a runner an idea does not allow, or
+// that is not configured, and for runner settings that break the rules. The
+// store does not return it; the app does, and
+// the web UI answers it with 400.
+var ErrRunnerNotAllowed = errors.New("runner not allowed")
+
+// InputOptions are the choices the user made with an input, besides its
+// text and images.
+type InputOptions struct {
+	// Handover is "Hand over first".
+	Handover bool
+	// Runner is the runner the user chose for the work on the input; empty
+	// means the memo's runner, or the idea's default for an input on the
+	// idea. Input.Runner stores it if it differs from that.
+	Runner string
+}
+
 // Idea is what is being worked on. Its inputs are the ones not about a memo,
 // such as the question that started it. ArchiveToldAt is the latest archive
 // time of a memo the control agent has been told about; zero if none.
@@ -48,7 +65,55 @@ type Idea struct {
 	// until the first handover. Control agents change ID at each handover, so
 	// the reference lives on the idea.
 	ControlHandover string `json:"control_handover,omitempty"`
+	// Runners are the runners the idea's subagents may run on, and the one
+	// they run on unless told otherwise. Zero means host only.
+	Runners IdeaRunners `json:"runners,omitzero"` // omitzero: omitempty never leaves out a struct
+	// Instructions is the user's guidance for the idea's control agent, in
+	// Markdown; empty if there is none.
+	Instructions string `json:"instructions,omitempty"`
+	// SettingsChanged says which settings the user changed that the control
+	// agent has not been told about yet: SettingRunners, SettingInstructions.
+	SettingsChanged []string `json:"settings_changed,omitempty"`
 }
+
+// The idea settings NoteSettingChange takes.
+const (
+	SettingRunners      = "runners"
+	SettingInstructions = "instructions"
+)
+
+// HostRunner is the runner that starts agents on the user's machine, as the
+// app always did. The control agent always runs there. An empty runner name
+// anywhere in the store means HostRunner.
+const HostRunner = "host"
+
+// RunnerOrHost returns name, or HostRunner if name is empty.
+func RunnerOrHost(name string) string {
+	if name == "" {
+		return HostRunner
+	}
+	return name
+}
+
+// IdeaRunners are the runners an idea allows, by name, and its default
+// runner. The store does not check them against the configured runners or
+// each other; the app does when the user changes them.
+type IdeaRunners struct {
+	Allowed []string `json:"allowed,omitempty"`
+	Default string   `json:"default,omitempty"`
+}
+
+// AllowedOrHost returns the allowed runners, or just HostRunner if none are
+// stored.
+func (r IdeaRunners) AllowedOrHost() []string {
+	if len(r.Allowed) == 0 {
+		return []string{HostRunner}
+	}
+	return slices.Clone(r.Allowed)
+}
+
+// DefaultOrHost returns the default runner, or HostRunner if none is stored.
+func (r IdeaRunners) DefaultOrHost() string { return RunnerOrHost(r.Default) }
 
 // PrunedAgent is an agent the user pruned: its ID and task.
 type PrunedAgent struct {
@@ -88,6 +153,9 @@ func (c LinkChange) joins(a, b string) bool {
 // Kind is empty for a normal memo, which is for the user, and KindHandover or
 // KindNotes for an agent memo: agents' working notes, shown as a compact card
 // that only has a header. Agent memos have no status, questions or inputs.
+//
+// Runner is the runner of the agent that wrote the memo; empty means
+// HostRunner.
 type Memo struct {
 	ID             string    `json:"id"`
 	Version        int       `json:"version"`
@@ -97,6 +165,7 @@ type Memo struct {
 	Status         string    `json:"status,omitempty"`
 	Questions      string    `json:"questions,omitempty"`
 	Kind           string    `json:"kind,omitempty"`
+	Runner         string    `json:"runner,omitempty"`
 	Links          []Link    `json:"links,omitempty"`
 	Inputs         []Input   `json:"inputs,omitempty"`
 	Created        time.Time `json:"created"`
@@ -190,13 +259,17 @@ type Size struct{ W, H int }
 // Input is a user message on a memo or an idea. Text is Markdown. Target is
 // what it is about within the memo, for example a list item; empty for the
 // whole memo. Version is the memo's version once the input was added; 0 on
-// the idea's inputs and on inputs added before the field existed.
+// the idea's inputs and on inputs added before the field existed. Runner is
+// the runner the user chose for the message where it differs from the
+// memo's runner (for an input on the idea, from the idea's default); empty
+// means no other runner was chosen.
 type Input struct {
 	ID      string    `json:"id"`
 	Target  string    `json:"target,omitempty"`
 	Text    string    `json:"text"`
 	Time    time.Time `json:"time"`
 	Version int       `json:"version,omitempty"`
+	Runner  string    `json:"runner,omitempty"`
 }
 
 // Agent roles.
@@ -258,11 +331,13 @@ type MemoChange struct {
 // what the agent still has to do, so that it outlives the app. Tools are the built-in tools a
 // subagent was given when it was spawned: empty if it got none, nil if they
 // are unknown because the record was stored before Tools existed. A control
-// agent has none, and Tools is nil.
+// agent has none, and Tools is nil. Runner is the runner the agent runs on,
+// which it keeps; empty means HostRunner, where control agents always run.
 type AgentRecord struct {
 	ID        string       `json:"id"`
 	IdeaID    string       `json:"idea_id"`
 	Role      string       `json:"role"`
+	Runner    string       `json:"runner,omitempty"`
 	SessionID string       `json:"session_id,omitempty"`
 	Task      string       `json:"task"`
 	Status    string       `json:"status"`
@@ -285,9 +360,12 @@ type AgentRecord struct {
 	Handovers int `json:"handovers,omitempty"`
 	// FirstPrompt is a subagent's first message, its task, which a fresh
 	// session after a handover starts with.
-	FirstPrompt string    `json:"first_prompt,omitempty"`
-	Created     time.Time `json:"created"`
-	Updated     time.Time `json:"updated"`
+	FirstPrompt string `json:"first_prompt,omitempty"`
+	// Waiting is set while the agent waits for its runner to start before a
+	// turn. The app fills it in; it is never stored.
+	Waiting bool      `json:"-"`
+	Created time.Time `json:"created"`
+	Updated time.Time `json:"updated"`
 }
 
 // Cancellable reports whether there is anything to cancel: only a running

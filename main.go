@@ -1,5 +1,9 @@
 // Command thoughttree runs the thoughttree app: the web UI, the MCP server
 // the agents use, and the agents themselves.
+//
+// "thoughttree runner" runs the other side of a runner instead: started by
+// the app on another machine (over ssh), it runs claude there for the app,
+// speaking the protocol of package remote over its stdin and stdout.
 package main
 
 import (
@@ -13,21 +17,48 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/severinraez/thoughttree/agents"
 	"github.com/severinraez/thoughttree/app"
 	"github.com/severinraez/thoughttree/mcpserver"
+	"github.com/severinraez/thoughttree/remote"
+	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
 	"github.com/severinraez/thoughttree/web"
 )
 
 func main() {
+	// A subcommand comes before the flags, so it is dispatched before
+	// flag.Parse.
+	if len(os.Args) > 1 && os.Args[1] == "runner" {
+		if err := runner(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// runner is "thoughttree runner": it serves the app on stdin and stdout
+// until stdin ends or it gets a signal to stop. Its log goes to stderr,
+// which the app logs.
+func runner(args []string) error {
+	if len(args) > 0 {
+		return fmt.Errorf("runner takes no arguments, got %q", args)
+	}
+	// SIGHUP too: the ssh session may end that way.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	return remote.Serve(ctx, os.Stdin, os.Stdout, remote.ServeOptions{
+		Log: log.New(os.Stderr, "runner: ", log.LstdFlags),
+	})
 }
 
 func run() error {
@@ -54,6 +85,7 @@ func run() error {
 		readDirs = append(readDirs, d)
 		return nil
 	})
+	runnersFile := flag.String("runners", "", "the runners file, which defines where subagents can run besides this machine; empty means ~/.config/thoughttree/runners.json. A missing file means only this machine")
 	force := flag.Bool("force", false, "with -migrate-to: let a migration down lose data it cannot convert")
 	flag.Parse()
 
@@ -97,6 +129,17 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	// The executors tell the app when a runner's state changes; the app
+	// comes later.
+	var theApp atomic.Pointer[app.App]
+	runnerCfg, executors, err := loadRunners(*runnersFile, *addr, func() {
+		if a := theApp.Load(); a != nil {
+			a.RunnersChanged()
+		}
+	})
+	if err != nil {
+		return err
+	}
 	// Before the app touches the ideas: if the address is taken, another
 	// instance may be working on them.
 	ln, err := net.Listen("tcp", *addr)
@@ -122,10 +165,14 @@ func run() error {
 		ReadLimits: func(ctx context.Context) (agents.Limits, error) {
 			return agents.ReadLimits(ctx, agents.Config{Dir: workDir})
 		},
+		Runners:   runnerCfg,
+		Executors: executors,
 	})
 	if err != nil {
 		return err
 	}
+	theApp.Store(a)
+	defer closeRunners(executors)
 
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", mcpserver.Handler(a))
@@ -160,6 +207,95 @@ func run() error {
 		srv.Close()
 	}
 	return nil
+}
+
+// loadRunners reads the runners file at path, or at the default path if path
+// is empty, logs what it defines and the warnings about it, and returns the
+// executors of the runners other than host. Their connections forward the
+// port of addr, the app's address; onChange is called when a runner's state
+// changes.
+func loadRunners(path, addr string, onChange func()) (*runners.Config, map[string]app.RunnerExecutor, error) {
+	if path == "" {
+		var err error
+		if path, err = runners.DefaultPath(); err != nil {
+			return nil, nil, err
+		}
+	}
+	cfg, err := runners.Load(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		for _, w := range cfg.Warnings(runners.MeltShares, home) {
+			log.Printf("warning: %s", w)
+		}
+	}
+	_, p, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, nil, fmt.Errorf("-addr: %w", err)
+	}
+	port, err := strconv.Atoi(p)
+	if err != nil {
+		return nil, nil, fmt.Errorf("-addr: port %q: %w", p, err)
+	}
+	executors := map[string]app.RunnerExecutor{}
+	var names []string
+	for _, r := range cfg.Runners() {
+		names = append(names, r.Name)
+		if r.Type != runners.TypeSSH {
+			continue
+		}
+		opts := remote.OptionsFor(r, port)
+		opts.Log = log.Printf
+		opts.OnChange = onChange
+		executors[r.Name] = runnerExecutor{remote.NewExecutor(opts)}
+	}
+	if len(names) > 1 {
+		log.Printf("runners from %s: %s", path, strings.Join(names, ", "))
+	}
+	return cfg, executors, nil
+}
+
+// runnerExecutor adapts *remote.Executor to app.RunnerExecutor, whose
+// Connect only reports whether the runner came up. Run, SessionExists,
+// SessionCost and Stop are promoted from the embedded Executor; Connect here
+// shadows its Connect.
+type runnerExecutor struct{ *remote.Executor }
+
+var (
+	_ app.RunnerStatuser = runnerExecutor{}
+	_ app.RunnerStopper  = runnerExecutor{}
+)
+
+func (r runnerExecutor) Connect(ctx context.Context) error {
+	_, err := r.Executor.Connect(ctx)
+	return err
+}
+
+// RunnerStatus reports the runner's state for the UI (app.RunnerStatuser).
+func (r runnerExecutor) RunnerStatus() runners.Status {
+	st := r.Status()
+	s := runners.Status{State: runners.State(st.State), Version: st.Info.Version, ClaudeVersion: st.Info.ClaudeVersion}
+	if st.Err != nil {
+		s.Err = st.Err.Error()
+	}
+	return s
+}
+
+// closeRunners ends the runners' connections at app exit. Each runs its
+// stop command if its start started the runner's machine.
+func closeRunners(executors map[string]app.RunnerExecutor) {
+	for name, ex := range executors {
+		r, ok := ex.(runnerExecutor)
+		if !ok {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), remote.DefaultStopTimeout+15*time.Second)
+		if err := r.Close(ctx); err != nil {
+			log.Printf("runner %s: %v", name, err)
+		}
+		cancel()
+	}
 }
 
 // migrate migrates the ideas directory to schema version to. Like the app,

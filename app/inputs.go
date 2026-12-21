@@ -20,6 +20,9 @@ func inputHeader(in store.Input, m *store.Memo) string {
 	if in.Target != "" {
 		h += fmt.Sprintf(", about %q", in.Target)
 	}
+	if in.Runner != "" {
+		h += ", runner " + in.Runner
+	}
 	return h + "]"
 }
 
