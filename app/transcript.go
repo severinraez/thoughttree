@@ -19,10 +19,29 @@ type transcripts struct {
 	// never sees an entry twice or not at all.
 	mu      sync.Mutex
 	partial map[string]store.TranscriptEntry // agent key → the entry being written
+	steps   map[string]stepContext           // agent key → the step that has no stored entry yet
 }
 
+// stepContext is the size of an agent's context, in tokens, at the start of a
+// step (API call) and at the step before, 0 if there is none in the session.
+type stepContext struct{ size, was int }
+
 func newTranscripts(st *store.Store) *transcripts {
-	return &transcripts{st: st, events: newBroker(), partial: make(map[string]store.TranscriptEntry)}
+	return &transcripts{st: st, events: newBroker(), partial: make(map[string]store.TranscriptEntry), steps: make(map[string]stepContext)}
+}
+
+// step notes that an agent begins a step with a context of size tokens, after
+// was tokens at the step before. The step's first entry gets the sizes.
+func (t *transcripts) step(ideaID, agentID string, size, was int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	k := key(ideaID, agentID)
+	// If the step before left no entry, count from the last one that did. In
+	// a new session (was is 0), there is nothing to count from.
+	if s, ok := t.steps[k]; ok && was > 0 {
+		was = s.was
+	}
+	t.steps[k] = stepContext{size: size, was: was}
 }
 
 // event records something that happened in an agent's session.
@@ -33,6 +52,9 @@ func (t *transcripts) event(ideaID, agentID string, e agents.Event) {
 	}
 	if e.Partial {
 		t.mu.Lock()
+		if s, ok := t.steps[key(ideaID, agentID)]; ok {
+			entry.Context, entry.ContextWas = s.size, s.was
+		}
 		t.partial[key(ideaID, agentID)] = entry
 		t.mu.Unlock()
 		t.events.publish(key(ideaID, agentID))
@@ -55,6 +77,7 @@ func (t *transcripts) forget(ideaID, agentID string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	delete(t.partial, key(ideaID, agentID))
+	delete(t.steps, key(ideaID, agentID))
 }
 
 // add stores a complete entry. A failure is logged: the transcript is for
@@ -75,6 +98,13 @@ func (t *transcripts) addLocked(ideaID, agentID string, e store.TranscriptEntry)
 	// claude leaves out the text of some thinking, and then there is
 	// nothing to show.
 	if e.Kind != store.EntryThinking || strings.TrimSpace(e.Text) != "" {
+		switch e.Kind {
+		case store.EntryText, store.EntryThinking, store.EntryToolUse: // what the agent writes
+			if s, ok := t.steps[k]; ok {
+				e.Context, e.ContextWas = s.size, s.was
+				delete(t.steps, k)
+			}
+		}
 		if err := t.st.AppendTranscript(ideaID, agentID, e); err != nil {
 			log.Printf("app: transcript of agent %s: %v", agentID, err)
 		}

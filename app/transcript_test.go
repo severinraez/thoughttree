@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -93,4 +94,64 @@ func TestTranscript(t *testing.T) {
 		return len(es) == 2
 	})
 	check(next, "prompt:[input ID on the idea]\nagain|error:boom", "")
+}
+
+// The first entry of each step has the context size at the step's start and
+// at the step before.
+func TestTranscriptContext(t *testing.T) {
+	a, f := newApp(t, Options{})
+	idea, err := a.StartIdea("hello", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := f.next(t)
+	id := tr.caller(t, a).AgentID
+	on := tr.cfg.OnEvent
+	step := func(size int) { on(agents.Event{Kind: agents.EventContext, Context: size}) }
+	sizes := func() string {
+		t.Helper()
+		es, p, _, err := a.Transcript(idea.ID, id, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p != nil {
+			es = append(es, *p)
+		}
+		var parts []string
+		for _, e := range es {
+			parts = append(parts, fmt.Sprintf("%s:%d/%d", e.Kind, e.Context, e.ContextWas))
+		}
+		return strings.Join(parts, " ")
+	}
+	check := func(want string) {
+		t.Helper()
+		if got := sizes(); got != want {
+			t.Errorf("got  %s\nwant %s", got, want)
+		}
+	}
+
+	step(1000)
+	on(agents.Event{Kind: agents.EventThinking, Partial: true})
+	check("prompt:0/0 thinking:1000/0") // also while it is being written
+	on(agents.Event{Kind: agents.EventThinking})
+	check("prompt:0/0") // left out, so the next entry has the size
+	on(agents.Event{Kind: agents.EventToolUse, Tool: "Bash", ToolID: "t1"})
+	on(agents.Event{Kind: agents.EventToolUse, Tool: "Bash", ToolID: "t2"})
+	want := "prompt:0/0 tool_use:1000/0 tool_use:0/0"
+	check(want)
+
+	// A step that leaves no entry; a result does not take the size.
+	step(1500)
+	step(1800)
+	on(agents.Event{Kind: agents.EventToolResult, ToolID: "t1", Text: "r"})
+	on(agents.Event{Kind: agents.EventText, Text: "Hm"})
+	want += " tool_result:0/0 text:1800/1000"
+	check(want)
+
+	// The same size again, then a smaller one, as after compaction.
+	step(1800)
+	on(agents.Event{Kind: agents.EventText, Text: "Same"})
+	step(300)
+	on(agents.Event{Kind: agents.EventText, Text: "Less"})
+	check(want + " text:1800/1800 text:300/1800")
 }

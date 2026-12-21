@@ -208,7 +208,7 @@
 {{- range . -}}
 {{if eq .Kind "prompt"}}
 <div class="flex gap-2">
-  {{template "entry-time" .When}}
+  {{template "entry-time" .}}
   <details class="min-w-0 flex-1 rounded-md bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-900">
     <summary class="cursor-pointer truncate">{{.Summary}}</summary>
     <pre class="mt-1.5 max-h-72 overflow-auto font-sans break-words whitespace-pre-wrap">{{.Text}}</pre>
@@ -216,12 +216,12 @@
 </div>
 {{else if eq .Kind "text"}}
 <div class="flex gap-2">
-  {{template "entry-time" .When}}
+  {{template "entry-time" .}}
   <div class="prose prose-sm prose-stone max-w-none min-w-0 flex-1 break-words">{{.HTML}}</div>
 </div>
 {{else if eq .Kind "thinking"}}
 <div class="flex gap-2">
-  {{template "entry-time" .When}}
+  {{template "entry-time" .}}
   <div class="min-w-0 flex-1 border-l-2 border-stone-200 pl-2.5 text-stone-500 italic">
     {{if .Partial}}<p class="animate-pulse text-xs motion-reduce:animate-none">Thinking…</p>{{end}}
     <div class="prose prose-sm max-w-none break-words text-stone-500">{{.HTML}}</div>
@@ -230,7 +230,7 @@
 {{else if eq .Kind "tool_use"}}
 <div data-call="{{.ToolID}}" class="text-xs">
   <div class="flex gap-2">
-    {{template "entry-time" .When}}
+    {{template "entry-time" .}}
     {{if .Partial}}
       <p class="min-w-0 flex-1 animate-pulse font-mono text-stone-500 motion-reduce:animate-none">{{.Tool}}…</p>
     {{else}}
@@ -252,7 +252,7 @@
 </div>
 {{else if eq .Kind "tool_result"}}
 <div data-result="{{.ToolID}}" class="mt-1 flex gap-2 text-xs {{if .IsError}}text-red-700{{else}}text-stone-500{{end}}">
-  {{template "entry-time" .When}}
+  {{template "entry-time" .}}
   <div class="min-w-0 flex-1 pl-3.5">
     {{if .Text}}
       <details>
@@ -266,12 +266,12 @@
 </div>
 {{else if eq .Kind "session"}}
 <div role="separator" class="flex items-center gap-2 py-1 text-[11px] text-blue-700">
-  {{template "entry-time" .When}}
+  {{template "entry-time" .}}
   <span class="h-px flex-1 bg-blue-200"></span><span class="shrink-0">{{.Text}}</span><span class="h-px flex-1 bg-blue-200"></span>
 </div>
 {{else if eq .Kind "error"}}
 <div class="flex gap-2">
-  {{template "entry-time" .When}}
+  {{template "entry-time" .}}
   <p class="min-w-0 flex-1 rounded-md bg-red-50 px-2.5 py-1.5 text-xs break-words text-red-700">{{.Text}}</p>
 </div>
 {{end}}
@@ -281,11 +281,13 @@
 {{/* entry-time: the column on the left of a transcript entry with the time
      it was recorded, and its day if that is not today. Empty for an entry
      still being written, which has no time yet. It sticks to the top of the
-     tooltip while the rest of a long entry is scrolled through.
-     Data: *entryTime. */}}
+     tooltip while the rest of a long entry is scrolled through. Below it, on
+     the first entry of each step the agent takes, the size of its context.
+     Data: entryView. */}}
 {{define "entry-time"}}
 <span class="sticky top-1 w-13 shrink-0 self-start pt-px text-[11px] leading-4 text-stone-400 not-italic tabular-nums">
-  {{- with .}}<time datetime="{{.Datetime}}" title="{{.Full}}">{{with .Day}}<span class="block">{{.}}</span>{{end}}{{.Clock}}</time>{{end -}}
+  {{- with .When}}<time datetime="{{.Datetime}}" title="{{.Full}}">{{with .Day}}<span class="block">{{.}}</span>{{end}}{{.Clock}}</time>{{end}}
+  {{- with .Context}}<span class="block w-fit" title="{{.Label}}"><span aria-hidden="true">{{tokens .Used}}</span><span class="sr-only">{{.Label}}</span></span>{{end -}}
 </span>
 {{end}}
 
