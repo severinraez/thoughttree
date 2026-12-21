@@ -280,8 +280,13 @@ func TestGrandchildGone(t *testing.T) {
 			}
 			select {
 			case err := <-ran:
-				// The fake exits 0 on SIGINT, as claude does.
-				if err != nil {
+				// The fake exits 0 on SIGINT, as claude does; after EOF
+				// the runner says that it was stopping.
+				if how == "eof" {
+					if !errors.Is(err, ErrLost) || !errors.Is(err, agents.ErrInterrupted) {
+						t.Errorf("Run: %v, want ErrLost and ErrInterrupted", err)
+					}
+				} else if err != nil {
 					t.Errorf("Run: %v", err)
 				}
 			case <-time.After(10 * time.Second):

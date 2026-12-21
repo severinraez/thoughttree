@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -20,6 +21,9 @@ type Executor interface {
 	// When ctx is cancelled, Run interrupts p as Ctrl-C would (SIGINT), so
 	// that claude can write its result; if p has not exited after a grace
 	// period, Run kills it.
+	//
+	// If the executor interrupted p for a reason of its own, the error wraps
+	// ErrInterrupted and says why.
 	Run(ctx context.Context, p Proc) error
 
 	// SessionExists reports whether claude has stored a conversation for
@@ -31,6 +35,11 @@ type Executor interface {
 	// last recorded it in the transcript. See TranscriptUsage.
 	SessionCost(dir, sessionID string) (float64, error)
 }
+
+// ErrInterrupted is wrapped by the error of an Executor's Run that interrupted
+// the process itself, without its ctx being cancelled. What claude prints then
+// is only about the interrupt, so the executor's error is reported instead.
+var ErrInterrupted = errors.New("interrupted")
 
 // Proc is one process for an Executor to run.
 type Proc struct {

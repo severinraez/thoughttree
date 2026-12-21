@@ -31,6 +31,11 @@ type Info struct {
 // connection to the runner ended.
 var ErrLost = errors.New("remote: connection to the runner lost")
 
+// errStopping is the error of a process that the runner interrupted because
+// it was stopping: it got a signal (the machine shuts down, say), or the app
+// closed the connection.
+var errStopping = fmt.Errorf("%w: the runner was stopped (%w)", ErrLost, agents.ErrInterrupted)
+
 // ExitError reports a process on the runner that did not exit with status
 // 0.
 type ExitError struct {
@@ -287,6 +292,9 @@ func (c *Conn) Run(ctx context.Context, p agents.Proc) error {
 			case typeErr:
 				stderr.Write([]byte(m.Line + "\n"))
 			case typeExit:
+				if m.Stopping {
+					return true, errStopping
+				}
 				if m.Code == 0 && m.Error == "" {
 					return true, nil
 				}
