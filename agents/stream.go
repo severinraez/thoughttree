@@ -22,6 +22,7 @@ const (
 	EventSession    EventKind = "session"     // the session's ID, when claude has started
 	EventBlocked    EventKind = "blocked"     // claude's permission check refused a tool call; reported when the turn ends
 	EventLimits     EventKind = "limits"      // the account's usage limits, after an API call's response headers
+	EventRead       EventKind = "read"        // claude has read a message sent with Input.Send
 )
 
 // Event is something that happened in a session during a call.
@@ -41,6 +42,7 @@ type Event struct {
 	Call    *Call           // EventCall: the call
 	Session string          // EventSession: the session ID
 	Limits  *Limits         // EventLimits: the five-hour and seven-day limits
+	Message string          // EventRead: the message's ID
 }
 
 // Call is one finished API call: a request to the model and its whole answer.
@@ -58,9 +60,12 @@ type Call struct {
 
 // streamParser reads what claude -p --output-format stream-json prints: one
 // JSON object per line. It is the process's stdout. It calls onEvent (which
-// may be nil) for the session's events and keeps the final result.
+// may be nil) for the session's events and keeps the result. claude prints a
+// result for each answer: several if messages came in between or a background
+// command ended. They are added up.
 type streamParser struct {
 	onEvent func(Event)
+	input   *input // the call's open input; nil if it has none
 	res     *result
 	other   bytes.Buffer // lines that are not JSON, for error messages
 
@@ -119,6 +124,14 @@ func (p *streamParser) flush() {
 		p.other.WriteByte('\n')
 		return
 	}
+	if p.input != nil {
+		// After the line itself.
+		defer func(line []byte) {
+			if id := p.input.observe(head.Type, head.Subtype, line); id != "" {
+				p.emit(Event{Kind: EventRead, Message: id})
+			}
+		}(line)
+	}
 	switch head.Type {
 	case "system":
 		if head.Subtype == "init" && head.SessionID != "" {
@@ -133,6 +146,7 @@ func (p *streamParser) flush() {
 	case "result":
 		var r result
 		if json.Unmarshal(line, &r) == nil {
+			r.follow(p.res)
 			p.res = &r
 			for _, d := range r.PermissionDenials {
 				p.emit(Event{Kind: EventBlocked, Tool: d.ToolName, ToolID: d.ToolUseID, Input: d.ToolInput, Text: p.reasons[d.ToolUseID]})

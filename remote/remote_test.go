@@ -469,7 +469,7 @@ func TestVersionMismatch(t *testing.T) {
 		}
 	})
 	t.Run("refused", func(t *testing.T) {
-		_, _, err := dialFake(t, `{"type":"hello","protocol":1,"error":"nope"}`+"\n")
+		_, _, err := dialFake(t, `{"type":"hello","protocol":2,"error":"nope"}`+"\n")
 		if err == nil || !strings.Contains(err.Error(), "nope") {
 			t.Errorf("Dial: %v", err)
 		}
@@ -479,7 +479,7 @@ func TestVersionMismatch(t *testing.T) {
 // Lines before the runner's hello, such as a shell's greeting, are logged
 // and skipped.
 func TestGreetingSkipped(t *testing.T) {
-	_, c, err := dialFake(t, "Welcome to the VM\n"+`{"type":"hello","protocol":1,"version":"v","claude_version":"2.1"}`+"\n")
+	_, c, err := dialFake(t, "Welcome to the VM\n"+`{"type":"hello","protocol":2,"version":"v","claude_version":"2.1"}`+"\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -488,7 +488,7 @@ func TestGreetingSkipped(t *testing.T) {
 	}
 }
 
-const okHello = `{"type":"hello","protocol":1,"version":"v"}` + "\n"
+const okHello = `{"type":"hello","protocol":2,"version":"v"}` + "\n"
 
 // After the hello, a malformed line from the runner ends the connection,
 // and running calls fail.

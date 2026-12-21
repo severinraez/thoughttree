@@ -503,13 +503,26 @@ func (a *App) checkLimitLocked() error {
 // SendToAgent queues a message to one of the caller's subagents, continuing
 // its session: the user inputs with the given IDs, verbatim, and the control
 // agent's note. It returns at once; the answer is queued to the control
-// agent. Starting an agent that is not running counts against the limit. An
+// agent. An agent that is working gets it during its turn (see deliverLocked).
+// Starting an agent that is not running counts against the limit. An
 // agent whose tools are unknown is refused: it would run without the tools its
 // task needs.
 //
 // With handover, the agent first writes its handover for the message, and
 // then gets the message in a fresh session.
 func (a *App) SendToAgent(c Caller, agentID string, inputs []string, note string, handover bool) error {
+	return a.sendToAgent(c, agentID, inputs, note, handover, false)
+}
+
+// StopAndSend is SendToAgent for when the user wants what the agent is doing
+// stopped: its running command and its background commands are stopped, and it
+// goes on with the message at once. Unlike with CancelSubagent, its other
+// messages stay. An agent that is not working just gets the message.
+func (a *App) StopAndSend(c Caller, agentID string, inputs []string, note string) error {
+	return a.sendToAgent(c, agentID, inputs, note, false, true)
+}
+
+func (a *App) sendToAgent(c Caller, agentID string, inputs []string, note string, handover, stop bool) error {
 	if err := requireControl(c); err != nil {
 		return err
 	}
@@ -549,10 +562,13 @@ func (a *App) SendToAgent(c Caller, agentID string, inputs []string, note string
 			return err
 		}
 	}
+	if stop && ag.handingOver() {
+		return fmt.Errorf("agent %s is handing over, or will before it gets further messages, so it cannot be stopped for this one: nothing was sent. Send it without stop_running, or cancel the agent with cancel_agent if the user wants that", agentID)
+	}
 	if handover && (ag.rec.SessionID != "" || ag.sess != nil) {
 		a.enqueueLocked(ag, store.Message{Handover: true, HandoverFor: text})
 	}
-	a.enqueueLocked(ag, store.Message{Text: text})
+	a.enqueueLocked(ag, store.Message{Text: text, Stop: stop})
 	return nil
 }
 

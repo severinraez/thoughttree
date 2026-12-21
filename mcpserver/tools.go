@@ -217,6 +217,7 @@ type sendInput struct {
 	Inputs   []string `json:"inputs,omitempty" jsonschema:"IDs of the user's inputs to pass on, from their headers ([input <id> on ...]) or from get_memo and get_idea: the current input, and earlier ones the subagent needs, such as decisions or answers to its questions. The app puts each into the prompt verbatim, with what it was written on; do not repeat their text in the note"`
 	Note     string   `json:"note,omitempty" jsonschema:"your text for the subagent, after the inputs: context it cannot find itself and what to return. It does not see your conversation. Without inputs, this is the whole prompt"`
 	Handover bool     `json:"handover,omitempty" jsonschema:"when the user asks for a handover with the request: the subagent first writes its handover for the message, then gets the message in a fresh session"`
+	Stop     bool     `json:"stop_running,omitempty" jsonschema:"only when the user asked for it: stop what the agent is running, also in the background, for this message. It can cut off a merge or a release halfway"`
 }
 
 type agentInput struct {
@@ -556,13 +557,23 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		Name: "send_to_agent",
 		Description: "Continue an existing subagent's session with a new message, for a follow-up that needs the context it already has. " +
 			"The message is the user's inputs you name in inputs, verbatim, followed by your note. Give at least one of the two. " +
-			"Returns at once; the answer arrives later as a separate message. If the agent is busy, the message is queued. " +
+			"Returns at once; the answer arrives later as a separate message. " +
+			"An agent that is working reads the message during its turn, between two steps; a running command that keeps it from that for more than a few seconds is moved to the background and goes on there. It then gives one result for all its messages. " +
+			"If the agent is handing over, the message waits until that is done. " +
+			"With stop_running: true, the agent's running command and its background commands are stopped, and it gets the message at once. Only when the user asked for that. " +
 			"With handover: true, the agent first writes its handover memo for the message and then gets it in a fresh session.",
 	}, okTool(func(c app.Caller, in sendInput) (string, error) {
-		if err := a.SendToAgent(c, in.AgentID, in.Inputs, in.Note, in.Handover); err != nil {
+		if in.Stop && in.Handover {
+			return "", errors.New("give either handover or stop_running, not both")
+		}
+		send := func() error { return a.SendToAgent(c, in.AgentID, in.Inputs, in.Note, in.Handover) }
+		if in.Stop {
+			send = func() error { return a.StopAndSend(c, in.AgentID, in.Inputs, in.Note) }
+		}
+		if err := send(); err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("queued for agent %s; its answer will reach you as a message", in.AgentID), nil
+		return fmt.Sprintf("passed on to agent %s; its answer will reach you as a message", in.AgentID), nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{

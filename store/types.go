@@ -301,6 +301,11 @@ type Message struct {
 	// HandoverFor is the request the handover is for, if any: the handover
 	// prompt quotes it, so that the agent writes down what it needs.
 	HandoverFor string `json:"handover_for,omitempty"`
+	// ID is set once the message was passed to an agent that was already
+	// working, to know it again when the agent has read it.
+	ID string `json:"id,omitempty"`
+	// Stop asks to stop what the agent is running when it gets the message.
+	Stop bool `json:"stop,omitempty"`
 }
 
 // Memo statuses a subagent reports when it writes a memo.
@@ -335,7 +340,7 @@ type BlockedAction struct {
 	Reason string `json:"reason,omitempty"` // what the check said, in one line
 }
 
-// AgentRecord is the app's entry for an agent. Current, Queue and Note hold
+// AgentRecord is the app's entry for an agent. Current, Read, Queue and Note hold
 // what the agent still has to do, so that it outlives the app. Tools are the built-in tools a
 // subagent was given when it was spawned: empty if it got none, nil if they
 // are unknown because the record was stored before Tools existed. A control
@@ -357,6 +362,7 @@ type AgentRecord struct {
 	Result    string       `json:"result,omitempty"` // last answer (Markdown)
 	Error     string       `json:"error,omitempty"`
 	Current   *Message     `json:"current,omitempty"` // the message it is working on
+	Read      []Message    `json:"read,omitempty"`    // messages it has read since it started on Current
 	Queue     []Message    `json:"queue,omitempty"`   // the messages waiting for it, the next one first
 	Note      string       `json:"note,omitempty"`    // put before its next message
 	Changes   []MemoChange `json:"changes,omitempty"` // subagent: memos it changed and the control agent has not been told of

@@ -13,13 +13,17 @@ import (
 // restart they wait until the user resumes them or leaves them stopped.
 
 // suspendLocked marks ag suspended and puts the message it was working on
-// back in front of its queue. The caller saves ag.
+// back in front of its queue, together with those it has read since. The caller
+// saves ag.
 func suspendLocked(ag *agent) {
 	if m := ag.rec.Current; m != nil {
 		cut := *m
 		cut.CutOff = true
+		for _, r := range ag.rec.Read {
+			cut.Text += "\n\n" + midTurnHeader + "\n" + r.Text
+		}
 		ag.rec.Queue = append([]store.Message{cut}, ag.rec.Queue...)
-		ag.rec.Current = nil
+		ag.rec.Current, ag.rec.Read = nil, nil
 	}
 	ag.rec.Status = store.StatusSuspended
 }

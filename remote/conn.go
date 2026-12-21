@@ -257,14 +257,6 @@ func (c *Conn) forget(id string) {
 // interrupts p's process group, and kills it after its grace period; Run
 // returns once the runner reports the exit, or the connection ends.
 func (c *Conn) Run(ctx context.Context, p agents.Proc) error {
-	var stdin []byte
-	if p.Stdin != nil {
-		b, err := io.ReadAll(p.Stdin)
-		if err != nil {
-			return fmt.Errorf("remote: reading stdin: %w", err)
-		}
-		stdin = b
-	}
 	stdout, stderr := p.Stdout, p.Stderr
 	if stdout == nil {
 		stdout = io.Discard
@@ -276,10 +268,14 @@ func (c *Conn) Run(ctx context.Context, p agents.Proc) error {
 		return err
 	}
 	id, cl := c.start("p")
-	err := c.send(msg{Type: typeSpawn, ID: id, Argv: p.Argv, Dir: p.Dir, Env: p.Env, Stdin: string(stdin)})
+	err := c.send(msg{Type: typeSpawn, ID: id, Argv: p.Argv, Dir: p.Dir, Env: p.Env, Stdin: p.Stdin != nil})
 	if err != nil {
 		c.forget(id)
 		return fmt.Errorf("%w: %v", ErrLost, err)
+	}
+
+	if p.Stdin != nil {
+		go c.sendStdin(id, p.Stdin)
 	}
 
 	// deliver passes the queued messages on and reports whether p has
@@ -323,6 +319,18 @@ func (c *Conn) Run(ctx context.Context, p agents.Proc) error {
 			}
 			c.forget(id)
 			return c.err
+		}
+	}
+}
+
+// sendStdin passes r on as the stdin of process id, line by line, so that a
+// character is never cut in two.
+func (c *Conn) sendStdin(id string, r io.Reader) {
+	in := bufio.NewReader(r)
+	for {
+		data, err := in.ReadString('\n')
+		if sendErr := c.send(msg{Type: typeStdin, ID: id, Data: data, EOF: err != nil}); err != nil || sendErr != nil {
+			return
 		}
 	}
 }
