@@ -5,25 +5,32 @@
 <article id="{{.ID}}" data-memo class="memo-pos group/memo flex flex-col rounded-lg border bg-white shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}} data-unread:border-violet-400 data-unread:ring-2 data-unread:ring-violet-200"
          style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-resize="/ideas/{{.IdeaID}}/memos/{{.ID}}/size" data-link-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/link" data-unlink-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/unlink"{{if .Working}} data-working{{end}} data-see="/ideas/{{.IdeaID}}/memos/{{.ID}}/seen"{{with .Unread}} data-unread="{{.Version}}"{{end}}>
   {{/* The header is the handle to drag the memo by; see live.ts. */}}
-  <header id="head-{{.ID}}" data-live data-drag class="flex cursor-grab touch-none select-none shrink-0 items-center justify-between gap-2 border-b border-stone-100 px-4 py-2.5">
-    <h2 class="min-w-0 flex-1 truncate text-sm font-semibold" title="{{.Title}}">{{.Title}}</h2>
+  <header id="head-{{.ID}}" data-live data-drag class="relative flex cursor-grab touch-none select-none shrink-0 border-b border-stone-100 px-4 py-2.5">
+    <h2 class="line-clamp-2 h-10 min-w-0 flex-1 text-sm font-semibold wrap-break-word" title="{{.Title}}">{{.Title}}</h2>
+    {{/* The marks stand on the second line, below the buttons. The element is
+         there without marks too, since live.ts takes only the mark out. */}}
+    <div class="flex shrink-0 flex-col items-end justify-end">
     {{/* live.ts removes the mark, with data-unread above, when the memo is clicked. */}}
-    {{with .Unread}}<span data-unread-mark title="An agent wrote this. Click the memo to mark it as seen." class="flex shrink-0 items-center gap-1.5 text-xs font-medium text-violet-700"><span class="size-2 rounded-full bg-violet-500"></span>{{.Label}}</span>{{end}}
+    {{with .Unread}}<span data-unread-mark title="An agent wrote this. Click the memo to mark it as seen." class="ml-3 flex items-center gap-1.5 text-xs/5 font-medium text-violet-700"><span class="size-2 rounded-full bg-violet-500"></span>{{.Label}}</span>{{end}}
     {{if .Working}}
-      <span class="flex shrink-0 items-center gap-1.5 text-xs text-sky-700">
+      <span class="ml-3 flex items-center gap-1.5 text-xs/5 text-sky-700">
         <span class="size-1.5 animate-pulse rounded-full bg-sky-500"></span>
         working
       </span>
     {{end}}
+    </div>
+    {{/* The buttons lie over the end of the title's first line while the memo
+         is hovered; see input.css. */}}
+    <div class="memo-actions">
     {{/* live.ts handles it and keeps the choice in the browser. It shows only
          for a memo with headings: data-has-toc. */}}
-    <button type="button" id="toc-button-{{.ID}}" data-toc-toggle title="Contents" class="-my-1 hidden shrink-0 cursor-pointer rounded-md p-1.5 text-stone-400 group-data-has-toc/memo:block group-data-toc-open/memo:bg-stone-100 group-data-toc-open/memo:text-stone-900 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+    <button type="button" id="toc-button-{{.ID}}" data-toc-toggle title="Contents" class="hidden shrink-0 cursor-pointer rounded-md px-1.5 py-1 text-stone-400 group-data-has-toc/memo:block group-data-toc-open/memo:bg-stone-100 group-data-toc-open/memo:text-stone-900 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
       <span class="sr-only">Show or hide the contents</span>
       <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5h1M5.5 3.5H14M2 8h1M5.5 8H14M2 12.5h1M5.5 12.5H14"/></svg>
     </button>
     {{/* live.ts handles it and keeps the choice in the browser. It shows only
          where there is room for two columns: data-cols-room. */}}
-    <button type="button" id="columns-{{.ID}}" data-columns-toggle class="-my-1 hidden shrink-0 cursor-pointer rounded-md p-1.5 text-stone-700 group-data-columns-off/memo:text-stone-400 group-data-cols-room/memo:block hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+    <button type="button" id="columns-{{.ID}}" data-columns-toggle class="hidden shrink-0 cursor-pointer rounded-md px-1.5 py-1 text-stone-700 group-data-columns-off/memo:text-stone-400 group-data-cols-room/memo:block hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
       <span title="One column" class="group-data-columns-off/memo:hidden">
         <span class="sr-only">Show the memo in one column</span>
         <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h4.5v10H2zM9.5 3H14v10H9.5z"/></svg>
@@ -35,8 +42,8 @@
     </button>
     {{/* live.ts opens the menu and copies; data-markdown is where it gets the
          memo's Markdown from. */}}
-    <div data-copy-menu data-markdown="/ideas/{{.IdeaID}}/memos/{{.ID}}/markdown" class="relative -my-1 shrink-0">
-      <button type="button" id="copy-{{.ID}}" data-copy-toggle aria-haspopup="menu" aria-expanded="false" title="Copy" class="cursor-pointer rounded-md p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500 aria-expanded:bg-stone-100 aria-expanded:text-stone-900">
+    <div data-copy-menu data-markdown="/ideas/{{.IdeaID}}/memos/{{.ID}}/markdown" class="relative flex shrink-0">
+      <button type="button" id="copy-{{.ID}}" data-copy-toggle aria-haspopup="menu" aria-expanded="false" title="Copy" class="cursor-pointer rounded-md px-1.5 py-1 text-stone-400 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500 aria-expanded:bg-stone-100 aria-expanded:text-stone-900">
         <span class="sr-only">Copy the memo's ID, link or content</span>
         <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3"/></svg>
       </button>
@@ -57,12 +64,12 @@
       </div>
     </div>
     {{/* live.ts asks for confirmation and posts it; the update removes the card. */}}
-    <button type="button" id="archive-{{.ID}}" data-archive="/ideas/{{.IdeaID}}/memos/{{.ID}}/archive" title="Archive" class="-my-1 shrink-0 cursor-pointer rounded-md p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+    <button type="button" id="archive-{{.ID}}" data-archive="/ideas/{{.IdeaID}}/memos/{{.ID}}/archive" title="Archive" class="shrink-0 cursor-pointer rounded-md px-1.5 py-1 text-stone-400 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
       <span class="sr-only">Archive memo</span>
       <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12v3H2zM3 6v7h10V6M6.5 9h3"/></svg>
     </button>
     {{/* live.ts handles it. The label and the icon follow the memo's state. */}}
-    <button type="button" id="maximise-{{.ID}}" data-maximise class="-my-1 -mr-2 shrink-0 cursor-pointer rounded-md p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+    <button type="button" id="maximise-{{.ID}}" data-maximise class="shrink-0 cursor-pointer rounded-md px-1.5 py-1 text-stone-400 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
       <span title="Maximise" class="group-data-maximised/memo:hidden">
         <span class="sr-only">Maximise memo</span>
         <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2H14v4.5M14 2 9.5 6.5M6.5 14H2V9.5M2 14l4.5-4.5"/></svg>
@@ -72,6 +79,7 @@
         <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6.5H9.5V2M9.5 6.5 14 2M2 9.5h4.5V14M6.5 9.5 2 14"/></svg>
       </span>
     </button>
+    </div>
   </header>
 
   {{/* The body scrolls both ways, so that the horizontal scrollbar stays in
@@ -198,23 +206,28 @@
 
 {{/* agent-memo: an agent memo, the agents' working notes, as a compact card
      with only a header: title (a handover memo's starts with "Handover: ",
-     from its kind), version and age (or who is editing it), copy, archive
-     and maximise. Maximised, it shows its content and who uses it. It has no composer, status or questions, and no grip:
+     from its kind), below it version and age (or who is editing it), and on
+     hover copy, archive and maximise. Maximised, it shows its content and who uses it. It has no composer, status or questions, and no grip:
      its height is fixed (layout.AgentCardHeight). Data: memoView. */}}
 {{define "agent-memo"}}
 <article id="{{.ID}}" data-memo data-agent-memo="{{.Kind}}" class="memo-pos group/memo flex flex-col rounded-lg border bg-blue-50 shadow-sm {{if .Editing}}border-blue-400 ring-2 ring-blue-200{{else}}border-blue-200{{end}}"
          style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-link-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/link" data-unlink-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/unlink" title="{{.Hover}}">
-  <header id="head-{{.ID}}" data-live data-drag class="flex h-full group-data-maximised/memo:h-auto cursor-grab touch-none select-none shrink-0 items-center gap-2 px-3 group-data-maximised/memo:border-b group-data-maximised/memo:border-blue-200 group-data-maximised/memo:py-2.5">
-    <h2 class="min-w-0 flex-1 truncate text-sm font-medium text-blue-900">{{.Title}}</h2>
-    {{if .UsedBy}}<span class="hidden shrink-0 text-xs text-blue-700/70 group-data-maximised/memo:inline">used by {{range $i, $a := .UsedBy}}{{if $i}}, {{end}}{{$a}}{{end}}</span>{{end}}
+  <header id="head-{{.ID}}" data-live data-drag class="relative flex h-full group-data-maximised/memo:h-auto cursor-grab touch-none select-none shrink-0 items-center px-3 group-data-maximised/memo:border-b group-data-maximised/memo:border-blue-200 group-data-maximised/memo:py-2.5">
+    <div class="min-w-0 flex-1">
+    <h2 class="truncate text-sm/4.5 font-medium text-blue-900">{{.Title}}</h2>
+    <div class="flex gap-3 text-xs/4">
+    {{if .UsedBy}}<span class="order-last hidden truncate text-blue-700/70 group-data-maximised/memo:inline">used by {{range $i, $a := .UsedBy}}{{if $i}}, {{end}}{{$a}}{{end}}</span>{{end}}
     {{if .Editing}}
-      <span class="flex shrink-0 items-center gap-1.5 text-xs text-blue-700">
-        <span class="size-1.5 animate-pulse rounded-full bg-blue-500 motion-reduce:animate-none"></span>{{.Editing}} is editing
+      <span class="flex min-w-0 items-center gap-1.5 text-blue-700">
+        <span class="size-1.5 shrink-0 animate-pulse rounded-full bg-blue-500 motion-reduce:animate-none"></span><span class="truncate">{{.Editing}} is editing</span>
       </span>
     {{else}}
-      <span class="shrink-0 text-xs text-blue-700/60 tabular-nums">v{{.Version}} · {{.Updated}}</span>
+      <span class="shrink-0 text-blue-700/60 tabular-nums">v{{.Version}} · {{.Updated}}</span>
     {{end}}
-    <div data-copy-menu data-markdown="/ideas/{{.IdeaID}}/memos/{{.ID}}/markdown" class="relative -my-1 shrink-0">
+    </div>
+    </div>
+    <div class="memo-actions">
+    <div data-copy-menu data-markdown="/ideas/{{.IdeaID}}/memos/{{.ID}}/markdown" class="relative flex shrink-0">
       <button type="button" id="copy-{{.ID}}" data-copy-toggle aria-haspopup="menu" aria-expanded="false" title="Copy" class="cursor-pointer rounded-md p-1 text-blue-400 hover:bg-blue-100 hover:text-blue-900 focus-visible:outline-2 focus-visible:outline-emerald-500 aria-expanded:bg-blue-100 aria-expanded:text-blue-900">
         <span class="sr-only">Copy the memo's ID, link or content</span>
         <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3"/></svg>
@@ -232,11 +245,11 @@
         </button>
       </div>
     </div>
-    <button type="button" id="archive-{{.ID}}" data-archive="/ideas/{{.IdeaID}}/memos/{{.ID}}/archive" title="Archive" class="-my-1 shrink-0 cursor-pointer rounded-md p-1 text-blue-400 hover:bg-blue-100 hover:text-blue-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+    <button type="button" id="archive-{{.ID}}" data-archive="/ideas/{{.IdeaID}}/memos/{{.ID}}/archive" title="Archive" class="shrink-0 cursor-pointer rounded-md p-1 text-blue-400 hover:bg-blue-100 hover:text-blue-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
       <span class="sr-only">Archive memo</span>
       <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12v3H2zM3 6v7h10V6M6.5 9h3"/></svg>
     </button>
-    <button type="button" id="maximise-{{.ID}}" data-maximise class="-my-1 -mr-1 shrink-0 cursor-pointer rounded-md p-1 text-blue-400 hover:bg-blue-100 hover:text-blue-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+    <button type="button" id="maximise-{{.ID}}" data-maximise class="shrink-0 cursor-pointer rounded-md p-1 text-blue-400 hover:bg-blue-100 hover:text-blue-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
       <span title="Maximise" class="group-data-maximised/memo:hidden">
         <span class="sr-only">Maximise memo</span>
         <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2H14v4.5M14 2 9.5 6.5M6.5 14H2V9.5M2 14l4.5-4.5"/></svg>
@@ -246,6 +259,7 @@
         <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6.5H9.5V2M9.5 6.5 14 2M2 9.5h4.5V14M6.5 9.5 2 14"/></svg>
       </span>
     </button>
+    </div>
   </header>
   {{/* The content, shown only while the card is maximised. */}}
   <div id="body-{{.ID}}" data-live data-scroll class="hidden min-h-0 flex-1 overflow-auto bg-white group-data-maximised/memo:block">
