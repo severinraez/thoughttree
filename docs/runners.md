@@ -21,7 +21,8 @@ the commands it names on the host. The same goes for the `start` script.
       "use_for": "editing code, builds, tests, git, test apps",
       "claude":  ["/home/dev/.local/bin/claude", "--dangerously-skip-permissions"],
       "start":   ["~/.config/thoughttree/runners/devvm-start"],
-      "stop":    ["~/dev/melt/dev-vm/bin/sandbox", "stop"],
+      "stop":    ["env", "SANDBOX_NAME=dev-vm", "SANDBOX_IP=192.168.100.2", "SANDBOX_MAC=52:54:00:00:02:01",
+                  "~/dev/melt/dev-vm/bin/sandbox", "stop"],
       "connect": ["ssh", "-T", "-a", "-o", "BatchMode=yes", "-o", "ControlPath=none",
                   "-o", "SendEnv=CLAUDE_CODE_OAUTH_TOKEN",
                   "-o", "UserKnownHostsFile=~/.local/share/melt-sandbox/dev-vm/known_hosts",
@@ -38,6 +39,11 @@ the commands it names on the host. The same goes for the `start` script.
 - `stop` calls `bin/sandbox` from the share. That is an accepted VM→host
   path; the app logs a warning for any other share path in `start`, `stop`
   or `connect`.
+
+- `SANDBOX_NAME`, `SANDBOX_IP` and `SANDBOX_MAC` tell `bin/sandbox` which VM
+  to act on; `stop` and the start script must name the same one. Without
+  them it uses its own default name, which in some versions is another VM
+  (`sandbox: no domain dev-sandbox`), and gives other names another address.
 
 ## Lifecycle
 
@@ -68,7 +74,9 @@ stateDiagram-v2
    when the app dies. Its stderr goes to the app log.
 3. **Drop.** If the connection ends, running agents on the runner fail, the
    runner goes back to *stopped*, and the next spawn runs `start` and
-   `connect` again.
+   `connect` again. The agents' error says `connection to the runner lost`,
+   also when the runner was told to stop and interrupted claude itself
+   (`the runner was stopped`).
 4. **Stop.** At app exit the app closes the connection (the runner
    interrupts its claude processes) and runs `stop`, but only if a `start`
    in this app session printed `started`: a VM you started yourself keeps
@@ -96,11 +104,12 @@ Errors the app shows:
 set -eu
 bin=$1 hash=$2
 vm=dev-vm host=dev@192.168.100.2
+export SANDBOX_NAME=$vm SANDBOX_IP=192.168.100.2 SANDBOX_MAC=52:54:00:00:02:01
 ssh="ssh -o BatchMode=yes -o ControlPath=none -o UserKnownHostsFile=$HOME/.local/share/melt-sandbox/$vm/known_hosts"
 
-was=$(virsh -c qemu:///system domstate $vm 2>/dev/null || echo unknown)
+was=$(LC_ALL=C virsh -c qemu:///system domstate $vm 2>/dev/null || echo unknown)
 ~/dev/melt/dev-vm/bin/sandbox start >&2   # starts the VM if needed, waits for ssh
-[ "$was" = running ] || echo started       # the app may run stop at exit
+if [ "$was" = "shut off" ]; then echo started; fi   # the app may run stop at exit
 
 dir=.cache/thoughttree dst=.cache/thoughttree/runner-$hash
 $ssh $host "test -x $dst" || gzip -c "$bin" | $ssh $host \
@@ -112,6 +121,10 @@ $ssh $host "touch $dst && ls -t $dir/runner-* | tail -n +4 | xargs -r rm -f" >&2
 
 - `bin/sandbox start` is idempotent and prints progress on stdout, hence
   `>&2`.
+- `LC_ALL=C`: virsh translates its states (`laufend` for `running`).
+- The script says `started` only if the VM was certainly off. When in doubt
+  the app then leaves the VM running, rather than shutting down one you
+  started.
 - Deleting an older binary that still runs is harmless on Linux.
 - For another kind of runner (Lima, Docker) only this script and `connect`
   change.

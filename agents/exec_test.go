@@ -127,3 +127,27 @@ func TestExecutorCancel(t *testing.T) {
 		t.Errorf("session = %v, want s1 kept", s)
 	}
 }
+
+// interruptExec prints out and says that it interrupted the process itself.
+type interruptExec struct{ memExec }
+
+func (m *interruptExec) Run(ctx context.Context, p Proc) error {
+	m.memExec.Run(ctx, p)
+	return fmt.Errorf("machine gone (%w)", ErrInterrupted)
+}
+
+func TestExecutorInterrupts(t *testing.T) {
+	m := &interruptExec{memExec{out: resultLine("error_during_execution", "s1", true, 0.25)}}
+	s, _, u, err := New(context.Background(), Config{Exec: m}, "hello", nil)
+	if err == nil || err.Error() != "agents: claude failed: machine gone (interrupted)" {
+		t.Errorf("err = %v", err)
+	}
+	if s == nil || s.ID() != "s1" || u.CostUSD != 0.25 {
+		t.Errorf("session %v, usage %+v, want both kept", s, u)
+	}
+	// An answer that was complete by then counts.
+	m.out = resultLine("success", "s1", false, 0.25)
+	if _, answer, _, err := New(context.Background(), Config{Exec: m}, "hello", nil); err != nil || string(answer) != `"hi back"` {
+		t.Errorf("answer %s, err %v", answer, err)
+	}
+}

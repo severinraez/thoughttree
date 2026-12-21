@@ -114,12 +114,14 @@ func Serve(ctx context.Context, r io.Reader, w io.Writer, opts ServeOptions) err
 		}
 		s.handle(procCtx, m)
 	}
-	// The app is gone: interrupt everything and wait.
+	// The app is gone or the runner was told to stop: interrupt everything
+	// and wait. If the app is still there, the exits tell it why.
 	s.mu.Lock()
+	s.stopping = true
 	n := len(s.procs)
 	s.mu.Unlock()
 	if n > 0 {
-		opts.Log.Printf("the app has gone, interrupting %d processes", n)
+		opts.Log.Printf("interrupting %d processes", n)
 	}
 	cancelAll()
 	s.wg.Wait()
@@ -132,9 +134,10 @@ type server struct {
 	wmu sync.Mutex
 	w   io.Writer
 
-	mu    sync.Mutex
-	procs map[string]context.CancelFunc
-	wg    sync.WaitGroup
+	mu       sync.Mutex
+	procs    map[string]context.CancelFunc
+	stopping bool // Serve is ending and interrupts all processes
+	wg       sync.WaitGroup
 }
 
 // send writes m to the app. Errors are only logged: if the app has gone,
@@ -210,12 +213,13 @@ func (s *server) spawn(ctx context.Context, m msg) {
 	stdout.close()
 	stderr.close()
 
+	exit := msg{Type: typeExit, ID: m.ID}
 	s.mu.Lock()
+	exit.Stopping = s.stopping
 	s.procs[m.ID]()
 	delete(s.procs, m.ID)
 	s.mu.Unlock()
 
-	exit := msg{Type: typeExit, ID: m.ID}
 	var ee *exec.ExitError
 	switch {
 	case err == nil:

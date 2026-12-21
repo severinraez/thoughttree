@@ -337,14 +337,18 @@ func run(ctx context.Context, cfg Config, prompt string, schema json.RawMessage,
 	out.flush()
 	res := out.res
 
-	if runErr == nil && res != nil && !res.IsError {
-		// Finished, perhaps just before ctx was cancelled.
+	interrupted := errors.Is(runErr, ErrInterrupted)
+	if (runErr == nil || interrupted) && res != nil && !res.IsError {
+		// Finished, perhaps just before it was interrupted.
 		return res, nil
 	}
 	if ctx.Err() != nil {
 		// On SIGINT claude prints a result with is_error set
 		// (error_during_execution) and exits with status 0.
 		return res, fmt.Errorf("agents: claude interrupted: %w", ctx.Err())
+	}
+	if interrupted {
+		return res, fmt.Errorf("agents: claude failed: %w", runErr)
 	}
 	if res == nil {
 		if runErr != nil {

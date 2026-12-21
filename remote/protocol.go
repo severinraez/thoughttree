@@ -23,7 +23,8 @@
 //	app → runner  session {id, dir, session_id}         does a session exist, what did it cost
 //	runner → app  out     {id, line}                    one line of the process's stdout
 //	runner → app  err     {id, line}                    one line of its stderr
-//	runner → app  exit    {id, code, error}             it has exited; code -1 if it did not start or was killed
+//	runner → app  exit    {id, code, error, stopping}   it has exited; code -1 if it did not start or was killed;
+//	                                                    stopping if the runner was stopping and interrupted it
 //	runner → app  session {id, exists, cost_usd, error} the answer to session
 //
 // The app picks the ids; spawn and session share one id space. Lines are
@@ -80,7 +81,8 @@ type msg struct {
 	Line string `json:"line,omitempty"`
 
 	// exit
-	Code int `json:"code,omitempty"`
+	Code     int  `json:"code,omitempty"`
+	Stopping bool `json:"stopping,omitempty"`
 
 	// hello, exit, session: what went wrong
 	Error string `json:"error,omitempty"`

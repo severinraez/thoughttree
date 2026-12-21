@@ -402,6 +402,63 @@ func TestExecutorDropAndRestart(t *testing.T) {
 	}
 }
 
+// When the runner is told to stop during a turn, by a signal or by the Stop
+// button, claude is interrupted cleanly and prints a result about that. The
+// turn's error says that the runner went away instead.
+func TestExecutorRunnerStopped(t *testing.T) {
+	for _, how := range []string{"signal", "stop"} {
+		t.Run(how, func(t *testing.T) {
+			v := newVM(t)
+			e, cfg, _ := v.executor("sleep", 0)
+			running := make(chan struct{})
+			var once sync.Once
+			cfg.OnEvent = func(ev agents.Event) {
+				if ev.Kind == agents.EventSession {
+					once.Do(func() { close(running) })
+				}
+			}
+			type outcome struct {
+				s   *agents.Session
+				err error
+			}
+			ended := make(chan outcome, 1)
+			go func() {
+				s, _, _, err := agents.New(context.Background(), cfg, "hi", nil)
+				ended <- outcome{s, err}
+			}()
+			select {
+			case <-running:
+			case <-time.After(20 * time.Second):
+				t.Fatal("the turn did not start")
+			}
+			if how == "signal" {
+				// The connect script execs the runner, so this is its PID.
+				pid, err := strconv.Atoi(v.lines("connect.pid")[0])
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := e.Stop(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case o := <-ended:
+				if !errors.Is(o.err, ErrLost) || !strings.Contains(o.err.Error(), "the runner was stopped") || strings.Contains(o.err.Error(), "error_during_execution") {
+					t.Errorf("the turn ended with %v", o.err)
+				}
+				if o.s == nil || o.s.ID() != "sess-new" {
+					t.Errorf("session = %v, want sess-new kept", o.s)
+				}
+			case <-time.After(20 * time.Second):
+				t.Fatal("the turn did not end")
+			}
+			waitState(t, e, StateStopped)
+		})
+	}
+}
+
 func TestExecutorCloseStopsOnlyIfStarted(t *testing.T) {
 	for _, started := range []bool{false, true} {
 		t.Run("started="+strconv.FormatBool(started), func(t *testing.T) {
