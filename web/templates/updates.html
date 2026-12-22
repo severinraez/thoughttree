@@ -80,25 +80,22 @@
 {{if .Questions}}<span title="The memo has questions for you" class="rounded-full bg-amber-100 px-1.5 py-px font-medium text-amber-800">questions</span>{{end}}
 {{end}}
 
-{{/* agent-memos: in an agent's tooltip, its memos in groups, each with what
-     the agent did to it. live.ts maximises an agent memo on a click and keeps the
-     list's scroll position when the head is replaced. Data: agentMemos. */}}
+{{/* agent-memos: in an agent's tooltip, its memos, each with what it is to
+     the agent and what the agent did to it. live.ts maximises an agent memo
+     on a click and keeps the list's scroll position when the head is
+     replaced. Data: []updateView. */}}
 {{define "agent-memos"}}
-{{if .Groups}}
-<dl data-tip-memos class="mt-2 grid max-h-56 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 overflow-y-auto overscroll-contain text-xs">
-  {{range .Groups}}
-    <dt class="leading-5 text-stone-500">{{.Name}}</dt>
-    <dd class="space-y-1">
-      {{range .Rows}}
-        <div class="flex items-center gap-2">
-          <span class="flex min-w-0 text-sm">{{memoChip .Memo}}</span>
-          {{if .Unread}}<span title="Not seen yet" class="size-2 shrink-0 rounded-full bg-violet-500"></span>{{end}}
-          <span class="flex shrink-0 items-center gap-2">{{template "memo-status" .}}</span>
-          <span {{with .Time}}title="{{.}}"{{end}} class="ml-auto shrink-0 pr-1 text-stone-400">{{.Memo.Kind}}{{if and .Memo.Kind .Label}} · {{end}}{{.Label}}</span>
-        </div>
-      {{end}}
-    </dd>
+{{with .}}
+<ul data-tip-memos aria-label="Memos" class="mt-2 max-h-56 space-y-1 overflow-y-auto overscroll-contain text-xs">
+  {{range .}}
+    {{$role := .Memo.Kind}}{{if .Memo.Started}}{{$role = "started for"}}{{end}}
+    <li class="flex items-center gap-2">
+      <span class="flex min-w-0 text-sm">{{memoChip .Memo}}</span>
+      {{if .Unread}}<span title="Not seen yet" class="size-2 shrink-0 rounded-full bg-violet-500"></span>{{end}}
+      <span class="flex shrink-0 items-center gap-2">{{template "memo-status" .}}</span>
+      <span {{with .Time}}title="{{.}}"{{end}} class="ml-auto shrink-0 pr-1 text-stone-400">{{$role}}{{if and $role .Label}} · {{end}}{{.Label}}</span>
+    </li>
   {{end}}
-</dl>
+</ul>
 {{end}}
 {{end}}

@@ -213,7 +213,7 @@ func (s *server) sessionHead(ideaID, agentID string, read []string) (string, err
 type sessionHead struct {
 	Agent  agentView
 	IdeaID string
-	Memos  agentMemos // only in the tooltip, not for the circle
+	Memos  []updateView // only in the tooltip, not for the circle
 }
 
 // entryView is one transcript entry.

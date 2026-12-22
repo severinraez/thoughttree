@@ -166,24 +166,12 @@ func newUpdatesView(acts []store.Activity, memos []store.Memo, agents []store.Ag
 	return updatesView{Rows: updateViews(group(acts, false), byID, agents, unread, now, maxUpdates)}
 }
 
-// agentMemos are the memos an agent has to do with, for its tooltip. Each is
-// in one group only, the first that fits.
-type agentMemos struct {
-	Groups []memoGroup // without empty ones
-}
-
-// memoGroup is memos of an agent under one name.
-type memoGroup struct {
-	Name string
-	Rows []updateView
-}
-
-// newAgentMemos returns the memos of an agent, in groups: the agent memos it
-// works with, and others it changed or read; the memo it was started for;
-// those it changed, going by acts, the latest change first; and those it
-// only read, going by read (the IDs in the order it first read them), the
-// latest first.
-func newAgentMemos(agent store.AgentRecord, acts []store.Activity, read []string, memos []store.Memo, agents []store.AgentRecord, unread store.Unread, now time.Time) agentMemos {
+// newAgentMemos returns the memos an agent has to do with, for its tooltip,
+// each once: the agent memos it works with, and others it changed or read;
+// the memo it was started for; those it changed, going by acts, the latest
+// change first; and those it only read, going by read (the IDs in the order
+// it first read them), the latest first.
+func newAgentMemos(agent store.AgentRecord, acts []store.Activity, read []string, memos []store.Memo, agents []store.AgentRecord, unread store.Unread, now time.Time) []updateView {
 	byID := make(map[string]store.Memo, len(memos))
 	for _, m := range memos {
 		byID[m.ID] = m
@@ -202,7 +190,7 @@ func newAgentMemos(agent store.AgentRecord, acts []store.Activity, read []string
 
 	listed := map[string]bool{}
 	var notes, started, others, onlyRead []updateView
-	// add puts a memo into the group it belongs to, unless it is in one.
+	// add puts a memo where it belongs, unless it is listed already.
 	add := func(id string) {
 		m, ok := byID[id]
 		if !ok || listed[id] {
@@ -225,7 +213,6 @@ func newAgentMemos(agent store.AgentRecord, acts []store.Activity, read []string
 		case isChanged:
 			others = append(others, row)
 		default:
-			row.Label = "" // the group's name says it
 			onlyRead = append(onlyRead, row)
 		}
 	}
@@ -240,13 +227,7 @@ func newAgentMemos(agent store.AgentRecord, acts []store.Activity, read []string
 		add(id)
 	}
 
-	var v agentMemos
-	for _, g := range []memoGroup{{"Agent memos", notes}, {"Started for", started}, {"Changed", others}, {"Read", onlyRead}} {
-		if len(g.Rows) > 0 {
-			v.Groups = append(v.Groups, g)
-		}
-	}
-	return v
+	return slices.Concat(notes, started, others, onlyRead)
 }
 
 // readMemos returns the IDs of the memos the entries show an agent read with
