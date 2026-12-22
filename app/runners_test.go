@@ -165,6 +165,9 @@ func TestSpawnOnRunner(t *testing.T) {
 	if len(sub.cfg.AddDirs) != 0 || len(sub.cfg.Env) != 0 || strings.Contains(sub.cfg.AppendSystemPrompt, "/lib") {
 		t.Errorf("devvm agent gets the host's read-dirs: add dirs %v, env %v", sub.cfg.AddDirs, sub.cfg.Env)
 	}
+	if !strings.Contains(sub.cfg.AppendSystemPrompt, remoteLinksPrompt("/work")) {
+		t.Error("devvm agent is not told which files it can link to")
+	}
 	sub.answer("built")
 	ctl = f.next(t)
 

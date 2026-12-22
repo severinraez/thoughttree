@@ -42,7 +42,7 @@ Quill.register(class extends Quill.import("formats/image") {
     }
 }, true);
 Quill.register(class extends Quill.import("formats/link") {
-    static PROTOCOL_WHITELIST = ["http", "https", "mailto"]; // what the server lets through
+    static PROTOCOL_WHITELIST = ["http", "https", "mailto", "zed"]; // what the server lets through
     static sanitize(url) {
         url = url.trim();
         return super.sanitize(/^([a-z][a-z\d+.-]*:(?!\d)|[/#])/i.test(url) ? url : "https://" + url);
