@@ -30,14 +30,7 @@
 {{/* cli-head: the tooltip of a CLI session. data-no-transcript hides the part
      below it, where an agent's transcript is. Data: cliHead. */}}
 {{define "cli-head"}}
-<div data-no-transcript class="flex items-start justify-between gap-2">
-  <p class="flex min-w-0 items-center gap-1.5 text-sm leading-snug font-medium">{{template "cli-icon" "size-3.5"}}<span class="min-w-0 break-words">{{.Name}}</span></p>
-  {{if .Connected}}
-  <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700"><span class="size-1.5 rounded-full bg-emerald-500"></span>connected</span>
-  {{else}}
-  <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-500"><span class="size-1.5 rounded-full bg-stone-300"></span>closed</span>
-  {{end}}
-</div>
+<p data-no-transcript class="flex min-w-0 items-center gap-1.5 text-sm leading-snug font-medium">{{template "cli-icon" "size-3.5"}}<span class="min-w-0 break-words">{{.Name}}</span></p>
 {{with .Dir}}<p class="mt-1 text-xs break-all text-stone-500" title="The directory it runs in">{{.}}</p>{{end}}
 <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
   <span>CLI session{{with .Client}}, {{.}}{{end}}</span>
@@ -56,7 +49,8 @@
     {{end}}
   </div>
 </div>
-{{if .Memos}}{{template "agent-memos" .Memos}}{{else}}<p class="mt-2 text-xs text-stone-400">It has not opened or changed a memo yet.</p>{{end}}
+{{if .Connected}}{{template "tip-status" "connected"}}{{else}}{{template "tip-status" "closed"}}{{end}}
+{{if .Memos}}{{template "agent-memos" .Memos}}{{else}}<p class="text-xs text-stone-400">It has not opened or changed a memo yet.</p>{{end}}
 <p class="mt-2 border-t border-stone-200 pt-2 text-xs text-stone-400">The transcript stays in your CLI.</p>
 {{end}}
 

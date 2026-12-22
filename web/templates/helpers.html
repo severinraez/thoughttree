@@ -58,10 +58,7 @@
 {{define "helper-head"}}
 <button type="button" data-show-transcript="{{.AgentURL}}" title="Back to the agent's transcript" class="flex max-w-full cursor-pointer items-center gap-1 text-xs text-blue-700 hover:underline"><span aria-hidden="true">‹</span><span class="truncate">Helper of {{.Agent.Task}}</span></button>
 {{with .Helper}}
-<div class="mt-1 flex items-start justify-between gap-2">
-  <p class="text-sm leading-snug font-medium">{{.Task}}</p>
-  {{template "status" .Status}}
-</div>
+<p class="mt-1 text-sm leading-snug font-medium">{{.Task}}</p>
 <div class="mt-1 flex items-center gap-3 text-xs text-stone-500">
   {{if .UsedModel}}<span title="The model that answered last" class="shrink-0">{{.UsedModel}}</span>{{end}}
   {{if .Context.Used}}<span title="The size of its context" class="shrink-0 tabular-nums">{{tokens .Context.Used}} tokens</span>{{end}}
@@ -73,6 +70,7 @@
     </form>
   {{end}}
 </div>
+{{template "tip-status" .Status}}
 {{end}}
 {{template "agent-memos" .Memos}}
 {{end}}

@@ -40,7 +40,7 @@
 <section id="session-tip" hidden aria-label="Session transcript"
          class="group/tip fixed z-50 flex max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-xl border border-stone-200 bg-surface shadow-xl data-pinned:border-emerald-400 [&[hidden]]:hidden">
   <div data-tip-head class="shrink-0 border-b border-stone-200 px-4 py-3 group-has-data-no-transcript/tip:border-b-0"></div>
-  <div data-tip-body class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 text-sm group-has-data-no-transcript/tip:hidden">
+  <div data-tip-body class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 text-sm group-has-data-no-transcript/tip:hidden group-has-[[data-tip-status]:last-child]/tip:pt-5">
     <div data-tip-entries class="space-y-2.5"></div>
     <div data-tip-partial class="mt-2.5 empty:hidden"></div>
     <p data-tip-none hidden class="text-xs text-stone-400">Nothing recorded for this session.</p>
@@ -115,10 +115,7 @@
 {{/* session-head: the top of the tooltip. Data: sessionHead. */}}
 {{define "session-head"}}
 {{with .Agent}}
-<div class="flex items-start justify-between gap-2">
-  <p class="text-sm leading-snug font-medium">{{.Task}}</p>
-  {{template "status" .StatusLabel}}
-</div>
+<p class="text-sm leading-snug font-medium">{{.Task}}</p>
 <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-stone-500">
   {{if .ByRunner}}<span title="The runner it runs on" class="shrink-0 font-medium {{.RunnerColor.Text}}">{{.Runner}}</span>{{end}}
   {{if .UsedModel}}<span title="The model that answered last{{with .Model}} (set to use {{.}}){{end}}" class="shrink-0">{{.UsedModel}}</span>{{else if .Model}}<span title="The model it is set to use. The exact version shows once it has answered" class="shrink-0">{{.Model}}</span>{{end}}
@@ -159,8 +156,20 @@
     </ul>
   </div>
 {{end}}
+{{template "tip-status" .StatusLabel}}
 {{end}}
 {{template "agent-memos" .Memos}}
+{{end}}
+
+{{/* tip-status: the line below the top of the tooltip, with the status as a
+     pill centred on it, like a memo's. What is below the line follows it. If
+     nothing does, the pill is on the line above the transcript instead, which
+     then starts lower. Data: the status string. Each class list is written out
+     in full so the Tailwind CLI finds it. */}}
+{{define "tip-status"}}
+<div data-tip-status class="relative z-10 -mx-4 mt-3 mb-4 flex h-0 items-center justify-center border-t border-stone-200 last:-mb-3 last:border-t-0">
+  <span {{if eq . "waiting for background"}}title="It has answered, and goes on once what it runs in the background is done. It still reads messages"{{end}} class="shrink-0 rounded-full border px-2 py-px text-xs font-medium whitespace-nowrap {{if or (eq . "running") (eq . "waiting for background")}}border-sky-200 bg-sky-50 text-sky-700{{else if or (eq . "finished") (eq . "connected")}}border-emerald-200 bg-emerald-50 text-emerald-700{{else if eq . "failed"}}border-red-200 bg-red-50 text-red-700{{else if eq . "suspended"}}border-amber-200 bg-amber-100 text-amber-800{{else}}border-stone-200 bg-stone-100 text-stone-600{{end}}">{{.}}</span>
+</div>
 {{end}}
 
 {{/* background: the bar at the bottom of the tooltip while the agent has

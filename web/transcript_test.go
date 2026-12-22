@@ -288,10 +288,10 @@ func TestTranscriptWithBackgroundCommands(t *testing.T) {
 		t.Error("the circle's label does not say that the agent waits")
 	}
 	body = stream(t, b, "/ideas/i1/agents/a3/transcript", "", wait)
-	checkStream(t, body, []string{"</span>waiting for background"}, nil)
+	checkStream(t, body, []string{">waiting for background</span>"}, nil)
 	b.agents["i1"][2].WaitsForBackground = false
 	body = stream(t, b, "/ideas/i1/agents/a3/transcript", "", wait)
-	checkStream(t, body, []string{"event: background", "</span>running"}, []string{"waiting for background", "running in the background"})
+	checkStream(t, body, []string{"event: background", ">running</span>"}, []string{"waiting for background", "running in the background"})
 	b.background["a3"] = []agents.Task{{Description: "Build"}}
 	body = stream(t, b, "/ideas/i1/agents/a3/helpers/h1/transcript", "", wait)
 	checkStream(t, body, nil, []string{"event: background"})
