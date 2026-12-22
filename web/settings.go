@@ -30,6 +30,8 @@ type settingsView struct {
 	Instructions template.HTML
 	// The effort levels of the subagents and of the control agent.
 	SubagentEffort, ControlEffort effortView
+	// CLIKeys are the keys for the user's CLI sessions, the latest first.
+	CLIKeys []cliKeyView
 }
 
 // runnerSetting is one runner in the settings sidebar.

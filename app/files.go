@@ -124,25 +124,30 @@ func (a *App) DownloadCommand(c Caller, name string) (size int, command string, 
 
 // newTransfer registers t for the caller and returns its URL.
 func (a *App) newTransfer(c Caller, t Transfer) (url string, err error) {
-	if c.Role != store.RoleSubagent {
-		return "", errors.New("only subagents may move files")
-	}
-	a.mu.Lock()
-	ag, err := a.lookupLocked(c.IdeaID, c.AgentID)
-	if err != nil {
+	mcpURL := a.opts.MCPURL
+	switch c.Role {
+	case store.RoleCLI: // it runs on this machine, with whatever tools the user gave it
+	case store.RoleSubagent:
+		a.mu.Lock()
+		ag, err := a.lookupLocked(c.IdeaID, c.AgentID)
+		if err != nil {
+			a.mu.Unlock()
+			return "", err
+		}
+		rec := ag.rec
 		a.mu.Unlock()
-		return "", err
-	}
-	rec := ag.rec
-	a.mu.Unlock()
-	// Nil means that the tools are unknown.
-	if rec.Tools != nil && !slices.Contains(rec.Tools, "Bash") {
-		return "", errors.New("this takes a curl command, and you were not given the Bash tool. Say so in your result, so that an agent with Bash can do it")
+		// Nil means that the tools are unknown.
+		if rec.Tools != nil && !slices.Contains(rec.Tools, "Bash") {
+			return "", errors.New("this takes a curl command, and you were not given the Bash tool. Say so in your result, so that an agent with Bash can do it")
+		}
+		mcpURL = a.agentMCPURL(rec)
+	default:
+		return "", errors.New("only subagents may move files")
 	}
 	t.ideaID, t.expires = c.IdeaID, time.Now().Add(transferTTL)
 	code := rand.Text()
 	a.transfers.add(code, t)
-	return a.agentMCPURL(rec) + "/files/" + code, nil
+	return mcpURL + "/files/" + code, nil
 }
 
 // StartTransfer returns the transfer with the code, which nobody can start

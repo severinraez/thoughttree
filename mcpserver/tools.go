@@ -593,6 +593,12 @@ func addSubagentTools(s *mcp.Server, a *app.App) {
 		return out, nil
 	}))
 
+	addFileTools(s, a)
+}
+
+// addFileTools adds the tools that move images and files between the machine
+// an agent runs on and the idea.
+func addFileTools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: app.ToolAddImage,
 		Description: "Add an image file to the idea, to show it in a memo: a screenshot, mockup or diagram you made. PNG, JPEG, GIF or WebP, at most 5 MB. " +

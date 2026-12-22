@@ -77,6 +77,12 @@ type Idea struct {
 	// SettingsChanged says which settings the user changed that the control
 	// agent has not been told about yet: SettingRunners, SettingInstructions.
 	SettingsChanged []string `json:"settings_changed,omitempty"`
+	// CLIKeys are the keys with which the user's own Claude CLI sessions
+	// connect to the idea, the oldest first.
+	CLIKeys []CLIKey `json:"cli_keys,omitempty"`
+	// CLIToldAt is the time of the latest change by a CLI session that a
+	// control agent was told about.
+	CLIToldAt time.Time `json:"cli_told_at,omitzero"`
 }
 
 // The idea settings NoteSettingChange takes.
@@ -286,6 +292,9 @@ type Input struct {
 const (
 	RoleControl  = "control"
 	RoleSubagent = "subagent"
+	// RoleCLI is the role of the user's own CLI sessions (see CLISession) in
+	// activities. They are no agents of the app and have no AgentRecord.
+	RoleCLI = "cli"
 )
 
 // Agent statuses.

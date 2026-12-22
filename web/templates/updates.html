@@ -85,12 +85,12 @@
      transcript if it still has a circle in the session bar. Data: agentChip. */}}
 {{define "agent-chip"}}
 {{if .Known}}
-<button type="button" data-open-session="session-{{.ID}}" {{with .HelperURL}}data-open-helper="{{.}}"{{end}} title="{{if .Helper}}Show the transcript of this helper of {{.Label}}{{else}}Show this agent's transcript{{end}}"
+<button type="button" data-open-session="session-{{.ID}}" {{with .HelperURL}}data-open-helper="{{.}}"{{end}} title="{{if .Helper}}Show the transcript of this helper of {{.Label}}{{else if .CLI}}Show this CLI session{{else}}Show this agent's transcript{{end}}"
         class="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 px-2 py-0.5 text-stone-600 hover:border-stone-300 hover:bg-stone-50 hover:text-stone-900">
   {{template "agent-chip-inner" .}}
 </button>
 {{else}}
-<span title="Its transcript went with a reset of the agents" class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-dashed border-stone-200 px-2 py-0.5 text-stone-400">
+<span title="{{if .CLI}}It was removed from the bar{{else}}Its transcript went with a reset of the agents{{end}}" class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-dashed border-stone-200 px-2 py-0.5 text-stone-400">
   {{template "agent-chip-inner" .}}
 </span>
 {{end}}
@@ -99,6 +99,7 @@
 {{define "agent-chip-inner"}}
 {{if .Running}}<span title="Working" class="size-1.5 shrink-0 animate-pulse rounded-full bg-sky-500 motion-reduce:animate-none"></span>{{end}}
 {{if .Control}}<svg viewBox="0 0 20 20" class="size-3 shrink-0 fill-current" aria-hidden="true"><path d="M10 1l2.2 6.8L19 10l-6.8 2.2L10 19l-2.2-6.8L1 10l6.8-2.2z"/></svg>{{end}}
+{{if .CLI}}{{template "cli-icon"}}{{end}}
 <span class="truncate">{{if .Helper}}{{.Helper}} <span class="text-stone-400">· helper of {{.Label}}</span>{{else}}{{.Label}}{{end}}</span>
 {{end}}
 

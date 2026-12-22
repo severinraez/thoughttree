@@ -62,6 +62,7 @@ type agentChip struct {
 	ID      string
 	Label   string // its task, or "Control agent"
 	Control bool
+	CLI     bool // it is a CLI session of the user's
 	Running bool
 	Known   bool // it has a circle in the session bar, so its transcript can be shown
 
@@ -196,7 +197,7 @@ func runNotes(r run, m store.Memo) []replyLine {
 // chipOf names the agent of a run. Its record may be gone, after a reset of
 // the agents.
 func chipOf(r run, agents map[string]store.AgentRecord) agentChip {
-	c := agentChip{ID: r.agentID, Control: r.role == store.RoleControl}
+	c := agentChip{ID: r.agentID, Control: r.role == store.RoleControl, CLI: r.role == store.RoleCLI}
 	a, ok := agents[r.agentID]
 	switch {
 	case ok && c.Control:
@@ -205,6 +206,8 @@ func chipOf(r run, agents map[string]store.AgentRecord) agentChip {
 		c.Label = a.Task
 	case c.Control:
 		c.Label = "Former control agent"
+	case c.CLI:
+		c.Label = "Former CLI session"
 	default:
 		c.Label = "Former agent"
 	}

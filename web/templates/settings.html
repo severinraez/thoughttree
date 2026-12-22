@@ -13,7 +13,7 @@
     <h2 class="text-sm font-medium">Settings</h2>
     <button type="button" data-sidebar-toggle="settings" aria-label="Hide the settings" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
   </div>
-  <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+  <div class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
     <section class="border-b border-stone-200 px-4 py-3" aria-labelledby="settings-runners-head">
       <h3 id="settings-runners-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Runners</h3>
       {{if .Runners}}
@@ -52,6 +52,7 @@
         </div>
       </form>
     </section>
+    {{template "settings-cli" .}}
     {{/* theme.ts ticks the one chosen and keeps the choice in the browser. */}}
     <section class="border-t border-stone-200 px-4 py-3" aria-labelledby="settings-theme-head">
       <h3 id="settings-theme-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Appearance</h3>

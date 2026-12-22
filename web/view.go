@@ -37,6 +37,8 @@ type ideaPage struct {
 	Control      *agentView   // the current control agent; nil before the first input
 	Active       []agentView  // the other running agents, the latest first
 	Idle         []agentView  // the agents not running, the latest first
+	CLI          []cliView    // the user's own CLI sessions, those connected first
+	ClosedCLI    int          // how many of them are closed
 	Limits       limitsView
 	Rate         rateView
 	Suspended    suspendedView

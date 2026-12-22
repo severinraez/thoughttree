@@ -256,6 +256,9 @@ func (a *App) writeMemo(c Caller, memoID string, version int, r MemoReport, chan
 	if err != nil {
 		return store.Memo{}, err
 	}
+	if c.Role == store.RoleCLI && m.AgentMemo() {
+		return store.Memo{}, errors.New("this is an agent memo, the working notes of thoughttree's own agents: you may read it, but not change it")
+	}
 	if err := checkReport(c, r, m.AgentMemo()); err != nil {
 		return store.Memo{}, err
 	}
