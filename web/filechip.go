@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"path"
 	"regexp"
+	"slices"
 
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
@@ -30,6 +31,9 @@ type fileInfo func(ideaID, name string) (store.FileInfo, error)
 
 var (
 	filesKey = parser.NewContextKey()
+	// linkedKey holds a *[]*fileNode, to which the files that a text links to
+	// are added, each once.
+	linkedKey = parser.NewContextKey()
 
 	// fileURL matches the URL of a file: the idea's ID, the name it is stored
 	// under, and in it the file's own name. FileInfo checks them.
@@ -61,6 +65,7 @@ func (fileTransformer) Transform(doc *ast.Document, _ text.Reader, pc parser.Con
 	if info == nil {
 		return
 	}
+	linked, _ := pc.Get(linkedKey).(*[]*fileNode)
 	var links []*ast.Link
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if l, ok := n.(*ast.Link); ok && entering {
@@ -77,7 +82,11 @@ func (fileTransformer) Transform(doc *ast.Document, _ text.Reader, pc parser.Con
 		i, err := info(m[1], m[2])
 		switch {
 		case err == nil:
-			l.Parent().ReplaceChild(l.Parent(), l, &fileNode{URL: m[0], Name: m[3], Info: i})
+			f := &fileNode{URL: m[0], Name: m[3], Info: i}
+			l.Parent().ReplaceChild(l.Parent(), l, f)
+			if linked != nil && !slices.ContainsFunc(*linked, func(o *fileNode) bool { return o.URL == f.URL }) {
+				*linked = append(*linked, f)
+			}
 		case errors.Is(err, store.ErrNotFound):
 			unlink(l)
 		}

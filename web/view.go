@@ -87,6 +87,7 @@ type memoView struct {
 	Working   bool        // an agent is running on this memo
 	Unread    *unreadView // nil if the user has seen the memo
 	Links     []memoRef
+	Files     []template.HTML // the chips of the files that the text links to
 
 	// Agent memos, the agents' working notes, have a Kind and are shown as a
 	// compact card with only a header.
@@ -333,7 +334,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 			v.Kind, v.Version, v.UsedBy, v.Editing = m.Kind, m.Version, users[m.ID], editing[m.ID]
 			v.Updated = strings.TrimSuffix(ago(now, m.Updated), " ago")
 		}
-		v.Content, v.Questions = renderMemo(m.ID, m.Content, m.Questions, refs)
+		v.Content, v.Questions, v.Files = renderMemo(m.ID, m.Content, m.Questions, refs)
 		if c, ok := unread[m.ID]; ok {
 			v.Unread = newUnreadView(c, m.Created, now)
 		}
