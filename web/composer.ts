@@ -601,7 +601,7 @@ document.addEventListener(
   () => {
     const menu = openSendMenu();
     const at = menu?.parentElement?.getBoundingClientRect();
-    const field = menu?.closest(".composer")?.getBoundingClientRect();
+    const field = menu?.closest("form")?.querySelector(".composer")?.getBoundingClientRect();
     if (!menu || !at || !field) return;
     const above = field.top - menu.offsetHeight - 6;
     menu.style.left = `${Math.max(8, Math.min(at.right, window.innerWidth - 8) - menu.offsetWidth)}px`;

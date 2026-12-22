@@ -369,7 +369,7 @@
   /* A text that needs only the horizontal scrollbar must keep that one, so it has
      room for the composer below it all the time instead. */
   &[data-fits="wide"] > [data-scroll] {
-    padding-bottom: 4.5rem;
+    padding-bottom: 5rem;
     &::after {
       content: none !important;
     }
@@ -1027,9 +1027,6 @@ main:has([data-maximised]) ~ #minimap {
 form[data-paused] .composer {
   cursor: not-allowed;
   opacity: 0.6;
-}
-form[data-paused] .composer [data-pick] {
-  cursor: not-allowed;
 }
 
 /* Images in a memo can be clicked to enlarge them: see data-zoom in memo.html. */

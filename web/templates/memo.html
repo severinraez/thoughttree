@@ -206,8 +206,14 @@
 
   <form method="post" action="/ideas/{{.IdeaID}}/inputs" enctype="multipart/form-data" data-composer="message" class="memo-text shrink-0 border-t border-stone-100 p-2">
     <input type="hidden" name="memo" value="{{.ID}}">
-    {{template "editor" (editor "Write to this memo…" (print "send-" .ID) "The agent that continues on this input first writes its handover memo for it, then gets the input in a fresh session. The control agent decides which agent that is.")}}
-    <div class="flex items-center px-1.5 has-[select]:pt-1">{{template "runner" .RunnerSelect}}</div>
+    {{$editor := editorAbove "Write to this memo…" (print "send-" .ID) "The agent that continues on this input first writes its handover memo for it, then gets the input in a fresh session. The control agent decides which agent that is."}}
+    {{template "editor" $editor}}
+    {{/* The buttons are here rather than in the field, so that the text gets
+         all of its width. */}}
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 pt-1">
+      {{template "runner" .RunnerSelect}}
+      <div class="ml-auto">{{template "composer-buttons" $editor}}</div>
+    </div>
   </form>
 
   {{/* The connector dots, shown while the memo is hovered: dragging one onto

@@ -600,7 +600,7 @@ const openSendMenu = () => document.querySelector("[data-send-menu]:popover-open
 document.addEventListener("toggle", () => {
     const menu = openSendMenu();
     const at = menu?.parentElement?.getBoundingClientRect();
-    const field = menu?.closest(".composer")?.getBoundingClientRect();
+    const field = menu?.closest("form")?.querySelector(".composer")?.getBoundingClientRect();
     if (!menu || !at || !field)
         return;
     const above = field.top - menu.offsetHeight - 6;
