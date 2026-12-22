@@ -55,3 +55,44 @@ func TestServeFile(t *testing.T) {
 		}
 	}
 }
+
+// Deleting a file takes its chips off the page, and the file is not served
+// from anywhere any more.
+func TestDeleteFile(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	idea, err := st.CreateIdea("House")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := houseBackend()
+	b.st = st
+	h := Handler(b)
+	name, err := st.AddFile(idea.ID, "test.log", []byte("ok"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := "/ideas/" + idea.ID + "/files/" + name
+	refs := textRefs{files: st.FileInfo}
+	button := `data-delete-file="` + url + `/delete" data-name="test.log"`
+	text, _, files := renderMemo("be42a04b", "[x]("+url+")", "", refs)
+	if len(files) != 1 || !strings.Contains(string(files[0]), button) || strings.Contains(string(text), "data-delete-file") {
+		t.Errorf("text %s, files %s; want the button %s in the list only", text, files, button)
+	}
+	if cc := get(t, h, url).Header().Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("Cache-Control %q lets the browser keep the file", cc)
+	}
+	for _, want := range []int{http.StatusNoContent, http.StatusNotFound} {
+		if w := post(t, h, url+"/delete", nil); w.Code != want {
+			t.Errorf("delete: %d %s, want %d", w.Code, w.Body, want)
+		}
+	}
+	if w := get(t, h, url); w.Code != http.StatusNotFound {
+		t.Errorf("deleted file: %d, want 404", w.Code)
+	}
+	if text, _, files := renderMemo("be42a04b", "[x]("+url+")", "", refs); len(files) != 0 || string(text) != "<p>x</p>\n" {
+		t.Errorf("text %s, files %s after deleting", text, files)
+	}
+}

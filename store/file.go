@@ -14,6 +14,14 @@ const MaxFileSize = 20 << 20
 // maxFileName is how many characters of a file's own name are kept.
 const maxFileName = 100
 
+// Attachment is a file that the user sends with a message.
+type Attachment struct {
+	// Name is the file's own name. It is empty for an image to show in the
+	// text, which is stored as one.
+	Name string
+	Data []byte
+}
+
 // ErrFileSize is returned for a file of more than MaxFileSize bytes.
 var ErrFileSize = fmt.Errorf("file larger than %d MB", MaxFileSize>>20)
 
@@ -71,6 +79,36 @@ func (s *Store) File(ideaID, name string) ([]byte, error) {
 		return nil, notFound("file", name, err)
 	}
 	return data, nil
+}
+
+// DeleteFile deletes the file of the idea that AddFile stored under name, for
+// good, and notes it in the idea, to tell the control agent later.
+func (s *Store) DeleteFile(ideaID, name string) error {
+	if err := checkFile(ideaID, name); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idea, err := s.idea(ideaID)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(s.attachedFile(ideaID, name)); err != nil {
+		return notFound("file", name, err)
+	}
+	idea.DeletedFiles = append(idea.DeletedFiles, name)
+	return writeJSON(s.ideaFile(ideaID), idea)
+}
+
+// TakeDeletedFiles returns the names of the files noted by DeleteFile and
+// forgets them.
+func (s *Store) TakeDeletedFiles(ideaID string) ([]string, error) {
+	var deleted []string
+	_, err := s.changeIdea(ideaID, func(idea *Idea) bool {
+		deleted, idea.DeletedFiles = idea.DeletedFiles, nil
+		return len(deleted) > 0
+	})
+	return deleted, err
 }
 
 // FileInfo is what can be told of a file without reading all of it.

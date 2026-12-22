@@ -438,22 +438,22 @@ func (a *App) Authenticate(token string) (Caller, bool) {
 }
 
 // StartIdea creates an idea titled after text, which is Markdown, and sends
-// text to a new control agent. The images are stored with the idea: text
-// refers to them by their keys in images, which become their URLs. A key must
-// not occur in text otherwise.
-func (a *App) StartIdea(text string, images map[string][]byte) (store.Idea, error) {
-	return a.StartIdeaWithRunners(text, images, store.IdeaRunners{})
+// text to a new control agent. The files, images and others, are stored with
+// the idea: text refers to them by their keys in files, which become their
+// URLs. A key must not occur in text otherwise.
+func (a *App) StartIdea(text string, files map[string]store.Attachment) (store.Idea, error) {
+	return a.StartIdeaWithRunners(text, files, store.IdeaRunners{})
 }
 
 // StartIdeaWithRunners starts an idea as StartIdea does, allowing the runners
 // in r, by the rules of SetIdeaRunners. A zero r means what runners.json
 // gives new ideas.
-func (a *App) StartIdeaWithRunners(text string, images map[string][]byte, r store.IdeaRunners) (store.Idea, error) {
+func (a *App) StartIdeaWithRunners(text string, files map[string]store.Attachment, r store.IdeaRunners) (store.Idea, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return store.Idea{}, errors.New("app: empty idea")
 	}
-	if err := checkImages(images); err != nil {
+	if err := checkAttachments(files); err != nil {
 		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
 	}
 	if len(r.Allowed) == 0 && r.Default == "" {
@@ -474,7 +474,7 @@ func (a *App) StartIdeaWithRunners(text string, images map[string][]byte, r stor
 			return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
 		}
 	}
-	if text, err = a.addImages(idea.ID, text, images); err != nil {
+	if text, err = a.addAttachments(idea.ID, text, files); err != nil {
 		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
 	}
 	in, err := a.st.AddInput(idea.ID, "", store.Input{Text: text})
@@ -496,9 +496,9 @@ func (a *App) StartIdeaWithRunners(text string, images map[string][]byte, r stor
 
 // Input stores a user input on a memo (memoID "" for the idea) and sends it
 // to the idea's control agent. Target is what it is about within the memo.
-// Text and images are as for StartIdea.
-func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byte) error {
-	return a.InputWith(ideaID, memoID, target, text, images, InputOptions{})
+// Text and files are as for StartIdea.
+func (a *App) Input(ideaID, memoID, target, text string, files map[string]store.Attachment) error {
+	return a.InputWith(ideaID, memoID, target, text, files, InputOptions{})
 }
 
 // InputOptions are the choices the user made with an input. Handover is
@@ -508,8 +508,8 @@ func (a *App) Input(ideaID, memoID, target, text string, images map[string][]byt
 type InputOptions = store.InputOptions
 
 // InputWith stores a user input, like Input, with the user's choices.
-func (a *App) InputWith(ideaID, memoID, target, text string, images map[string][]byte, o InputOptions) error {
-	return a.input(ideaID, memoID, target, text, images, o)
+func (a *App) InputWith(ideaID, memoID, target, text string, files map[string]store.Attachment, o InputOptions) error {
+	return a.input(ideaID, memoID, target, text, files, o)
 }
 
 // InputAfterHandover stores a user input, like Input, with "Hand over
@@ -517,17 +517,17 @@ func (a *App) InputWith(ideaID, memoID, target, text string, images map[string][
 // writes its handover for the input, and a new control agent gets the input.
 // On a memo, the message to the control agent asks it to have the agent that
 // continues on the input hand over first (send_to_agent with handover).
-func (a *App) InputAfterHandover(ideaID, memoID, target, text string, images map[string][]byte) error {
-	return a.InputWith(ideaID, memoID, target, text, images, InputOptions{Handover: true})
+func (a *App) InputAfterHandover(ideaID, memoID, target, text string, files map[string]store.Attachment) error {
+	return a.InputWith(ideaID, memoID, target, text, files, InputOptions{Handover: true})
 }
 
-func (a *App) input(ideaID, memoID, target, text string, images map[string][]byte, o InputOptions) error {
+func (a *App) input(ideaID, memoID, target, text string, files map[string]store.Attachment, o InputOptions) error {
 	handover := o.Handover
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return errors.New("app: empty input")
 	}
-	if err := checkImages(images); err != nil {
+	if err := checkAttachments(files); err != nil {
 		return fmt.Errorf("app: input: %w", err)
 	}
 	if _, resetting := a.Resetting(ideaID); resetting {
@@ -553,7 +553,7 @@ func (a *App) input(ideaID, memoID, target, text string, images map[string][]byt
 	if err != nil {
 		return fmt.Errorf("app: input: %w", err)
 	}
-	text, err = a.addImages(ideaID, text, images)
+	text, err = a.addAttachments(ideaID, text, files)
 	if err != nil {
 		return fmt.Errorf("app: input: %w", err)
 	}
@@ -996,6 +996,7 @@ func (a *App) promptLocked(ag *agent, msg store.Message) string {
 		if !msg.FinishWork {
 			prompt += a.archivedNoteLocked(ag.rec.IdeaID)
 			prompt += a.linksNoteLocked(ag.rec.IdeaID)
+			prompt += a.deletedFilesNoteLocked(ag.rec.IdeaID)
 			prompt += a.prunedNoteLocked(ag.rec.IdeaID)
 			prompt += a.cliNoteLocked(ag.rec.IdeaID)
 			if !freshControl { // a fresh one got the settings in full

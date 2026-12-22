@@ -51,11 +51,11 @@ type Backend interface {
 	IdeaRunners(ideaID string) (allowed []string, def string, err error)
 	RunnerConfig() *runners.Config // the configured runners; host only without a runners.json
 	// StartIdeaWithRunners creates an idea and sends the text, which is
-	// Markdown, to a new control agent. The text refers to the images that
-	// come with it by their keys in images, which the app replaces by the
-	// images' URLs. The idea allows the runners in r, by the rules of
+	// Markdown, to a new control agent. The text refers to the files that
+	// come with it by their keys in files, which the app replaces by the
+	// files' URLs. The idea allows the runners in r, by the rules of
 	// SetIdeaRunners; a zero r means what runners.json gives new ideas.
-	StartIdeaWithRunners(text string, images map[string][]byte, r store.IdeaRunners) (store.Idea, error)
+	StartIdeaWithRunners(text string, files map[string]store.Attachment, r store.IdeaRunners) (store.Idea, error)
 	// RunnerStatus returns a configured runner's state; host has none.
 	RunnerStatus(name string) runners.Status
 	// SetIdeaRunners sets the runners an idea's subagents may run on and
@@ -81,7 +81,7 @@ type Backend interface {
 	// have the agent that continues on it hand over first) and the runner.
 	// Text and images are as for StartIdeaWithRunners. A runner the idea does not allow
 	// gives an error that wraps store.ErrRunnerNotAllowed.
-	InputWith(ideaID, memoID, target, text string, images map[string][]byte, o store.InputOptions) error
+	InputWith(ideaID, memoID, target, text string, files map[string]store.Attachment, o store.InputOptions) error
 	Image(ideaID, name string) (store.Image, error)
 	File(ideaID, name string) ([]byte, error)
 	FileInfo(ideaID, name string) (store.FileInfo, error)
@@ -128,7 +128,8 @@ type Backend interface {
 	Unlink(ideaID, a, b string) error          // the user removes a link; told to the control agent later
 	Bookmarks(ideaID string) ([]string, error) // the memos the user bookmarked
 	BookmarkMemo(ideaID, memoID string, on bool) error
-	ResetLayout(ideaID string) error // drops all sizes and places all memos automatically, bookmarked ones at the top left
+	DeleteFile(ideaID, name string) error // the user deletes an attached file; told to the control agent later
+	ResetLayout(ideaID string) error      // drops all sizes and places all memos automatically, bookmarked ones at the top left
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	// Transcript returns what happened in the agent's session from offset on,
 	// the entry being written (nil if none) and the offset to continue from.
@@ -184,12 +185,13 @@ func WithLabel(label string) Option {
 //
 //	GET  /                                 redirect to the newest idea, or to the new-idea page
 //	GET  /ideas/new                        the new-idea page
-//	POST /ideas                            start an idea (form field "text", and images: see readMessage;
+//	POST /ideas                            start an idea (form field "text", and files: see readMessage;
 //	                                       with "runners" set, the fields "allowed" and "default" too)
 //	GET  /ideas/{id}                       an idea's memos and agents
-//	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text", "handover", "runner", and images)
+//	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text", "handover", "runner", and files)
 //	GET  /ideas/{id}/images/{name}         an image of the idea
-//	GET  /ideas/{id}/files/{name}          a file an agent attached: text is shown, others are downloaded
+//	GET  /ideas/{id}/files/{name}          an attached file: text is shown, others are downloaded
+//	POST /ideas/{id}/files/{name}/delete   delete an attached file
 //	GET  /ideas/{id}/memos/{memo}/markdown a memo's title and content as Markdown, to copy
 //	POST /ideas/{id}/memos/{memo}/position move a memo (form fields "x", "y": pixels on the canvas)
 //	POST /ideas/{id}/memos/{memo}/size     resize a memo (form fields "w", "h": pixels on the canvas)
@@ -252,6 +254,7 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/inputs", s.input)
 	mux.HandleFunc("GET /ideas/{id}/images/{name}", s.image)
 	mux.HandleFunc("GET /ideas/{id}/files/{name}", s.file)
+	mux.HandleFunc("POST /ideas/{id}/files/{name}/delete", s.deleteFile)
 	mux.HandleFunc("GET /ideas/{id}/memos/{memo}/markdown", s.markdown)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/position", s.move)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/size", s.resize)
@@ -325,7 +328,7 @@ func (s *server) startIdea(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rs, _ := formRunners(r)
-	idea, err := s.b.StartIdeaWithRunners(m.text, m.images, rs)
+	idea, err := s.b.StartIdeaWithRunners(m.text, m.files, rs)
 	if err != nil {
 		s.failRunners(w, err)
 		return
@@ -433,7 +436,7 @@ func (s *server) input(w http.ResponseWriter, r *http.Request) {
 	if m.text != "" {
 		target := strings.TrimSpace(r.FormValue("target"))
 		o := store.InputOptions{Handover: r.FormValue("handover") != "", Runner: r.FormValue("runner")}
-		if err := s.b.InputWith(id, memo, target, m.text, m.images, o); err != nil {
+		if err := s.b.InputWith(id, memo, target, m.text, m.files, o); err != nil {
 			s.fail(w, err)
 			return
 		}
@@ -657,6 +660,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		http.Error(w, "An image was not a PNG, JPEG, GIF or WebP image.", http.StatusUnsupportedMediaType)
 	case errors.Is(err, store.ErrImageSize):
 		http.Error(w, fmt.Sprintf("An image was larger than %d MB.", store.MaxImageSize>>20), http.StatusRequestEntityTooLarge)
+	case errors.Is(err, store.ErrFileSize):
+		http.Error(w, fmt.Sprintf("A file was larger than %d MB.", store.MaxFileSize>>20), http.StatusRequestEntityTooLarge)
 	case errors.Is(err, store.ErrResetting):
 		http.Error(w, "The agents are being reset. Write again when that is done.", http.StatusConflict)
 	case errors.Is(err, store.ErrRunnerNotAllowed):

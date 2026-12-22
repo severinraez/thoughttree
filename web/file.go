@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// file serves a file that an agent attached to a memo. The browser shows plain
+// file serves a file that an agent or the user attached. The browser shows plain
 // text, such as logs, source code and JSON. It downloads everything else, so
 // that an HTML page or SVG cannot run scripts with the app's origin.
 func (s *server) file(w http.ResponseWriter, r *http.Request) {
@@ -27,8 +27,8 @@ func (s *server) file(w http.ResponseWriter, r *http.Request) {
 	}
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	// What a name stands for never changes.
-	h.Set("Cache-Control", "private, max-age=31536000, immutable")
+	// The user may delete the file.
+	h.Set("Cache-Control", "no-store")
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 }
 
@@ -37,4 +37,14 @@ func (s *server) file(w http.ResponseWriter, r *http.Request) {
 func shownType(start []byte) (string, bool) {
 	typ := http.DetectContentType(start)
 	return typ, strings.HasPrefix(typ, "text/plain")
+}
+
+// deleteFile deletes an attached file. Like move, it answers without a page:
+// the change event takes the file's chips off it.
+func (s *server) deleteFile(w http.ResponseWriter, r *http.Request) {
+	if err := s.b.DeleteFile(r.PathValue("id"), r.PathValue("name")); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

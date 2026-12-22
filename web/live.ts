@@ -490,13 +490,22 @@ const zoom = (() => {
 })();
 
 // The memo that files are dragged over is marked with data-file-over, which shows
-// its composer to drop images on: the browser hovers nothing during such a drag.
+// its composer and that files can be dropped: the browser hovers nothing during
+// such a drag.
 (() => {
   function mark(memo: Element | null): void {
     for (const other of document.querySelectorAll("[data-file-over]")) {
       if (other !== memo) other.removeAttribute("data-file-over");
     }
-    memo?.toggleAttribute("data-file-over", true);
+    if (!memo || memo.hasAttribute("data-file-over")) return;
+    memo.toggleAttribute("data-file-over", true);
+    // The hint lies between the header and the composer, whose height varies.
+    const hint = memo.querySelector<HTMLElement>(":scope > [data-drop-hint]");
+    const head = memo.querySelector<HTMLElement>(":scope > header");
+    const form = memo.querySelector<HTMLElement>(":scope > [data-composer]");
+    if (!hint || !head || !form) return;
+    hint.style.top = `${head.offsetTop + head.offsetHeight + 6}px`;
+    hint.style.height = `${Math.max(0, form.offsetTop - head.offsetTop - head.offsetHeight - 12)}px`;
   }
   // Capturing, as an editor may stop the events.
   document.addEventListener(
@@ -509,13 +518,13 @@ const zoom = (() => {
   );
   document.addEventListener("dragleave", (e) => !e.relatedTarget && mark(null), true); // out of the window
   document.addEventListener("pointermove", () => mark(null)); // none come during a drag
-  // A drop on the composer focuses the memo, so that it stays in view.
+  // A drop focuses the memo, so that its composer stays in view.
   document.addEventListener(
     "drop",
     (e) => {
       mark(null);
       if (!(e.target instanceof Element)) return;
-      e.target.closest("[data-memo] > [data-composer]")?.dispatchEvent(new Event("memo:raise", { bubbles: true }));
+      e.target.closest("[data-memo]")?.querySelector(":scope > [data-composer]")?.dispatchEvent(new Event("memo:raise", { bubbles: true }));
     },
     true,
   );
@@ -1210,6 +1219,21 @@ document.addEventListener("click", async (e) => {
     if (!res.ok) alert(`The memo could not be archived: ${(await res.text()).trim()}`);
   } catch {
     alert("The memo could not be archived: the server cannot be reached.");
+  }
+});
+
+// Deleting an attached file with the button in the list at the bottom of a
+// memo. The update that follows takes the file off the page.
+document.addEventListener("click", async (e) => {
+  const button = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-delete-file]") : null;
+  if (!button) return;
+  const name = button.dataset.name ?? "";
+  if (!confirm(`Delete “${name}” for good? Links to it, also in other memos, become plain text. The control agent is told on its next turn.`)) return;
+  try {
+    const res = await fetch(button.dataset.deleteFile ?? "", { method: "POST" });
+    if (!res.ok) alert(`“${name}” could not be deleted: ${(await res.text()).trim()}`);
+  } catch {
+    alert(`“${name}” could not be deleted: the server cannot be reached.`);
   }
 });
 

@@ -204,6 +204,13 @@
     </button>
   </div>
 
+  {{/* Shows while a file is dragged over the memo (data-file-over): it can be
+       dropped anywhere on it. live.ts puts it between header and composer. */}}
+  <div data-drop-hint class="pointer-events-none absolute inset-x-1.5 z-[14] hidden flex-col items-center justify-center overflow-hidden rounded-lg border-2 border-dashed border-emerald-500 bg-emerald-50/90 text-center text-[13px] font-medium text-emerald-800">
+    <span>Drop to add to your message</span>
+    <span class="text-xs font-normal">Nothing is sent yet</span>
+  </div>
+
   <form method="post" action="/ideas/{{.IdeaID}}/inputs" enctype="multipart/form-data" data-composer="message" class="memo-text shrink-0 border-t border-stone-100 p-2">
     <input type="hidden" name="memo" value="{{.ID}}">
     {{$editor := editorAbove "Write to this memo…" (print "send-" .ID) "The agent that continues on this input first writes its handover memo for it, then gets the input in a fresh session. The control agent decides which agent that is."}}

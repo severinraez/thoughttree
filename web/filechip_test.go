@@ -30,6 +30,8 @@ func TestFileChips(t *testing.T) {
 		{"text", "see [e2e.log](" + dir + "1f3a9c07-e2e.log), then", "see " + log + ", then"},
 		{"other text in the link", "[the *output*](" + dir + "1f3a9c07-e2e.log)", log},
 		{"download", "**[t.zip](" + dir + "3c5d9e20-t.zip)**", "<strong>" + zip + "</strong>"},
+		{"the name before it was cleaned", "[Grüße & \\<b>.log](" + dir + "1f3a9c07-Gr__e____b_.log)", strings.NewReplacer(
+			"1f3a9c07-e2e.log", "1f3a9c07-Gr__e____b_.log", ">e2e<", ">Grüße &amp; &lt;b&gt;<", "e2e.log", "Grüße &amp; &lt;b&gt;.log").Replace(log)},
 		{"missing", "[a *b*](" + dir + "00000000-a.log)", "a <em>b</em>"},
 		{"other error", "[a](" + dir + "eeeeeeee-a.log)", `<a href="` + dir + `eeeeeeee-a.log" rel="nofollow">a</a>`},
 		{"no file", "[a](/ideas/ab12cd34/images/1f3a9c07.png)", `<a href="/ideas/ab12cd34/images/1f3a9c07.png" rel="nofollow">a</a>`},
@@ -71,6 +73,7 @@ func TestFileChipName(t *testing.T) {
 		{".env", ".env", ""},
 		{"a.tar.gz", "a.tar", ".gz"},
 		{"playwright-report-login-after-restart-2026-12-22.json", "playwright-report-login-af…", "26-12-22.json"},
+		{strings.Repeat("ä", 50) + ".log", strings.Repeat("ä", 27) + "…", "ääääääää.log"},
 		{strings.Repeat("a", 50), strings.Repeat("a", 31) + "…", "aaaaaaaa"},
 	} {
 		if start, end := fileChipName(tt.name); start != tt.start || end != tt.end {

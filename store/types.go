@@ -61,6 +61,9 @@ type Idea struct {
 	// PrunedAgents are the agents the user pruned that the control agent has
 	// not been told about yet, oldest first.
 	PrunedAgents []PrunedAgent `json:"pruned_agents,omitempty"`
+	// DeletedFiles are the names of the files the user deleted that the
+	// control agent has not been told about yet, oldest first.
+	DeletedFiles []string `json:"deleted_files,omitempty"`
 	// ControlHandover is the ID of the control agents' handover memo, which
 	// each control agent edits before it hands over to its successor; empty
 	// until the first handover. Control agents change ID at each handover, so

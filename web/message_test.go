@@ -7,14 +7,17 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/severinraez/thoughttree/store"
 )
 
-// attachment returns the name of a message's nth image.
+// attachment returns the name of a message's nth image, file that of its nth
+// other file.
 func attachment(n int) string { return fmt.Sprintf("attachment:%032x", n) }
+func file(n int) string       { return fmt.Sprintf("file:%032x", n) }
 
 // upload is a file in a multipart form.
 type upload struct{ field, filename, contentType, data string }
@@ -44,16 +47,17 @@ func postMessage(t *testing.T, h http.Handler, path, text string, files ...uploa
 	return w
 }
 
-func TestMessageWithImages(t *testing.T) {
+func TestMessageWithFiles(t *testing.T) {
 	b := houseBackend()
 	h := Handler(b)
-	door, window := attachment(1), attachment(2)
+	door, window, plan := attachment(1), attachment(2), file(3)
 	// What the client says about a file does not matter. Typed text that looks
 	// like a reference stays.
-	text := "A door:\\\r\n![](" + door + ")\r\n\r\n![](" + window + ") attachment:1"
+	text := "A door:\\\r\n![](" + door + ")\r\n\r\n![](" + window + ") [plan](" + plan + ") attachment:1 file:1"
 	files := []upload{
 		{door, "../../door.svg", "image/svg+xml", "a door"},
 		{window, "w.png", "image/png", "a window"},
+		{plan, "../plan ü.png", "image/png", "a plan"},
 	}
 	want := strings.ReplaceAll(text, "\r\n", "\n")
 
@@ -65,13 +69,17 @@ func TestMessageWithImages(t *testing.T) {
 		{"/ideas", http.StatusSeeOther, "/ideas/new1"},
 		{"/ideas/i1/inputs", http.StatusNoContent, ""},
 	} {
-		b.images = nil
+		b.files = nil
 		w := postMessage(t, h, tt.path, text, files...)
 		if w.Code != tt.status || w.Header().Get("Location") != tt.location {
 			t.Fatalf("%s: got %d to %q: %s", tt.path, w.Code, w.Header().Get("Location"), w.Body)
 		}
-		if len(b.images) != 2 || string(b.images[door]) != "a door" || string(b.images[window]) != "a window" {
-			t.Errorf("%s: images %q", tt.path, b.images)
+		wantFiles := map[string]store.Attachment{
+			door: {Data: []byte("a door")}, window: {Data: []byte("a window")},
+			plan: {Name: "plan ü.png", Data: []byte("a plan")},
+		}
+		if !reflect.DeepEqual(b.files, wantFiles) {
+			t.Errorf("%s: files %q, want %q", tt.path, b.files, wantFiles)
 		}
 	}
 	if len(b.started) != 1 || b.started[0] != want {
@@ -87,7 +95,7 @@ func TestRefusedMessages(t *testing.T) {
 	image := func(name string) upload { return upload{name, "x.png", "image/png", "x"} }
 	var manyNames []string
 	var many []upload
-	for i := range maxImages + 1 {
+	for i := range maxAttachments + 1 {
 		manyNames = append(manyNames, attachment(i))
 		many = append(many, image(attachment(i)))
 	}
@@ -101,6 +109,7 @@ func TestRefusedMessages(t *testing.T) {
 		{"file the text does not refer to", "x", []upload{image(attachment(1))}, http.StatusBadRequest},
 		{"file without any text", "", []upload{image(attachment(1))}, http.StatusBadRequest},
 		{"other field name", ref("door"), []upload{image("door")}, http.StatusBadRequest},
+		{"short file field name", ref("file:1"), []upload{image("file:1")}, http.StatusBadRequest},
 		{"short field name", ref("attachment:1"), []upload{image("attachment:1")}, http.StatusBadRequest},
 		{"two files with one name", ref(attachment(1)), []upload{image(attachment(1)), image(attachment(1))}, http.StatusBadRequest},
 		{"too many images", ref(manyNames...), many, http.StatusBadRequest},
@@ -123,7 +132,7 @@ func TestRefusedMessages(t *testing.T) {
 	// As many as are allowed are fine, a form that is no form is not.
 	b := houseBackend()
 	if w := postMessage(t, Handler(b), "/ideas", ref(manyNames[1:]...), many[1:]...); w.Code != http.StatusSeeOther {
-		t.Errorf("%d images: got %d: %s", maxImages, w.Code, w.Body)
+		t.Errorf("%d images: got %d: %s", maxAttachments, w.Code, w.Body)
 	}
 	r := httptest.NewRequest("POST", "/ideas", strings.NewReader("--x\r\nnonsense"))
 	r.Header.Set("Content-Type", "multipart/form-data; boundary=x")

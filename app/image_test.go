@@ -49,7 +49,7 @@ func TestTitle(t *testing.T) {
 func TestImagesWithMessages(t *testing.T) {
 	a, f := newApp(t, Options{})
 	data := testPNG(t)
-	idea, err := a.StartIdea("Two doors: ![a](ref1) ![b](ref2)", map[string][]byte{"ref1": data, "ref2": data})
+	idea, err := a.StartIdea("Two doors: ![a](ref1) ![b](ref2)", map[string]store.Attachment{"ref1": {Data: data}, "ref2": {Data: data}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestImagesWithMessages(t *testing.T) {
 	check(idea.Inputs[0].Text, tr.prompt, 2)
 	tr.answer("ok")
 
-	if err := a.Input(idea.ID, "", "", "![c](ref3)", map[string][]byte{"ref3": data}); err != nil {
+	if err := a.Input(idea.ID, "", "", "![c](ref3)", map[string]store.Attachment{"ref3": {Data: data}}); err != nil {
 		t.Fatal(err)
 	}
 	if idea, err = a.Idea(idea.ID); err != nil {
@@ -89,7 +89,7 @@ func TestImagesWithMessages(t *testing.T) {
 // A message with a bad image is refused as a whole.
 func TestBadImageStoresNothing(t *testing.T) {
 	a, f := newApp(t, Options{})
-	bad := map[string][]byte{"ref1": testPNG(t), "ref2": []byte("<svg/>")}
+	bad := map[string]store.Attachment{"ref1": {Data: testPNG(t)}, "ref2": {Data: []byte("<svg/>")}}
 	if _, err := a.StartIdea("![a](ref1) ![b](ref2)", bad); !errors.Is(err, store.ErrImageType) {
 		t.Errorf("start idea: %v, want ErrImageType", err)
 	}
@@ -102,7 +102,7 @@ func TestBadImageStoresNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.next(t).answer("ok")
-	large := map[string][]byte{"ref1": append(testPNG(t), make([]byte, store.MaxImageSize)...)}
+	large := map[string]store.Attachment{"ref1": {Data: append(testPNG(t), make([]byte, store.MaxImageSize)...)}}
 	if err := a.Input(idea.ID, "", "", "![a](ref1)", large); !errors.Is(err, store.ErrImageSize) {
 		t.Errorf("input: %v, want ErrImageSize", err)
 	}

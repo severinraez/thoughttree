@@ -2,9 +2,10 @@
 // (GitHub flavoured Markdown), and agents read it as it is.
 // toMarkdown returns the document as Markdown, "" if there is nothing in it.
 // imageURL returns what to refer to an image by, given its URL in the editor,
-// or "" to leave the image out.
-export function toMarkdown(ops, imageURL) {
-    const lines = split(ops, imageURL);
+// or "" to leave the image out. fileRef does the same for a file, given its key
+// in the editor; without it, files are left out.
+export function toMarkdown(ops, imageURL, fileRef) {
+    const lines = split(ops, imageURL, fileRef);
     const blocks = [];
     let otherMarker = false; // whether a list here would follow one with the usual marker
     for (let i = 0; i < lines.length;) {
@@ -36,7 +37,7 @@ function blockFormat(line) {
     return ["code-block", "list", "blockquote"].find((format) => line.format[format]);
 }
 // split splits a document into its lines.
-function split(ops, imageURL) {
+function split(ops, imageURL, fileRef) {
     const lines = [];
     let pieces = [];
     for (const { insert, attributes = {} } of ops) {
@@ -65,6 +66,11 @@ function split(ops, imageURL) {
                 continue;
             const alt = typeof attributes.alt === "string" ? attributes.alt.replace(/\s+/g, " ") : "";
             pieces.push({ ...piece, code: false, text: alt, image: url });
+        }
+        else if (typeof insert?.file === "string") {
+            const file = fileRef?.(insert.file);
+            if (file)
+                pieces.push({ ...piece, code: false, text: file.name.replace(/\s+/g, " ").trim() || "file", link: file.url });
         }
     }
     if (pieces.length > 0)

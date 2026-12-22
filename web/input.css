@@ -969,6 +969,24 @@ main:has([data-maximised]) ~ #minimap {
   border-radius: 0.25rem;
 }
 
+.composer-file .memo-chip {
+  max-width: 100%;
+  user-select: none;
+}
+/* While a file is dragged over the memo (data-file-over). */
+[data-file-over]:not(:has(> [data-paused])) {
+  > [data-drop-hint] {
+    display: flex;
+  }
+  .composer {
+    outline: 2px dashed var(--color-emerald-500);
+    outline-offset: -1px;
+    background: var(--color-emerald-50);
+  }
+  .composer .ql-editor.ql-blank::before {
+    content: "Added to your message";
+  }
+}
 .composer .ql-editor blockquote {
   margin-block: 0.125rem;
   border-left-width: 3px;
@@ -1249,6 +1267,9 @@ th[data-sort] {
   margin-left: 0.375rem;
   opacity: 0.7;
 }
+.memo-ref-file .memo-ref-title {
+  min-width: 0; /* a short name must not leave a gap before its ending */
+}
 .memo-ref-end {
   flex: none;
 }
@@ -1257,6 +1278,16 @@ th[data-sort] {
 }
 .memo-download::before {
   --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2.5v7.5M4.75 7 8 10.25 11.25 7M2.75 13.5h10.5'/%3E%3C/svg%3E");
+}
+/* The buttons that delete a file (filechip.go), or take one out of a message
+   (composer.ts). */
+.memo-delete::before,
+.memo-remove::before {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3.5 3.5l9 9M12.5 3.5l-9 9'/%3E%3C/svg%3E");
+}
+.memo-delete:hover {
+  background: var(--color-rose-600);
+  color: white;
 }
 /* The rows of the updates sidebar that go with its checkboxes. A change that
    is in the reply to an input has a row of its own only without the inputs. */

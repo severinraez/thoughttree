@@ -551,7 +551,7 @@ func newSanitizer() *bluemonday.Policy {
 	p.AllowAttrs("title").OnElements("a") // a memo's title, which may have any character
 	// The chips of files (filechip.go).
 	p.AllowAttrs("target").Matching(regexp.MustCompile(`^_blank$`)).OnElements("a")
-	p.AllowAttrs("download").Matching(regexp.MustCompile(`^[\w.-]+$`)).OnElements("a")
+	p.AllowAttrs("download").Matching(regexp.MustCompile(`^[^/\\\x00-\x1f]+$`)).OnElements("a")
 	p.AllowAttrs("data-size").Matching(regexp.MustCompile(`^[\d.]+ [KM]?B$`)).OnElements("a")
 	p.AllowAttrs("data-chapter").Matching(chapterSlug).OnElements("h1", "h2", "h3", "h4", "h5", "h6")
 	p.AllowAttrs("data-to-chapter").Matching(chapterSlug).OnElements("a")
@@ -587,8 +587,9 @@ type navData struct {
 var funcs = template.FuncMap{
 	// What a message may have as images, for composer.ts.
 	"imageTypes":   func() string { return strings.Join(store.ImageTypes(), ",") },
-	"maxImages":    func() int { return maxImages },
 	"maxImageSize": func() int { return store.MaxImageSize },
+	"maxFiles":     func() int { return maxAttachments },
+	"maxFileSize":  func() int { return store.MaxFileSize },
 
 	"editor": func(placeholder, sendMenu, handover string) editorView {
 		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover}

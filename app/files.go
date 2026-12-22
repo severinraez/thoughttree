@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log"
 	"path"
 	"path/filepath"
 	"slices"
@@ -176,7 +177,7 @@ func (a *App) FinishUpload(t Transfer, data []byte) (reference string, err error
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("[%s](/ideas/%s/files/%s)", store.CleanFileName(t.name), t.ideaID, name), nil
+	return fmt.Sprintf("[%s](%s)", store.CleanFileName(t.name), fileURL(t.ideaID, name)), nil
 }
 
 // ReadDownload returns the contents of the file to download.
@@ -192,3 +193,57 @@ func (a *App) FileInfo(ideaID, name string) (store.FileInfo, error) {
 
 // shellQuote returns s as one word for a POSIX shell.
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// fileURL returns where the web UI serves a file. Memos and inputs refer to
+// files by this URL.
+func fileURL(ideaID, name string) string {
+	return fmt.Sprintf("/ideas/%s/files/%s", ideaID, name)
+}
+
+// DeleteFile deletes an attached file for good, for the user. Links to it stay
+// in the texts and show as plain text. The control agent is told with its next
+// prompt.
+func (a *App) DeleteFile(ideaID, name string) error {
+	if err := a.st.DeleteFile(ideaID, name); err != nil {
+		return err
+	}
+	a.events.publish(ideaID)
+	return nil
+}
+
+// deletedFilesNoteLocked tells a control agent which files the user deleted
+// since a control agent of the idea was last told, and which memos link to
+// them, to be put after a message. It is empty if there are none. They count
+// as told from now on.
+func (a *App) deletedFilesNoteLocked(ideaID string) string {
+	names, err := a.st.TakeDeletedFiles(ideaID)
+	if err != nil {
+		log.Printf("app: deleted files: %v", err)
+		return ""
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	memos, err := a.st.Memos(ideaID)
+	if err != nil {
+		log.Printf("app: deleted files: %v", err) // tell of the files alone
+	}
+	memos = withoutArchived(memos, false)
+	var b strings.Builder
+	b.WriteString("\n\n[note from the app: deleted files]\nThe user deleted these attached files since your last message:")
+	for _, name := range names {
+		b.WriteString("\n- " + name)
+		url := fileURL(ideaID, name)
+		var linking []store.Memo
+		for _, m := range memos {
+			if strings.Contains(m.Content, url) || strings.Contains(m.Questions, url) {
+				linking = append(linking, m)
+			}
+		}
+		if len(linking) > 0 {
+			b.WriteString(", linked in " + memoNames(linking))
+		}
+	}
+	b.WriteString("\nThey are gone for good: agents can no longer download them, and links to them show as plain text. Do not have them attached again, or memos changed because of it, unless the user asks. If work in progress needs one of them, tell its agent.")
+	return b.String()
+}

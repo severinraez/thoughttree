@@ -385,7 +385,7 @@ func TestGetImage(t *testing.T) {
 	if err := png.Encode(&door, image.NewGray(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Input(idea.ID, "", "", "![a door](ref)", map[string][]byte{"ref": door.Bytes()}); err != nil {
+	if err := a.Input(idea.ID, "", "", "![a door](ref)", map[string]store.Attachment{"ref": {Data: door.Bytes()}}); err != nil {
 		t.Fatal(err)
 	}
 	idea, err := a.Idea(idea.ID)
