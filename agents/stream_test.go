@@ -188,3 +188,17 @@ func TestResultTextImages(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskEvents(t *testing.T) {
+	var got []Event
+	p := &streamParser{onEvent: func(e Event) { got = append(got, e) }}
+	p.Write([]byte(`{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b1","task_type":"local_bash","description":"Run the tests","start_time":1797937843749}]}` + "\n" +
+		`{"type":"system","subtype":"background_tasks_changed","tasks":[]}` + "\n"))
+	want := []Event{
+		{Kind: EventTasks, Tasks: []Task{{Description: "Run the tests", Start: time.UnixMilli(1797937843749)}}},
+		{Kind: EventTasks},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("events = %+v", got)
+	}
+}

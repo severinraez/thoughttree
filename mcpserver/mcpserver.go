@@ -31,6 +31,8 @@ const callerKey = "caller"
 func Handler(a *app.App) http.Handler {
 	control := &controlServers{a: a, ideas: map[string]*ideaServer{}}
 	subagent := newServer(a, store.RoleSubagent)
+	docs := map[string][]store.ToolDoc{store.RoleSubagent: toolDocs(subagent), store.RoleControl: controlDocs(a)}
+	a.SetToolDocs(func(role string) []store.ToolDoc { return docs[role] })
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		c, ok := callerFrom(auth.TokenInfoFromContext(r.Context()))
 		if !ok {
@@ -87,15 +89,16 @@ func newServer(a *app.App, role string) *mcp.Server {
 	} else {
 		addSubagentTools(s, a)
 	}
+	s.AddReceivingMiddleware(showSchema(s))
 	return s
 }
 
 // controlServers holds a control agent server per idea: spawn_agent's runner
 // parameter lists the runners the idea allows. The servers are made when a
 // control agent of the idea first connects, and spawn_agent is replaced when
-// the idea's runners have changed since. Every turn of a control agent is a
-// new claude process with a new MCP session, so the next turn sees the
-// change.
+// the idea's runners have changed since. A control
+// agent that is resumed still sees the old choices, as claude keeps the tools
+// a session started with: the app tells it of the change in a note.
 type controlServers struct {
 	a     *app.App
 	mu    sync.Mutex

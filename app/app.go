@@ -147,13 +147,14 @@ type App struct {
 
 	mu        sync.Mutex
 	closed    bool
-	agents    map[string]*agent     // ideaID/agentID → agent
-	tokens    map[string]*agent     // bearer token → agent
-	control   map[string]*agent     // ideaID → current control agent
-	summaries map[string]string     // ideaID → summary of the last rotated-out control agent
-	resetting map[string]bool       // ideaID → the user is resetting its agents
-	warm      map[string]*warmTimer // ideaID → the timer of the control agent's warm handover
-	stopping  map[string]bool       // runner name → the user's Stop runner is running its stop command
+	agents    map[string]*agent                 // ideaID/agentID → agent
+	tokens    map[string]*agent                 // bearer token → agent
+	control   map[string]*agent                 // ideaID → current control agent
+	summaries map[string]string                 // ideaID → summary of the last rotated-out control agent
+	resetting map[string]bool                   // ideaID → the user is resetting its agents
+	warm      map[string]*warmTimer             // ideaID → the timer of the control agent's warm handover
+	toolDocs  func(role string) []store.ToolDoc // see SetToolDocs
+	stopping  map[string]bool                   // runner name → the user's Stop runner is running its stop command
 	// layoutMu serializes changes to layouts. Whoever holds it must not take
 	// mu; mu may be held when taking it.
 	layoutMu sync.Mutex
@@ -174,6 +175,9 @@ type agent struct {
 	waiting    bool               // the turn waits for the agent's runner to start
 	input      agents.Input       // passes messages into the running turn; nil if it takes none
 	sent       map[string]bool    // IDs of the messages passed into the running turn
+
+	doing  doing  // what the running turn is doing; has its own lock
+	giving string // ID of the instructions the running turn gives it; "" if it knows them
 
 	finishRequested bool   // control: "finish work" was queued
 	retired         bool   // control: finished work; a successor takes over
@@ -599,6 +603,7 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 	}
 	ag := &agent{rec: rec, token: token}
 	cfg.OnEvent = func(e agents.Event) {
+		ag.doing.event(e, time.Now().UTC())
 		switch e.Kind {
 		case agents.EventContext:
 			a.setContext(ag, e.Context)
@@ -616,6 +621,7 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 			a.addBlocked(ag, e)
 		case agents.EventRead:
 			a.messageRead(ag, e.Message)
+		case agents.EventTasks: // only for ag.doing
 		default:
 			a.transcripts.event(rec.IdeaID, rec.ID, e)
 		}
@@ -722,6 +728,7 @@ func (a *App) setSession(ag *agent, id string) {
 		return
 	}
 	ag.rec.SessionID = id
+	ag.gaveInstructions()
 	a.saveLocked(ag)
 }
 
@@ -846,8 +853,10 @@ func (a *App) mailbox(ag *agent) {
 		}
 		msg := ag.rec.Queue[0]
 		ag.rec.Queue = ag.rec.Queue[1:]
+		msg = a.handOverIfStaleLocked(ag, msg)
 		ag.rec.Current = &msg
 		ag.turn = time.Now().UTC()
+		ag.doing.start(ag.turn)
 		gaveInputs(ag, msg)
 		ctx, cancel := context.WithCancel(a.ctx)
 		ag.cancelCall, ag.cancelled = cancel, false
@@ -907,6 +916,9 @@ func (a *App) promptLocked(ag *agent, msg store.Message) string {
 	if start := a.sessionStartLocked(ag); start != "" {
 		prompt = start + "\n\n" + prompt
 	}
+	if note := a.giveInstructionsLocked(ag); note != "" {
+		prompt = note + "\n\n" + prompt
+	}
 	if ag.rec.Note != "" {
 		prompt = ag.rec.Note + "\n\n" + prompt
 	}
@@ -937,6 +949,10 @@ func (a *App) promptLocked(ag *agent, msg store.Message) string {
 // endTurnLocked records the outcome of a turn and passes it on.
 func (a *App) endTurnLocked(ag *agent, msg store.Message, sess Session, answer string, u agents.Usage, err error, interrupted bool) {
 	rec := &ag.rec
+	if err == nil || sess != nil && !ag.hasSession() {
+		// A session that was cut off in its first turn knows them too.
+		ag.gaveInstructions()
+	}
 	if sess != nil {
 		ag.sess = sess
 		rec.SessionID = sess.ID()

@@ -24,6 +24,7 @@ const (
 	EventModel      EventKind = "model"       // the model that answers, at the start of each API call
 	EventLimits     EventKind = "limits"      // the account's usage limits, after an API call's response headers
 	EventRead       EventKind = "read"        // claude has read a message sent with Input.Send
+	EventTasks      EventKind = "tasks"       // the commands running in the background have changed
 )
 
 // Event is something that happened in a session during a call.
@@ -45,6 +46,13 @@ type Event struct {
 	Model   string          // EventModel: the model's ID, for example "claude-opus-5-6"
 	Limits  *Limits         // EventLimits: the five-hour and seven-day limits
 	Message string          // EventRead: the message's ID
+	Tasks   []Task          // EventTasks: all commands running in the background now
+}
+
+// Task is a command that runs in the background.
+type Task struct {
+	Description string    // what the agent says it does
+	Start       time.Time // zero if claude does not say
 }
 
 // Call is one finished API call: a request to the model and its whole answer.
@@ -145,6 +153,9 @@ func (p *streamParser) flush() {
 			}
 			p.reasons[head.ToolUseID] = head.Reason
 		}
+		if head.Subtype == "background_tasks_changed" {
+			p.tasks(line)
+		}
 	case "result":
 		var r result
 		if json.Unmarshal(line, &r) == nil {
@@ -169,6 +180,28 @@ func (p *streamParser) emit(e Event) {
 	if p.onEvent != nil {
 		p.onEvent(e)
 	}
+}
+
+// tasks handles claude's list of the commands in the background.
+func (p *streamParser) tasks(line []byte) {
+	var m struct {
+		Tasks []struct {
+			Description string `json:"description"`
+			StartTime   int64  `json:"start_time"` // in ms
+		} `json:"tasks"`
+	}
+	if json.Unmarshal(line, &m) != nil {
+		return
+	}
+	e := Event{Kind: EventTasks}
+	for _, t := range m.Tasks {
+		task := Task{Description: t.Description}
+		if t.StartTime > 0 {
+			task.Start = time.UnixMilli(t.StartTime)
+		}
+		e.Tasks = append(e.Tasks, task)
+	}
+	p.emit(e)
 }
 
 // message handles a complete message. claude prints one for each content
