@@ -37,13 +37,6 @@ function load() {
     });
     return loading;
 }
-// ownColors matches the source of a diagram that sets colours itself: they
-// are chosen for a light background, so in dark mode it keeps its light image,
-// on a light panel (data-own-colors in input.css). Matching too much does no
-// harm. Outlines (stroke) alone go with both.
-const ownColors = /\b(fill|color)\s*:|\btheme(Variables|CSS)?["']?\s*:|^\s*(rect\s+rgb|box\b)|\bUpdate\w*Style\b/im;
-// The classes that agents may highlight nodes with (see SubagentSystemPrompt
-// in app/prompts.go): their fill and outline, light and dark.
 const highlights = {
     good: { light: ["#dcfce7", "#15803d"], dark: ["#14432a", "#4ade80"] },
     bad: { light: ["#fee2e2", "#b91c1c"], dark: ["#4c1519", "#f87171"] },
@@ -78,8 +71,11 @@ function draw(source) {
     p = (queue = queue.then(async () => {
         try {
             const mermaid = await load();
-            const light = await render(mermaid, source, "light");
-            const images = { light, dark: ownColors.test(source) ? light : await render(mermaid, source, "dark") };
+            const images = {
+                light: await render(mermaid, source, "light"),
+                dark: await render(mermaid, source, "dark"),
+                key: `diagram-light:${hash(source)}`,
+            };
             drawn.set(source, images);
             byURL.set(images.light, images);
             byURL.set(images.dark, images);
@@ -151,13 +147,88 @@ export function showDiagrams(root) {
             void draw(source).then(() => showDiagrams(document));
     }
 }
+// diagram returns a figure with the diagram's image and the button that shows
+// it light in dark mode, for one with colours that are hard to read there.
 function diagram(doc, images) {
+    const figure = doc.createElement("figure");
+    figure.dataset.diagramBox = "";
     const img = doc.createElement("img");
-    img.src = images[theme()];
     img.alt = "Diagram";
     img.dataset.diagram = "";
-    img.toggleAttribute("data-own-colors", images.light === images.dark);
-    return img;
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.dataset.diagramLight = "";
+    button.title = "Light background";
+    button.setAttribute("aria-label", "Light background");
+    button.innerHTML = lightIcon;
+    figure.append(img, button);
+    paint(img, images);
+    return figure;
+}
+const lightIcon = '<svg viewBox="0 0 16 16" class="fill-none stroke-current" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg>';
+// paint gives img the image to show now. One that the user chose to show
+// light has data-light-panel, for its background in dark mode (input.css).
+function paint(img, images) {
+    const light = shownLight(images.key);
+    img.src = light ? images.light : images[theme()];
+    img.toggleAttribute("data-light-panel", light);
+    img.parentElement?.querySelector(":scope > [data-diagram-light]")?.setAttribute("aria-pressed", String(light));
+}
+// repaint paints the diagrams in the page, also one that is enlarged: all of
+// them, or those with the given images.
+function repaint(only) {
+    for (const img of document.querySelectorAll("img[src^='data:']")) {
+        const images = byURL.get(img.src);
+        if (images && (!only || images === only))
+            paint(img, images);
+    }
+}
+// The choices made on this page, over those stored, by Images.key.
+const chosen = new Map();
+function shownLight(key) {
+    let light = chosen.get(key);
+    if (light === undefined) {
+        try {
+            light = localStorage.getItem(key) !== null;
+        }
+        catch {
+            light = false; // storage is off
+        }
+        chosen.set(key, light);
+    }
+    return light;
+}
+document.addEventListener("click", (e) => {
+    const button = e.target instanceof Element ? e.target.closest("button[data-diagram-light]") : null;
+    const images = byURL.get(button?.parentElement?.querySelector("img")?.src ?? "");
+    if (!images)
+        return;
+    const light = !shownLight(images.key);
+    chosen.set(images.key, light);
+    try {
+        if (light)
+            localStorage.setItem(images.key, "");
+        else
+            localStorage.removeItem(images.key);
+    }
+    catch {
+        // Storage is off or full: the choice lasts until the page is left.
+    }
+    repaint(images);
+});
+// hash returns a short name for a diagram's source (FNV-1a), so that the
+// choice for it is kept until the diagram changes.
+function hash(source) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < source.length; i++)
+        h = Math.imul(h ^ source.charCodeAt(i), 0x01000193);
+    return (h >>> 0).toString(16);
+}
+// stripDiagramButtons leaves only the images of the diagrams in a copy of a
+// memo's text.
+export function stripDiagramButtons(copy) {
+    for (const box of copy.querySelectorAll("[data-diagram-box]"))
+        box.replaceWith(...box.querySelectorAll("img"));
 }
 // theme is the one shown, which theme.ts sets.
 function theme() {
@@ -168,11 +239,4 @@ function theme() {
 export function lightImage(url) {
     return byURL.get(url)?.light ?? url;
 }
-// Swap the diagrams, also one that is enlarged.
-document.addEventListener("themechange", () => {
-    for (const img of document.querySelectorAll("img[src^='data:']")) {
-        const images = byURL.get(img.src);
-        if (images)
-            img.src = images[theme()];
-    }
-});
+document.addEventListener("themechange", () => repaint());

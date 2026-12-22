@@ -455,11 +455,11 @@ Subagents attach files of any type, at most 20 MB, and link them in memos as `[t
 
 A fenced code block with the language `mermaid` in a memo's content is shown as the diagram it describes. Subagents learn of it from their system prompt. The server only keeps the language on the code block; the browser draws it:
 
-- `diagram.ts` loads Mermaid when the first such block turns up, draws one diagram at a time (Mermaid measures text in the page) and puts it in the code block's place as an `<img data-diagram>` with the SVG as a `data:` URL. As an image it is enlarged by a click like any other, where it fills the space (`data-fill`), and copied with the memo.
+- `diagram.ts` loads Mermaid when the first such block turns up, draws one diagram at a time (Mermaid measures text in the page) and puts it in the code block's place as an `<img data-diagram>` in a `<figure data-diagram-box>` with the SVG as a `data:` URL. As an image it is enlarged by a click like any other, where it fills the space (`data-fill`), and copied with the memo.
 - Mermaid writes the SVG as HTML (a line break in a label is an unclosed `<br>`), but an SVG image has to be XML. So `diagram.ts` reads it as HTML, writes it as XML and checks that the result parses.
 - Each diagram is drawn twice, with Mermaid's themes `neutral` and `dark`; when the mode changes, `diagram.ts` swaps the images. Copying a memo always takes the light ones.
 - Agents are told to set no colours, but to highlight nodes with the classes `good`, `bad`, `new` and `muted`, which `diagram.ts` colours for both modes. They don't apply to a diagram that defines classes itself.
-- A diagram that sets a fill, text colour or theme itself keeps its light image in dark mode, on a light panel (`data-own-colors`).
+- A diagram that sets colours itself can be hard to read in dark mode. A button that shows while a diagram is hovered, in dark mode only, switches it to its light image on a light panel (`data-light-panel`) and back. The browser keeps the choice by a hash of the diagram's source, so it holds until the diagram changes.
 - Drawn diagrams are kept by their source. Before an update compares a fetched memo with the one on the page, the code blocks in it that are drawn already are replaced too, so a memo whose text did not change compares equal and is left alone, and a changed one keeps its diagrams without drawing them again.
 - A diagram that Mermaid cannot parse, or whose SVG is not valid XML even so, stays a code block, with the error in the browser console. Mermaid runs with `securityLevel: "strict"`, and an SVG in an `<img>` runs no scripts.
 - The server lets browsers keep `static/mermaid/` for good; `diagram.ts` asks for it with its version.

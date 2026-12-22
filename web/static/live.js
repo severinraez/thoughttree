@@ -2,7 +2,7 @@
 // with its transcripts.
 import { composeAll, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
-import { lightImage, showDiagrams } from "./diagram.js";
+import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
 import { prepareFolds, stripFolds, unfoldTo } from "./fold.js";
 // Live updates: on each "change" event from the server, fetch the page again
 // and take over what changed. Elements marked data-live are replaced as a
@@ -1115,7 +1115,7 @@ document.addEventListener("click", async (e) => {
         img.alt = e.target.alt;
         // A diagram is drawn in lines, which stay sharp however large it gets.
         img.toggleAttribute("data-fill", e.target.hasAttribute("data-diagram"));
-        img.toggleAttribute("data-own-colors", e.target.hasAttribute("data-own-colors"));
+        img.toggleAttribute("data-light-panel", e.target.hasAttribute("data-light-panel"));
         zoom.hidden = false;
         zoom.focus({ preventScroll: true }); // for Escape, without a ring on the x
     });
@@ -2088,6 +2088,7 @@ document.addEventListener("change", async (e) => {
             content.querySelector("[data-asked]")?.remove(); // not part of the content
             stripFolds(content); // all of it, also what is collapsed
             stripCopyButtons(content);
+            stripDiagramButtons(content);
             doc.append(title, ...content.childNodes);
             // Full URLs, which hold wherever the text is pasted.
             for (const a of doc.querySelectorAll("a[href]"))
