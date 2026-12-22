@@ -973,8 +973,42 @@ form[data-paused] .composer [data-pick] {
   cursor: zoom-in;
 }
 
+/* The headers of tables sort them (sort.ts). The arrow stands in the padding after
+   the header's text and takes no room, so that sorting moves nothing; the last
+   column has no such padding otherwise. */
+th[data-sort] {
+  cursor: pointer;
+  &:last-child {
+    padding-right: 1em;
+  }
+  &::after {
+    content: "";
+    position: relative;
+    left: 0.15em;
+    display: inline-block;
+    width: 0;
+    white-space: nowrap;
+    font-weight: 400;
+  }
+  &:hover::after {
+    content: "↕";
+    color: var(--color-stone-400);
+  }
+  &[aria-sort="ascending"]::after {
+    content: "↑";
+    color: var(--color-emerald-600);
+  }
+  &[aria-sort="descending"]::after {
+    content: "↓";
+    color: var(--color-emerald-600);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-emerald-500);
+  }
+}
+
 /* A table has a button for that, as clicks on it are for its text. live.ts puts
-   it in the corner of the table that is hovered. */
+   it at the corner of the table that is hovered. */
 [data-enlarge-table] {
   position: absolute;
   z-index: 10; /* below data-zoom */

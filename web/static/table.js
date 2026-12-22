@@ -75,7 +75,11 @@ export function wideTables(content) {
 function measure(table, width) {
     table.style.width = width;
     const w = table.offsetWidth;
-    table.removeAttribute("style"); // the sanitizer lets none through
+    // The table had no style, as the sanitizer lets none through, and must compare
+    // equal with one that has none. Chrome leaves an empty attribute unless the
+    // attribute has been read before it is removed.
+    if (table.getAttribute("style") !== null)
+        table.removeAttribute("style");
     return w;
 }
 function textWidth(content) {

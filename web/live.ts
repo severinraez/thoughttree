@@ -5,6 +5,7 @@ import { composeAll, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
 import { prepareFolds, stripFolds, unfold, unfoldTo } from "./fold.js";
+import { prepareSorting, stripSorting } from "./sort.js";
 import { keepTableScroll, placeTables, prepareTables, stripTables, tablesReach, wideTables } from "./table.js";
 
 // Live updates: on each "change" event from the server, fetch the page again
@@ -86,12 +87,13 @@ const live = (() => {
     const nextCanvas = doc.getElementById("canvas");
     if (!nextCanvas) return;
     // Diagrams already drawn, headings folded, the chapter highlighted, code
-    // blocks with their copy buttons and wide tables in their boxes, so that the
+    // blocks with their copy buttons, tables sorted and wide ones in their boxes, so that the
     // memos with them compare equal.
     showDiagrams(doc);
     prepareFolds(doc);
     prepareChapters(doc);
     prepareCopyButtons(doc);
+    prepareSorting(doc);
     prepareTables(doc);
 
     const focusID = document.activeElement?.id;
@@ -179,6 +181,7 @@ const live = (() => {
 showDiagrams(document);
 prepareFolds(document);
 prepareCopyButtons(document);
+prepareSorting(document);
 
 // Forms with data-confirm ask before they are submitted.
 document.addEventListener("submit", (e) => {
@@ -1128,7 +1131,7 @@ document.addEventListener("click", async (e) => {
 // closes it before it shrinks a maximised memo. Images in the composer and
 // in links are left alone. A diagram fills the space it gets (data-fill).
 //
-// A table is enlarged in the same way, with a button in its top right corner that
+// A table is enlarged in the same way, with a button at its top right corner that
 // shows while the table is hovered. It scrolls if it is larger than the card, and
 // can be selected: a click on it does not close it.
 (() => {
@@ -1181,8 +1184,9 @@ document.addEventListener("click", async (e) => {
     '<svg viewBox="0 0 16 16" class="fill-none stroke-current" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2H14v4.5M14 2 9.5 6.5M6.5 14H2V9.5M2 14l4.5-4.5"/></svg>';
   let hovered: HTMLElement | null = null;
 
-  // hover shows the button at the table, or hides it: in the corner of what is in
-  // view of the table, which may be scrolled in the memo, its columns or its box.
+  // hover shows the button at the table, or hides it: above its right corner, where
+  // it covers no header, or if there is no room, in the corner of what is in view of
+  // the table, which may be scrolled in the memo, its columns or its box.
   function hover(table: HTMLElement | null): void {
     hovered = table;
     const memo = table?.closest<HTMLElement>("[data-memo]");
@@ -1192,10 +1196,13 @@ document.addEventListener("click", async (e) => {
       return;
     }
     let { top, right, bottom, left } = table.getBoundingClientRect();
+    const start = top;
+    let edge = 0; // above which nothing next to the table is in view
     for (let el: HTMLElement | null = table; el && el !== memo; el = el.parentElement) {
       if (getComputedStyle(el).overflowX === "visible") continue;
       const view = el.getBoundingClientRect();
       const scale = view.width / el.offsetWidth || 1;
+      if (!el.matches("table, [data-table-scroll]")) edge = Math.max(edge, view.top);
       top = Math.max(top, view.top);
       left = Math.max(left, view.left);
       right = Math.min(right, view.left + (el.clientLeft + el.clientWidth) * scale); // without the scrollbar
@@ -1205,7 +1212,9 @@ document.addEventListener("click", async (e) => {
     button.hidden = bottom - top < 10 || right - left < 10;
     const card = memo.getBoundingClientRect();
     const scale = card.width / memo.offsetWidth || 1; // the canvas may be zoomed
-    button.style.top = `${(top - card.top) / scale - memo.clientTop + 2}px`;
+    const height = button.offsetHeight;
+    const above = start - height * scale >= edge;
+    button.style.top = `${((above ? start : top) - card.top) / scale - memo.clientTop + (above ? -height : 2)}px`;
     button.style.right = `${(card.right - right) / scale - memo.clientLeft + 2}px`;
   }
   document.addEventListener("pointerover", (e) => {
@@ -2359,6 +2368,7 @@ document.addEventListener("change", async (e) => {
       stripFolds(content); // all of it, also what is collapsed
       stripCopyButtons(content);
       stripTables(content);
+      stripSorting(content);
       stripDiagramButtons(content);
       doc.append(title, ...content.childNodes);
       // Full URLs, which hold wherever the text is pasted.
