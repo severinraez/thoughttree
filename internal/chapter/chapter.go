@@ -1,11 +1,13 @@
 // Package chapter finds the chapters of a memo, which are its headings, and
-// the links to them: [Which base to use](#which-base-to-use).
+// the links to them: [Which base to use](#which-base-to-use) in the same memo,
+// [Which base to use](#a0c2e903/which-base-to-use) in another one.
 package chapter
 
 import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -91,19 +93,20 @@ func slug(text string) string {
 	}, text)
 }
 
-// memoID matches what may be a memo's ID, which a link can have after the #
-// too.
-var memoID = regexp.MustCompile(`^[0-9a-f]{8}$`)
+// target splits what a link can have after the #: a memo's ID, a heading's
+// slug, or both with a slash between them.
+var target = regexp.MustCompile(`^([0-9a-f]{8})(?:/(.*))?$`)
 
-// Link is a link to a chapter.
+// Link is a link within the idea.
 type Link struct {
 	Node *ast.Link
-	Slug string // of the heading it leads to; empty if there is none
+	Memo string // ID of the memo it leads to; empty for the one it is in
+	Slug string // of the heading it leads to; empty for the whole memo
 }
 
-// Links returns the links in doc to a chapter, whether it exists or not.
-// exists tells which slugs do.
-func Links(doc ast.Node, exists func(slug string) bool) []Link {
+// Links returns the links in doc to a memo, a chapter of one, or a chapter
+// of the same memo, whether they exist or not.
+func Links(doc ast.Node) []Link {
 	var ls []Link
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		l, ok := n.(*ast.Link)
@@ -118,11 +121,10 @@ func Links(doc ast.Node, exists func(slug string) bool) []Link {
 			to = s
 		}
 		to = strings.ToLower(to)
-		switch {
-		case exists(to):
+		if m := target.FindStringSubmatch(to); m != nil {
+			ls = append(ls, Link{Node: l, Memo: m[1], Slug: m[2]})
+		} else {
 			ls = append(ls, Link{Node: l, Slug: to})
-		case !memoID.MatchString(to):
-			ls = append(ls, Link{Node: l})
 		}
 		return ast.WalkSkipChildren, nil
 	})
@@ -131,35 +133,60 @@ func Links(doc ast.Node, exists func(slug string) bool) []Link {
 
 var markdown = goldmark.New(goldmark.WithExtensions(extension.GFM))
 
-// Check returns a message for the agent that wrote a memo if links in its
-// content or questions lead to no chapter of the content, or else "".
-func Check(content, questions string) string {
-	source := []byte(content)
-	doc := markdown.Parser().Parse(text.NewReader(source))
-	slugs := map[string]bool{}
-	var known []string
-	for _, h := range Headings(doc, source) {
-		slugs[h.Slug] = true
-		known = append(known, "#"+h.Slug)
-	}
-	exists := func(s string) bool { return slugs[s] }
+func parse(src string) ast.Node { return markdown.Parser().Parse(text.NewReader([]byte(src))) }
 
-	links := Links(doc, exists)
-	if questions != "" {
-		links = append(links, Links(markdown.Parser().Parse(text.NewReader([]byte(questions))), exists)...)
-	}
-	var broken []string
-	for _, l := range links {
-		if l.Slug == "" {
-			broken = append(broken, string(l.Node.Destination))
+// Of returns the headings of a memo's content.
+func Of(content string) []Heading { return Headings(parse(content), []byte(content)) }
+
+// Check returns a message for the agent that wrote a memo if links in its
+// content or questions lead nowhere, or else "". contentOf returns the
+// content of another memo of the idea and whether there is one with the ID.
+func Check(content, questions string, contentOf func(id string) (string, bool)) string {
+	slugs := map[string][]string{"": slugsOf(content)} // by memo; "" is this one
+	var broken, headings []string
+	listed := map[string]bool{}
+	for _, l := range append(Links(parse(content)), Links(parse(questions))...) {
+		to := string(l.Node.Destination)
+		if _, ok := slugs[l.Memo]; !ok {
+			c, ok := contentOf(l.Memo)
+			if !ok {
+				broken = append(broken, to+" (there is no memo "+l.Memo+")")
+				continue
+			}
+			slugs[l.Memo] = slugsOf(c)
+		}
+		if l.Slug == "" && l.Memo != "" || slices.Contains(slugs[l.Memo], l.Slug) {
+			continue
+		}
+		broken = append(broken, to)
+		if listed[l.Memo] {
+			continue
+		}
+		listed[l.Memo] = true
+		whose, prefix := "this memo", "#"
+		if l.Memo != "" {
+			whose, prefix = "memo "+l.Memo, "#"+l.Memo+"/"
+		}
+		if len(slugs[l.Memo]) == 0 {
+			headings = append(headings, whose+" has no headings")
+		} else {
+			headings = append(headings, "the headings of "+whose+" are "+prefix+strings.Join(slugs[l.Memo], ", "+prefix))
 		}
 	}
 	if len(broken) == 0 {
 		return ""
 	}
-	msg := "The memo was saved, but these links lead to no heading in its content, so the user sees them as plain text: " + strings.Join(broken, ", ") + ". "
-	if len(known) == 0 {
-		return msg + "The content has no headings. Fix it with edit_memo."
+	msg := "The memo was saved, but these links lead to no heading: " + strings.Join(broken, ", ") + ". Fix them with edit_memo."
+	if len(headings) > 0 {
+		msg += " For your links: " + strings.Join(headings, "; ") + "."
 	}
-	return msg + "Fix them with edit_memo. The headings are: " + strings.Join(known, ", ")
+	return msg
+}
+
+func slugsOf(content string) []string {
+	var slugs []string
+	for _, h := range Of(content) {
+		slugs = append(slugs, h.Slug)
+	}
+	return slugs
 }

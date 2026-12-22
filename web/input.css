@@ -894,7 +894,8 @@ form[data-paused] .composer [data-pick] {
 /* The chip that links to a memo, in texts and everywhere else (memoChip in
    memoref.go), in two parts: the start of the memo's title, which shows the
    memo, and a button that copies its ID. The chip that links to a chapter of the
-   same memo (chapter.go) has only the first part, with a › before it. Agent memos have the blue
+   same memo (chapter.go) has only the first part, with a › before it.
+   That of a chapter of another memo has the title and the heading. Agent memos have the blue
    of their cards on the canvas; in an agent's tooltip, the memo it was started
    for is pink. The prose styles of links and code don't apply to it. */
 .memo-chip {
@@ -960,6 +961,30 @@ form[data-paused] .composer [data-pick] {
   margin-right: 0.3rem;
   font-weight: 400;
   opacity: 0.6;
+}
+/* A chapter of another memo: where space is short, the memo's title is cut
+   first. */
+.memo-ref-both {
+  display: flex;
+}
+.memo-ref-title {
+  flex: 0 1000 auto;
+  min-width: 2rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.memo-ref-sep {
+  flex: none;
+  white-space: pre;
+  opacity: 0.6;
+}
+.memo-ref-heading {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--chip-text-strong);
+  font-weight: 500;
 }
 .memo-ref-archived {
   opacity: 0.6;

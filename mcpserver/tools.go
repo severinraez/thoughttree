@@ -127,7 +127,7 @@ type createMemoInput struct {
 type createMemoOutput struct {
 	MemoID  string `json:"memo_id"`
 	Version int    `json:"version"`
-	Warning string `json:"warning,omitempty" jsonschema:"links in the memo that lead to no heading, for you to fix"`
+	Warning string `json:"warning,omitempty" jsonschema:"links in the memo that lead to no heading or memo, for you to fix"`
 }
 
 type updateMemoInput struct {
@@ -183,7 +183,7 @@ type controlEditMemoInput struct {
 
 type updateMemoOutput struct {
 	Version int    `json:"version" jsonschema:"the memo's new version"`
-	Warning string `json:"warning,omitempty" jsonschema:"links in the memo that lead to no heading, for you to fix"`
+	Warning string `json:"warning,omitempty" jsonschema:"links in the memo that lead to no heading or memo, for you to fix"`
 }
 
 type linkInput struct {
@@ -391,6 +391,15 @@ const (
 	agentMemoDoc = " With kind notes, it creates an agent memo instead: working notes for you and other agents, which the user need not review; give status and summary as empty strings and no questions then."
 )
 
+// linkWarning returns what to tell the caller about links in memo m that lead
+// nowhere, or "".
+func linkWarning(a *app.App, c app.Caller, m store.Memo) string {
+	return chapter.Check(m.Content, m.Questions, func(id string) (string, bool) {
+		other, err := a.GetMemo(c, id)
+		return other.Content, err == nil
+	})
+}
+
 // updateMemo checks and makes a change to a memo, for either role.
 func updateMemo(a *app.App, c app.Caller, id string, version int, title, content *string, r app.MemoReport) (updateMemoOutput, error) {
 	if title == nil && content == nil {
@@ -403,7 +412,7 @@ func updateMemo(a *app.App, c app.Caller, id string, version int, title, content
 	if err != nil {
 		return updateMemoOutput{}, err
 	}
-	return updateMemoOutput{Version: m.Version, Warning: chapter.Check(m.Content, m.Questions)}, nil
+	return updateMemoOutput{Version: m.Version, Warning: linkWarning(a, c, m)}, nil
 }
 
 // addSubagentTools adds the tools with which a subagent writes its results
@@ -419,7 +428,7 @@ func addSubagentTools(s *mcp.Server, a *app.App) {
 		if err != nil {
 			return createMemoOutput{}, err
 		}
-		return createMemoOutput{MemoID: m.ID, Version: m.Version, Warning: chapter.Check(m.Content, m.Questions)}, nil
+		return createMemoOutput{MemoID: m.ID, Version: m.Version, Warning: linkWarning(a, c, m)}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -454,7 +463,7 @@ func addSubagentTools(s *mcp.Server, a *app.App) {
 		if err != nil {
 			return updateMemoOutput{}, err
 		}
-		return updateMemoOutput{Version: m.Version, Warning: chapter.Check(m.Content, m.Questions)}, nil
+		return updateMemoOutput{Version: m.Version, Warning: linkWarning(a, c, m)}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -506,7 +515,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		if err != nil {
 			return createMemoOutput{}, err
 		}
-		return createMemoOutput{MemoID: m.ID, Version: m.Version, Warning: chapter.Check(m.Content, m.Questions)}, nil
+		return createMemoOutput{MemoID: m.ID, Version: m.Version, Warning: linkWarning(a, c, m)}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -528,7 +537,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		if err != nil {
 			return updateMemoOutput{}, err
 		}
-		return updateMemoOutput{Version: m.Version, Warning: chapter.Check(m.Content, m.Questions)}, nil
+		return updateMemoOutput{Version: m.Version, Warning: linkWarning(a, c, m)}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{

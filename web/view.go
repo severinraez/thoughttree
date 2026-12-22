@@ -142,6 +142,9 @@ type memoRef struct {
 	Archived  bool
 	Kind      string // of an agent memo, for example store.KindHandover; "" for a normal one
 	Started   bool   // it is the memo that the agent whose tooltip shows it was started for
+	Chapter   string // slug of the chapter that is linked to; empty for the whole memo
+
+	chapters *memoChapters // nil if unknown
 }
 
 type inputView struct {
@@ -325,7 +328,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 			v.Kind, v.Version, v.UsedBy, v.Editing = m.Kind, m.Version, users[m.ID], editing[m.ID]
 			v.Updated = strings.TrimSuffix(ago(now, m.Updated), " ago")
 		}
-		v.Content, v.Questions = renderMemo(m.Content, m.Questions, refs)
+		v.Content, v.Questions = renderMemo(m.ID, m.Content, m.Questions, refs)
 		if c, ok := unread[m.ID]; ok {
 			v.Unread = newUnreadView(c, now)
 		}
@@ -475,9 +478,9 @@ var (
 func newSanitizer() *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
 	// The chips of memo references (memoref.go).
-	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-ref( memo-ref-archived| memo-ref-chapter)?$`)).OnElements("a")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-ref( memo-ref-archived)?( memo-ref-chapter| memo-ref-both)?$`)).OnElements("a")
 	p.AllowAttrs("data-jump", "data-archived-ref").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("a")
-	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-chip( memo-chip-agent)?$`)).OnElements("span")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-chip( memo-chip-agent)?$|^memo-ref-(title|sep|heading)$`)).OnElements("span")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-copy$`)).OnElements("button")
 	p.AllowAttrs("type").Matching(regexp.MustCompile(`^button$`)).OnElements("button")
 	p.AllowAttrs("data-copy-memo").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("button")

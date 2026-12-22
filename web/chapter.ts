@@ -1,4 +1,4 @@
-// Links to a chapter of the same memo (chapter.go): while one is hovered or has
+// Links to a chapter, of the same memo (chapter.go) or another one (memoref.go): while one is hovered or has
 // the keyboard's focus, the chapter has a border around it: its heading and what
 // follows it up to the next heading of the same or a higher level, and its entry
 // in the contents has one. A click on the link goes there (live.ts), where the border
@@ -103,8 +103,8 @@ export function flashChapter(memo: string, slug: string): void {
 
 function point(target: EventTarget | null): void {
   const link = target instanceof Element ? target.closest<HTMLElement>("a[data-to-chapter]") : null;
-  const memo = link?.closest("[data-memo]");
-  const next = link && memo ? { memo: memo.id, slug: link.dataset.toChapter! } : undefined;
+  const memo = link && (link.dataset.jump ?? link.closest("[data-memo]")?.id);
+  const next = link && memo ? { memo, slug: link.dataset.toChapter! } : undefined;
   if (next?.memo === pointed?.memo && next?.slug === pointed?.slug) return;
   pointed = next;
   prepareChapters(document);

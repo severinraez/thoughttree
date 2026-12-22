@@ -640,20 +640,15 @@ function quoteLines(delta: QuillDelta): QuillDelta["ops"][] {
     }
     const div = document.createElement("div");
     div.append(found.range.cloneContents());
-    // The chip of a memo is quoted as a link with the memo's ID, for the agents,
-    // which is a chip again in the message (memoref.go). That of a chapter,
-    // which leads nowhere outside of its memo, is quoted as text.
+    // The chip of a memo or a chapter is quoted as a link with the memo's ID,
+    // for the agents, which is a chip again in the message (memoref.go).
     for (const chip of div.querySelectorAll(".memo-chip")) {
+      const ref = chip.querySelector<HTMLElement>(".memo-ref");
       const id = chip.querySelector<HTMLElement>("[data-copy-memo]")?.dataset.copyMemo;
-      const text = chip.querySelector(".memo-ref")?.textContent?.trim() ?? "";
-      if (!id) {
-        chip.replaceWith(text);
-        continue;
-      }
       const link = document.createElement("a");
-      link.setAttribute("href", `#${id}`);
-      link.textContent = text || id;
-      chip.replaceWith(link);
+      link.setAttribute("href", ref?.dataset.toChapter ? ref.getAttribute("href")! : `#${id ?? ""}`);
+      link.textContent = ref?.textContent?.trim() || (id ?? "");
+      if (ref?.dataset.toChapter || id) chip.replaceWith(link);
     }
     target = { form: found.form, html: div.innerHTML };
     button!.hidden = false;

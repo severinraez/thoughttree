@@ -3,6 +3,7 @@ package web
 import (
 	"html/template"
 	"regexp"
+	"sync"
 
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
@@ -13,7 +14,8 @@ import (
 	"github.com/severinraez/thoughttree/internal/chapter"
 )
 
-// Chapter links: a link to a heading of the same memo, [Name](#name). The
+// Chapter links: a link to a heading of the same memo, [Name](#name), or of another
+// one, [Name](#a0c2e903/name), which memoref.go shows. The
 // link is shown as a chip with the heading's text, whatever its own text is, like
 // the chips of memos (memoref.go). The headings and links are marked with the
 // heading's slug, data-chapter and data-to-chapter, and chapter.ts and live.ts do
@@ -30,6 +32,7 @@ var (
 // chapters are the slugs of a memo's headings. They are filled when its
 // content is rendered, and then hold for its questions too.
 type chapters struct {
+	memo   string // its ID
 	filled bool
 	texts  map[string]string // of the headings, by slug
 }
@@ -39,7 +42,7 @@ var kindChapterLink = ast.NewNodeKind("ChapterLink")
 // chapterNode is a link to a chapter, in place of the link in the text.
 type chapterNode struct {
 	ast.BaseInline
-	Slug, Name string
+	Memo, Slug, Name string
 }
 
 func (n *chapterNode) Kind() ast.NodeKind { return kindChapterLink }
@@ -56,8 +59,8 @@ func (chapterRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(kindChapterLink, func(w util.BufWriter, _ []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if entering {
 			c := n.(*chapterNode)
-			slug, text := template.HTMLEscapeString(c.Slug), template.HTMLEscapeString(c.Name)
-			_, _ = w.WriteString(`<span class="memo-chip"><a href="#` + slug + `" data-to-chapter="` + slug + `" class="memo-ref memo-ref-chapter" title="` + text + `">` + text + `</a></span>`)
+			memo, slug, text := template.HTMLEscapeString(c.Memo), template.HTMLEscapeString(c.Slug), template.HTMLEscapeString(c.Name)
+			_, _ = w.WriteString(`<span class="memo-chip"><a href="#` + memo + `/` + slug + `" data-to-chapter="` + slug + `" class="memo-ref memo-ref-chapter" title="` + text + `">` + text + `</a></span>`)
 		}
 		return ast.WalkSkipChildren, nil
 	})
@@ -80,24 +83,55 @@ func (chapterTransformer) Transform(doc *ast.Document, reader text.Reader, pc pa
 			h.Node.SetAttributeString("data-chapter", []byte(h.Slug))
 		}
 	}
-	exists := func(slug string) bool { _, ok := cs.texts[slug]; return ok }
-	for _, l := range chapter.Links(doc, exists) {
-		parent := l.Node.Parent()
-		if l.Slug != "" {
-			parent.ReplaceChild(parent, l.Node, &chapterNode{Slug: l.Slug, Name: cs.texts[l.Slug]})
-			continue
+	for _, l := range chapter.Links(doc) {
+		if l.Slug == "" || l.Memo != "" && l.Memo != cs.memo {
+			continue // to a memo: refTransformer
 		}
-		for c := l.Node.FirstChild(); c != nil; c = l.Node.FirstChild() {
-			parent.InsertBefore(parent, l.Node, c)
+		if name, ok := cs.texts[l.Slug]; ok {
+			l.Node.Parent().ReplaceChild(l.Node.Parent(), l.Node, &chapterNode{Memo: cs.memo, Slug: l.Slug, Name: name})
+		} else {
+			unlink(l.Node)
 		}
-		parent.RemoveChild(parent, l.Node)
 	}
 }
 
-// renderMemo renders a memo's content and its questions, with references to
-// the memos in refs as chips and links to the content's chapters.
-func renderMemo(content, questions string, refs memoRefs) (c, q template.HTML) {
-	cs := &chapters{}
+// unlink leaves only the text of a link.
+func unlink(l *ast.Link) {
+	parent := l.Parent()
+	for c := l.FirstChild(); c != nil; c = l.FirstChild() {
+		parent.InsertBefore(parent, l, c)
+	}
+	parent.RemoveChild(parent, l)
+}
+
+// memoChapters are the headings of a memo that other texts may link to. They
+// are looked for when the first link asks.
+type memoChapters struct {
+	content string
+	once    sync.Once
+	texts   map[string]string // by slug
+}
+
+// name returns the text of the heading with the slug, if there is one.
+func (c *memoChapters) name(slug string) (string, bool) {
+	if c == nil {
+		return "", false
+	}
+	c.once.Do(func() {
+		c.texts = map[string]string{}
+		for _, h := range chapter.Of(c.content) {
+			c.texts[h.Slug] = h.Text
+		}
+	})
+	name, ok := c.texts[slug]
+	return name, ok
+}
+
+// renderMemo renders the content of the memo with the ID and its questions,
+// with references to the memos in refs as chips and links to the content's
+// chapters.
+func renderMemo(id, content, questions string, refs memoRefs) (c, q template.HTML) {
+	cs := &chapters{memo: id}
 	part := func(src string) template.HTML {
 		ctx := parser.NewContext()
 		ctx.Set(refsKey, refs)
