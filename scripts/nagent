@@ -5,7 +5,7 @@
 #   nagent <workdir> <claude args...>
 #
 # Profile: nono/agent.json (workdir read/write, Claude Code's own state, web
-# access, the app's MCP server on localhost 8080-8089). The claude arguments
+# access, the app's MCP server on localhost 8080-8129). The claude arguments
 # are passed through; stdin and stdout are claude's.
 set -euo pipefail
 

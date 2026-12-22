@@ -28,12 +28,12 @@ case "$common" in
 esac
 
 # Port pool for the webserver: nono can only open fixed ports, so the server
-# must listen on one of 8080-8089 (a range, so worktrees can run side by side).
+# must listen on one of 8080-8129 (a range, so worktrees can run side by side).
 # The default policy (auto) adds a seccomp network filter that denies these
 # ports anyway once domain filtering is on; Landlock alone honors them and
 # still blocks direct egress.
 args+=(--sandbox-policy landlock)
-for port in $(seq 8080 8089); do
+for port in $(seq 8080 8129); do
 	args+=(--open-port "$port")
 done
 

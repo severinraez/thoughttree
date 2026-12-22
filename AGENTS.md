@@ -23,19 +23,28 @@ Implement each new feature request in its own git worktree under `.claude/worktr
 When it's done, start the app from that worktree with `scripts/testapp`, leave it running and give the maintainer the URL so they can try the feature:
 
 ```sh
-scripts/testapp start        # first free port in 8080-8089
+scripts/testapp start        # first free port in 8080-8129
 scripts/testapp start 8083   # or a given one; extra arguments go to the app
+```
+
+Start apps only this way, also for your own tests. `start` returns once your app answers and prints its URL, and nothing else, to stdout. If it fails, there is no app of yours: another app, even the maintainer's, may be on the port you had in mind. So stop there, and send test data only to the URL it printed, never to a port you assume is yours:
+
+```sh
+url=$(scripts/testapp start) || exit 1
+curl -s "$url"
 ```
 
 When you give the URL in a memo, make it a link, so the maintainer can click it: `[test app](http://localhost:8083/)` or `<http://localhost:8083/>`. A bare `http://localhost:8083/` stays plain text (so does `127.0.0.1`): only addresses with a domain name, like `example.com`, become links by themselves.
 
-It runs the app in its own session (`setsid nohup`), so it keeps running after your turn ends, with a throwaway ideas directory and `-launcher ''` (the subagent sandbox can't be nested inside nclaude). It prints the URL, the log file and the PID, and records the app so it can be found again.
+It runs the app in its own session (`setsid nohup`), so it keeps running after your turn ends, with a new, empty ideas directory for every start and `-launcher ''` (the subagent sandbox can't be nested inside nclaude). To start on existing data, pass `-ideas DIR`. It prints the log file, the ideas directory and the PID to stderr, and records the app so it can be found again.
 
-It also passes `-label` with the worktree's name, which marks every page as a test instance: the tab title starts with `[name]` and the header is amber with the name in it. That way the maintainer can tell it from the real app, and from other test apps. Pass your own `-label` among the extra arguments to override the name. When you start the app another way, pass `-label` yourself.
+It also passes `-label` with the worktree's name, which marks every page as a test instance: the tab title starts with `[name]` and the header is amber with the name in it. That way the maintainer can tell it from the real app, and from other test apps. Pass your own `-label` among the extra arguments to override the name.
 
-`scripts/testapp list` shows the test apps that are running, `scripts/testapp stop PORT` stops one. Never stop an app you did not start: it may be the one you are running in. The one exception is a test app whose feature is already merged. If no port is free, you may stop such an app and start yours in its place. `scripts/testapp list` shows the worktree each app runs in. The feature counts as merged if that worktree's branch is listed by `git branch --merged <working branch>`. Stop it only with `scripts/testapp stop`, never an app that `list` doesn't show.
+`scripts/testapp list` shows the test apps that are running, and ports taken by apps it didn't start. `scripts/testapp stop PORT NAME` stops one; `NAME` is its worktree's name, as in `list`. It refuses if the app on that port is from another worktree. Never stop an app you did not start: it may be the one you are running in. The one exception is a test app whose feature is already merged. If no port is free, you may stop such an app and start yours in its place. `scripts/testapp list` shows the worktree each app runs in. The feature counts as merged if that worktree's branch is listed by `git branch --merged <working branch>`. Stop it only with `scripts/testapp stop`, never an app that `list` marks as not started by testapp.
 
 Apps started under an earlier sandbox can't be stopped from yours, even if you started them: Landlock only lets a sandbox signal its own processes, and every restart of nthoughttree or nclaude makes a new sandbox. `stop` then fails with "Operation not permitted". Don't try other ways around it; tell the maintainer that nthoughttree offers to stop old test apps when it starts, or that `scripts/testapp prune` does it outside the sandbox. Start your app on another port meanwhile.
+
+A running sandbox keeps the ports it was started with. If `start` says that a port is not open in this sandbox, use another one.
 
 ## Headless browser
 
@@ -48,7 +57,7 @@ scripts/chrome --dump-dom http://localhost:8080/
 
 Read the screenshot to check it. The sandbox only lets Chrome reach localhost and the domains allowed in `nono/claude.json`.
 
-`--dump-dom` and `--screenshot` may finish before the page's scripts have (for example before Mermaid diagrams are drawn), and `--virtual-time-budget` hangs on the app's pages. To wait, click or read the console, control Chrome from a Python script with `--remote-debugging-pipe`: Chrome reads commands on file descriptor 3 and writes replies on 4, as JSON messages that each end in a NUL byte. `--remote-debugging-port` doesn't work: the sandbox only opens ports 8080-8089, which the apps need.
+`--dump-dom` and `--screenshot` may finish before the page's scripts have (for example before Mermaid diagrams are drawn), and `--virtual-time-budget` hangs on the app's pages. To wait, click or read the console, control Chrome from a Python script with `--remote-debugging-pipe`: Chrome reads commands on file descriptor 3 and writes replies on 4, as JSON messages that each end in a NUL byte. `--remote-debugging-port` doesn't work: the sandbox only opens ports 8080-8129, which the apps need.
 
 ## Stylesheet
 

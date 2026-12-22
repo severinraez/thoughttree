@@ -1,7 +1,7 @@
 {
   "meta": {
     "name": "thoughttree-agent",
-    "description": "thoughttree subagent (claude -p): workdir read/write, Claude Code state, web access through the proxy, the app's MCP server on localhost 8080-8089"
+    "description": "thoughttree subagent (claude -p): workdir read/write, Claude Code state, web access through the proxy, the app's MCP server on localhost 8080-8129"
   },
   "extends": "default",
   "workdir": {
@@ -24,7 +24,7 @@
   },
   "network": {
     "allow_domain": ["*"],
-    "open_port_range": [[8080, 8089]]
+    "open_port_range": [[8080, 8129]]
   },
   "linux": {
     "sandbox_policy": "landlock"
