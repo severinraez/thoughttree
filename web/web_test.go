@@ -357,8 +357,11 @@ func (f *fakeBackend) RenameCLISession(ideaID, id, name string) error {
 func (f *fakeBackend) RemoveCLISession(ideaID, id string) error {
 	return f.cliCall("remove " + ideaID + "/" + id)
 }
-func (f *fakeBackend) AddCLIKey(ideaID string) (string, error) {
-	return "claude mcp add <key>", f.cliCall("add " + ideaID)
+func (f *fakeBackend) AddCLIKey(ideaID, name string) (string, error) {
+	return "claude mcp add <key>", f.cliCall("add " + ideaID + " " + name)
+}
+func (f *fakeBackend) RenameCLIKey(ideaID, keyID, name string) error {
+	return f.cliCall("name " + ideaID + "/" + keyID + "=" + name)
 }
 func (f *fakeBackend) RevokeCLIKey(ideaID, keyID string) error {
 	return f.cliCall("revoke " + ideaID + "/" + keyID)

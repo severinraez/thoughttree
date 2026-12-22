@@ -16,7 +16,8 @@ import (
 // the user sees the key once, when it is made.
 type CLIKey struct {
 	ID      string    `json:"id"`
-	Hash    string    `json:"hash"` // SHA-256 of the key, in hex
+	Hash    string    `json:"hash"`           // SHA-256 of the key, in hex
+	Name    string    `json:"name,omitempty"` // the user's name for it
 	Created time.Time `json:"created"`
 	Dir     string    `json:"dir,omitempty"` // where the session ran that connected with it last
 }
@@ -28,23 +29,27 @@ type CLIKey struct {
 type CLISession struct {
 	ID       string    `json:"id"`
 	IdeaID   string    `json:"idea_id"`
-	KeyID    string    `json:"key_id"`           // the CLIKey it connected with
-	Dir      string    `json:"dir,omitempty"`    // where it runs; empty if it did not say
-	Name     string    `json:"name,omitempty"`   // the user's name for it
-	Client   string    `json:"client,omitempty"` // the program and its version
-	Created  time.Time `json:"created"`          // when it connected
-	LastUsed time.Time `json:"last_used"`        // its latest tool call, or when it connected
-	Ended    time.Time `json:"ended,omitzero"`   // when its connection ended; zero while connected
+	KeyID    string    `json:"key_id"`             // the CLIKey it connected with
+	Dir      string    `json:"dir,omitempty"`      // where it runs; empty if it did not say
+	Name     string    `json:"name,omitempty"`     // the user's name for it
+	KeyName  string    `json:"key_name,omitempty"` // the name of its key, kept here for when that is revoked
+	Client   string    `json:"client,omitempty"`   // the program and its version
+	Created  time.Time `json:"created"`            // when it connected
+	LastUsed time.Time `json:"last_used"`          // its latest tool call, or when it connected
+	Ended    time.Time `json:"ended,omitzero"`     // when its connection ended; zero while connected
 }
 
 // Connected reports whether the session's connection is open.
 func (c CLISession) Connected() bool { return c.Ended.IsZero() }
 
-// DisplayName returns the user's name for the session, or else the name of
-// its directory.
+// DisplayName returns the user's name for the session, or else that of its
+// key, or else the name of its directory.
 func (c CLISession) DisplayName() string {
 	if c.Name != "" {
 		return c.Name
+	}
+	if c.KeyName != "" {
+		return c.KeyName
 	}
 	if base := filepath.Base(c.Dir); c.Dir != "" && base != "/" {
 		return base
@@ -52,13 +57,14 @@ func (c CLISession) DisplayName() string {
 	return "CLI session"
 }
 
-// AddCLIKey adds a key with the given hash to the idea.
-func (s *Store) AddCLIKey(ideaID, hash string) (CLIKey, error) {
+// AddCLIKey adds a key with the given name, which may be empty, and hash to
+// the idea.
+func (s *Store) AddCLIKey(ideaID, name, hash string) (CLIKey, error) {
 	id, err := newID()
 	if err != nil {
 		return CLIKey{}, err
 	}
-	k := CLIKey{ID: id, Hash: hash, Created: now()}
+	k := CLIKey{ID: id, Name: name, Hash: hash, Created: now()}
 	return k, s.updateIdea(ideaID, func(idea *Idea) error {
 		idea.CLIKeys = append(idea.CLIKeys, k)
 		return nil
@@ -67,12 +73,21 @@ func (s *Store) AddCLIKey(ideaID, hash string) (CLIKey, error) {
 
 // SetCLIKeyDir notes the directory of the session that used a key last.
 func (s *Store) SetCLIKeyDir(ideaID, keyID, dir string) error {
+	return s.updateCLIKey(ideaID, keyID, func(k *CLIKey) { k.Dir = dir })
+}
+
+// RenameCLIKey gives a key a name, or none if it is empty.
+func (s *Store) RenameCLIKey(ideaID, keyID, name string) error {
+	return s.updateCLIKey(ideaID, keyID, func(k *CLIKey) { k.Name = name })
+}
+
+func (s *Store) updateCLIKey(ideaID, keyID string, change func(*CLIKey)) error {
 	return s.updateIdea(ideaID, func(idea *Idea) error {
 		i := slices.IndexFunc(idea.CLIKeys, func(k CLIKey) bool { return k.ID == keyID })
 		if i < 0 {
 			return fmt.Errorf("CLI key %s: %w", keyID, ErrNotFound)
 		}
-		idea.CLIKeys[i].Dir = dir
+		change(&idea.CLIKeys[i])
 		return nil
 	})
 }

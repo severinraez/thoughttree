@@ -89,18 +89,21 @@ func withCLI(agents []store.AgentRecord, sessions []store.CLISession) []store.Ag
 // cliKeyView is a key for CLI sessions in the settings.
 type cliKeyView struct {
 	ID, IdeaID   string
+	Name         string // empty if the user gave none
 	Dir          string // where it was used last; empty if it was not used yet
 	Created      string
 	CreatedTime  string
 	Sessions     int // how many sessions are connected with it
+	RenameAction string
 	RevokeAction string
 }
 
 func newCLIKeyViews(idea store.Idea, sessions []store.CLISession, now time.Time) []cliKeyView {
 	var vs []cliKeyView
 	for _, k := range slices.Backward(idea.CLIKeys) {
-		v := cliKeyView{ID: k.ID, IdeaID: idea.ID, Dir: k.Dir, Created: ago(now, k.Created), CreatedTime: fullTime(k.Created),
-			RevokeAction: ideaURL(idea.ID) + "/settings/cli/" + url.PathEscape(k.ID) + "/revoke"}
+		action := ideaURL(idea.ID) + "/settings/cli/" + url.PathEscape(k.ID)
+		v := cliKeyView{ID: k.ID, IdeaID: idea.ID, Name: k.Name, Dir: k.Dir, Created: ago(now, k.Created), CreatedTime: fullTime(k.Created),
+			RenameAction: action + "/rename", RevokeAction: action + "/revoke"}
 		for _, c := range sessions {
 			if c.KeyID == k.ID && c.Connected() {
 				v.Sessions++
@@ -213,7 +216,7 @@ func (s *server) removeCLI(w http.ResponseWriter, r *http.Request) {
 // addCLIKey makes a key and answers with the command that connects a
 // directory, as plain text. The page's script asks for it.
 func (s *server) addCLIKey(w http.ResponseWriter, r *http.Request) {
-	command, err := s.b.AddCLIKey(r.PathValue("id"))
+	command, err := s.b.AddCLIKey(r.PathValue("id"), r.FormValue("name"))
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -221,6 +224,14 @@ func (s *server) addCLIKey(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write([]byte(command))
+}
+
+func (s *server) renameCLIKey(w http.ResponseWriter, r *http.Request) {
+	if err := s.b.RenameCLIKey(r.PathValue("id"), r.PathValue("key"), r.FormValue("name")); err != nil {
+		s.fail(w, err)
+		return
+	}
+	http.Redirect(w, r, ideaURL(r.PathValue("id")), http.StatusSeeOther)
 }
 
 func (s *server) revokeCLIKey(w http.ResponseWriter, r *http.Request) {

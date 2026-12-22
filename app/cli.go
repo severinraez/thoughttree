@@ -87,19 +87,59 @@ func (a *App) cliCallerLocked(key string) (Caller, bool) {
 }
 
 // AddCLIKey makes a key for CLI sessions and returns the command with which
-// the user connects a directory. The key is in it, and is not shown again.
-func (a *App) AddCLIKey(ideaID string) (command string, err error) {
+// the user connects a directory. The key is in it, and is not shown again. The
+// name may be empty.
+func (a *App) AddCLIKey(ideaID, name string) (command string, err error) {
 	key := cliKeyPrefix + rand.Text()
 	hash := hashCLIKey(key)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	k, err := a.st.AddCLIKey(ideaID, hash)
+	k, err := a.st.AddCLIKey(ideaID, cliName(name), hash)
 	if err != nil {
 		return "", fmt.Errorf("app: add CLI key: %w", err)
 	}
 	a.setCLIKeyLocked(hash, cliKey{ideaID, k.ID})
 	a.events.publish(ideaID)
 	return fmt.Sprintf("claude mcp add --transport http --scope local %s \\\n  %s \\\n  --header \"Authorization: Bearer %s\"", CLIServerName, a.opts.MCPURL, key), nil
+}
+
+// cliName returns the name a user gave a key or a session in the form in which
+// it is stored.
+func cliName(name string) string {
+	name = oneLine(name)
+	if r := []rune(name); len(r) > 60 {
+		name = strings.TrimSpace(string(r[:60]))
+	}
+	return name
+}
+
+// RenameCLIKey gives a key a name, or none if it is empty. Its sessions, also
+// closed ones, go by it unless they have a name of their own.
+func (a *App) RenameCLIKey(ideaID, keyID, name string) error {
+	name = cliName(name)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.st.RenameCLIKey(ideaID, keyID, name); err != nil {
+		return fmt.Errorf("app: rename CLI key: %w", err)
+	}
+	recs, err := a.st.CLISessions(ideaID)
+	if err != nil {
+		return fmt.Errorf("app: rename CLI key: %w", err)
+	}
+	for _, rec := range recs {
+		if rec.KeyID != keyID {
+			continue
+		}
+		rec.KeyName = name
+		if _, err := a.st.SaveCLISession(rec); err != nil {
+			return fmt.Errorf("app: rename CLI key: %w", err)
+		}
+		if s, ok := a.cli.open[key(ideaID, rec.ID)]; ok {
+			s.rec = rec
+		}
+	}
+	a.events.publish(ideaID)
+	return nil
 }
 
 // RevokeCLIKey removes a key. The sessions that connected with it lose their
@@ -137,7 +177,15 @@ func (a *App) OpenCLISession(c Caller, client string, end func()) (Caller, error
 	if !a.hasCLIKeyLocked(c) {
 		return c, errors.New("the key was revoked")
 	}
-	rec, err := a.st.SaveCLISession(store.CLISession{IdeaID: c.IdeaID, KeyID: c.CLIKey, Client: client})
+	idea, err := a.st.Idea(c.IdeaID)
+	if err != nil {
+		return c, fmt.Errorf("app: open CLI session: %w", err)
+	}
+	keyName := ""
+	if i := slices.IndexFunc(idea.CLIKeys, func(k store.CLIKey) bool { return k.ID == c.CLIKey }); i >= 0 {
+		keyName = idea.CLIKeys[i].Name
+	}
+	rec, err := a.st.SaveCLISession(store.CLISession{IdeaID: c.IdeaID, KeyID: c.CLIKey, KeyName: keyName, Client: client})
 	if err != nil {
 		return c, fmt.Errorf("app: open CLI session: %w", err)
 	}
@@ -241,12 +289,9 @@ func (a *App) touchedMemo(ideaID, agentID string) (bool, error) {
 func (a *App) CLISessions(ideaID string) ([]store.CLISession, error) { return a.st.CLISessions(ideaID) }
 
 // RenameCLISession gives a session a name; an empty one brings back that of
-// its directory.
+// its key or directory.
 func (a *App) RenameCLISession(ideaID, id, name string) error {
-	name = oneLine(name)
-	if r := []rune(name); len(r) > 60 {
-		name = string(r[:60])
-	}
+	name = cliName(name)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	rec, err := a.cliRecLocked(ideaID, id)

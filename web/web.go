@@ -93,12 +93,13 @@ type Backend interface {
 	// CLISessions returns the user's own CLI sessions that are connected to
 	// the idea, or were and touched a memo, the oldest first.
 	CLISessions(ideaID string) ([]store.CLISession, error)
-	RenameCLISession(ideaID, id, name string) error // "" for the name of its directory
+	RenameCLISession(ideaID, id, name string) error // "" for the name of its key or directory
 	RemoveCLISession(ideaID, id string) error       // a closed one; id "" for all closed ones
 	// AddCLIKey makes a key for CLI sessions and returns the command, with
 	// the key in it, that connects a directory.
-	AddCLIKey(ideaID string) (command string, err error)
-	RevokeCLIKey(ideaID, keyID string) error // closes the sessions that use it
+	AddCLIKey(ideaID, name string) (command string, err error)
+	RenameCLIKey(ideaID, keyID, name string) error // "" for none; its sessions go by it
+	RevokeCLIKey(ideaID, keyID string) error       // closes the sessions that use it
 	// ResetAgents starts a reset of the idea's agents: those working finish
 	// their turn, then all are archived and the next input starts a new
 	// control agent. The idea takes no input meanwhile.
@@ -201,7 +202,8 @@ func WithLabel(label string) Option {
 //	POST /ideas/{id}/settings/runners      set the allowed runners (form fields "allowed", one each, and "default")
 //	POST /ideas/{id}/settings/instructions set the instructions (form field "text", Markdown)
 //	POST /ideas/{id}/settings/effort       set the effort of the control agent or the subagents (form fields "role", "effort")
-//	POST /ideas/{id}/settings/cli          make a key for CLI sessions; answers with the command to use it, as text
+//	POST /ideas/{id}/settings/cli          make a key for CLI sessions (form field "name"); answers with the command to use it, as text
+//	POST /ideas/{id}/settings/cli/{key}/rename name a key for CLI sessions (form field "name")
 //	POST /ideas/{id}/settings/cli/{key}/revoke revoke a key for CLI sessions
 //	GET  /ideas/{id}/cli/{session}         server-sent events with a CLI session's tooltip
 //	POST /ideas/{id}/cli/{session}/rename  name a CLI session (form field "name")
@@ -263,6 +265,7 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/settings/instructions", s.setInstructions)
 	mux.HandleFunc("POST /ideas/{id}/settings/effort", s.setEffort)
 	mux.HandleFunc("POST /ideas/{id}/settings/cli", s.addCLIKey)
+	mux.HandleFunc("POST /ideas/{id}/settings/cli/{key}/rename", s.renameCLIKey)
 	mux.HandleFunc("POST /ideas/{id}/settings/cli/{key}/revoke", s.revokeCLIKey)
 	mux.HandleFunc("GET /ideas/{id}/cli/{session}", s.cliSession)
 	mux.HandleFunc("POST /ideas/{id}/cli/{session}/rename", s.renameCLI)

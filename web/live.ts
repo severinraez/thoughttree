@@ -2514,16 +2514,19 @@ document.addEventListener("change", async (e) => {
 (() => {
   const connect = document.querySelector<HTMLButtonElement>("[data-cli-connect]");
   const box = document.querySelector<HTMLElement>("[data-cli-new]");
+  const start = document.querySelector<HTMLFormElement>("[data-cli-start]"); // holds the name and connect
+  const name = start?.querySelector<HTMLInputElement>("input");
   const command = box?.querySelector<HTMLElement>("[data-cli-command]");
   const copy = box?.querySelector<HTMLElement>("[data-cli-copy]");
   const notice = document.querySelector<HTMLElement>("[data-cli-notice]");
-  if (!connect || !box || !command || !copy || !notice) return;
+  if (!connect || !start || !name || !box || !command || !copy || !notice) return;
 
-  connect.addEventListener("click", async () => {
+  start.addEventListener("submit", async (e) => {
+    e.preventDefault();
     connect.disabled = true;
     let problem = "";
     try {
-      const res = await fetch(connect.dataset.cliConnect!, { method: "POST" });
+      const res = await fetch(connect.dataset.cliConnect!, { method: "POST", body: new URLSearchParams({ name: name.value }) });
       const text = (await res.text()).trim();
       if (res.ok) command.textContent = text;
       else problem = text || res.statusText;
@@ -2535,7 +2538,8 @@ document.addEventListener("change", async (e) => {
     notice.hidden = problem === "";
     if (problem) return;
     box.hidden = false;
-    connect.hidden = true;
+    name.value = "";
+    start.hidden = true;
     box.scrollIntoView({ block: "nearest" });
   });
   copy.addEventListener("click", async () => {
@@ -2551,7 +2555,7 @@ document.addEventListener("change", async (e) => {
   box.querySelector("[data-cli-done]")?.addEventListener("click", () => {
     box.hidden = true;
     command.textContent = "";
-    connect.hidden = false;
+    start.hidden = false;
     connect.focus();
   });
 })();

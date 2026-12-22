@@ -2521,16 +2521,19 @@ document.addEventListener("change", async (e) => {
 (() => {
     const connect = document.querySelector("[data-cli-connect]");
     const box = document.querySelector("[data-cli-new]");
+    const start = document.querySelector("[data-cli-start]"); // holds the name and connect
+    const name = start?.querySelector("input");
     const command = box?.querySelector("[data-cli-command]");
     const copy = box?.querySelector("[data-cli-copy]");
     const notice = document.querySelector("[data-cli-notice]");
-    if (!connect || !box || !command || !copy || !notice)
+    if (!connect || !start || !name || !box || !command || !copy || !notice)
         return;
-    connect.addEventListener("click", async () => {
+    start.addEventListener("submit", async (e) => {
+        e.preventDefault();
         connect.disabled = true;
         let problem = "";
         try {
-            const res = await fetch(connect.dataset.cliConnect, { method: "POST" });
+            const res = await fetch(connect.dataset.cliConnect, { method: "POST", body: new URLSearchParams({ name: name.value }) });
             const text = (await res.text()).trim();
             if (res.ok)
                 command.textContent = text;
@@ -2546,7 +2549,8 @@ document.addEventListener("change", async (e) => {
         if (problem)
             return;
         box.hidden = false;
-        connect.hidden = true;
+        name.value = "";
+        start.hidden = true;
         box.scrollIntoView({ block: "nearest" });
     });
     copy.addEventListener("click", async () => {
@@ -2563,7 +2567,7 @@ document.addEventListener("change", async (e) => {
     box.querySelector("[data-cli-done]")?.addEventListener("click", () => {
         box.hidden = true;
         command.textContent = "";
-        connect.hidden = false;
+        start.hidden = false;
         connect.focus();
     });
 })();

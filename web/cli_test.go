@@ -29,7 +29,7 @@ func cliBackend() *fakeBackend {
 // authors of their changes.
 func TestPageShowsCLISessions(t *testing.T) {
 	b := cliBackend()
-	b.ideas[0].CLIKeys = []store.CLIKey{{ID: "k1", Dir: "/src/house"}, {ID: "k2"}}
+	b.ideas[0].CLIKeys = []store.CLIKey{{ID: "k1", Name: "my <laptop>", Dir: "/src/house"}, {ID: "k2"}}
 	body := get(t, Handler(b), "/ideas/i1").Body.String()
 	for _, want := range []string{
 		`data-session="/ideas/i1/cli/c1"`,
@@ -41,6 +41,8 @@ func TestPageShowsCLISessions(t *testing.T) {
 		"2 sessions connected",
 		"Not used yet",
 		`action="/ideas/i1/settings/cli/k2/revoke"`,
+		`action="/ideas/i1/settings/cli/k1/rename"`,
+		`my &lt;laptop&gt;</p>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
@@ -89,14 +91,15 @@ func TestCLISessionTooltip(t *testing.T) {
 func TestCLIActions(t *testing.T) {
 	b := cliBackend()
 	h := Handler(b)
-	if w := post(t, h, "/ideas/i1/settings/cli", nil); w.Code != http.StatusOK || w.Body.String() != "claude mcp add <key>" || w.Header().Get("Cache-Control") != "no-store" || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/plain") {
+	if w := post(t, h, "/ideas/i1/settings/cli", url.Values{"name": {"laptop"}}); w.Code != http.StatusOK || w.Body.String() != "claude mcp add <key>" || w.Header().Get("Cache-Control") != "no-store" || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/plain") {
 		t.Errorf("add key: %d %q %v", w.Code, w.Body, w.Header())
 	}
+	post(t, h, "/ideas/i1/settings/cli/k1/rename", url.Values{"name": {"work"}})
 	post(t, h, "/ideas/i1/settings/cli/k1/revoke", nil)
 	post(t, h, "/ideas/i1/cli/c1/rename", url.Values{"name": {"IDE"}})
 	post(t, h, "/ideas/i1/cli/c1/remove", nil)
 	post(t, h, "/ideas/i1/cli/remove", nil)
-	if want := []string{"add i1", "revoke i1/k1", "rename i1/c1=IDE", "remove i1/c1", "remove i1/"}; !slices.Equal(b.cliCalls, want) {
+	if want := []string{"add i1 laptop", "name i1/k1=work", "revoke i1/k1", "rename i1/c1=IDE", "remove i1/c1", "remove i1/"}; !slices.Equal(b.cliCalls, want) {
 		t.Errorf("calls = %v, want %v", b.cliCalls, want)
 	}
 }

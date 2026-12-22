@@ -19,7 +19,7 @@ import (
 // cliKey makes a key and returns it, taken from the command.
 func cliKey(t *testing.T, a *app.App, ideaID string) string {
 	t.Helper()
-	cmd, err := a.AddCLIKey(ideaID)
+	cmd, err := a.AddCLIKey(ideaID, "")
 	if err != nil {
 		t.Fatal(err)
 	}

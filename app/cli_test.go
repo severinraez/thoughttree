@@ -10,7 +10,7 @@ import (
 
 func openCLI(t *testing.T, a *App, ideaID string) (Caller, string) {
 	t.Helper()
-	cmd, err := a.AddCLIKey(ideaID)
+	cmd, err := a.AddCLIKey(ideaID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +53,50 @@ func TestCLINote(t *testing.T) {
 		t.Errorf("told again: %q", next.prompt)
 	}
 	next.answer("ok")
+	w.job.answer("done")
+}
+
+// A session goes by its own name, or else by its key's, or else by that of its
+// directory. The key's name stays with it when the key is revoked.
+func TestCLIKeyName(t *testing.T) {
+	w := startWork(t, Options{})
+	c, _ := openCLI(t, w.a, w.idea)
+	w.a.SetCLIDir(c, "/src/house")
+	name := func(want string) {
+		t.Helper()
+		cs, err := w.a.CLISessions(w.idea)
+		if err != nil || len(cs) == 0 || cs[0].DisplayName() != want {
+			t.Errorf("sessions = %+v, %v; want the first to be called %q", cs, err, want)
+		}
+	}
+	name("house")
+	if err := w.a.RenameCLIKey(w.idea, c.CLIKey, " my  laptop "); err != nil {
+		t.Fatal(err)
+	}
+	name("my laptop")
+	second, err := w.a.OpenCLISession(Caller{IdeaID: w.idea, Role: store.RoleCLI, CLIKey: c.CLIKey}, "", func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cs, _ := w.a.CLISessions(w.idea); len(cs) != 2 || cs[1].ID != second.AgentID || cs[1].DisplayName() != "my laptop" {
+		t.Errorf("a new session does not go by the key's name: %+v", cs)
+	}
+	if err := w.a.RenameCLISession(w.idea, c.AgentID, "IDE"); err != nil {
+		t.Fatal(err)
+	}
+	name("IDE")
+	if err := w.a.RenameCLISession(w.idea, c.AgentID, ""); err != nil {
+		t.Fatal(err)
+	}
+	w.a.UseCLISession(c) // saves the record the app holds
+	if err := w.a.RevokeCLIKey(w.idea, c.CLIKey); err != nil {
+		t.Fatal(err)
+	}
+	name("my laptop")
+	if err := w.a.RenameCLIKey(w.idea, c.CLIKey, "x"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("rename a revoked key: %v", err)
+	}
+	w.ctl.answer("ok")
 	w.job.answer("done")
 }
 
