@@ -1020,6 +1020,22 @@ document.addEventListener("click", async (e) => {
         alert("The memo could not be archived: the server cannot be reached.");
     }
 });
+// Bookmarking a memo with the button in its header, or removing the bookmark.
+// The update that follows shows it. The memo moves only with "Reset layout".
+document.addEventListener("click", async (e) => {
+    const button = e.target instanceof Element ? e.target.closest("[data-bookmark]") : null;
+    if (!button)
+        return;
+    const on = button.getAttribute("aria-pressed") !== "true";
+    try {
+        const res = await fetch(button.dataset.bookmark ?? "", { method: "POST", body: new URLSearchParams({ on: String(on) }) });
+        if (!res.ok)
+            alert(`The bookmark could not be changed: ${(await res.text()).trim()}`);
+    }
+    catch {
+        alert("The bookmark could not be changed: the server cannot be reached.");
+    }
+});
 // Unarchiving a memo with its link chip on a memo that links to it, or with
 // its button in the archive sidebar. The update that follows draws the memo
 // where the server placed it; then the canvas shows it (see showMemo).

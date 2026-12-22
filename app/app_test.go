@@ -592,6 +592,15 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 	}
 	check("reset leaves out archived memos", store.Layout{ids[0]: {X: 400, Y: 0}, ids[1]: {X: 0, Y: 0}})
 
+	if err := a.BookmarkMemo(idea.ID, ids[0], true); err != nil {
+		t.Fatal(err)
+	}
+	check("a bookmark moves nothing yet", store.Layout{ids[0]: {X: 400, Y: 0}, ids[1]: {X: 0, Y: 0}})
+	if err := a.ResetLayout(idea.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("reset with a bookmark", store.Layout{ids[0]: {X: 0, Y: 0}, ids[1]: {X: 400, Y: 0}})
+
 	if err := a.MoveMemo(idea.ID, "nope0000", store.Position{}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("move a missing memo: %v", err)
 	}

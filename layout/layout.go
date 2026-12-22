@@ -221,14 +221,42 @@ func PlaceMissing(l store.Layout, memos []store.Memo) {
 // each where its top is highest and of those leftmost, so that there are no
 // large empty areas.
 //
+// Links between cards that are not next to each other may run behind the cards
+// between them, which then look linked. So a place is worse if a link would run
+// behind a card there.
+//
+// The groups with memos in bookmarks go first, in the order of bookmarks. Such
+// a group has its first bookmarked memo at its top left instead of a central
+// memo in its middle, with its other bookmarked memos close to that and the
+// memos linked to them around. IDs in bookmarks that are not in memos, or of
+// archived or agent memos, are ignored.
+//
 // Agent memos are left out of the rings: each then gets its compact card
 // under the memo it links to, with PlaceMissing.
-func Rings(memos []store.Memo) store.Layout {
+func Rings(memos []store.Memo, bookmarks []string) store.Layout {
 	normal := slices.DeleteFunc(slices.Clone(memos), store.Memo.AgentMemo)
 	ids, adj := graph(normal)
+	all := groups(ids, adj)
+	marked := make([][]string, len(all)) // the bookmarked memos of each group
+	var order []int                      // of the groups
+	for _, id := range bookmarks {
+		i := slices.IndexFunc(all, func(group []string) bool { return slices.Contains(group, id) })
+		if i < 0 || slices.Contains(marked[i], id) {
+			continue
+		}
+		if marked[i] == nil {
+			order = append(order, i)
+		}
+		marked[i] = append(marked[i], id)
+	}
+	for i := range all {
+		if marked[i] == nil {
+			order = append(order, i)
+		}
+	}
 	var blocks []block
-	for _, group := range groups(ids, adj) {
-		blocks = append(blocks, ring(group, adj))
+	for _, i := range order {
+		blocks = append(blocks, ring(all[i], adj, marked[i]))
 	}
 	l := store.Layout{}
 	for id, c := range pack(blocks).cells {
@@ -312,47 +340,79 @@ func groups(ids []string, adj map[string][]string) [][]string {
 	return out
 }
 
-// ring lays out one group as described at Rings.
-func ring(group []string, adj map[string][]string) block {
+// ring lays out one group as described at Rings. marked are its bookmarked
+// memos.
+func ring(group []string, adj map[string][]string, marked []string) block {
 	order := map[string]int{}
 	for i, id := range group {
 		order[id] = i
 	}
-	centre, centreEcc := "", 0
-	for _, id := range group {
-		ecc := 0
-		for _, d := range distances(id, adj) {
-			ecc = max(ecc, d)
+	g := &grid{cells: map[string]cell{}, adj: adj, corner: len(marked) > 0}
+	queue := slices.Clone(marked)
+	if g.corner {
+		for _, id := range marked {
+			// Near the corner rather than near the memos it links to.
+			g.place(id, func(c cell) float64 { return pixels(c, cell{}) })
 		}
-		if centre == "" || ecc < centreEcc || ecc == centreEcc && len(adj[id]) > len(adj[centre]) {
-			centre, centreEcc = id, ecc
+	} else {
+		centre, centreEcc := "", 0
+		for _, id := range group {
+			ecc := 0
+			for _, d := range distances(id, adj) {
+				ecc = max(ecc, d)
+			}
+			if centre == "" || ecc < centreEcc || ecc == centreEcc && len(adj[id]) > len(adj[centre]) {
+				centre, centreEcc = id, ecc
+			}
 		}
+		g.cells[centre] = cell{}
+		queue = []string{centre}
 	}
-	cells := map[string]cell{centre: {}}
-	for queue := []string{centre}; len(queue) > 0; queue = queue[1:] {
+	for ; len(queue) > 0; queue = queue[1:] {
 		next := slices.Clone(adj[queue[0]])
 		slices.SortFunc(next, func(a, b string) int { return order[a] - order[b] })
 		for _, id := range next {
-			if _, ok := cells[id]; !ok {
-				cells[id] = nearest(cells, adj[id])
-				queue = append(queue, id)
+			if _, ok := g.cells[id]; ok {
+				continue
 			}
+			// Near the memos it links to. A hundredth of the distance to the
+			// middle is taken off, so that of cells about as near it takes
+			// one further out.
+			g.place(id, func(c cell) float64 {
+				cost := -0.01 * pixels(c, cell{})
+				for _, other := range adj[id] {
+					if o, ok := g.cells[other]; ok {
+						cost += pixels(c, o)
+					}
+				}
+				return cost
+			})
+			queue = append(queue, id)
 		}
 	}
-	return normalise(cells)
+	return normalise(g.cells)
 }
 
-// nearest returns the free cell, next to or among cells and keeping them
-// within Columns columns, with the least distance to the cells of the memos
-// in links that are placed already, in pixels from centre to centre. A
-// hundredth of the distance to the middle, cell{}, is taken off, so that of
-// cells about as near it takes one further out. Of cells equally near it takes
-// the lowest, then the leftmost: so of a memo's children the older ones go
-// left of the newer ones.
-func nearest(cells map[string]cell, links []string) cell {
+// A grid is a group being laid out: the cells of the memos placed so far.
+type grid struct {
+	cells  map[string]cell
+	adj    map[string][]string
+	corner bool // it grows only right and down from cell{}
+}
+
+// hiddenCost is what a card with a link behind it adds to the cost of a cell,
+// in pixels: more than going a card further.
+const hiddenCost = 2 * row
+
+// place puts a memo on the free cell with the least cost, next to or among the
+// cells taken and keeping them within Columns columns. Each card that a link
+// then runs behind adds hiddenCost. Of cells that cost the same it takes the
+// lowest, then the leftmost: so of a memo's children the older ones go left of
+// the newer ones.
+func (g *grid) place(id string, cost func(cell) float64) {
 	taken := map[cell]bool{}
 	minX, minY, maxX, maxY := 0, 0, 0, 0
-	for _, c := range cells {
+	for _, c := range g.cells {
 		taken[c] = true
 		minX, minY = min(minX, c.x), min(minY, c.y)
 		maxX, maxY = max(maxX, c.x), max(maxY, c.y)
@@ -361,21 +421,77 @@ func nearest(cells map[string]cell, links []string) cell {
 	for y := maxY + 1; y >= minY-1; y-- {
 		for x := minX - 1; x <= maxX+1; x++ {
 			c := cell{x, y}
-			if taken[c] || max(maxX, x)-min(minX, x) >= Columns {
+			if taken[c] || max(maxX, x)-min(minX, x) >= Columns || g.corner && (x < 0 || y < 0) {
 				continue
 			}
-			cost := -0.01 * pixels(c, cell{})
-			for _, id := range links {
-				if o, ok := cells[id]; ok {
-					cost += pixels(c, o)
-				}
-			}
-			if cost < bestCost {
+			if cost := cost(c) + hiddenCost*float64(g.hidden(id, c)); cost < bestCost {
 				best, bestCost = c, cost
 			}
 		}
 	}
-	return best
+	g.cells[id] = best
+}
+
+// hidden counts the cards that links would newly run behind with the memo id
+// at c: its own links behind other cards, and links of others behind it.
+func (g *grid) hidden(id string, c cell) int {
+	n := 0
+	for a, ca := range g.cells {
+		linked := slices.Contains(g.adj[id], a)
+		for b, cb := range g.cells {
+			if linked && b != a && behind(c, ca, cb) {
+				n++
+			}
+			if a < b && slices.Contains(g.adj[a], b) && behind(ca, cb, c) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// behind reports whether the link between cards in cells a and b runs behind a
+// card in cell c. It follows the curve that connect in web/view.go draws, for
+// cards of the default size.
+func behind(a, b, c cell) bool {
+	dx, dy := b.x-a.x, b.y-a.y
+	if max(dx, -dx) <= 1 && max(dy, -dy) <= 1 {
+		return false // next to each other: it stays in the gap between them
+	}
+	if c.x < min(a.x, b.x) || c.x > max(a.x, b.x) || c.y < min(a.y, b.y) || c.y > max(a.y, b.y) {
+		return false
+	}
+	const titleY = 22 // links meet the sides of cards this far below their top
+	gapX := max(dx, -dx)*column - CardWidth
+	gapY := max(dy, -dy)*row - CardHeight
+	left, top := float64(c.x*column), float64(c.y*row)
+	const steps = 64
+	for i := 1; i < steps; i++ {
+		// Along the curve, and at right angles to it, both from 0 to 1.
+		t := float64(i) / steps
+		along := 1.5*t*(1-t) + t*t*t
+		across := t * t * (3 - 2*t)
+		var x, y float64
+		if gapY > gapX {
+			p, q := a, b
+			if q.y < p.y {
+				p, q = q, p
+			}
+			x = float64(p.x*column+CardWidth/2) + across*float64((q.x-p.x)*column)
+			y = float64(p.y*row+CardHeight) + along*float64(gapY)
+		} else {
+			p, q := a, b
+			if q.x < p.x {
+				p, q = q, p
+			}
+			x = float64(p.x*column+CardWidth) + along*float64(gapX)
+			y = float64(p.y*row+titleY) + across*float64((q.y-p.y)*row)
+		}
+		if x > left && x < left+CardWidth && y > top && y < top+CardHeight {
+			return true
+		}
+	}
+	return false
 }
 
 // pixels returns the distance between the centres of cards in cells a and b.

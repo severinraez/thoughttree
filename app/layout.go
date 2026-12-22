@@ -34,8 +34,26 @@ func (a *App) ResizeMemo(ideaID, memoID string, size store.Size) error {
 	return nil
 }
 
+// Bookmarks returns the IDs of the idea's bookmarked memos, in the order they
+// were bookmarked.
+func (a *App) Bookmarks(ideaID string) ([]string, error) { return a.st.Bookmarks(ideaID) }
+
+// BookmarkMemo sets or removes a memo's bookmark. The memo stays where it is
+// until the layout is reset.
+func (a *App) BookmarkMemo(ideaID, memoID string, on bool) error {
+	changed, err := a.st.SetBookmark(ideaID, memoID, on)
+	if err != nil {
+		return err
+	}
+	if changed {
+		a.events.publish(ideaID)
+	}
+	return nil
+}
+
 // ResetLayout forgets where the idea's memos are and how large, and lays out
-// those that are not archived anew, in rings around the most central memos (see layout.Rings).
+// those that are not archived anew: the bookmarked ones at the top left, the
+// others in rings around the most central memos (see layout.Rings).
 func (a *App) ResetLayout(ideaID string) error {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
@@ -43,7 +61,11 @@ func (a *App) ResetLayout(ideaID string) error {
 	if err != nil {
 		return err
 	}
-	if err := a.st.SetLayout(ideaID, layout.Rings(memos)); err != nil {
+	bookmarks, err := a.st.Bookmarks(ideaID)
+	if err != nil {
+		return err
+	}
+	if err := a.st.SetLayout(ideaID, layout.Rings(memos, bookmarks)); err != nil {
 		return err
 	}
 	a.events.publish(ideaID)

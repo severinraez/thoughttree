@@ -65,6 +65,13 @@ func (p *ideaPage) setRunners(c runnerChoices) {
 	}
 }
 
+// setBookmarks marks the memos with the given IDs as bookmarked.
+func (p *ideaPage) setBookmarks(ids []string) {
+	for i := range p.Memos {
+		p.Memos[i].Bookmarked = slices.Contains(ids, p.Memos[i].ID)
+	}
+}
+
 // newPage is the data for the "new" template.
 type newPage struct {
 	Ideas   []store.Idea
@@ -79,16 +86,17 @@ type memoView struct {
 	// Status is the memo's status, one of store.MemoStatuses, and Questions
 	// its questions for the user; both are shown above the content, and are
 	// empty if there are none.
-	Status    string
-	Questions template.HTML
-	X, Y      int // position on the canvas, in pixels
-	W         int // width in pixels
-	H         int // height in pixels; 0 if it follows from the content
-	Inputs    []inputView
-	Working   bool        // an agent is running on this memo
-	Unread    *unreadView // nil if the user has seen the memo
-	Links     []memoRef
-	Files     []template.HTML // the chips of the files that the text links to
+	Status     string
+	Questions  template.HTML
+	X, Y       int // position on the canvas, in pixels
+	W          int // width in pixels
+	H          int // height in pixels; 0 if it follows from the content
+	Inputs     []inputView
+	Working    bool        // an agent is running on this memo
+	Unread     *unreadView // nil if the user has seen the memo
+	Links      []memoRef
+	Bookmarked bool            // "Reset layout" puts it at the top left
+	Files      []template.HTML // the chips of the files that the text links to
 
 	// Agent memos, the agents' working notes, have a Kind and are shown as a
 	// compact card with only a header.

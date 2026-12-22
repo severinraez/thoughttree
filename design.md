@@ -294,6 +294,7 @@ Decisions made for the first version. Where they differ from the sections above,
 <ideas>/<idea-id>/idea.json
 <ideas>/<idea-id>/layout.json
 <ideas>/<idea-id>/unread.json
+<ideas>/<idea-id>/bookmarks.json
 <ideas>/<idea-id>/activity.jsonl
 <ideas>/<idea-id>/inputs.jsonl
 <ideas>/<idea-id>/memos/<memo-id>.json
@@ -327,6 +328,8 @@ func (s *Store) Layout(ideaID string) (Layout, error)                 // memo ID
 func (s *Store) SetPosition(ideaID, memoID string, p Position) error  // does not change the memo's version
 func (s *Store) SetSize(ideaID, memoID string, size Size) error       // neither does this
 func (s *Store) SetLayout(ideaID string, l Layout) error              // replaces all positions and sizes
+func (s *Store) Bookmarks(ideaID string) ([]string, error)            // IDs of the bookmarked memos, in the order they were bookmarked
+func (s *Store) SetBookmark(ideaID, memoID string, on bool) (bool, error) // does not change the memo's version; reports whether anything changed
 func (s *Store) Unread(ideaID string) (Unread, error)                 // memo ID → change by an agent the user has not seen
 func (s *Store) MarkUnread(ideaID string, m Memo, isNew bool) error   // does not change the memo's version
 func (s *Store) MarkSeen(ideaID, memoID string, version int) (bool, error) // keeps a later change unseen; reports whether anything changed
@@ -428,11 +431,13 @@ Positions and sizes are stored per idea in `layout.json` (memo ID → x, y and, 
 
 Cards are 320 pixels wide and as high as their content, up to 440; longer memos scroll. A memo the user resized has a fixed width and height instead, at least 200 by 140 (one stored lower, from when the least was 120, is drawn at 140). `layout` holds these sizes, and `web` passes them to the page.
 
-The user moves a memo by dragging its header; Escape cancels. The script moves the card and its links, then posts the position to `web`, which calls `MoveMemo` in `app`. Live updates wait until the drop is stored. Memos may overlap, but not go past the top or left edge of the canvas. "Reset layout" drops all positions and sizes and lays out the memos that are not archived as trees growing downwards (`ResetLayout`, `layout.Tree`). The oldest memo not laid out yet is a root; its tree holds the memos it reaches through links, each under the memo it is first reached from (breadth first, oldest first). A parent is centred above its children; the children's subtrees are packed below it, side by side and wrapping at the grid's width. The trees are packed the same way. Packing puts each subtree, in order, where its top is highest and of those leftmost, so small trees fill the room beside tall ones.
+The user moves a memo by dragging its header; Escape cancels. The script moves the card and its links, then posts the position to `web`, which calls `MoveMemo` in `app`. Live updates wait until the drop is stored. Memos may overlap, but not go past the top or left edge of the canvas. "Reset layout" drops all positions and sizes and lays out the memos that are not archived (`ResetLayout`, `layout.Rings`): the bookmarked ones first, then each group of memos linked to each other in rings around its most central memo, the groups packed side by side and below each other.
+
+The bookmark button in a memo's header sets or removes its bookmark (`POST /ideas/{id}/memos/{memo}/bookmark`); a green ribbon left of the title marks a bookmarked memo. A bookmark moves nothing by itself. "Reset layout" puts the groups with bookmarked memos first, from the top left, in the order of the bookmarks. In such a group the first bookmarked memo is at the top left, the other bookmarked ones are close to it, and the rest are around them. Bookmarked memos are not taken out of their groups: their links would run behind unrelated memos, which then look linked. For the same reason a place costs more in `layout.Rings` if a link would run behind a card there (`behind`, which follows the curve of `connect` in `view.go`). Bookmarks are stored per idea in `bookmarks.json`, a list of memo IDs, apart from the memos, so that they do not change a memo's version. An archived memo keeps its bookmark for when it is restored. Agent memos have no bookmark button, and agents are not told of bookmarks.
 
 Dragging the grip in a memo's bottom right corner resizes it. This is the same gesture in `live.ts` with the same rules; only what it changes and where it is posted differ (`ResizeMemo`). Also, the canvas scrolls at an edge of the view only once the pointer has moved towards that edge: the grip is often near one to begin with, and the memo must not grow by itself.
 
-A memo's header is always two lines high. The title takes up to both; the marks ("new", "updated 3 min ago", "working") stand at the right of the second. The buttons (contents, columns, copy, archive, maximise) lie over the end of the first line, only while the memo is hovered, one of them has the keyboard's focus or the copy menu is open (`.memo-actions` in `input.css`), so they take no room from the title and never cover the marks. Without a mouse (`hover: none`) they stand beside the title all the time.
+A memo's header is always two lines high. The title takes up to both; the marks ("new", "updated 3 min ago", "working") stand at the right of the second. The buttons (contents, columns, copy, bookmark, archive, maximise) lie over the end of the first line, only while the memo is hovered, one of them has the keyboard's focus or the copy menu is open (`.memo-actions` in `input.css`), so they take no room from the title and never cover the marks. Without a mouse (`hover: none`) they stand beside the title all the time.
 
 A button in a memo's header maximises it over the canvas, but for a margin of 4 px; the button or Escape shrinks it again, but not Escape in an editor. Text keeps a readable width, while images may grow to the width of the memo. This is only in the browser and is gone after a reload. Each memo is a stacking context of its own (`isolation` in `input.css`), so the pills and buttons of one never show through a memo in front of it.
 
@@ -717,6 +722,8 @@ type Backend interface {
 	SeeMemo(ideaID, memoID string, version int) error
 	ArchiveMemo(ideaID, memoID string) error
 	UnarchiveMemo(ideaID, memoID string) error
+	Bookmarks(ideaID string) ([]string, error)                // the memos the user bookmarked
+	BookmarkMemo(ideaID, memoID string, on bool) error
 	ResetLayout(ideaID string) error                          // drops all sizes and places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	Transcript(ideaID, agentID string, offset int64) (entries []store.TranscriptEntry, partial *store.TranscriptEntry, next int64, err error)

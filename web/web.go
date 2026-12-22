@@ -115,7 +115,9 @@ type Backend interface {
 	UnarchiveMemo(ideaID, memoID string) error // back on the canvas, placed like a new memo
 	Link(ideaID, a, b string) error            // the user links two memos; told to the control agent later
 	Unlink(ideaID, a, b string) error          // the user removes a link; told to the control agent later
-	ResetLayout(ideaID string) error           // drops all sizes and places all memos automatically
+	Bookmarks(ideaID string) ([]string, error) // the memos the user bookmarked
+	BookmarkMemo(ideaID, memoID string, on bool) error
+	ResetLayout(ideaID string) error // drops all sizes and places all memos automatically, bookmarked ones at the top left
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	// Transcript returns what happened in the agent's session from offset on,
 	// the entry being written (nil if none) and the offset to continue from.
@@ -180,6 +182,7 @@ func WithLabel(label string) Option {
 //	POST /ideas/{id}/memos/{memo}/seen     mark a memo as seen (form field "version")
 //	POST /ideas/{id}/memos/{memo}/archive  archive a memo
 //	POST /ideas/{id}/memos/{memo}/unarchive  restore an archived memo
+//	POST /ideas/{id}/memos/{memo}/bookmark bookmark a memo (form field "on": "true", or "false" to remove the bookmark)
 //	POST /ideas/{id}/memos/{memo}/link     link a memo to another (form field "to": its ID)
 //	POST /ideas/{id}/memos/{memo}/unlink   remove the link to another memo (form field "to")
 //	POST /ideas/{id}/settings/runners      set the allowed runners (form fields "allowed", one each, and "default")
@@ -234,6 +237,7 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/seen", s.see)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/archive", s.archive)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/unarchive", s.unarchive)
+	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/bookmark", s.bookmark)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/link", s.link(b.Link))
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/unlink", s.link(b.Unlink))
 	mux.HandleFunc("POST /ideas/{id}/settings/runners", s.setRunners)
@@ -343,8 +347,14 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	bookmarks, err := s.b.Bookmarks(id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	now := s.now()
 	p := buildIdeaPage(ideas, idea, memos, frames, unread, s.b.FileInfo, agents, s.b.ContextBudget, now)
+	p.setBookmarks(bookmarks)
 	replies := newReplies(acts, progress, memos, agents, unread, s.b.FileInfo, now)
 	p.setReplies(replies)
 	p.Updates = newUpdatesView(idea, acts, memos, replies)
@@ -477,6 +487,21 @@ func (s *server) markdown(w http.ResponseWriter, r *http.Request) {
 // the change event draws the card.
 func (s *server) unarchive(w http.ResponseWriter, r *http.Request) {
 	if err := s.b.UnarchiveMemo(r.PathValue("id"), r.PathValue("memo")); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// bookmark sets or removes a memo's bookmark. Like move, it answers without a
+// page.
+func (s *server) bookmark(w http.ResponseWriter, r *http.Request) {
+	on, err := strconv.ParseBool(r.FormValue("on"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := s.b.BookmarkMemo(r.PathValue("id"), r.PathValue("memo"), on); err != nil {
 		s.fail(w, err)
 		return
 	}
