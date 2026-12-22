@@ -326,51 +326,66 @@
   }
 }
 
-/* A memo's composer hangs from the bottom edge of the card, outside it, so that
-   showing it neither resizes the card nor moves its text. It shows on the memo
-   focused last (live.ts sets data-focused) and on a hovered one, after a moment, so
-   that it doesn't flash on every memo the pointer crosses. A hovered memo
-   comes to the front, over a card that is in the way of its composer. A
-   maximised memo has it inside, always. */
+/* A memo's composer lies over the bottom of the text, so that showing it neither
+   resizes the card nor moves the text. It shows on the memo focused last
+   (data-focused), on one with an unsent draft (data-draft on the composer), on
+   one a file is dragged over (data-file-over), and on a hovered one, after a
+   moment, so that it doesn't flash on every memo the pointer crosses. A
+   maximised memo has it below the text, always.
+
+   live.ts measures the --bar properties: the space the composer leaves to the
+   scrollbars, and how much of the text it covers. While it shows, the text
+   scrolls that much further, so that its end can be read. */
 .memo-pos:not([data-maximised], [data-agent-memo]) {
   > [data-composer] {
     position: absolute;
-    top: 100%;
-    inset-inline: -1px; /* over the card's border */
+    left: 0;
+    right: var(--bar-right, 0);
+    bottom: var(--bar-bottom, 0);
+    z-index: 15; /* over the contents (data-toc), below data-zoom */
     visibility: hidden;
-    border: 1px solid;
-    border-color: inherit;
-    border-top-color: var(--color-stone-100);
     border-radius: 0 0 var(--radius-lg) var(--radius-lg);
     background: var(--color-surface);
-    box-shadow: 0 2px 3px rgb(0 0 0 / 0.1);
+    box-shadow: 0 -4px 6px -4px rgb(0 0 0 / 0.15);
   }
   > [data-scroll] {
     border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   }
-  &[data-focused],
-  .canvas:not([data-linking]) > &:hover {
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
+  &:is([data-focused], [data-file-over], :has(> [data-draft]), .canvas:not([data-linking]) > :hover) {
     > [data-composer] {
       visibility: visible;
     }
-  }
-  .canvas:not([data-linking]) > &:hover {
-    z-index: 99999 !important; /* over the z-index live.ts sets */
-  }
-  .canvas:not([data-linking]) > &:hover:not([data-focused]) {
-    transition:
-      z-index 0s 0.15s,
-      border-radius 0s 0.15s;
-    > [data-composer] {
-      transition: visibility 0s 0.15s;
+    /* Reaches out of the text below without making it higher. */
+    > [data-scroll]::after {
+      content: "";
+      display: block;
+      height: var(--bar-cover, 0);
+      margin-bottom: calc(-1 * var(--bar-cover, 0));
+    }
+    /* No scrollbar for that alone: it would take width from the text. */
+    &[data-fits=""] > [data-scroll] {
+      scrollbar-width: none;
     }
   }
+  /* A text that needs only the horizontal scrollbar must keep that one, so it has
+     room for the composer below it all the time instead. */
+  &[data-fits="wide"] > [data-scroll] {
+    padding-bottom: 4.5rem;
+    &::after {
+      content: none !important;
+    }
+  }
+  &:hover:not([data-focused], [data-file-over], :has(> [data-draft])) > [data-composer] {
+    transition: visibility 0s 0.15s;
+  }
 }
-/* The grip lies on the corner that the composer hangs from. */
-.memo-pos > [data-grip] {
-  z-index: 1;
+/* Room for the header, a line of text and the composer, whether it shows or not. */
+.memo-pos:not([style*="--h:"], [data-agent-memo]) {
+  min-height: 170px;
+}
+/* The grip and the connector stay on top of the composer. */
+.memo-pos > :is([data-grip], [data-connector="bottom"]) {
+  z-index: 16;
 }
 
 /* live.ts brings the memo that is clicked or focused to the front with its

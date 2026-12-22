@@ -336,6 +336,8 @@ function compose(form) {
             adding = adding.then(() => replaced);
         }
     }
+    // Marks the form while it holds something unsent, also just an image.
+    quill.on("text-change", () => form.toggleAttribute("data-draft", quill.getLength() > 1));
     quill.on("text-change", (_change, _old, source) => {
         if (source === "user")
             adopt();
