@@ -489,7 +489,7 @@ func ago(now, t time.Time) string {
 var (
 	markdown = goldmark.New(
 		goldmark.WithExtensions(extension.GFM),
-		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(chapterTransformer{}, 500), util.Prioritized(fileTransformer{}, 900), util.Prioritized(refTransformer{}, 1000))),
+		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(chapterTransformer{}, 500), util.Prioritized(fileTransformer{}, 900), util.Prioritized(sourceTransformer{}, 950), util.Prioritized(refTransformer{}, 1000))),
 		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(refRenderer{}, 1000), util.Prioritized(chapterRenderer{}, 1000), util.Prioritized(fileRenderer{}, 1000), util.Prioritized(codeRenderer{}, 100))),
 	)
 	// sanitizer is safe for concurrent use once set up.
@@ -502,7 +502,7 @@ var (
 // of highlighted code (highlight.go).
 func newSanitizer() *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
-	// Links to source code, which open a file in the Zed editor. Zed's other
+	// Links to source code (sourcelink.go), which open a file in the Zed editor. Zed's other
 	// links do more, such as connect to a host or install an extension.
 	p.AllowURLSchemeWithCustomPolicy("zed", func(u *url.URL) bool {
 		return u.Host == "file" && u.User == nil && strings.HasPrefix(u.Path, "/")
