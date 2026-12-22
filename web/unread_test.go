@@ -17,16 +17,18 @@ func TestUnreadMemos(t *testing.T) {
 	if body := get(t, h, "/ideas/i1").Body.String(); strings.Contains(body, "data-unread=") || strings.Contains(body, "data-unread-mark") {
 		t.Error("memos marked though all are seen")
 	}
+	// m2 was created two hours ago and changed since, but is still new.
+	b.memos["i1"][1].Created = time.Now().Add(-2*time.Hour - time.Second)
 	b.unread = store.Unread{
-		"m2": {New: true, Version: 1, Time: time.Now().Add(-time.Hour)},
+		"m2": {New: true, Version: 2, Time: time.Now().Add(-time.Hour)},
 		"m3": {Version: 4, Time: time.Now().Add(-3*time.Minute - time.Second)},
 	}
 	body := get(t, h, "/ideas/i1").Body.String()
 	for _, want := range []string{
 		`data-see="/ideas/i1/memos/m1/seen">`,
-		`data-see="/ideas/i1/memos/m2/seen" data-unread="1">`,
+		`data-see="/ideas/i1/memos/m2/seen" data-unread="2">`,
 		`data-see="/ideas/i1/memos/m3/seen" data-unread="4">`,
-		"</span>new</span>", "</span>updated 3 min ago</span>",
+		"</span>new 2 h ago</span>", "</span>updated 3 min ago</span>",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)

@@ -125,13 +125,15 @@ func (m memoView) Hover() string {
 // unreadView marks a memo an agent created or changed since the user saw it.
 type unreadView struct {
 	Version int    // the memo's version after the change
-	Label   string // for example "updated 2 min ago"
+	Label   string // for example "new 2 min ago" or "updated 2 min ago"
 }
 
-func newUnreadView(c store.Change, now time.Time) *unreadView {
-	v := &unreadView{Version: c.Version, Label: "new"}
-	if !c.New {
-		v.Label = "updated " + ago(now, c.Time)
+// newUnreadView makes the mark for the unseen change c of a memo created at
+// created. A new memo shows its age, also if it was changed since.
+func newUnreadView(c store.Change, created, now time.Time) *unreadView {
+	v := &unreadView{Version: c.Version, Label: "updated " + ago(now, c.Time)}
+	if c.New {
+		v.Label = "new " + ago(now, created)
 	}
 	return v
 }
@@ -330,7 +332,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		}
 		v.Content, v.Questions = renderMemo(m.ID, m.Content, m.Questions, refs)
 		if c, ok := unread[m.ID]; ok {
-			v.Unread = newUnreadView(c, now)
+			v.Unread = newUnreadView(c, m.Created, now)
 		}
 		// Links to archived memos are listed too, marked, but not drawn.
 		for _, id := range m.LinkIDs(true) {

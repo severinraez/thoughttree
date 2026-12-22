@@ -5,20 +5,15 @@
 <article id="{{.ID}}" data-memo class="memo-pos group/memo flex flex-col rounded-lg border bg-surface shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}} data-unread:border-violet-400 data-unread:ring-2 data-unread:ring-violet-200"
          style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-resize="/ideas/{{.IdeaID}}/memos/{{.ID}}/size" data-link-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/link" data-unlink-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/unlink"{{if .Working}} data-working{{end}} data-see="/ideas/{{.IdeaID}}/memos/{{.ID}}/seen"{{with .Unread}} data-unread="{{.Version}}"{{end}}>
   {{/* The header is the handle to drag the memo by; see live.ts. */}}
-  <header id="head-{{.ID}}" data-live data-drag class="relative flex cursor-grab touch-none select-none shrink-0 border-b border-stone-100 px-4 pt-2.5 {{if .Status}}pb-3.5{{else}}pb-2.5{{end}}">
+  <header id="head-{{.ID}}" data-live data-drag class="relative flex cursor-grab touch-none select-none shrink-0 border-b border-stone-100 px-4 pt-2.5 {{if .Status}}pb-3.5{{else}}pb-2.5 group-data-unread/memo:pb-3.5{{end}}">
     <h2 class="line-clamp-2 h-10 min-w-0 flex-1 text-sm font-semibold wrap-break-word" title="{{.Title}}">{{.Title}}</h2>
-    {{/* The marks stand on the second line, below the buttons. The element is
-         there without marks too, since live.ts takes only the mark out. */}}
-    <div class="flex shrink-0 flex-col items-end justify-end">
-    {{/* live.ts removes the mark, with data-unread above, when the memo is clicked. */}}
-    {{with .Unread}}<span data-unread-mark title="An agent wrote this. Click the memo to mark it as seen." class="ml-3 flex items-center gap-1.5 text-xs/5 font-medium text-violet-700"><span class="size-2 rounded-full bg-violet-500"></span>{{.Label}}</span>{{end}}
+    {{/* It stands on the second line, below the buttons. */}}
     {{if .Working}}
-      <span class="ml-3 flex items-center gap-1.5 text-xs/5 text-sky-700">
+      <span class="ml-3 flex shrink-0 items-center gap-1.5 self-end text-xs/5 text-sky-700">
         <span class="size-1.5 animate-pulse rounded-full bg-sky-500"></span>
         working
       </span>
     {{end}}
-    </div>
     {{/* The buttons lie over the end of the title's first line while the memo
          is hovered; see input.css. */}}
     <div class="memo-actions">
@@ -80,10 +75,17 @@
       </span>
     </button>
     </div>
-    {{/* What the agent said the memo is when it last wrote it, centred on the
-         line below the header. The text scrolls behind it, an enlarged image
-         (data-zoom) too, but the copy menu opens over it. */}}
-    {{with .Status}}<span title="Status" class="absolute bottom-0 left-1/2 z-[25] -translate-x-1/2 translate-y-1/2 rounded-full border px-2 py-px text-xs font-medium whitespace-nowrap {{if eq . "answer"}}border-emerald-200 bg-emerald-50 text-emerald-700{{else if eq . "options"}}border-sky-200 bg-sky-50 text-sky-700{{else if eq . "built"}}border-teal-200 bg-teal-50 text-teal-700{{else}}border-amber-200 bg-amber-100 text-amber-800{{end}}">{{if eq . "waiting for user"}}waiting for your answer{{else}}{{.}}{{end}}</span>{{end}}
+    {{/* The pills, centred together on the line below the header: what the
+         agent said the memo is when it last wrote it, and the unread mark. The
+         text scrolls behind them, an enlarged image (data-zoom) too, but the
+         copy menu opens over them. In a narrow memo the status is cut off. The
+         element is there without pills too,
+         since live.ts takes only the mark out, with data-unread above, when
+         the memo is clicked. */}}
+    <div class="pointer-events-none absolute inset-x-2 bottom-0 z-[25] flex translate-y-1/2 justify-center gap-1 whitespace-nowrap *:pointer-events-auto">
+    {{with .Status}}<span title="Status: {{.}}" class="min-w-0 truncate rounded-full border px-2 py-px text-xs font-medium {{if eq . "answer"}}border-emerald-200 bg-emerald-50 text-emerald-700{{else if eq . "options"}}border-sky-200 bg-sky-50 text-sky-700{{else if eq . "built"}}border-teal-200 bg-teal-50 text-teal-700{{else}}border-amber-200 bg-amber-100 text-amber-800{{end}}">{{if eq . "waiting for user"}}waiting for your answer{{else}}{{.}}{{end}}</span>{{end}}
+    {{with .Unread}}<span data-unread-mark title="An agent wrote this. Click the memo to mark it as seen." class="flex shrink-0 items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-2 py-px text-xs font-medium text-violet-700"><span class="size-1.5 rounded-full bg-violet-500"></span>{{.Label}}</span>{{end}}
+    </div>
   </header>
 
   {{/* The body scrolls both ways, so that the horizontal scrollbar stays in
@@ -97,8 +99,9 @@
   {{/* The memo's text. The agent's questions for the user (data-asked)
        come first in it, so that they flow into the columns with the content.
        live.ts leaves them out of the contents and of what is copied. With a
-       status, whose pill hangs into the text, it starts lower. */}}
-  <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 {{if .Status}}pt-5{{else}}pt-3{{end}} pb-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">
+       pill, which hangs into the text, it starts lower. For the unread mark
+       that follows from data-unread, so that live.ts need not change it. */}}
+  <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 {{if .Status}}pt-5{{else}}pt-3 group-data-unread/memo:pt-5{{end}} pb-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">
     {{- if .Questions}}
     <section data-asked class="mb-3">
       {{with .Questions}}
