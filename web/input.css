@@ -1013,6 +1013,16 @@ main:has([data-maximised]) ~ #minimap {
   max-height: 10rem;
 }
 
+/* The menu of a send button (composer.ts places it) is as large as the window
+   has things, whatever the zoom of the canvas. A maximised memo undoes the
+   zoom itself. */
+[data-send-menu] {
+  zoom: calc(1 / var(--zoom, 1));
+  [data-maximised] & {
+    zoom: 1;
+  }
+}
+
 /* A composer while the agents are being reset (composer.ts). */
 form[data-paused] .composer {
   cursor: not-allowed;

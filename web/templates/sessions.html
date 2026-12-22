@@ -26,19 +26,13 @@
     {{if .Limits.Rings}}{{template "limits" .Limits}}{{end}}
   </div>
   {{/* Beside the composer rather than under it, so that the empty composer
-       fits into the bar: the runner select above "Hand over first". They
-       belong to the form through their form attribute; composer.ts resets
-       them once the message is sent. */}}
-  <div class="flex shrink-0 flex-col items-start justify-center gap-1 border-l border-stone-200 pl-3">
-    {{template "runner" .Runner}}
-    <label title="The control agent first writes its handover memo for this message; a new control agent then gets the message" class="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs whitespace-nowrap text-stone-500 hover:text-stone-900">
-      <input type="checkbox" form="idea-composer" name="handover" value="1" data-once class="size-3 accent-blue-600"> Hand over first
-    </label>
-  </div>
+       fits into the bar. The runner select belongs to the form through its
+       form attribute; composer.ts resets it once the message is sent. */}}
+  <div class="flex h-full shrink-0 items-center border-l border-stone-200 has-[select]:pl-3">{{template "runner" .Runner}}</div>
   {{/* The form stands on the bar's bottom and grows upwards over the canvas. */}}
   <div class="relative h-full w-88 max-w-1/2 shrink-0">
     <form id="idea-composer" method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" class="absolute inset-x-2 bottom-1.5 rounded-lg bg-surface p-1">
-      {{template "editor" "Write to the idea…"}}
+      {{template "editor" (editor "Write to the idea…" "send-idea" "The control agent first writes its handover memo for this message; a new control agent then gets the message.")}}
     </form>
   </div>
 </footer>

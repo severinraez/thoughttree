@@ -593,6 +593,9 @@ var funcs = template.FuncMap{
 	"maxImages":    func() int { return maxImages },
 	"maxImageSize": func() int { return store.MaxImageSize },
 
+	"editor": func(placeholder, sendMenu, handover string) editorView {
+		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover}
+	},
 	"sessionIn": func(a agentView, ideaID string) sessionHead { return sessionHead{Agent: a, IdeaID: ideaID} },
 	"nav":       func(ideas []store.Idea, current string) navData { return navData{Ideas: ideas, Current: current} },
 	"navIdea": func(p ideaPage) navData {

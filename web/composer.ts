@@ -306,6 +306,13 @@ function compose(form: HTMLFormElement): void {
     scrollRectIntoView({ left, right, top: top - moved, bottom: bottom - moved });
   };
 
+  // The buttons that send, or open the menu for it, work only when there is
+  // something to send.
+  const sendButtons = form.querySelectorAll<HTMLButtonElement>("[data-send]");
+  function offerSending(): void {
+    for (const button of sendButtons) button.disabled = paused || quill.getLength() <= 1;
+  }
+
   // pause makes the editor read-only and keeps it from sending, or undoes that.
   const pick = form.querySelector<HTMLButtonElement>("[data-pick]")!;
   function pause(on: boolean): void {
@@ -313,6 +320,7 @@ function compose(form: HTMLFormElement): void {
     quill.enable(!on && !sending);
     quill.root.dataset.placeholder = on ? pausedLabel : label;
     pick.disabled = on;
+    offerSending();
   }
   pausers.add(pause);
 
@@ -353,7 +361,10 @@ function compose(form: HTMLFormElement): void {
     }
   }
   // Marks the form while it holds something unsent, also just an image.
-  quill.on("text-change", () => form.toggleAttribute("data-draft", quill.getLength() > 1));
+  quill.on("text-change", () => {
+    form.toggleAttribute("data-draft", quill.getLength() > 1);
+    offerSending();
+  });
 
   quill.on("text-change", (_change, _old, source) => {
     if (source === "user") adopt();
@@ -465,13 +476,15 @@ function compose(form: HTMLFormElement): void {
   }
 
   let sending = false;
-  async function send(): Promise<void> {
+  // send sends the draft as if submitter, a button of the form, was pressed:
+  // the one of "Hand over first" has a name and a value, which go along.
+  async function send(submitter: HTMLElement | null = null): Promise<void> {
     if (sending || paused) return;
     sending = true;
     const selection = quill.getSelection();
     try {
       await adding;
-      const data = new FormData(form);
+      const data = new FormData(form, submitter);
       const names = new Map<string, string>(); // form field by URL
       const text = toMarkdown(quill.getContents().ops, (src) => {
         const image = newImages.get(src);
@@ -505,13 +518,11 @@ function compose(form: HTMLFormElement): void {
 
       quill.setContents(new Delta());
       quill.history.clear();
-      // Options for this one message, such as "Hand over first" and the
-      // idea composer's runner (a memo's stays as chosen). They may stand outside the form, tied to it by their form
+      // The idea composer's runner is for this one message; a memo's stays as
+      // chosen. The select stands outside the form, tied to it by its form
       // attribute.
       for (const el of form.elements) {
-        if (!el.hasAttribute("data-once")) continue;
-        if (el instanceof HTMLInputElement) el.checked = false;
-        else if (el instanceof HTMLSelectElement) resetRunner(el); // back to its preset
+        if (el instanceof HTMLSelectElement && el.hasAttribute("data-once")) resetRunner(el); // back to its preset
       }
       if (startsIdea) location.assign(res.url); // where the server redirected to
       unlock(selection && { index: 0, length: 0 });
@@ -525,8 +536,12 @@ function compose(form: HTMLFormElement): void {
 
   form.addEventListener("submit", (e) => {
     e.preventDefault();
-    void send();
+    // Back to the text, where the cursor was before the button was pressed.
+    openSendMenu()?.hidePopover();
+    if (!startsIdea) quill.focus({ preventScroll: true });
+    void send(e.submitter);
   });
+  const handover = form.querySelector<HTMLButtonElement>("button[name=handover]");
   quill.root.addEventListener(
     "keydown",
     (e) => {
@@ -534,7 +549,7 @@ function compose(form: HTMLFormElement): void {
       if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
       if (!e.ctrlKey && !e.metaKey && (startsIdea || e.shiftKey)) return;
       e.preventDefault();
-      void send();
+      void send(e.altKey && !e.ctrlKey && !e.metaKey ? handover : null);
     },
     { capture: true }, // before Quill
   );
@@ -573,6 +588,49 @@ function compose(form: HTMLFormElement): void {
   if (paused) pause(true);
   if (startsIdea) quill.focus();
 }
+
+// The menu next to a send button. It is a popover: the browser opens it from
+// its button, and closes it on a click elsewhere. It stands above the field, so
+// that the draft stays in view, or below it if there is no room, and closes
+// when the button may move away.
+const openSendMenu = () => document.querySelector<HTMLElement>("[data-send-menu]:popover-open");
+// toggle comes after the menu is shown, but before it is painted. It doesn't
+// bubble, so this listens on the way down.
+document.addEventListener(
+  "toggle",
+  () => {
+    const menu = openSendMenu();
+    const at = menu?.parentElement?.getBoundingClientRect();
+    const field = menu?.closest(".composer")?.getBoundingClientRect();
+    if (!menu || !at || !field) return;
+    const above = field.top - menu.offsetHeight - 6;
+    menu.style.left = `${Math.max(8, Math.min(at.right, window.innerWidth - 8) - menu.offsetWidth)}px`;
+    menu.style.top = `${above >= 8 ? above : field.bottom + 6}px`;
+  },
+  true,
+);
+window.addEventListener("wheel", () => openSendMenu()?.hidePopover(), { capture: true, passive: true });
+window.addEventListener("resize", () => openSendMenu()?.hidePopover());
+window.addEventListener(
+  "keydown",
+  (e) => {
+    const menu = openSendMenu();
+    if (!menu || e.isComposing) return;
+    if (e.key === "Escape") {
+      // Only the menu: Escape would also shrink a maximised memo.
+      menu.hidePopover();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const items = [...menu.querySelectorAll<HTMLElement>("[role=menuitem]")];
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+    } else {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  },
+  { capture: true },
+);
 
 // lineFormat returns the formats of a whole line among formats.
 function lineFormat(formats: Record<string, unknown>): Record<string, unknown> {

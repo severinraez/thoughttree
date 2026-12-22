@@ -1,17 +1,49 @@
 {{/* editor: what is in a composer, the form to write a message. composer.ts
      turns it into an editor for text and images. The form has data-composer:
-     "message" sends on Enter, "idea" on Ctrl+Enter. Data: the placeholder. */}}
+     "message" sends on Enter, "idea" on Ctrl+Enter. Data: editorView. */}}
 {{define "editor"}}
 <div class="composer flex items-end rounded-md bg-stone-50 text-sm focus-within:bg-surface focus-within:ring-2 focus-within:ring-emerald-200">
-  <div data-editor data-placeholder="{{.}}" class="min-w-0 flex-1"></div>
+  <div data-editor data-placeholder="{{.Placeholder}}" class="min-w-0 flex-1"></div>
   <button type="button" data-pick title="Add an image" aria-label="Add an image"
           class="m-1 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-stone-400 hover:bg-stone-200 hover:text-stone-700">
     <svg viewBox="0 0 20 20" class="size-4 fill-none stroke-current" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><circle cx="7" cy="8" r="1.5"/><path d="M3 14.5l4-3.5 3 2.5 3.5-4 4 4"/></svg>
   </button>
   <input type="file" accept="{{imageTypes}}" data-max-images="{{maxImages}}" data-max-size="{{maxImageSize}}" multiple hidden>
+  {{if .SendMenu}}{{template "send" .}}{{end}}
 </div>
 <p data-notice role="status" hidden class="px-2.5 pt-1 text-xs break-words text-red-700"></p>
 {{end}}
+
+{{/* send: the send button, and the menu that also offers to hand over first.
+     composer.ts enables the buttons while there is something to send. The menu
+     is a popover, so that the card does not cut it off; composer.ts places
+     it. Data: editorView. */}}
+{{define "send"}}
+<div class="m-1 ml-0 flex h-6 shrink-0 rounded bg-emerald-600 text-white has-disabled:bg-stone-200 has-disabled:text-stone-400">
+  <button type="submit" data-send disabled title="Send (Enter)" aria-label="Send"
+          class="flex w-6.5 cursor-pointer items-center justify-center rounded-l hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:pointer-events-none dark:hover:bg-emerald-500">
+    {{template "send-icon"}}
+  </button>
+  <button type="button" data-send data-send-toggle disabled popovertarget="{{.SendMenu}}" aria-haspopup="menu" title="More ways to send" aria-label="More ways to send"
+          class="flex w-5 cursor-pointer items-center justify-center rounded-r border-l border-white/35 hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:pointer-events-none dark:hover:bg-emerald-500">
+    <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>
+  </button>
+  <div id="{{.SendMenu}}" popover data-send-menu role="menu" aria-label="Ways to send"
+       class="fixed inset-auto m-0 w-70 rounded-lg border border-stone-200 bg-surface p-1 text-[13px] text-stone-900 shadow-xl">
+    <button type="submit" role="menuitem" autofocus class="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100">
+      <span class="flex w-5 justify-center">{{template "send-icon"}}</span>Send<kbd class="ml-auto font-sans text-[11px] text-stone-500">Enter</kbd>
+    </button>
+    <button type="submit" role="menuitem" name="handover" value="1" title="{{.Handover}}" class="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100">
+      {{template "handover-icon"}}Hand over first, then send<kbd class="ml-auto font-sans text-[11px] text-stone-500">Alt+Enter</kbd>
+    </button>
+  </div>
+</div>
+{{end}}
+
+{{define "send-icon"}}<svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3.5M4 7.2l4-4 4 4"/></svg>{{end}}
+
+{{/* handover-icon: one agent (full) hands over to the next (a ring). */}}
+{{define "handover-icon"}}<svg viewBox="0 0 20 16" class="h-4 w-5 shrink-0 fill-none stroke-current" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="3" cy="8" r="2.5" class="fill-current stroke-none"/><path d="M8 8h4M10.2 6.2 12 8l-1.8 1.8"/><circle cx="17" cy="8" r="1.75"/></svg>{{end}}
 
 {{/* runner: the runner select of a composer; see runner.ts. Under a memo it
      keeps the user's choice, in the session bar it is for one message.
