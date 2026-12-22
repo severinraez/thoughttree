@@ -2,7 +2,7 @@
 // the text is put in a box of its own (data-table), in the middle of the memo
 // like the text, but wider: as wide as the table would like to be, up to the
 // width of the memo. The user can change the width with the ruler at the right
-// edge of the box. It is kept in the browser, for each memo, by the table's
+// edge of the box. It is kept in the browser, by the memo and the table's
 // head. A table that is still wider than its box scrolls sideways in it, with
 // a scrollbar that stays in view at the bottom of the memo (data-table-bar).
 //
@@ -22,32 +22,36 @@ interface Table {
   most: number; // how wide it is without wrapping
 }
 
-// The widths chosen, by storage key, then by the table's key.
-const chosen = new Map<string, Map<string, number>>();
+// The widths chosen in all ideas, the one changed last at the end, by the page, the
+// memo's ID and the table's key. The browser keeps this many; the oldest go first.
+const remembered = 100;
+const storageKey = "table-widths";
+let widths = load() ?? new Map<string, number>();
 
-const storageKey = (memoID: string) => `tables:${location.pathname}:${memoID}`;
+const widthKey = (memo: HTMLElement, key: string) => `${location.pathname}:${memo.id}:${key}`;
 
-function widthsOf(memoID: string): Map<string, number> {
-  const k = storageKey(memoID);
-  let widths = chosen.get(k);
-  if (!widths) {
-    widths = new Map();
-    try {
-      const stored: unknown = JSON.parse(localStorage.getItem(k) ?? "{}");
-      for (const [key, w] of Object.entries(stored ?? {})) if (typeof w === "number") widths.set(key, w);
-    } catch {
-      // Storage is off, or holds something else: no width is chosen.
-    }
-    chosen.set(k, widths);
+// load returns the widths stored, or undefined if storage is off.
+function load(): Map<string, number> | undefined {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+    const pairs = Array.isArray(stored) ? stored : [];
+    return new Map(pairs.filter((p): p is [string, number] => typeof p?.[0] === "string" && typeof p[1] === "number"));
+  } catch {
+    return undefined;
   }
-  return widths;
 }
 
-function save(memoID: string): void {
-  const widths = widthsOf(memoID);
+// remember stores the width, or forgets the one stored.
+function remember(key: string, width: number | undefined): void {
+  widths = load() ?? widths; // another tab may have stored some since
+  widths.delete(key); // so that it goes to the end
+  if (width !== undefined) widths.set(key, width);
+  for (const oldest of widths.keys()) {
+    if (widths.size <= remembered) break;
+    widths.delete(oldest);
+  }
   try {
-    if (widths.size) localStorage.setItem(storageKey(memoID), JSON.stringify(Object.fromEntries(widths)));
-    else localStorage.removeItem(storageKey(memoID));
+    localStorage.setItem(storageKey, JSON.stringify([...widths]));
   } catch {
     // Storage is off or full: the widths last until the page is left.
   }
@@ -119,7 +123,7 @@ export function placeTables(memo: HTMLElement, content: HTMLElement, body: HTMLE
     const ruler = part(box, "data-table-ruler");
     ruler.setAttribute("aria-valuemin", String(text));
     ruler.setAttribute("aria-valuemax", String(full));
-    setWidth(box, widthsOf(memo.id).get(key) ?? most);
+    setWidth(box, widths.get(widthKey(memo, key)) ?? most);
   }
 }
 
@@ -197,10 +201,8 @@ function choose(box: HTMLElement, keep: boolean): void {
   if (!memo) return;
   const ruler = part(box, "data-table-ruler");
   const now = Number(ruler.ariaValueNow);
-  const widths = widthsOf(memo.id);
-  if (keep) widths.set(box.dataset.table!, now >= Number(ruler.ariaValueMax) ? whole : now);
-  else widths.delete(box.dataset.table!);
-  save(memo.id);
+  const width = now >= Number(ruler.ariaValueMax) ? whole : now;
+  remember(widthKey(memo, box.dataset.table!), keep ? width : undefined);
   memo.dispatchEvent(new Event("table:resized", { bubbles: true }));
 }
 
