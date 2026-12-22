@@ -154,7 +154,7 @@ function handle(target) {
     if (!(target instanceof Element))
         return false;
     const heading = target.closest("[data-fold]");
-    if (!heading || target.closest("a") || !toggleFold(heading))
+    if (!heading || target.closest("a, [data-copy-memo]") || !toggleFold(heading))
         return false;
     memoOf(heading)?.dispatchEvent(new Event("fold:toggled", { bubbles: true }));
     return true;

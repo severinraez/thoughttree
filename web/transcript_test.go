@@ -205,7 +205,7 @@ func TestTranscriptHeadListsReadMemos(t *testing.T) {
 		signal()
 	})
 	heads := strings.Split(body, "event: head\n")[1:]
-	if len(heads) != 2 || !strings.Contains(heads[0], "read 1") || !strings.Contains(heads[1], "read 2") {
+	if len(heads) != 2 || !hasChip(heads[0], "m1") || hasChip(heads[0], "m3") || !hasChip(heads[1], "m1") || !hasChip(heads[1], "m3") {
 		t.Errorf("want two heads, with 1 and 2 memos read; got:\n%s", body)
 	}
 	if strings.Index(body, "event: head") > strings.Index(body, "event: entries") {
@@ -213,10 +213,13 @@ func TestTranscriptHeadListsReadMemos(t *testing.T) {
 	}
 
 	body = stream(t, b, "/ideas/i1/agents/a3/transcript", "2", func() {})
-	if !strings.Contains(body, "read 2") {
+	if !hasChip(body, "m1") || !hasChip(body, "m3") {
 		t.Errorf("reconnected at the end: head lacks the memos read before; got:\n%s", body)
 	}
 }
+
+// hasChip reports whether html has a chip that shows the memo.
+func hasChip(html, memoID string) bool { return strings.Contains(html, `data-jump="`+memoID+`"`) }
 
 func TestStepContext(t *testing.T) {
 	for _, c := range []struct {

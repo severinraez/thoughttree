@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -122,7 +123,7 @@ func updateViews(runs []run, memos map[string]store.Memo, agents []store.AgentRe
 			continue
 		}
 		v := updateView{
-			Memo:   memoRef{ID: m.ID, Title: m.DisplayTitle(), Archived: m.Archived()},
+			Memo:   refTo(m),
 			Label:  r.label(),
 			When:   ago(now, r.last),
 			Time:   r.last.Local().Format("Mon Jan 2, 2006 15:04:05"),
@@ -165,19 +166,12 @@ func newUpdatesView(acts []store.Activity, memos []store.Memo, agents []store.Ag
 	return updatesView{Rows: updateViews(group(acts, false), byID, agents, unread, now, maxUpdates)}
 }
 
-// agentMemos are the memos an agent changed or read, for its tooltip.
-type agentMemos struct {
-	Changed []updateView // one row per memo, the latest change first
-	Read    []memoRef    // memos it read and did not change, the latest first
-}
-
-// Any reports whether there are memos to list.
-func (m agentMemos) Any() bool { return len(m.Changed)+len(m.Read) > 0 }
-
-// newAgentMemos returns the memos the agent changed, going by acts, and
-// read, going by read (the IDs in the order it first read them). The memo the
-// agent concerns, which its tooltip names anyway, is left out of the read ones.
-func newAgentMemos(agent store.AgentRecord, acts []store.Activity, read []string, memos []store.Memo, agents []store.AgentRecord, unread store.Unread, now time.Time) agentMemos {
+// newAgentMemos returns the memos an agent has to do with, for its tooltip,
+// each once: the agent memos it works with, and others it changed or read;
+// the memo it was started for; those it changed, going by acts, the latest
+// change first; and those it only read, going by read (the IDs in the order
+// it first read them), the latest first.
+func newAgentMemos(agent store.AgentRecord, acts []store.Activity, read []string, memos []store.Memo, agents []store.AgentRecord, unread store.Unread, now time.Time) []updateView {
 	byID := make(map[string]store.Memo, len(memos))
 	for _, m := range memos {
 		byID[m.ID] = m
@@ -188,20 +182,52 @@ func newAgentMemos(agent store.AgentRecord, acts []store.Activity, read []string
 			own = append(own, a)
 		}
 	}
-	v := agentMemos{Changed: updateViews(group(own, true), byID, agents, unread, now, 0)}
-	skip := map[string]bool{agent.MemoID: true}
-	for _, c := range v.Changed {
-		skip[c.Memo.ID] = true
+	changes := updateViews(group(own, true), byID, agents, unread, now, 0)
+	changed := make(map[string]updateView, len(changes))
+	for _, c := range changes {
+		changed[c.Memo.ID] = c
 	}
-	for i := len(read) - 1; i >= 0; i-- {
-		m, ok := byID[read[i]]
-		if !ok || skip[m.ID] {
-			continue
+
+	listed := map[string]bool{}
+	var notes, started, others, onlyRead []updateView
+	// add puts a memo where it belongs, unless it is listed already.
+	add := func(id string) {
+		m, ok := byID[id]
+		if !ok || listed[id] {
+			return
 		}
-		skip[m.ID] = true
-		v.Read = append(v.Read, memoRef{ID: m.ID, Title: m.DisplayTitle(), Archived: m.Archived()})
+		listed[id] = true
+		row, isChanged := changed[id]
+		if !isChanged {
+			row = updateView{Memo: refTo(m)}
+			if slices.Contains(read, id) {
+				row.Label = "read"
+			}
+		}
+		switch {
+		case id == agent.MemoID:
+			row.Memo.Started = true
+			started = append(started, row)
+		case m.AgentMemo():
+			notes = append(notes, row)
+		case isChanged:
+			others = append(others, row)
+		default:
+			onlyRead = append(onlyRead, row)
+		}
 	}
-	return v
+	for _, id := range agent.AgentMemos {
+		add(id)
+	}
+	add(agent.MemoID)
+	for _, c := range changes {
+		add(c.Memo.ID)
+	}
+	for _, id := range slices.Backward(read) {
+		add(id)
+	}
+
+	return slices.Concat(notes, started, others, onlyRead)
 }
 
 // readMemos returns the IDs of the memos the entries show an agent read with

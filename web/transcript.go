@@ -168,8 +168,8 @@ func (s *server) contextBudget(ideaID, agentID string) int {
 	return 0
 }
 
-// sessionHead renders the top of an agent's transcript, with the memos it
-// changed and those it read (their IDs in the order it first read them).
+// sessionHead renders the top of an agent's transcript, with its memos;
+// read are the IDs of those it read, in the order it first read them.
 func (s *server) sessionHead(ideaID, agentID string, read []string) (string, error) {
 	agents, err := s.b.Agents(ideaID)
 	if err != nil {
@@ -183,13 +183,7 @@ func (s *server) sessionHead(ideaID, agentID string, read []string) (string, err
 	if err != nil {
 		return "", err
 	}
-	var memo *memoRef
-	for _, m := range memos {
-		if m.ID == agents[i].MemoID {
-			memo = &memoRef{ID: m.ID, Title: m.DisplayTitle(), Archived: m.Archived()}
-		}
-	}
-	v := newAgentView(agents[i], memo, s.b.ContextBudget(agents[i].Role))
+	v := newAgentView(agents[i], s.b.ContextBudget(agents[i].Role))
 	if _, resetting := s.b.Resetting(ideaID); resetting {
 		// Cancelling would tell the control agent, which only makes the reset
 		// take longer.
@@ -202,13 +196,6 @@ func (s *server) sessionHead(ideaID, agentID string, read []string) (string, err
 	}
 	if _, resetting := s.b.Resetting(ideaID); resetting {
 		v.HandOver = false
-	}
-	for _, id := range agents[i].AgentMemos {
-		for _, m := range memos {
-			if m.ID == id {
-				v.Notes = append(v.Notes, memoRef{ID: m.ID, Title: m.DisplayTitle(), Archived: m.Archived()})
-			}
-		}
 	}
 	acts, err := s.b.Activities(ideaID)
 	if err != nil {
@@ -226,7 +213,7 @@ func (s *server) sessionHead(ideaID, agentID string, read []string) (string, err
 type sessionHead struct {
 	Agent  agentView
 	IdeaID string
-	Memos  agentMemos // only in the tooltip, not for the circle
+	Memos  []updateView // only in the tooltip, not for the circle
 }
 
 // entryView is one transcript entry.

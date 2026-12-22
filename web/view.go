@@ -140,6 +140,8 @@ func newUnreadView(c store.Change, now time.Time) *unreadView {
 type memoRef struct {
 	ID, Title string
 	Archived  bool
+	Kind      string // of an agent memo, for example store.KindHandover; "" for a normal one
+	Started   bool   // it is the memo that the agent whose tooltip shows it was started for
 }
 
 type inputView struct {
@@ -153,7 +155,6 @@ type agentView struct {
 	Control bool // a control agent, perhaps a former one
 	Task    string
 	Status  string
-	Memo    *memoRef // nil if the agent concerns no (existing) memo
 	Context gauge
 	Error   string
 
@@ -162,8 +163,7 @@ type agentView struct {
 	Prunable         bool // it is idle and can be pruned
 	HandOver         bool // the user can ask it for a handover
 
-	Sessions int       // how many sessions it had: one more than its handovers
-	Notes    []memoRef // the agent memos it works with, only in the tooltip
+	Sessions int // how many sessions it had: one more than its handovers
 
 	// Model is the model it is set to use, such as "opus", and UsedModel the
 	// ID of the one that answered last, empty before its first answer.
@@ -202,9 +202,9 @@ func (g gauge) Near() bool { return g.Budget > 0 && g.Used*5 >= g.Budget*4 }
 
 // newAgentView returns the view of an agent that concerns memo (nil if none)
 // and has a context budget of so many tokens.
-func newAgentView(a store.AgentRecord, memo *memoRef, budget int) agentView {
+func newAgentView(a store.AgentRecord, budget int) agentView {
 	v := agentView{
-		ID: a.ID, Control: a.Role == store.RoleControl, Task: a.Task, Status: a.Status, Memo: memo,
+		ID: a.ID, Control: a.Role == store.RoleControl, Task: a.Task, Status: a.Status,
 		Context: gauge{Used: a.Context, Budget: budget}, Error: a.Error,
 		Cancellable: a.Cancellable(),
 		Sessions:    a.Handovers + 1,
@@ -289,13 +289,6 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		byID[m.ID] = m
 	}
 	refs := refsOf(memos)
-	ref := func(id string) *memoRef {
-		r, ok := refs[id]
-		if !ok {
-			return nil
-		}
-		return &r
-	}
 
 	working := map[string]bool{}
 	users := map[string][]string{} // agent memo → the agents that list it
@@ -345,11 +338,10 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 			if !ok {
 				continue
 			}
+			v.Links = append(v.Links, refTo(other))
 			if other.Archived() {
-				v.Links = append(v.Links, memoRef{ID: other.ID, Title: other.DisplayTitle(), Archived: true})
 				continue
 			}
-			v.Links = append(v.Links, memoRef{ID: other.ID, Title: other.DisplayTitle()})
 			key := [2]string{min(m.ID, id), max(m.ID, id)}
 			if !seen[key] {
 				seen[key] = true
@@ -370,7 +362,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		}
 	}
 	if current >= 0 {
-		v := newAgentView(agents[current], ref(agents[current].MemoID), budget(agents[current].Role))
+		v := newAgentView(agents[current], budget(agents[current].Role))
 		p.Control = &v
 		agents = slices.Delete(slices.Clone(agents), current, current+1)
 	}
@@ -378,7 +370,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		return b.Updated.Compare(a.Updated)
 	})
 	for _, a := range agents {
-		v := newAgentView(a, ref(a.MemoID), budget(a.Role))
+		v := newAgentView(a, budget(a.Role))
 		if a.Status == store.StatusRunning {
 			p.Active = append(p.Active, v)
 		} else {
@@ -488,6 +480,11 @@ func newSanitizer() *bluemonday.Policy {
 	// The chips of memo references (memoref.go).
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-ref( memo-ref-archived)?$`)).OnElements("a")
 	p.AllowAttrs("data-jump", "data-archived-ref").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("a")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-chip( memo-chip-agent)?$`)).OnElements("span")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-copy$`)).OnElements("button")
+	p.AllowAttrs("type").Matching(regexp.MustCompile(`^button$`)).OnElements("button")
+	p.AllowAttrs("data-copy-memo").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("button")
+	p.AllowAttrs("title").Matching(regexp.MustCompile(`^Copy the memo's ID$`)).OnElements("button")
 	p.AllowAttrs("title").OnElements("a") // a memo's title, which may have any character
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^language-[\w+#.-]+$`)).OnElements("code")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^hl-[a-z]$`)).OnElements("span")
@@ -531,6 +528,8 @@ var funcs = template.FuncMap{
 	},
 	"memoChip":      memoChip,
 	"memoChipLabel": memoChipLabel,
+	"memoChipCopy":  memoChipCopy,
+	"memoChipStart": chipStart,
 	"tokens":        formatTokens,
 	"rate":          formatRate,
 
