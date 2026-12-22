@@ -197,8 +197,6 @@ type agentView struct {
 
 	Helpers int // how many of its helpers are running
 
-	Sessions int // how many sessions it had: one more than its handovers
-
 	// Model is the model it is set to use, such as "opus", and UsedModel the
 	// ID of the one that answered last, empty before its first answer.
 	Model, UsedModel string
@@ -259,7 +257,6 @@ func newAgentView(a store.AgentRecord, budget int) agentView {
 		ID: a.ID, Control: a.Role == store.RoleControl, Task: a.Task, Status: a.Status,
 		Context: gauge{Used: a.Context, Budget: budget}, Error: a.Error,
 		Cancellable: a.Cancellable(),
-		Sessions:    a.Handovers + 1,
 		HandOver:    canHandOver(a),
 		Runner:      store.RunnerOrHost(a.Runner),
 		Waiting:     a.Waiting,
