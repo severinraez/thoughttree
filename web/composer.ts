@@ -3,6 +3,7 @@
 import { plainFileChip } from "./copy.js";
 import { toMarkdown } from "./markdown.js";
 import { resetRunner } from "./runner.js";
+import { stripTables } from "./table.js";
 
 // Claude sees nothing more in an image with a longer edge than this.
 const maxImageEdge = 1568;
@@ -641,6 +642,7 @@ function quoteLines(delta: QuillDelta): QuillDelta["ops"][] {
     }
     const div = document.createElement("div");
     div.append(found.range.cloneContents());
+    stripTables(div);
     // The chip of a memo or a chapter is quoted as a link with the memo's ID,
     // for the agents, which is a chip again in the message (memoref.go).
     // That of a file becomes a link to the file again.

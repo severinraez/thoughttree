@@ -508,6 +508,80 @@
     translate: min(0px, calc(min(var(--text-w), 100cqw - 3rem) / 2 - 50%));
   }
 }
+/* A table wider than the text of a maximised memo, in its box (table.ts): in
+   the middle like the text, --table-w wide. The margins are those of prose for
+   the table, and lose to the other rules for the first and last element. */
+.memo-content > [data-table] {
+  position: relative;
+  width: var(--table-w);
+  margin-inline: calc((100% - var(--table-w)) / 2);
+  table {
+    margin-block: 0;
+  }
+}
+:where(.memo-content > [data-table]:not(:first-child)) {
+  margin-top: 1.5rem;
+}
+:where(.memo-content > [data-table]:not(:last-child)) {
+  margin-bottom: 1.5rem;
+}
+/* The table's own scrollbar would be at its end, far below what is in view for
+   a high table. The one of data-table-bar is shown instead, which sticks to the
+   bottom of the memo. */
+[data-table-scroll] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+[data-table-bar] {
+  position: sticky;
+  bottom: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--color-surface);
+  > div {
+    height: 1px;
+  }
+}
+/* The ruler is as high as the table, in the margin right of it. Its handle is
+   halfway up the memo, or as close to that as the table goes. */
+[data-table-ruler] {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.875rem;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+  &::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: calc(50% - 0.5px);
+    width: 1px;
+    background: var(--color-stone-200);
+  }
+  > span {
+    position: sticky;
+    top: calc(50% - 1.25rem);
+    bottom: calc(50% - 1.25rem);
+    width: 0.375rem;
+    height: 2.5rem;
+    max-height: 100%;
+    border-radius: 9999px;
+    background: var(--color-stone-400);
+  }
+  &:is(:hover, :focus-visible, [data-dragging])::before,
+  &:is(:hover, :focus-visible, [data-dragging]) > span {
+    background: var(--color-emerald-500);
+  }
+}
 /* Columns: live.ts sets data-cols on a memo to the number of columns its text
    flows into, as few as it needs to be seen without scrolling, as many as fit
    side by side, and data-cols-room where two would fit. It reads the sizes
@@ -897,6 +971,71 @@ form[data-paused] .composer [data-pick] {
 /* Images in a memo can be clicked to enlarge them: see data-zoom in memo.html. */
 .memo-pos [data-scroll] img {
   cursor: zoom-in;
+}
+
+/* The headers of tables sort them (sort.ts). The marker, a triangle in the colour of
+   the header, is a shape rather than a character, which would be thin in some fonts.
+   It stands in the padding after the header's text and takes no room, so that
+   sorting moves nothing. */
+th[data-sort] {
+  cursor: pointer;
+  padding-right: 1.4em;
+  &:hover::after,
+  &:not([aria-sort="none"])::after {
+    content: "";
+    display: inline-block;
+    width: 0.85em;
+    height: 0.7em;
+    margin-inline: 0.3em -1.15em;
+    background: currentColor;
+  }
+  /* What a click could do: both directions, faint. */
+  &:hover::after {
+    height: 0.9em;
+    vertical-align: -0.1em;
+    clip-path: polygon(50% 0, 90% 42%, 10% 42%, 10% 58%, 90% 58%, 50% 100%, 10% 58%, 10% 42%);
+    opacity: 0.6;
+  }
+  &:not([aria-sort="none"])::after {
+    height: 0.7em;
+    vertical-align: baseline;
+    opacity: 1;
+  }
+  &[aria-sort="ascending"]::after {
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+  &[aria-sort="descending"]::after {
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-emerald-500);
+  }
+}
+
+/* A table has a button for that, as clicks on it are for its text. live.ts puts
+   it at the corner of the table that is hovered. */
+[data-enlarge-table] {
+  position: absolute;
+  z-index: 10; /* below data-zoom */
+  border-radius: 0.25rem;
+  padding: 0.25rem;
+  background: var(--color-stone-200);
+  color: var(--color-stone-700);
+  cursor: pointer;
+  svg {
+    width: 1rem;
+    height: 1rem;
+  }
+  &:hover {
+    background: var(--color-stone-300);
+    color: var(--color-stone-900);
+  }
+}
+/* The enlarged table is as wide as it is without wrapping, if there is room. */
+[data-zoom-table] table {
+  width: auto;
+  min-width: min(100%, 42rem);
+  margin: 0 auto;
 }
 
 /* The chip that links to a memo, in texts and everywhere else (memoChip in

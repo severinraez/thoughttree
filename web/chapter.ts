@@ -58,7 +58,8 @@ function draw(heading: HTMLElement): HTMLElement {
     for (const r of el.getClientRects()) {
       if (r.height === 0) continue;
       const last = columns.at(-1);
-      if (last && Math.abs(last.left - r.left) < 2) {
+      // A wide table (table.ts) starts left of the text, which is in one column then.
+      if (last && (Math.abs(last.left - r.left) < 2 || el.matches("[data-table]"))) {
         last.top = Math.min(last.top, r.top);
         last.bottom = Math.max(last.bottom, r.bottom);
       } else {
