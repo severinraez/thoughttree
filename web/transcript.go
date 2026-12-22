@@ -27,6 +27,9 @@ const streamPause = 100 * time.Millisecond
 //     continue, so that a client that reconnects misses and repeats nothing
 //   - helpers: the agent's helpers, for the bar at the bottom and the calls
 //     that started them; replaces the last one, not sent if there are none
+//   - background: the agent's commands in the background, for the bar above
+//     the helpers; replaces the last one, empty if there are none. Not sent
+//     for a helper
 //   - partial: the entry being written; replaces the last one, may be empty
 func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 	ideaID, agentID, helperID := r.PathValue("id"), r.PathValue("agent"), r.PathValue("helper")
@@ -97,6 +100,24 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		helpers = h
 		return es.send("helpers", "", helpers)
 	}
+	background, sentBackground := "", false
+	// sendBackground sends the commands in the background if they changed, and
+	// the first time even if there are none: a client that reconnects may
+	// still show some.
+	sendBackground := func() bool {
+		if helperID != "" {
+			return true
+		}
+		b, err := s.backgroundBar(ideaID, agentID)
+		if err != nil {
+			return false
+		}
+		if b == background && sentBackground {
+			return true
+		}
+		background, sentBackground = b, true
+		return es.send("background", "", background)
+	}
 	budget := s.contextBudget(ideaID, agentID)
 	first, lastPartial := true, ""
 	inputs := &inputIndex{b: s.b, ideaID: ideaID}
@@ -126,7 +147,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		if (head == "" || len(more) > 0 || helperID != "") && !sendHead() {
 			return false
 		}
-		if !sendHelpers() {
+		if !sendHelpers() || !sendBackground() {
 			return false
 		}
 		if len(entries) > 0 {
@@ -173,7 +194,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 			}
 		case <-ideaEvents:
 			refs.memos = nil
-			if !sendHead() || !sendHelpers() {
+			if !sendHead() || !sendHelpers() || !sendBackground() {
 				return
 			}
 		case <-tick.C:
@@ -238,6 +259,17 @@ func (s *server) sessionHead(ideaID, agentID string, read []string) (string, err
 	}
 	ms := newAgentMemos(agents[i], acts, read, memos, agents, unread, s.now())
 	return s.execute("session-head", sessionHead{Agent: v, IdeaID: ideaID, Memos: ms})
+}
+
+// backgroundBar renders the bar with the commands an agent has running in the
+// background; empty if there are none.
+func (s *server) backgroundBar(ideaID, agentID string) (string, error) {
+	tasks, err := s.b.BackgroundCommands(ideaID, agentID)
+	if err != nil || len(tasks) == 0 {
+		return "", err
+	}
+	html, err := s.execute("background", tasks)
+	return strings.TrimSpace(html), err
 }
 
 // sessionHead is the data for the "session-head" template.

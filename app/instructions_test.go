@@ -2,6 +2,8 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -185,7 +187,14 @@ func TestDoing(t *testing.T) {
 	emit(agents.Event{Kind: agents.EventToolUse, Tool: "Read", ToolID: "2", Input: json.RawMessage(`{"file_path":"/x"}`)})
 	emit(agents.Event{Kind: agents.EventToolResult, ToolID: "2"})
 	start := time.Now().Add(-time.Hour)
+	changed, cancel := w.a.SubscribeTranscript(w.idea, w.sub)
+	defer cancel()
 	emit(agents.Event{Kind: agents.EventTasks, Tasks: []agents.Task{{Description: "Build it", Start: start}}})
+	select {
+	case <-changed:
+	case <-time.After(5 * time.Second):
+		t.Error("no change published for a command in the background")
+	}
 	d := w.a.Doing(c)[w.sub]
 	if d.TurnStarted.IsZero() || d.LastActivity.Before(d.TurnStarted) {
 		t.Errorf("times = %+v", d)
@@ -194,14 +203,61 @@ func TestDoing(t *testing.T) {
 		d.Running[1].Tool != "Bash" || d.Running[1].Action != "go test ./..." {
 		t.Errorf("running = %+v", d.Running)
 	}
+	commands := func() []agents.Task {
+		t.Helper()
+		ts, err := w.a.BackgroundCommands(w.idea, w.sub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ts
+	}
+	emit(agents.Event{Kind: agents.EventTasks, Tasks: []agents.Task{{Description: "Look", Helper: true}, {Description: "Build it", Start: start}}})
+	if ts := commands(); len(ts) != 1 || ts[0].Description != "Build it" || !ts[0].Start.Equal(start) {
+		t.Errorf("commands in the background = %+v", ts)
+	}
 	emit(agents.Event{Kind: agents.EventTasks})
-	if d := w.a.Doing(c)[w.sub]; len(d.Running) != 1 {
+	if ts := commands(); len(ts) != 0 {
+		t.Errorf("commands in the background = %+v, want none", ts)
+	}
+	emit(agents.Event{Kind: agents.EventTasks, Tasks: []agents.Task{{Description: "Left over", Start: start}}})
+	waits := func() bool {
+		t.Helper()
+		recs, err := w.a.Agents(w.idea)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(recs, func(r store.AgentRecord) bool { return r.ID == w.sub && r.WaitsForBackground })
+	}
+	if waits() {
+		t.Error("a working agent waits for the background")
+	}
+	ideaChanged, cancelIdea := w.a.Subscribe(w.idea)
+	defer cancelIdea()
+	emit(agents.Event{Kind: agents.EventWaiting, Waiting: true})
+	select {
+	case <-ideaChanged:
+	case <-time.After(5 * time.Second):
+		t.Error("no change published for an agent that waits for the background")
+	}
+	if !waits() {
+		t.Error("the agent does not wait for the background")
+	}
+	if d := w.a.Doing(c)[w.sub]; len(d.Running) != 2 {
 		t.Errorf("running = %+v", d.Running)
 	}
 	w.job.answer("ok")
 	waitStatus(t, w.a, w.idea, w.sub, store.StatusFinished)
 	if _, ok := w.a.Doing(c)[w.sub]; ok {
 		t.Error("a finished agent is doing something")
+	}
+	if waits() {
+		t.Error("a finished agent waits for the background")
+	}
+	if ts := commands(); len(ts) != 0 {
+		t.Errorf("commands of a finished agent = %+v, want none", ts)
+	}
+	if _, err := w.a.BackgroundCommands(w.idea, "nope"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("commands of an unknown agent: %v", err)
 	}
 	w.ctl.answer("ok")
 	drain(t, w.a, w.f)

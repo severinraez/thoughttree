@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/severinraez/thoughttree/agents"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -251,4 +252,49 @@ func TestStepContext(t *testing.T) {
 			t.Errorf("no %q in\n%s", want, body)
 		}
 	}
+}
+
+// The agent's commands in the background come as a bar, and again once they
+// have changed. The first event comes even if there are none, so that a page
+// that reconnects drops an old bar.
+func TestTranscriptWithBackgroundCommands(t *testing.T) {
+	b := helperBackend()
+	b.background = map[string][]agents.Task{"a3": {
+		{Description: "Run the <tests>", Start: time.UnixMilli(1000)},
+		{Description: "Build", Start: time.UnixMilli(2000)},
+	}}
+	set := func(ts []agents.Task) {
+		b.mu.Lock()
+		b.background["a3"] = ts
+		b.mu.Unlock()
+		b.transcriptEvents <- struct{}{}
+		time.Sleep(2 * streamPause)
+	}
+	body := stream(t, b, "/ideas/i1/agents/a3/transcript", "", func() {
+		b.transcriptEvents <- struct{}{} // nothing new
+		time.Sleep(2 * streamPause)
+		set([]agents.Task{{Start: time.UnixMilli(2000)}})
+		set(nil)
+	})
+	checkStream(t, body, []string{
+		"2 commands running in the background", "Run the &lt;tests&gt;", `longest <span data-since="1000">`, `data-since="2000"`,
+		"1 command running in the background", "Command without a description",
+	}, []string{"<tests>"})
+	if n := strings.Count(body, "event: background"); n != 3 {
+		t.Errorf("%d background events, want 3:\n%s", n, body)
+	}
+
+	wait := func() { time.Sleep(50 * time.Millisecond) }
+	b.agents["i1"][2].WaitsForBackground = true
+	if page := get(t, Handler(b), "/ideas/i1").Body.String(); !strings.Contains(page, ", waiting for background, ") {
+		t.Error("the circle's label does not say that the agent waits")
+	}
+	body = stream(t, b, "/ideas/i1/agents/a3/transcript", "", wait)
+	checkStream(t, body, []string{"</span>waiting for background"}, nil)
+	b.agents["i1"][2].WaitsForBackground = false
+	body = stream(t, b, "/ideas/i1/agents/a3/transcript", "", wait)
+	checkStream(t, body, []string{"event: background", "</span>running"}, []string{"waiting for background", "running in the background"})
+	b.background["a3"] = []agents.Task{{Description: "Build"}}
+	body = stream(t, b, "/ideas/i1/agents/a3/helpers/h1/transcript", "", wait)
+	checkStream(t, body, nil, []string{"event: background"})
 }

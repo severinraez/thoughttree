@@ -226,6 +226,14 @@ func (in *input) restLocked(d time.Duration) {
 	in.idleFor = t
 }
 
+// waiting reports whether claude has answered and only waits for commands or
+// helpers in the background.
+func (in *input) waiting() bool {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	return in.idle && len(in.background) > 0
+}
+
 // busyLocked notes that claude is working.
 func (in *input) busyLocked() {
 	in.idle = false

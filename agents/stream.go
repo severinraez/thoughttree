@@ -26,6 +26,7 @@ const (
 	EventRead       EventKind = "read"        // claude has read a message sent with Input.Send
 	EventTasks      EventKind = "tasks"       // the commands and helpers running in the background have changed
 	EventHelper     EventKind = "helper"      // a helper has started or ended
+	EventWaiting    EventKind = "waiting"     // claude has answered and only waits for what runs in the background, or goes on
 )
 
 // Event is something that happened in a session during a call.
@@ -48,6 +49,7 @@ type Event struct {
 	Limits  *Limits         // EventLimits: the five-hour and seven-day limits
 	Message string          // EventRead: the message's ID
 	Tasks   []Task          // EventTasks: all commands and helpers running in the background now
+	Waiting bool            // EventWaiting: it waits
 	Helper  string          // the ID of the helper the event is from; empty for the agent itself
 	About   *Helper         // EventHelper: the helper
 }
@@ -56,6 +58,7 @@ type Event struct {
 type Task struct {
 	Description string    // what the agent says it does
 	Start       time.Time // zero if claude does not say
+	Helper      bool      // it is a helper, not a command
 }
 
 // Call is one finished API call: a request to the model and its whole answer.
@@ -88,6 +91,8 @@ type streamParser struct {
 	// reasons holds why calls were refused, by tool use ID. claude says so
 	// at once, but lists the refused calls with their input in the result.
 	reasons map[string]string
+
+	waiting bool // as last reported with EventWaiting
 
 	call *callUnderWay // the agent's API call under way, if any
 
@@ -143,6 +148,10 @@ func (p *streamParser) flush() {
 			if id := p.input.observe(head.Type, head.Subtype, line); id != "" {
 				p.emit(Event{Kind: EventRead, Message: id})
 			}
+			if w := p.input.waiting(); w != p.waiting {
+				p.waiting = w
+				p.emit(Event{Kind: EventWaiting, Waiting: w})
+			}
 		}(line)
 	}
 	switch head.Type {
@@ -192,6 +201,7 @@ func (p *streamParser) emit(e Event) {
 func (p *streamParser) tasks(line []byte) {
 	var m struct {
 		Tasks []struct {
+			Type        string `json:"task_type"`
 			Description string `json:"description"`
 			StartTime   int64  `json:"start_time"` // in ms
 		} `json:"tasks"`
@@ -201,7 +211,7 @@ func (p *streamParser) tasks(line []byte) {
 	}
 	e := Event{Kind: EventTasks}
 	for _, t := range m.Tasks {
-		task := Task{Description: t.Description}
+		task := Task{Description: t.Description, Helper: t.Type == "local_agent"}
 		if t.StartTime > 0 {
 			task.Start = time.UnixMilli(t.StartTime)
 		}

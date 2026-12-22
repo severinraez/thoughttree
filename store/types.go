@@ -408,6 +408,10 @@ type AgentRecord struct {
 	// Waiting is set while the agent waits for its runner to start before a
 	// turn. The app fills it in; it is never stored.
 	Waiting bool `json:"-"`
+	// WaitsForBackground is set while a running agent has answered and only
+	// waits for commands or helpers in the background. The app fills it in; it
+	// is never stored.
+	WaitsForBackground bool `json:"-"`
 	// DefaultEffort is the effort level of the agent if none is chosen for it.
 	// App.Agents fills it in; it is never stored.
 	DefaultEffort string `json:"-"`

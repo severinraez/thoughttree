@@ -31,6 +31,7 @@ type RunningCall struct {
 	Action     string // the command, the file or the like in one line; of a background command its description
 	Since      time.Time
 	Background bool
+	Helper     bool // a helper in the background, not a command
 }
 
 // doing follows the events of an agent's running turn. It has a lock of its
@@ -40,13 +41,14 @@ type doing struct {
 	last       time.Time
 	calls      map[string]RunningCall // by tool use ID
 	background []RunningCall
+	waiting    bool // it has answered and only waits for the background
 }
 
 // start begins a turn.
 func (d *doing) start(now time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.last, d.calls, d.background = now, make(map[string]RunningCall), nil
+	d.last, d.calls, d.background, d.waiting = now, make(map[string]RunningCall), nil, false
 }
 
 // event notes an event of the turn.
@@ -64,6 +66,8 @@ func (d *doing) event(e agents.Event, now time.Time) {
 		}
 	case agents.EventToolResult:
 		delete(d.calls, e.ToolID)
+	case agents.EventWaiting:
+		d.waiting = e.Waiting
 	case agents.EventTasks:
 		d.background = nil
 		for _, t := range e.Tasks {
@@ -71,9 +75,17 @@ func (d *doing) event(e agents.Event, now time.Time) {
 			if since.IsZero() {
 				since = now
 			}
-			d.background = append(d.background, RunningCall{Action: cut(oneLine(t.Description), 500), Since: since, Background: true})
+			d.background = append(d.background, RunningCall{Action: cut(oneLine(t.Description), 500), Since: since, Background: true, Helper: t.Helper})
 		}
 	}
+}
+
+// waits reports whether the agent has answered and only waits for what it has
+// running in the background.
+func (d *doing) waits() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.waiting
 }
 
 func (d *doing) snapshot() (last time.Time, running []RunningCall) {
@@ -103,4 +115,26 @@ func (a *App) Doing(c Caller) map[string]Doing {
 		m[ag.rec.ID] = Doing{TurnStarted: ag.turn, LastActivity: last, Running: running}
 	}
 	return m
+}
+
+// BackgroundCommands returns the commands that an agent has running in the
+// background, the oldest first. Its helpers are left out: Helpers has them.
+func (a *App) BackgroundCommands(ideaID, agentID string) ([]agents.Task, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	ag, err := a.lookupLocked(ideaID, agentID)
+	if err != nil {
+		return nil, err
+	}
+	if ag.rec.Current == nil || ag.rec.Status != store.StatusRunning {
+		return nil, nil
+	}
+	_, running := ag.doing.snapshot()
+	var tasks []agents.Task
+	for _, c := range running {
+		if c.Background && !c.Helper {
+			tasks = append(tasks, agents.Task{Description: c.Action, Start: c.Since})
+		}
+	}
+	return tasks, nil
 }
