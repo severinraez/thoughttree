@@ -462,7 +462,7 @@ var (
 	markdown = goldmark.New(
 		goldmark.WithExtensions(extension.GFM),
 		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(chapterTransformer{}, 500), util.Prioritized(refTransformer{}, 1000))),
-		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(refRenderer{}, 1000), util.Prioritized(codeRenderer{}, 100))),
+		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(refRenderer{}, 1000), util.Prioritized(chapterRenderer{}, 1000), util.Prioritized(codeRenderer{}, 100))),
 	)
 	// sanitizer is safe for concurrent use once set up.
 	sanitizer = newSanitizer()
@@ -475,7 +475,7 @@ var (
 func newSanitizer() *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
 	// The chips of memo references (memoref.go).
-	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-ref( memo-ref-archived)?$`)).OnElements("a")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-ref( memo-ref-archived| memo-ref-chapter)?$`)).OnElements("a")
 	p.AllowAttrs("data-jump", "data-archived-ref").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("a")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-chip( memo-chip-agent)?$`)).OnElements("span")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-copy$`)).OnElements("button")
@@ -528,6 +528,7 @@ var funcs = template.FuncMap{
 	"memoChip":      memoChip,
 	"memoChipLabel": memoChipLabel,
 	"memoChipCopy":  memoChipCopy,
+	"memoChipTitle": memoChipTitle,
 	"memoChipStart": chipStart,
 	"tokens":        formatTokens,
 	"rate":          formatRate,

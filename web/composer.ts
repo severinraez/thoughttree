@@ -640,6 +640,21 @@ function quoteLines(delta: QuillDelta): QuillDelta["ops"][] {
     }
     const div = document.createElement("div");
     div.append(found.range.cloneContents());
+    // The chip of a memo is quoted as a link with the memo's ID, for the agents,
+    // which is a chip again in the message (memoref.go). That of a chapter,
+    // which leads nowhere outside of its memo, is quoted as text.
+    for (const chip of div.querySelectorAll(".memo-chip")) {
+      const id = chip.querySelector<HTMLElement>("[data-copy-memo]")?.dataset.copyMemo;
+      const text = chip.querySelector(".memo-ref")?.textContent?.trim() ?? "";
+      if (!id) {
+        chip.replaceWith(text);
+        continue;
+      }
+      const link = document.createElement("a");
+      link.setAttribute("href", `#${id}`);
+      link.textContent = text || id;
+      chip.replaceWith(link);
+    }
     target = { form: found.form, html: div.innerHTML };
     button!.hidden = false;
     // Below the end of the selection, or above its start if there is no room.

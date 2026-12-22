@@ -2136,7 +2136,7 @@ document.addEventListener("change", async (e) => {
       const content = memo.querySelector<HTMLElement>("[data-content]")!.cloneNode(true) as HTMLElement;
       content.querySelector("[data-asked]")?.remove(); // not part of the content
       // Links to chapters lead nowhere outside of the memo.
-      for (const a of content.querySelectorAll("a[data-to-chapter]")) a.replaceWith(...a.childNodes);
+      for (const a of content.querySelectorAll("a[data-to-chapter]")) (a.closest(".memo-chip") ?? a).replaceWith(...a.childNodes);
       stripFolds(content); // all of it, also what is collapsed
       stripCopyButtons(content);
       stripDiagramButtons(content);

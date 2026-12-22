@@ -16,13 +16,14 @@ import (
 )
 
 // Memo references: where a memo of the idea is named by its ID in Markdown,
-// in text or as the whole of a code span, renderMarkdownRefs shows a chip
-// with the ID and the start of the memo's title, which jumps to the memo.
+// in text, as the whole of a code span or as the target of a link, [text](#ID),
+// renderMarkdownRefs shows a chip with the start of the memo's title, which
+// jumps to the memo.
 // Only IDs of memos in the idea count, so that other hex strings, such as
 // commit hashes, stay text.
 
 // refTitleLen is how many characters of a memo's title a chip shows.
-const refTitleLen = 30
+const refTitleLen = 40
 
 // memoRefs are the memos that a text may refer to, by ID.
 type memoRefs map[string]memoRef
@@ -75,12 +76,16 @@ func (refTransformer) Transform(doc *ast.Document, reader text.Reader, pc parser
 	source := reader.Source()
 	var texts []*ast.Text
 	var codes []*ast.CodeSpan
+	var links []*ast.Link
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
 		switch n := n.(type) {
-		case *ast.Link, *ast.AutoLink, *ast.Image, *ast.RawHTML:
+		case *ast.Link:
+			links = append(links, n)
+			return ast.WalkSkipChildren, nil
+		case *ast.AutoLink, *ast.Image, *ast.RawHTML:
 			return ast.WalkSkipChildren, nil
 		case *ast.CodeSpan:
 			codes = append(codes, n)
@@ -102,6 +107,12 @@ func (refTransformer) Transform(doc *ast.Document, reader text.Reader, pc parser
 		}
 		if ref, ok := refs[string(bytes.TrimSpace(id))]; ok {
 			c.Parent().ReplaceChild(c.Parent(), c, &refNode{Ref: ref})
+		}
+	}
+	for _, l := range links {
+		id, ok := bytes.CutPrefix(l.Destination, []byte("#"))
+		if ref, found := refs[string(id)]; ok && found {
+			l.Parent().ReplaceChild(l.Parent(), l, &refNode{Ref: ref})
 		}
 	}
 	for _, t := range texts {
@@ -172,10 +183,10 @@ func (refRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 // click shows the memo on the canvas, or if it is archived, in the archive
 // sidebar; the button at its right end copies the memo's ID (live.ts).
 func memoChip(ref memoRef) template.HTML {
-	id, title := template.HTMLEscapeString(ref.ID), template.HTMLEscapeString(ref.Title)
+	id, title := template.HTMLEscapeString(ref.ID), template.HTMLEscapeString(memoChipTitle(ref))
 	open := `<a href="#` + id + `" data-jump="` + id + `" class="memo-ref" title="` + title + `">`
 	if ref.Archived {
-		open = `<a href="#archive" data-archived-ref="` + id + `" class="memo-ref memo-ref-archived" title="` + title + ` (archived)">`
+		open = `<a href="#archive" data-archived-ref="` + id + `" class="memo-ref memo-ref-archived" title="` + title + `">`
 	}
 	return chipStart(ref) + template.HTML(open) + memoChipLabel(ref) + `</a>` + memoChipCopy(ref) + `</span>`
 }
@@ -199,10 +210,18 @@ func memoChipCopy(ref memoRef) template.HTML {
 	return template.HTML(`<button type="button" data-copy-memo="` + template.HTMLEscapeString(ref.ID) + `" class="memo-copy" title="Copy the memo&#39;s ID"></button>`)
 }
 
-// memoChipLabel returns what a chip shows: the memo's ID and the start of its
-// title.
+// memoChipTitle returns what a chip shows on hover: the memo's whole title,
+// and its ID, which tells apart memos with similar titles.
+func memoChipTitle(ref memoRef) string {
+	if ref.Archived {
+		return ref.Title + " (" + ref.ID + ", archived)"
+	}
+	return ref.Title + " (" + ref.ID + ")"
+}
+
+// memoChipLabel returns what a chip shows: the start of the memo's title.
 func memoChipLabel(ref memoRef) template.HTML {
-	return template.HTML(`<code>` + template.HTMLEscapeString(ref.ID) + `</code>` + template.HTMLEscapeString(shortTitle(ref.Title)))
+	return template.HTML(template.HTMLEscapeString(shortTitle(ref.Title)))
 }
 
 // shortTitle returns title cut to refTitleLen characters.
