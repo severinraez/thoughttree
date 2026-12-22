@@ -93,12 +93,12 @@ type Backend interface {
 	// CLISessions returns the user's own CLI sessions that are connected to
 	// the idea, or were and touched a memo, the oldest first.
 	CLISessions(ideaID string) ([]store.CLISession, error)
-	RenameCLISession(ideaID, id, name string) error // "" for the name of its key or directory
+	RenameCLISession(ideaID, id, name string) error // "" for the name of its key
 	RemoveCLISession(ideaID, id string) error       // a closed one; id "" for all closed ones
 	// AddCLIKey makes a key for CLI sessions and returns the command, with
 	// the key in it, that connects a directory.
 	AddCLIKey(ideaID, name string) (command string, err error)
-	RenameCLIKey(ideaID, keyID, name string) error // "" for none; its sessions go by it
+	RenameCLIKey(ideaID, keyID, name string) error // its sessions go by it
 	RevokeCLIKey(ideaID, keyID string) error       // closes the sessions that use it
 	// ResetAgents starts a reset of the idea's agents: those working finish
 	// their turn, then all are archived and the next input starts a new
@@ -651,6 +651,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		http.Error(w, "not found", http.StatusNotFound)
 	case errors.Is(err, store.ErrArchived):
 		http.Error(w, "This memo is archived: it cannot be changed any more.", http.StatusConflict)
+	case errors.Is(err, store.ErrCLIKeyName):
+		http.Error(w, "The key needs a name.", http.StatusBadRequest)
 	case errors.Is(err, store.ErrImageType):
 		http.Error(w, "An image was not a PNG, JPEG, GIF or WebP image.", http.StatusUnsupportedMediaType)
 	case errors.Is(err, store.ErrImageSize):

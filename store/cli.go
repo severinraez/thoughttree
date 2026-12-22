@@ -12,6 +12,9 @@ import (
 	"time"
 )
 
+// ErrCLIKeyName is returned for a key for CLI sessions without a name.
+var ErrCLIKeyName = errors.New("a key for CLI sessions needs a name")
+
 // CLIKey is a key for CLI sessions of the user. Only its hash is stored, so
 // the user sees the key once, when it is made.
 type CLIKey struct {
@@ -43,23 +46,19 @@ type CLISession struct {
 func (c CLISession) Connected() bool { return c.Ended.IsZero() }
 
 // DisplayName returns the user's name for the session, or else that of its
-// key, or else the name of its directory.
+// key.
 func (c CLISession) DisplayName() string {
 	if c.Name != "" {
 		return c.Name
 	}
-	if c.KeyName != "" {
-		return c.KeyName
-	}
-	if base := filepath.Base(c.Dir); c.Dir != "" && base != "/" {
-		return base
-	}
-	return "CLI session"
+	return c.KeyName
 }
 
-// AddCLIKey adds a key with the given name, which may be empty, and hash to
-// the idea.
+// AddCLIKey adds a key with the given name and hash to the idea.
 func (s *Store) AddCLIKey(ideaID, name, hash string) (CLIKey, error) {
+	if name == "" {
+		return CLIKey{}, ErrCLIKeyName
+	}
 	id, err := newID()
 	if err != nil {
 		return CLIKey{}, err
@@ -76,8 +75,11 @@ func (s *Store) SetCLIKeyDir(ideaID, keyID, dir string) error {
 	return s.updateCLIKey(ideaID, keyID, func(k *CLIKey) { k.Dir = dir })
 }
 
-// RenameCLIKey gives a key a name, or none if it is empty.
+// RenameCLIKey gives a key another name.
 func (s *Store) RenameCLIKey(ideaID, keyID, name string) error {
+	if name == "" {
+		return ErrCLIKeyName
+	}
 	return s.updateCLIKey(ideaID, keyID, func(k *CLIKey) { k.Name = name })
 }
 

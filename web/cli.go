@@ -47,6 +47,10 @@ func newCLIView(c store.CLISession, now time.Time) cliView {
 // URL returns where the session's tooltip, and with a suffix its forms, go.
 func (v cliView) URL() string { return ideaURL(v.IdeaID) + "/cli/" + url.PathEscape(v.ID) }
 
+// Initial returns the first letter or digit of the session's name, which marks
+// it in the session bar as an agent's does.
+func (v cliView) Initial() string { return initial(v.Name) }
+
 // setCLI adds the CLI sessions, which are the oldest first: those connected
 // first, then the closed ones, each the latest first.
 func (p *ideaPage) setCLI(sessions []store.CLISession, now time.Time) {
@@ -89,7 +93,7 @@ func withCLI(agents []store.AgentRecord, sessions []store.CLISession) []store.Ag
 // cliKeyView is a key for CLI sessions in the settings.
 type cliKeyView struct {
 	ID, IdeaID   string
-	Name         string // empty if the user gave none
+	Name         string
 	Dir          string // where it was used last; empty if it was not used yet
 	Created      string
 	CreatedTime  string

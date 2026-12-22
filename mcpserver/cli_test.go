@@ -19,7 +19,7 @@ import (
 // cliKey makes a key and returns it, taken from the command.
 func cliKey(t *testing.T, a *app.App, ideaID string) string {
 	t.Helper()
-	cmd, err := a.AddCLIKey(ideaID, "")
+	cmd, err := a.AddCLIKey(ideaID, "laptop")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestCLISession(t *testing.T) {
 	cs := waitCLI(t, a, idea.ID, "both sessions with their directory", func(cs []store.CLISession) bool {
 		return len(cs) == 2 && cs[0].Dir != "" && cs[1].Dir != ""
 	})
-	if c := cs[0]; c.Dir != "/home/me/my app" || c.DisplayName() != "my app" || c.Client != "claude-code 9.9" || !c.Connected() {
+	if c := cs[0]; c.Dir != "/home/me/my app" || c.DisplayName() != "laptop" || c.Client != "claude-code 9.9" || !c.Connected() {
 		t.Errorf("session = %+v", c)
 	}
 	if got, _ := a.Idea(idea.ID); len(got.CLIKeys) != 1 || got.CLIKeys[0].Dir != "/home/me/my app" || strings.Contains(key, got.CLIKeys[0].Hash) {
@@ -196,7 +196,7 @@ func TestCLISessionUntouched(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitCLI(t, a, idea.ID, "connected", func(cs []store.CLISession) bool { return len(cs) == 1 && cs[0].DisplayName() == "CLI session" })
+	waitCLI(t, a, idea.ID, "connected", func(cs []store.CLISession) bool { return len(cs) == 1 && cs[0].DisplayName() == "laptop" })
 	call(t, cs, "get_idea", nil, nil)
 	cs.Close()
 	waitCLI(t, a, idea.ID, "forgotten", func(cs []store.CLISession) bool { return len(cs) == 0 })

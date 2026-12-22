@@ -10,7 +10,7 @@ import (
 
 func openCLI(t *testing.T, a *App, ideaID string) (Caller, string) {
 	t.Helper()
-	cmd, err := a.AddCLIKey(ideaID, "")
+	cmd, err := a.AddCLIKey(ideaID, "laptop")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,8 +56,7 @@ func TestCLINote(t *testing.T) {
 	w.job.answer("done")
 }
 
-// A session goes by its own name, or else by its key's, or else by that of its
-// directory. The key's name stays with it when the key is revoked.
+// A session goes by its own name, or else by its key's. The key's name stays with it when the key is revoked.
 func TestCLIKeyName(t *testing.T) {
 	w := startWork(t, Options{})
 	c, _ := openCLI(t, w.a, w.idea)
@@ -69,7 +68,15 @@ func TestCLIKeyName(t *testing.T) {
 			t.Errorf("sessions = %+v, %v; want the first to be called %q", cs, err, want)
 		}
 	}
-	name("house")
+	name("laptop")
+	for _, empty := range []string{"", " \n"} {
+		if _, err := w.a.AddCLIKey(w.idea, empty); !errors.Is(err, store.ErrCLIKeyName) {
+			t.Errorf("add a key called %q: %v", empty, err)
+		}
+		if err := w.a.RenameCLIKey(w.idea, c.CLIKey, empty); !errors.Is(err, store.ErrCLIKeyName) {
+			t.Errorf("rename a key to %q: %v", empty, err)
+		}
+	}
 	if err := w.a.RenameCLIKey(w.idea, c.CLIKey, " my  laptop "); err != nil {
 		t.Fatal(err)
 	}

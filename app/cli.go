@@ -87,8 +87,8 @@ func (a *App) cliCallerLocked(key string) (Caller, bool) {
 }
 
 // AddCLIKey makes a key for CLI sessions and returns the command with which
-// the user connects a directory. The key is in it, and is not shown again. The
-// name may be empty.
+// the user connects a directory. The key is in it, and is not shown again.
+// Without a name it returns store.ErrCLIKeyName.
 func (a *App) AddCLIKey(ideaID, name string) (command string, err error) {
 	key := cliKeyPrefix + rand.Text()
 	hash := hashCLIKey(key)
@@ -113,8 +113,8 @@ func cliName(name string) string {
 	return name
 }
 
-// RenameCLIKey gives a key a name, or none if it is empty. Its sessions, also
-// closed ones, go by it unless they have a name of their own.
+// RenameCLIKey gives a key another name, which must not be empty. Its
+// sessions, also closed ones, go by it unless they have a name of their own.
 func (a *App) RenameCLIKey(ideaID, keyID, name string) error {
 	name = cliName(name)
 	a.mu.Lock()
@@ -289,7 +289,7 @@ func (a *App) touchedMemo(ideaID, agentID string) (bool, error) {
 func (a *App) CLISessions(ideaID string) ([]store.CLISession, error) { return a.st.CLISessions(ideaID) }
 
 // RenameCLISession gives a session a name; an empty one brings back that of
-// its key or directory.
+// its key.
 func (a *App) RenameCLISession(ideaID, id, name string) error {
 	name = cliName(name)
 	a.mu.Lock()

@@ -302,8 +302,10 @@ func canHandOver(a store.AgentRecord) bool {
 
 // Initial returns the first letter or digit of the agent's task, which marks
 // the agent in the session bar.
-func (a agentView) Initial() string {
-	for _, r := range a.Task {
+func (a agentView) Initial() string { return initial(a.Task) }
+
+func initial(name string) string {
+	for _, r := range name {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			return string(unicode.ToUpper(r))
 		}

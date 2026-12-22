@@ -16,9 +16,9 @@ func cliBackend() *fakeBackend {
 	b.transcriptEvents = make(chan struct{})
 	at := time.Now().Add(-time.Hour)
 	b.cli = []store.CLISession{
-		{ID: "c1", IdeaID: "i1", KeyID: "k1", Dir: "/src/house", Client: "claude-code 2.1", Created: at, LastUsed: at, Ended: at.Add(time.Minute)},
-		{ID: "c2", IdeaID: "i1", KeyID: "k1", Dir: "/src/house", Created: at, LastUsed: at},
-		{ID: "c3", IdeaID: "i1", KeyID: "k1", Dir: "/src/<shed>", Created: at, LastUsed: at},
+		{ID: "c1", IdeaID: "i1", KeyID: "k1", KeyName: "house", Dir: "/src/house", Client: "claude-code 2.1", Created: at, LastUsed: at, Ended: at.Add(time.Minute)},
+		{ID: "c2", IdeaID: "i1", KeyID: "k1", KeyName: "house", Dir: "/src/house", Created: at, LastUsed: at},
+		{ID: "c3", IdeaID: "i1", KeyID: "k1", Name: "<shed>", KeyName: "house", Dir: "/src/shed", Created: at, LastUsed: at},
 	}
 	b.activities = []store.Activity{{Time: time.Now(), MemoID: "m3", Kind: store.ActivityUpdated, AgentID: "c1", Role: store.RoleCLI}}
 	b.reads = []store.MemoRead{{AgentID: "c1", MemoID: "m1"}, {AgentID: "c2", MemoID: "m2"}}
@@ -35,6 +35,8 @@ func TestPageShowsCLISessions(t *testing.T) {
 		`data-session="/ideas/i1/cli/c1"`,
 		`aria-label="CLI session house, started`,
 		`aria-label="CLI session &lt;shed&gt;, connected"`,
+		`<span aria-hidden="true">H</span>`,
+		`<span aria-hidden="true">S</span>`,
 		`Remove closed <span class="tabular-nums text-stone-400">1</span>`,
 		`data-open-session="session-c1"`,
 		`Show this CLI session`,
