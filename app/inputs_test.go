@@ -25,7 +25,7 @@ func TestDelegateInputsByID(t *testing.T) {
 		t.Fatalf("no input ID in %q", ctl.prompt)
 	}
 	firstID := strings.Fields(first)[1]
-	m, err := a.CreateMemo(c, "List", "- balcony", nil, MemoReport{})
+	m, err := a.CreateMemo(c, "List", "- balcony", nil, MemoReport{Minor: true})
 	if err != nil {
 		t.Fatal(err)
 	}

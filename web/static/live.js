@@ -1809,6 +1809,43 @@ document.addEventListener("click", (e) => {
     document.addEventListener("live:refreshed", show);
     show();
 })();
+// The checkboxes of the updates sidebar: which rows it shows (input.css). The
+// choice is kept in the browser, for each idea.
+(() => {
+    const sidebar = document.getElementById("updates");
+    if (!sidebar)
+        return;
+    const key = `updates-hidden:${location.pathname}`;
+    const boxes = [...sidebar.querySelectorAll("[data-updates-show]")];
+    const apply = () => {
+        for (const box of boxes)
+            sidebar.toggleAttribute(`data-${box.dataset.updatesShow}`, box.checked);
+    };
+    try {
+        const off = (localStorage.getItem(key) ?? "").split(" ");
+        for (const box of boxes)
+            box.checked = !off.includes(box.dataset.updatesShow);
+    }
+    catch {
+        // Storage is off.
+    }
+    sidebar.addEventListener("change", (e) => {
+        if (!(e.target instanceof HTMLInputElement) || !boxes.includes(e.target))
+            return;
+        apply();
+        const off = boxes.filter((box) => !box.checked).map((box) => box.dataset.updatesShow);
+        try {
+            if (off.length > 0)
+                localStorage.setItem(key, off.join(" "));
+            else
+                localStorage.removeItem(key);
+        }
+        catch {
+            // Storage is off or full: the choice lasts until the page is left.
+        }
+    });
+    apply();
+})();
 // The runners in the settings sidebar (settings.html): a change to a checkbox
 // or radio is saved at once. If the server refuses it, the form goes back to
 // what it showed and the notice says why; otherwise the update that follows

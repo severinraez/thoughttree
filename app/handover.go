@@ -381,7 +381,7 @@ func subagentHandoverPrompt(m store.Memo, who, request string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `[handover]
 Write your handover into agent memo %s %q (version %d) now: you will continue your work in a fresh session, which starts with your task, this memo, a list of your notes memos and the next message. Nothing else of this session is kept.
-- Edit, don't rewrite: read the memo with get_memo, then change only what changed, with edit_memo. It is an agent memo: give status and summary as empty strings, and no questions.
+- Edit, don't rewrite: read the memo with get_memo, then change only what changed, with edit_memo. It is an agent memo: give status and summary as empty strings, input_ids as an empty list, and no questions.
 - The shared part is for every agent working with this memo: Goal, Decisions and why, Dead ends, Open questions (as memo IDs), Key files and commits. Your own section is %q: branch or worktree, what is done, what is half done, next steps. Leave the State sections of other agents alone.
 - Refer to memos, files and commits by ID or path instead of copying them.
 - Do not start new work. When the memo is up to date, end your turn with a one-line remark.`, m.ID, m.DisplayTitle(), m.Version, stateHeading(who))
@@ -402,7 +402,7 @@ func controlHandoverPrompt(m store.Memo, reason, request string) string {
 		b.WriteString(".")
 	}
 	fmt.Fprintf(&b, ` Do not start new work. Write the handover into agent memo %s %q (version %d), which your successor starts with:
-- Edit, don't rewrite: read the memo with get_memo, then change only what changed, with edit_memo.
+- Edit, don't rewrite: read the memo with get_memo, then change only what changed, with edit_memo. It is an agent memo: give input_ids as an empty list.
 - The shared part: open questions waiting for the user and which agent asked them, agents still working and what they do, decisions and why, and what comes next. Your own section is %q. Refer to memos by ID; do not repeat the idea's contents.
 - Then call finish_work with a one-line summary, and end your turn.`, m.ID, m.DisplayTitle(), m.Version, stateHeading(controlState))
 	if r := strings.TrimSpace(request); r != "" {

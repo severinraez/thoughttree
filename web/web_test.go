@@ -45,6 +45,7 @@ type fakeBackend struct {
 	resized      []string            // "idea/memo/w,h"
 	unread       store.Unread
 	activities   []store.Activity
+	progress     []store.InputProgress
 	seen         []string // "idea/memo/version"
 	reset        []string // idea
 	started      []string
@@ -309,6 +310,10 @@ func (f *fakeBackend) changeLink(verb, ideaID, a, b string) error {
 }
 
 func (f *fakeBackend) Unread(ideaID string) (store.Unread, error) { return f.unread, nil }
+
+func (f *fakeBackend) InputProgress(ideaID string) ([]store.InputProgress, error) {
+	return f.progress, nil
+}
 
 func (f *fakeBackend) Activities(ideaID string) ([]store.Activity, error) { return f.activities, nil }
 

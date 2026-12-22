@@ -15,7 +15,7 @@ func TestEditMemo(t *testing.T) {
 	a, f := newApp(t, Options{})
 	c, sub, sc := startSubagent(t, a, f)
 	defer func() { sub.answer("done"); f.next(t).answer("ok") }()
-	report := MemoReport{Status: store.MemoAnswer, Summary: "s"}
+	report := MemoReport{Minor: true, Status: store.MemoAnswer, Summary: "s"}
 	m, err := a.CreateMemo(sc, "Parts", "# Parts\n\n- door\n- window\n- door frame\n", nil, report)
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +53,7 @@ func TestEditMemo(t *testing.T) {
 
 	// Only the title, status and questions.
 	title, questions := "Parts of the house", "1. Which floor?"
-	got, err = a.EditMemo(sc, m.ID, &title, nil, MemoReport{Status: store.MemoWaitingForUser, Summary: "s", Questions: &questions})
+	got, err = a.EditMemo(sc, m.ID, &title, nil, MemoReport{Minor: true, Status: store.MemoWaitingForUser, Summary: "s", Questions: &questions})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,16 +66,16 @@ func TestEditMemo(t *testing.T) {
 		t.Errorf("questions not kept: %+v", got)
 	}
 	empty := ""
-	if got, _ = a.EditMemo(sc, m.ID, nil, nil, MemoReport{Status: store.MemoAnswer, Summary: "s", Questions: &empty}); got.Questions != "" {
+	if got, _ = a.EditMemo(sc, m.ID, nil, nil, MemoReport{Minor: true, Status: store.MemoAnswer, Summary: "s", Questions: &empty}); got.Questions != "" {
 		t.Errorf("questions not removed: %q", got.Questions)
 	}
 
 	// A report is still required.
-	if _, err := a.EditMemo(sc, m.ID, nil, nil, MemoReport{Status: store.MemoAnswer}); err == nil {
+	if _, err := a.EditMemo(sc, m.ID, nil, nil, MemoReport{Minor: true, Status: store.MemoAnswer}); err == nil {
 		t.Error("edit without summary accepted")
 	}
 	// The control agent may not give an unknown status.
-	if _, err := a.UpdateMemo(c, m.ID, got.Version, &title, nil, MemoReport{Status: "done"}); err == nil {
+	if _, err := a.UpdateMemo(c, m.ID, got.Version, &title, nil, MemoReport{Minor: true, Status: "done"}); err == nil {
 		t.Error("control agent's unknown status accepted")
 	}
 	if _, _, err := a.ArchiveMemos(c, []string{m.ID}); err != nil {

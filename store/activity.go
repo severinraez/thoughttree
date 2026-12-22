@@ -1,12 +1,9 @@
 package store
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -23,6 +20,11 @@ const (
 // kept in the order they happened, and never changed or removed, also not by
 // a reset of the agents. Status and Questions are the memo's status after
 // the change, and whether it has questions for the user then.
+//
+// Inputs are the IDs of the user inputs the change is for, and Notes what the
+// agent says about it, for the user; without notes it is a minor change. Turn
+// is when the agent's turn began in which it made the change, which tells
+// apart the notes of different turns.
 type Activity struct {
 	Time      time.Time `json:"time"`
 	MemoID    string    `json:"memo_id"`
@@ -32,6 +34,17 @@ type Activity struct {
 	Role      string    `json:"role"` // RoleControl or RoleSubagent
 	Status    string    `json:"status,omitempty"`
 	Questions bool      `json:"questions,omitempty"`
+
+	Inputs []string     `json:"inputs,omitempty"`
+	Notes  []ChangeNote `json:"notes,omitempty"`
+	Turn   time.Time    `json:"turn,omitzero"`
+}
+
+// ChangeNote says in a few words what changed in a chapter of a memo. Chapter
+// is the slug of its heading (see internal/chapter), empty for the whole memo.
+type ChangeNote struct {
+	Chapter string `json:"chapter,omitempty"`
+	Note    string `json:"note"`
 }
 
 // AppendActivity adds a to the end of an idea's activities. It sets the
@@ -59,19 +72,9 @@ func (s *Store) Activities(ideaID string) ([]Activity, error) {
 	if _, err := s.idea(ideaID); err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(s.activityFile(ideaID))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
+	as, err := readLines[Activity](s.activityFile(ideaID))
 	if err != nil {
 		return nil, fmt.Errorf("read activities: %w", err)
-	}
-	var as []Activity
-	for line := range bytes.Lines(data) {
-		var a Activity
-		if json.Unmarshal(line, &a) == nil { // skip a line cut short by a crash
-			as = append(as, a)
-		}
 	}
 	return as, nil
 }

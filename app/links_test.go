@@ -22,10 +22,10 @@ func TestControlAgentToldOfLinks(t *testing.T) {
 	}
 	ctl := f.next(t)
 	c := ctl.caller(t, a)
-	r, _ := a.CreateMemo(c, "Roof", "", nil, MemoReport{})
-	w, _ := a.CreateMemo(c, "Walls", "", []string{r.ID}, MemoReport{})
-	g, _ := a.CreateMemo(c, "Garden", "", nil, MemoReport{})
-	p, _ := a.CreateMemo(c, "Pool", "", nil, MemoReport{})
+	r, _ := a.CreateMemo(c, "Roof", "", nil, MemoReport{Minor: true})
+	w, _ := a.CreateMemo(c, "Walls", "", []string{r.ID}, MemoReport{Minor: true})
+	g, _ := a.CreateMemo(c, "Garden", "", nil, MemoReport{Minor: true})
+	p, _ := a.CreateMemo(c, "Pool", "", nil, MemoReport{Minor: true})
 
 	events, cancel := a.Subscribe(idea.ID)
 	defer cancel()
@@ -101,9 +101,9 @@ func TestLinkArchived(t *testing.T) {
 	ctl := f.next(t)
 	defer ctl.answer("ok")
 	c := ctl.caller(t, a)
-	x, _ := a.CreateMemo(c, "x", "", nil, MemoReport{})
-	y, _ := a.CreateMemo(c, "y", "", []string{x.ID}, MemoReport{})
-	z, _ := a.CreateMemo(c, "z", "", nil, MemoReport{})
+	x, _ := a.CreateMemo(c, "x", "", nil, MemoReport{Minor: true})
+	y, _ := a.CreateMemo(c, "y", "", []string{x.ID}, MemoReport{Minor: true})
+	z, _ := a.CreateMemo(c, "z", "", nil, MemoReport{Minor: true})
 	if err := a.ArchiveMemo(idea.ID, y.ID); err != nil {
 		t.Fatal(err)
 	}

@@ -19,8 +19,10 @@ func suspendLocked(ag *agent) {
 	if m := ag.rec.Current; m != nil {
 		cut := *m
 		cut.CutOff = true
+		cut.Inputs = slices.Clone(m.Inputs)
 		for _, r := range ag.rec.Read {
 			cut.Text += "\n\n" + midTurnHeader + "\n" + r.Text
+			cut.Inputs = append(cut.Inputs, r.Inputs...)
 		}
 		ag.rec.Queue = append([]store.Message{cut}, ag.rec.Queue...)
 		ag.rec.Current, ag.rec.Read = nil, nil
@@ -175,6 +177,8 @@ func (a *App) LeaveStopped(ideaID, agentID string) error {
 	var subs []*agent
 	var told []string
 	for _, ag := range ags {
+		had := openInputs(ag)
+		defer func() { a.settleLocked(ag, had, store.InputStopped) }() // once all are left
 		if ag.rec.Role == store.RoleSubagent {
 			subs = append(subs, ag)
 			// Indented, under its list item.

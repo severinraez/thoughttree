@@ -170,6 +170,7 @@ type agent struct {
 	active     bool               // a mailbox goroutine is running for it
 	cancelCall context.CancelFunc // cancels the running turn
 	cancelled  bool               // the running turn was cancelled, not cut off by Close
+	turn       time.Time          // when the running turn began
 	waiting    bool               // the turn waits for the agent's runner to start
 	input      agents.Input       // passes messages into the running turn; nil if it takes none
 	sent       map[string]bool    // IDs of the messages passed into the running turn
@@ -439,7 +440,8 @@ func (a *App) StartIdeaWithRunners(text string, images map[string][]byte, r stor
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if err := a.toControlMsgLocked(idea.ID, store.Message{Text: "[new idea] " + inputHeader(in, nil) + "\n" + text, Input: true}); err != nil {
+	a.inputProgressLocked(idea.ID, store.InputProgress{InputID: in.ID, Kind: store.InputSent})
+	if err := a.toControlMsgLocked(idea.ID, store.Message{Text: "[new idea] " + inputHeader(in, nil) + "\n" + text, Input: true, Inputs: []string{in.ID}}); err != nil {
 		return idea, err
 	}
 	a.events.publish(idea.ID)
@@ -516,7 +518,8 @@ func (a *App) input(ideaID, memoID, target, text string, images map[string][]byt
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.events.publish(ideaID)
-	msg := store.Message{Text: inputHeader(in, memo) + "\n" + text, Input: true}
+	a.inputProgressLocked(ideaID, store.InputProgress{InputID: in.ID, Kind: store.InputSent})
+	msg := store.Message{Text: inputHeader(in, memo) + "\n" + text, Input: true, Inputs: []string{in.ID}}
 	if handover && memo != nil {
 		msg.Text = inputHeader(in, memo) + "\n" + handoverFirstNote + "\n" + text
 	}
@@ -564,12 +567,14 @@ func (a *App) cancelLocked(ag *agent) bool {
 	if !ag.rec.Cancellable() {
 		return false
 	}
+	had := openInputs(ag)
 	ag.rec.Current, ag.rec.Read, ag.rec.Queue = nil, nil, nil
 	if ag.cancelCall != nil {
 		ag.cancelled = true
 		ag.cancelCall()
 	}
 	ag.rec.Status = store.StatusCancelled
+	a.settleLocked(ag, had, store.InputStopped)
 	a.saveLocked(ag)
 	return true
 }
@@ -842,6 +847,8 @@ func (a *App) mailbox(ag *agent) {
 		msg := ag.rec.Queue[0]
 		ag.rec.Queue = ag.rec.Queue[1:]
 		ag.rec.Current = &msg
+		ag.turn = time.Now().UTC()
+		gaveInputs(ag, msg)
 		ctx, cancel := context.WithCancel(a.ctx)
 		ag.cancelCall, ag.cancelled = cancel, false
 		ag.rec.Status = store.StatusRunning
@@ -947,6 +954,10 @@ func (a *App) endTurnLocked(ag *agent, msg store.Message, sess Session, answer s
 		a.saveLocked(ag)
 		return
 	}
+	had := slices.Clone(msg.Inputs)
+	for _, m := range rec.Read {
+		had = append(had, m.Inputs...)
+	}
 	rec.Current, rec.Read = nil, nil
 	if sess != nil {
 		rec.Note = ""
@@ -989,6 +1000,11 @@ func (a *App) endTurnLocked(ag *agent, msg store.Message, sess Session, answer s
 		}
 		report += answer
 	}
+	outcome := store.InputFinished
+	if rec.Status == store.StatusCancelled || rec.Status == store.StatusFailed {
+		outcome = store.InputStopped
+	}
+	a.settleLocked(ag, had, outcome)
 	if len(rec.Queue) > 0 && !ag.retired {
 		rec.Status = store.StatusRunning // until the mailbox is empty
 	}
@@ -1054,7 +1070,7 @@ func (a *App) retireLocked(ag *agent, summary string) {
 		if m.FinishWork {
 			continue
 		}
-		if err := a.toControlLocked(ideaID, m.Text); err != nil {
+		if err := a.toControlMsgLocked(ideaID, store.Message{Text: m.Text, Inputs: m.Inputs}); err != nil {
 			log.Printf("app: hand over to new control agent: %v", err)
 		}
 	}
