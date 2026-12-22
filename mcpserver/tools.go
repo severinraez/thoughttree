@@ -273,6 +273,27 @@ type agentInfo struct {
 	Model     string `json:"model" jsonschema:"the model it uses; opus, sonnet and haiku stand for the latest version of each"`
 	UsedModel string `json:"used_model,omitempty" jsonschema:"the exact model that answered its latest step, for example claude-opus-5-6; missing until its first one"`
 	Waiting   bool   `json:"waiting,omitempty" jsonschema:"it is running but waits for its runner to start"`
+
+	// Only while it is running.
+	TurnFor      string        `json:"turn_running_for,omitempty" jsonschema:"how long ago its current turn started, for example 12m30s; missing if it is not running"`
+	LastActivity string        `json:"last_activity_ago,omitempty" jsonschema:"how long ago it last did anything: wrote, thought, called a tool or got a result; missing if it is not running"`
+	Running      []runningCall `json:"running,omitempty" jsonschema:"the tool calls it waits for and its commands in the background, oldest first; missing if there are none"`
+}
+
+type runningCall struct {
+	Tool       string `json:"tool,omitempty" jsonschema:"the tool, for example Bash; missing for a background command"`
+	Action     string `json:"action" jsonschema:"the command, file or address; for a background command, the agent's description of it"`
+	For        string `json:"running_for" jsonschema:"how long it has been running, for example 4m10s"`
+	Background bool   `json:"background,omitempty" jsonschema:"it runs in the background: the agent can go on meanwhile"`
+}
+
+// addDoing puts what a running agent is doing at the time now into info.
+func addDoing(info *agentInfo, d app.Doing, now time.Time) {
+	ago := func(t time.Time) string { return max(now.Sub(t), 0).Round(time.Second).String() }
+	info.TurnFor, info.LastActivity = ago(d.TurnStarted), ago(d.LastActivity)
+	for _, c := range d.Running {
+		info.Running = append(info.Running, runningCall{Tool: c.Tool, Action: c.Action, For: ago(c.Since), Background: c.Background})
+	}
 }
 
 type listAgentsOutput struct {
@@ -627,19 +648,24 @@ func addControlTools(s *mcp.Server, a *app.App) {
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "list_agents",
-		Description: "List the idea's agents, including yourself and earlier control agents: ID, role, task, status, the memo it concerns, and context size.",
+		Name: "list_agents",
+		Description: "List the idea's agents, including yourself and earlier control agents: ID, role, task, status, the memo it concerns, and context size. " +
+			"For a running agent also how long its turn has taken, how long ago it last did anything, and which commands it is running. An agent that has done nothing for long while a command runs is waiting for that command; one with nothing running may be stuck.",
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, _ noInput) (listAgentsOutput, error) {
 		recs, err := a.ListAgents(c)
 		if err != nil {
 			return listAgentsOutput{}, err
 		}
+		doing, now := a.Doing(c), time.Now()
 		out := listAgentsOutput{Agents: make([]agentInfo, 0, len(recs))}
 		for _, r := range recs {
 			info := agentInfo{ID: r.ID, Role: r.Role, Task: r.Task, Status: r.Status, MemoID: r.MemoID, Context: r.Context, Error: r.Error, Waiting: r.Waiting, Model: r.Model, UsedModel: r.UsedModel}
 			if a.MultiRunner() {
 				info.Runner = store.RunnerOrHost(r.Runner)
+			}
+			if d, ok := doing[r.ID]; ok {
+				addDoing(&info, d, now)
 			}
 			out.Agents = append(out.Agents, info)
 		}

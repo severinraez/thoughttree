@@ -388,6 +388,10 @@ type AgentRecord struct {
 	// Inputs are the IDs of all user inputs the agent was given, the oldest
 	// first. The changes it makes to memos name the ones they are for.
 	Inputs []string `json:"inputs,omitempty"`
+	// Instructions is the ID of the instructions (see Store.Instructions) the
+	// agent knows: those its session started with, or those it was told of
+	// since. Empty if it has no session, or one from before they were recorded.
+	Instructions string `json:"instructions,omitempty"`
 	// Waiting is set while the agent waits for its runner to start before a
 	// turn. The app fills it in; it is never stored.
 	Waiting bool      `json:"-"`

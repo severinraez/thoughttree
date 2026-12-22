@@ -227,6 +227,7 @@ func (a *App) fallbackStateLocked(ag *agent, text string) {
 func (a *App) restartLocked(ag *agent) {
 	ag.sess = nil
 	ag.rec.SessionID = ""
+	ag.rec.Instructions = ""
 	ag.rec.Context = 0
 	ag.rec.Handovers++
 	a.transcripts.add(ag.rec.IdeaID, ag.rec.ID, store.TranscriptEntry{
@@ -249,7 +250,7 @@ func (a *App) sessionStartLocked(ag *agent) string {
 	}
 	var b strings.Builder
 	if rec.Handovers > 0 {
-		fmt.Fprintf(&b, "[new session after a handover]\nYou are agent %s. You continue your work in a fresh session: nothing of your earlier sessions is kept but your handover memo below and the idea itself. Your instructions are unchanged.", rec.ID)
+		fmt.Fprintf(&b, "[new session after a handover]\nYou are agent %s. You continue your work in a fresh session: nothing of your earlier sessions is kept but your handover memo below and the idea itself. Your instructions and tools are current; where your handover memo says otherwise, they count.", rec.ID)
 		if t := strings.TrimSpace(rec.FirstPrompt); t != "" {
 			fmt.Fprintf(&b, "\n\nYour original task:\n\n%s", t)
 		}

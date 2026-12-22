@@ -107,7 +107,7 @@ func (a *App) checkChange(c Caller, r MemoReport, agentMemo bool, content string
 		return act, err
 	}
 	if len(r.Changes) == 0 && !r.Minor {
-		return act, errors.New("say in changes what changed, in a few words for the user, or set minor for a change that needs no note, such as fixing a typo. Nothing was changed")
+		return act, errors.New("say in changes what changed, in a few words for the user, for example changes: [{\"heading\": \"Costs\", \"note\": \"Now with VAT\"}], where heading is a heading of the memo, or left out for the whole memo. Or set minor: true for a change that needs no note, such as fixing a typo. Nothing was changed")
 	}
 	var headings []chapter.Heading
 	for _, ch := range r.Changes {

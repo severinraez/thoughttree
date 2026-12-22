@@ -40,7 +40,20 @@ Agents add memos, link them and add pictures. Agents query the app for context i
 
 The control agent's context grows with every message. When it reaches 250k tokens, the app asks it to hand over: it writes its handover into the idea's control handover memo (see [Agent memos and handovers](#agent-memos-and-handovers)) and calls `finish_work`. The app then starts a new control agent with a fresh context, which begins with that memo. The same happens when the user asks for it, and when the control agent has been idle long enough that its prompt cache is about to go cold (warm handover). Subagent sessions belong to the app, so they survive the rotation. The new control agent learns about the existing agents and the idea through `list_agents` and the query tools.
 
+It also happens after an update of the app that changes its instructions or tools (see [Instructions after an update](#instructions-after-an-update)).
+
 The app knows the context size from the last exchange's usage: `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`.
+
+### Instructions after an update
+
+`claude` records a session's system prompt and tools at its start and reuses them on `--resume`, whatever it is passed then, until the conversation is compacted. An update of the app would therefore not reach the agents that have a session. So the app keeps, for each agent, which instructions it knows: `AgentRecord.Instructions` is a fingerprint of the app's system prompt and the MCP tools (`store.Instructions`), whose text is stored once per idea under that ID. `mcpserver.Handler` gives the app the tools (`App.SetToolDocs`). When an agent with a session gets its next message and the fingerprint differs:
+
+- **Control agent:** it hands over first, and its successor gets the message (`handOverIfStaleLocked`). A message it was cut off at comes before the handover, as a successor would not know what is done already.
+- **Subagent:** a note before the message says what differs: new and changed lines of the instructions in full, the start of those that no longer count, and the changed tools and fields (`updateNote`). It is repeated until a turn with it succeeds.
+
+An agent from before this was recorded counts as out of date; a subagent then gets everything in full. The runner choices of `spawn_agent` are left out, as the control agent is told in a note when the user changes them. A tool call that does not fit the fields is answered with the current ones (`showSchema`).
+
+`--system-prompt-snapshot off` would make `claude` use the prompt and tools it is passed. It is not used: then any change to them, also by an update of `claude`, has the whole conversation read again without the prompt cache.
 
 ## App
 
@@ -272,6 +285,7 @@ Decisions made for the first version. Where they differ from the sections above,
 <ideas>/<idea-id>/files/<file-id>-<name>
 <ideas>/<idea-id>/agents/<agent-id>.json
 <ideas>/<idea-id>/transcripts/<agent-id>.jsonl
+<ideas>/<idea-id>/instructions/<id>.json                       (what agents' sessions were told, see AgentRecord.Instructions)
 <ideas>/<idea-id>/dropped/<time>/agents/<agent-id>.json        (after a reset of the agents)
 <ideas>/<idea-id>/dropped/<time>/transcripts/<agent-id>.jsonl
 ```
@@ -322,6 +336,8 @@ func (s *Store) AppendActivity(ideaID string, a Activity) error       // sets Ti
 func (s *Store) Activities(ideaID string) ([]Activity, error)         // oldest first; none before the file existed
 func (s *Store) Transcript(ideaID, agentID string, offset int64) (entries []TranscriptEntry, next int64, err error)
 func (s *Store) SetResetting(ideaID string, on bool) error            // Idea.Resetting
+func (s *Store) SaveInstructions(ideaID string, in Instructions) (id string, err error) // stored once
+func (s *Store) Instructions(ideaID, id string) (Instructions, error)
 func (s *Store) ArchiveAgents(ideaID string) (dir string, err error) // moves agents/ and transcripts/ to dropped/<time>/
 
 func (m Memo) Archived() bool                  // ArchivedAt is set
@@ -597,7 +613,7 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 | `archive_memos` | `memo_ids` | `archived`, `already_archived` (IDs); nothing is archived if an ID is unknown | control |
 | `spawn_agent` | `task` (short label), `inputs` (input IDs), `note`, `tools` (built-ins), `memo_id` (optional), `runner` (enum of the idea's allowed runners; only if runners besides host are configured), `model` (optional: `opus`, `sonnet` or `haiku`) | `agent_id` | control |
 | `send_to_agent` | `agent_id`, `inputs` (input IDs), `note`, `handover`, `stop_running` | ok | control |
-| `list_agents` | — | records (id, task, status, memo, context, runner, model, used_model, waiting) | control |
+| `list_agents` | — | records (id, task, status, memo, context, runner, model, used_model, waiting; while running also turn_running_for, last_activity_ago and running: tool calls under way and background commands, see `App.Doing`) | control |
 | `cancel_agent` | `agent_id` | ok | control |
 | `finish_work` | `summary` | ok | control |
 
@@ -692,6 +708,7 @@ Tests do not call the real `claude`. `agents` tests use a fake `claude` (the tes
 - Interrupted right after the init message, it may leave a transcript without a user message. `--resume` then fails with "No conversation found" (checked with 2.1.341).
 - With `--include-partial-messages`, each API call is a `message_start`, a `message_delta` whose usage holds the final, cumulative counts, and a `message_stop`. These add up to the result's `usage`. The `assistant` lines (one per content block) and `message_start` have only a preliminary output count (checked with 2.1.341).
 - Thinking blocks come without their text unless the setting `showThinkingSummaries` is on; with it they hold a summary (checked with 2.1.341).
+- `--resume` keeps the system prompt, tool descriptions and fields the session started with; a tool that is new is added. With `--system-prompt-snapshot off` they are those passed now, also for a session started without it (checked with 2.1.355).
 - `--tools ""` leaves only the internal `StructuredOutput` tool.
 - An unreachable MCP server does not fail the call; it shows as `status: "failed"` in the init message.
 - With `--input-format stream-json`, `claude` reads further user messages from stdin during a turn, after the running tool call, or at once if only background commands are left. With `--replay-user-messages` it prints each one with `isReplay` and its `uuid` when it reads it. Messages written before stdin was closed are still read. Each answer has a `result` line with the usage of that answer alone, but the cumulative cost (checked with 2.1.353).

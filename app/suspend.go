@@ -42,6 +42,7 @@ func (a *App) restoreSuspendedLocked(ag *agent) {
 	if lost {
 		// Stopped before its first turn got anywhere: start over.
 		ag.rec.SessionID = ""
+		ag.rec.Instructions = ""
 	}
 	if crashed && len(ag.rec.Queue) == 0 && ag.rec.SessionID != "" {
 		// A record from before messages were stored.
