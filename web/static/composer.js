@@ -291,6 +291,13 @@ function compose(form) {
         const moved = (root.scrollTop - before) * scale;
         scrollRectIntoView({ left, right, top: top - moved, bottom: bottom - moved });
     };
+    // The buttons that send, or open the menu for it, work only when there is
+    // something to send.
+    const sendButtons = form.querySelectorAll("[data-send]");
+    function offerSending() {
+        for (const button of sendButtons)
+            button.disabled = paused || quill.getLength() <= 1;
+    }
     // pause makes the editor read-only and keeps it from sending, or undoes that.
     const pick = form.querySelector("[data-pick]");
     function pause(on) {
@@ -298,6 +305,7 @@ function compose(form) {
         quill.enable(!on && !sending);
         quill.root.dataset.placeholder = on ? pausedLabel : label;
         pick.disabled = on;
+        offerSending();
     }
     pausers.add(pause);
     function say(text) {
@@ -337,7 +345,10 @@ function compose(form) {
         }
     }
     // Marks the form while it holds something unsent, also just an image.
-    quill.on("text-change", () => form.toggleAttribute("data-draft", quill.getLength() > 1));
+    quill.on("text-change", () => {
+        form.toggleAttribute("data-draft", quill.getLength() > 1);
+        offerSending();
+    });
     quill.on("text-change", (_change, _old, source) => {
         if (source === "user")
             adopt();
@@ -456,14 +467,16 @@ function compose(form) {
         form.dispatchEvent(new Event(`composer:${what}`, { bubbles: true }));
     }
     let sending = false;
-    async function send() {
+    // send sends the draft as if submitter, a button of the form, was pressed:
+    // the one of "Hand over first" has a name and a value, which go along.
+    async function send(submitter = null) {
         if (sending || paused)
             return;
         sending = true;
         const selection = quill.getSelection();
         try {
             await adding;
-            const data = new FormData(form);
+            const data = new FormData(form, submitter);
             const names = new Map(); // form field by URL
             const text = toMarkdown(quill.getContents().ops, (src) => {
                 const image = newImages.get(src);
@@ -500,15 +513,11 @@ function compose(form) {
             }
             quill.setContents(new Delta());
             quill.history.clear();
-            // Options for this one message, such as "Hand over first" and the
-            // idea composer's runner (a memo's stays as chosen). They may stand outside the form, tied to it by their form
+            // The idea composer's runner is for this one message; a memo's stays as
+            // chosen. The select stands outside the form, tied to it by its form
             // attribute.
             for (const el of form.elements) {
-                if (!el.hasAttribute("data-once"))
-                    continue;
-                if (el instanceof HTMLInputElement)
-                    el.checked = false;
-                else if (el instanceof HTMLSelectElement)
+                if (el instanceof HTMLSelectElement && el.hasAttribute("data-once"))
                     resetRunner(el); // back to its preset
             }
             if (startsIdea)
@@ -525,8 +534,13 @@ function compose(form) {
     }
     form.addEventListener("submit", (e) => {
         e.preventDefault();
-        void send();
+        // Back to the text, where the cursor was before the button was pressed.
+        openSendMenu()?.hidePopover();
+        if (!startsIdea)
+            quill.focus({ preventScroll: true });
+        void send(e.submitter);
     });
+    const handover = form.querySelector("button[name=handover]");
     quill.root.addEventListener("keydown", (e) => {
         // 229: Safari reports the Enter that ends a composition like this.
         if (e.key !== "Enter" || e.isComposing || e.keyCode === 229)
@@ -534,7 +548,7 @@ function compose(form) {
         if (!e.ctrlKey && !e.metaKey && (startsIdea || e.shiftKey))
             return;
         e.preventDefault();
-        void send();
+        void send(e.altKey && !e.ctrlKey && !e.metaKey ? handover : null);
     }, { capture: true });
     // quote adds a part of the memo, given as HTML, as a quote at the end of the
     // draft, and puts the cursor on a line of its own after it.
@@ -576,6 +590,44 @@ function compose(form) {
     if (startsIdea)
         quill.focus();
 }
+// The menu next to a send button. It is a popover: the browser opens it from
+// its button, and closes it on a click elsewhere. It stands above the field, so
+// that the draft stays in view, or below it if there is no room, and closes
+// when the button may move away.
+const openSendMenu = () => document.querySelector("[data-send-menu]:popover-open");
+// toggle comes after the menu is shown, but before it is painted. It doesn't
+// bubble, so this listens on the way down.
+document.addEventListener("toggle", () => {
+    const menu = openSendMenu();
+    const at = menu?.parentElement?.getBoundingClientRect();
+    const field = menu?.closest("form")?.querySelector(".composer")?.getBoundingClientRect();
+    if (!menu || !at || !field)
+        return;
+    const above = field.top - menu.offsetHeight - 6;
+    menu.style.left = `${Math.max(8, Math.min(at.right, window.innerWidth - 8) - menu.offsetWidth)}px`;
+    menu.style.top = `${above >= 8 ? above : field.bottom + 6}px`;
+}, true);
+window.addEventListener("wheel", () => openSendMenu()?.hidePopover(), { capture: true, passive: true });
+window.addEventListener("resize", () => openSendMenu()?.hidePopover());
+window.addEventListener("keydown", (e) => {
+    const menu = openSendMenu();
+    if (!menu || e.isComposing)
+        return;
+    if (e.key === "Escape") {
+        // Only the menu: Escape would also shrink a maximised memo.
+        menu.hidePopover();
+    }
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const items = [...menu.querySelectorAll("[role=menuitem]")];
+        const at = items.indexOf(document.activeElement);
+        items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+    }
+    else {
+        return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+}, { capture: true });
 // lineFormat returns the formats of a whole line among formats.
 function lineFormat(formats) {
     const names = ["blockquote", "list", "indent", "code-block"];

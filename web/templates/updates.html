@@ -116,12 +116,13 @@
 {{end}}
 
 {{/* agent-memos: in an agent's tooltip, its memos, each with what it is to
-     the agent and what the agent did to it. live.ts maximises an agent memo
+     the agent and what the agent did to it. They are below the line with
+     the status (tip-status). live.ts maximises an agent memo
      on a click and keeps the list's scroll position when the head is
      replaced. Data: []updateView. */}}
 {{define "agent-memos"}}
 {{with .}}
-<ul data-tip-memos aria-label="Memos" class="mt-2 max-h-56 space-y-1 overflow-y-auto overscroll-contain text-xs">
+<ul data-tip-memos aria-label="Memos" class="-mx-4 max-h-56 space-y-1 overflow-y-auto overscroll-contain px-4 text-xs">
   {{range .}}
     {{$role := .Memo.Kind}}{{if .Memo.Started}}{{$role = "started for"}}{{end}}
     <li class="flex items-center gap-2">

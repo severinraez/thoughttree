@@ -58,10 +58,7 @@
 {{define "helper-head"}}
 <button type="button" data-show-transcript="{{.AgentURL}}" title="Back to the agent's transcript" class="flex max-w-full cursor-pointer items-center gap-1 text-xs text-blue-700 hover:underline"><span aria-hidden="true">‹</span><span class="truncate">Helper of {{.Agent.Task}}</span></button>
 {{with .Helper}}
-<div class="mt-1 flex items-start justify-between gap-2">
-  <p class="text-sm leading-snug font-medium">{{.Task}}</p>
-  {{template "status" .Status}}
-</div>
+<p class="mt-1 text-sm leading-snug font-medium">{{.Task}}</p>
 <div class="mt-1 flex items-center gap-3 text-xs text-stone-500">
   {{if .UsedModel}}<span title="The model that answered last" class="shrink-0">{{.UsedModel}}</span>{{end}}
   {{if .Context.Used}}<span title="The size of its context" class="shrink-0 tabular-nums">{{tokens .Context.Used}} tokens</span>{{end}}
@@ -69,10 +66,11 @@
   {{with .Type}}{{if ne . "general-purpose"}}<span title="The type of helper" class="min-w-0 truncate">{{.}}</span>{{end}}{{end}}
   {{with $.StopURL}}
     <form data-stay method="post" action="{{.}}" class="ml-auto shrink-0">
-      <button type="submit" title="Stop this helper. Its agent goes on and is told" class="cursor-pointer font-medium text-red-600 hover:text-red-800 dark:text-red-400">Stop</button>
+      <button type="submit" title="Stop this helper. Its agent goes on and is told" class="{{template "tip-action-class"}} border-red-300 font-medium text-red-600 hover:border-red-400 hover:bg-red-50 hover:text-red-800 dark:text-red-400">Stop</button>
     </form>
   {{end}}
 </div>
+{{template "tip-status" .Status}}
 {{end}}
 {{template "agent-memos" .Memos}}
 {{end}}
