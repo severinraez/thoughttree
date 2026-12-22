@@ -467,7 +467,7 @@ A click on a column's header in a table (`sort.ts`), or Enter or Space on it, so
 
 Dragging an empty part of the canvas pans it, as far as it scrolls.
 
-The canvas zooms from 25% to 200%, with the buttons next to "Reset layout" or with Ctrl and the wheel (or a pinch on a touchpad) around the pointer; "Reset zoom" goes back to 100%. Only the canvas zooms, with the CSS property `zoom`, not the bars. Stored positions do not depend on it. The level is a matter of the browser: `live.ts` keeps it in `localStorage` for each idea.
+The canvas zooms from 25% to 200%, with the buttons next to "Reset layout" or with Ctrl and the wheel (or a pinch on a touchpad) around the pointer; "Reset zoom" goes back to 100%. These two buttons show only an icon; hovering shows what they do. Only the canvas zooms, with the CSS property `zoom`, not the bars. Stored positions do not depend on it. The level is a matter of the browser: `live.ts` keeps it in `localStorage` for each idea.
 
 A link's curve is computed in two places: in `view.go` for the page and in `live.ts` while a memo is dragged or resized. Change both together. (`pathTo` in `live.ts`, for a link being dragged out to the pointer, follows the same rules.)
 
