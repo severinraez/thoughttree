@@ -156,10 +156,11 @@ const live = (() => {
             animation.startTime = 0;
     }
     // copyAttributes gives el the attributes of next, except for those the
-    // server does not know about: which memo is maximised, how a memo's text is
+    // server does not know about: which memo is maximised or focused last, how a memo's text is
     // put in columns and whether all its inputs are shown.
     const local = [
         "data-maximised",
+        "data-focused",
         "data-columns-off",
         "data-cols",
         "data-cols-room",
@@ -439,6 +440,49 @@ const zoom = (() => {
     document.addEventListener("memo:raise", (e) => raise(e.target));
     document.addEventListener("focusin", (e) => raise(e.target));
     document.addEventListener("live:refreshed", apply);
+})();
+// The memo focused last, which is the one pressed anywhere, that the focus moved
+// into or that a chip showed, is marked with data-focused: it keeps its composer
+// in view, which the others only show while hovered (input.css). Maximising a
+// memo clears the mark, and a maximised memo, which always shows its composer,
+// does not get it.
+(() => {
+    const canvas = document.getElementById("canvas");
+    if (!canvas)
+        return;
+    const maximised = () => canvas.querySelector("[data-maximised]") !== null;
+    let at = null; // where the focus went last: the ID, if it has one
+    function mark(memo) {
+        for (const other of canvas.querySelectorAll("[data-focused]")) {
+            if (other !== memo)
+                other.removeAttribute("data-focused");
+        }
+        memo?.toggleAttribute("data-focused", true);
+    }
+    function focus(target) {
+        const memo = target instanceof Element ? target.closest("[data-memo]") : null;
+        if (memo && !maximised())
+            mark(memo);
+    }
+    document.addEventListener("pointerdown", (e) => {
+        at = null;
+        focus(e.target);
+    });
+    document.addEventListener("memo:raise", (e) => focus(e.target));
+    document.addEventListener("focusin", (e) => {
+        // The browser moves the focus to where it was when its window gets it
+        // back, and so does a refresh: that focuses no memo anew.
+        const to = (e.target instanceof Element && e.target.id) || e.target;
+        if (to === at)
+            return;
+        at = to;
+        focus(e.target);
+    });
+    // Several places maximise a memo.
+    new MutationObserver(() => {
+        if (maximised())
+            mark(null);
+    }).observe(canvas, { subtree: true, attributeFilter: ["data-maximised"] });
 })();
 // redrawLinks draws the links of memo, or of all memos, anew between the
 // nearest edges of the cards as they are now. The server draws them the same
