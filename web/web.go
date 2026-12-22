@@ -357,6 +357,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	p.setBookmarks(bookmarks)
 	replies := newReplies(acts, progress, memos, agents, unread, s.b.FileInfo, now)
 	p.setReplies(replies)
+	p.hideEarlier()
 	p.setStarters(idea, memos, acts, replies)
 	p.Updates = newUpdatesView(idea, acts, memos, replies)
 	p.Archive = newArchiveView(id, memos, agents, now)

@@ -174,3 +174,52 @@ func TestStarters(t *testing.T) {
 		t.Error("a starter is marked as an input on the memo")
 	}
 }
+
+func TestHideEarlier(t *testing.T) {
+	inputs := func(working string, ids ...string) []inputView {
+		var ins []inputView
+		for _, id := range ids {
+			in := inputView{ID: id}
+			if id == working {
+				in.Reply.Working = []agentChip{{ID: "s"}}
+			}
+			ins = append(ins, in)
+		}
+		return ins
+	}
+	for _, tt := range []struct {
+		name   string
+		inputs []inputView
+		want   string // the hidden ones
+	}{
+		{"none", nil, ""},
+		{"few", inputs("", "a", "b", "c", "d"), ""},
+		{"many", inputs("", "a", "b", "c", "d", "e"), "ab"},
+		{"one in progress", inputs("a", "a", "b", "c", "d", "e", "f"), "bc"},
+	} {
+		p := ideaPage{Memos: []memoView{{Inputs: tt.inputs}}}
+		p.hideEarlier()
+		got := ""
+		for _, in := range p.Memos[0].Inputs {
+			if in.Earlier {
+				got += in.ID
+			}
+		}
+		if got != tt.want || p.Memos[0].Earlier != len(tt.want) {
+			t.Errorf("%s: hides %q, counts %d; want %q", tt.name, got, p.Memos[0].Earlier, tt.want)
+		}
+	}
+}
+
+func TestEarlierOnPage(t *testing.T) {
+	b := houseBackend()
+	m := &b.memos["i1"][0]
+	m.Inputs = nil
+	for _, id := range []string{"q1", "q2", "q3", "q4", "q5"} {
+		m.Inputs = append(m.Inputs, store.Input{ID: id, Text: id, Time: time.Now()})
+	}
+	page := get(t, Handler(b), "/ideas/i1").Body.String()
+	if n := strings.Count(page, `<li data-input class="hidden `); n != 2 || !strings.Contains(page, "Show all (2 earlier)") {
+		t.Errorf("the page hides %d inputs, want 2, with a button to show them", n)
+	}
+}

@@ -156,8 +156,8 @@ const live = (() => {
             animation.startTime = 0;
     }
     // copyAttributes gives el the attributes of next, except for those the
-    // server does not know about: which memo is maximised and how a memo's text
-    // is put in columns.
+    // server does not know about: which memo is maximised, how a memo's text is
+    // put in columns and whether all its inputs are shown.
     const local = [
         "data-maximised",
         "data-columns-off",
@@ -168,6 +168,7 @@ const live = (() => {
         "data-has-toc",
         "data-toc-open",
         "data-flash",
+        "data-all-inputs",
     ];
     function copyAttributes(el, next) {
         for (const name of el.getAttributeNames()) {
@@ -278,6 +279,20 @@ const typing = (e) => e.target instanceof Element && e.target.closest("[data-edi
             box.scrollTop += Math.min(above, below);
     }
 })();
+// "Show all" shows the earlier inputs of a memo with many, until the page is
+// left (memo.html). The attribute is on the memo, which updates do not replace.
+document.addEventListener("click", (e) => {
+    const button = e.target instanceof Element && e.target.closest("[data-inputs-toggle]");
+    const memo = button && button.closest("[data-memo]");
+    if (!memo)
+        return;
+    memo.toggleAttribute("data-all-inputs");
+    // The button gave way to the other one, which takes over the focus.
+    for (const other of button.parentElement.querySelectorAll("[data-inputs-toggle]")) {
+        if (other !== button)
+            other.focus({ preventScroll: true });
+    }
+});
 // Zooming the canvas, with the buttons or with Ctrl and the wheel (which is
 // also what a pinch on a touchpad sends). The level is kept in the browser,
 // for each idea. It is set on the canvas's view, which updates do not replace.

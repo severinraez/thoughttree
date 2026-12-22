@@ -125,6 +125,14 @@
   {{if or .Starters .Inputs}}
     <ul class="memo-text sticky left-0 space-y-2 border-t border-stone-100 px-4 py-2.5">
       {{range .Starters}}{{template "starter" .}}{{end}}
+      {{/* live.ts sets data-all-inputs on the memo, which shows the earlier
+           inputs and the other button. */}}
+      {{if .Earlier}}
+        <li>
+          <button type="button" id="inputs-all-{{.ID}}" data-inputs-toggle class="group-data-all-inputs/memo:hidden cursor-pointer text-xs font-medium text-stone-500 underline-offset-2 hover:text-stone-900 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-500">Show all ({{.Earlier}} earlier)</button>
+          <button type="button" id="inputs-fewer-{{.ID}}" data-inputs-toggle class="hidden group-data-all-inputs/memo:inline cursor-pointer text-xs font-medium text-stone-500 underline-offset-2 hover:text-stone-900 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-500">Hide earlier</button>
+        </li>
+      {{end}}
       {{range .Inputs}}{{template "input" .}}{{end}}
     </ul>
   {{end}}
@@ -246,7 +254,7 @@
 
 {{/* input: one user input. Data: inputView. */}}
 {{define "input"}}
-<li data-input class="text-xs">
+<li data-input class="{{if .Earlier}}hidden group-data-all-inputs/memo:list-item {{end}}text-xs">
   <div class="overflow-hidden rounded-md">
     <div class="bg-amber-50 px-2 py-1.5 text-amber-900">
       {{if .Target}}<p class="font-medium">{{.Target}}:</p>{{end}}

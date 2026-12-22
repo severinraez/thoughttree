@@ -95,6 +95,7 @@ type memoView struct {
 	// the user wrote on it.
 	Starters   []starterView
 	Inputs     []inputView
+	Earlier    int         // how many of Inputs are hidden behind "Show all"
 	Working    bool        // an agent is running on this memo
 	Unread     *unreadView // nil if the user has seen the memo
 	Links      []memoRef
@@ -169,6 +170,8 @@ type inputView struct {
 	When   string // relative time, for example "2 min ago"
 	Time   string // the same, in full
 	Reply  replyView
+
+	Earlier bool // it is hidden behind "Show all"
 }
 
 // starterView is an input that a memo was created for.
