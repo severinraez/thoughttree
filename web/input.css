@@ -282,6 +282,9 @@
   max-height: max(var(--card-h), var(--h, 0) * 1px);
   cursor: auto;
   user-select: text;
+  /* Keeps the z-index of what lies over its text, such as the pills and the
+     buttons, inside: they don't lie over other memos. */
+  isolation: isolate;
   /* In a low memo, a long draft must leave room for the header and some of the
      text. 32px is one line. */
   --editor-h: clamp(32px, var(--h, 440) * 1px - 6.75rem, 10rem);
@@ -473,7 +476,7 @@
 .memo-pos[data-maximised] {
   position: fixed;
   inset: 4px;
-  z-index: 100001;
+  z-index: 100001 !important; /* over the z-index live.ts sets on a memo brought to the front */
   zoom: calc(1 / var(--zoom, 1));
   width: auto;
   height: auto;

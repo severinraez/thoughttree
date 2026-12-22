@@ -395,7 +395,7 @@ Dragging the grip in a memo's bottom right corner resizes it. This is the same g
 
 A memo's header is always two lines high. The title takes up to both; the marks ("new", "updated 3 min ago", "working") stand at the right of the second. The buttons (contents, columns, copy, archive, maximise) lie over the end of the first line, only while the memo is hovered, one of them has the keyboard's focus or the copy menu is open (`.memo-actions` in `input.css`), so they take no room from the title and never cover the marks. Without a mouse (`hover: none`) they stand beside the title all the time.
 
-A button in a memo's header maximises it over the canvas, but for a margin of 4 px; the button or Escape shrinks it again, but not Escape in an editor. Text keeps a readable width, while images may grow to the width of the memo. This is only in the browser and is gone after a reload.
+A button in a memo's header maximises it over the canvas, but for a margin of 4 px; the button or Escape shrinks it again, but not Escape in an editor. Text keeps a readable width, while images may grow to the width of the memo. This is only in the browser and is gone after a reload. Each memo is a stacking context of its own (`isolation` in `input.css`), so the pills and buttons of one never show through a memo in front of it.
 
 Dragging an empty part of the canvas pans it, as far as it scrolls.
 
