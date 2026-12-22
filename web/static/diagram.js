@@ -63,17 +63,25 @@ function draw(source) {
     return p;
 }
 // image returns the SVG as a data: URL, with its own size: Mermaid makes it as
-// wide as where it is put.
+// wide as where it is put. Mermaid writes the SVG as HTML, where a line break
+// in a label is an unclosed <br>, but an image has to be XML: so it is read as
+// HTML and written as XML. It throws if the result is not valid XML, as the
+// browser could not show it.
 function image(svg) {
-    const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
-    const root = doc.documentElement;
+    const root = new DOMParser().parseFromString(svg, "text/html").querySelector("svg");
+    if (!root)
+        throw new Error("mermaid: no SVG");
     const [, , width, height] = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).map(Number);
     if (width && height) {
         root.setAttribute("width", String(Math.ceil(width)));
         root.setAttribute("height", String(Math.ceil(height)));
         root.style.removeProperty("max-width");
     }
-    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(root));
+    const xml = new XMLSerializer().serializeToString(root);
+    const invalid = new DOMParser().parseFromString(xml, "image/svg+xml").querySelector("parsererror");
+    if (invalid)
+        throw new Error(`mermaid: SVG is not valid XML: ${invalid.textContent}`);
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
 }
 // showDiagrams puts the diagrams drawn in the place of their code blocks in
 // root, at once, and draws the others; once they are drawn, it puts them in
