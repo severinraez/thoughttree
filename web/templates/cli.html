@@ -44,14 +44,14 @@
   <span title="{{.StartedTime}}">started {{.Started}}</span>
   <span title="{{.UsedTime}}">last used thoughttree {{.Used}}</span>
   {{with .Ended}}<span title="{{$.EndedTime}}">closed {{.}}</span>{{end}}
-  <div class="ml-auto flex shrink-0 items-center gap-3">
+  <div class="ml-auto flex shrink-0 items-center gap-1.5">
     <form data-stay method="post" action="{{.URL}}/rename" data-prompt="Name of this session. Leave it empty for the name of its key.">
       <input type="hidden" name="name" value="{{.Name}}">
-      <button type="submit" class="cursor-pointer text-stone-400 hover:text-blue-700">Rename</button>
+      <button type="submit" class="{{template "tip-action-class"}} border-stone-200 text-stone-600 hover:border-blue-300 hover:text-blue-700">Rename</button>
     </form>
     {{if not .Connected}}
     <form data-stay method="post" action="{{.URL}}/remove">
-      <button type="submit" title="Remove it from the bar. Its changes to memos stay" class="cursor-pointer text-stone-400 hover:text-red-600 dark:hover:text-red-400">Remove</button>
+      <button type="submit" title="Remove it from the bar. Its changes to memos stay" class="{{template "tip-action-class"}} border-stone-200 text-stone-600 hover:border-red-300 hover:text-red-600 dark:hover:text-red-400">Remove</button>
     </form>
     {{end}}
   </div>
