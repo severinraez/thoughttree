@@ -8,6 +8,9 @@ import { prepareFolds, stripFolds, unfold, unfoldTo } from "./fold.js";
 import { prepareSorting, stripSorting } from "./sort.js";
 import { prepareStarters } from "./starter.js";
 import { keepTableScroll, placeTables, prepareTables, stripTables, tablesReach, wideTables } from "./table.js";
+// The measures of a memo's composer over its text, which are set on the memo
+// further below. The server does not know them, so updates keep them.
+const barProperties = ["--bar-right", "--bar-bottom", "--bar-cover"];
 // Live updates: on each "change" event from the server, fetch the page again
 // and take over what changed. Elements marked data-live are replaced as a
 // whole, data-memo marks the memo cards. The composers are never touched, so
@@ -156,10 +159,13 @@ const live = (() => {
             animation.startTime = 0;
     }
     // copyAttributes gives el the attributes of next, except for those the
-    // server does not know about: which memo is maximised, how a memo's text is
+    // server does not know about: which memo is maximised or focused last, how a memo's text is
     // put in columns and whether all its inputs are shown.
     const local = [
         "data-maximised",
+        "data-focused",
+        "data-file-over",
+        "data-fits",
         "data-columns-off",
         "data-cols",
         "data-cols-room",
@@ -171,6 +177,8 @@ const live = (() => {
         "data-all-inputs",
     ];
     function copyAttributes(el, next) {
+        // Without these, a memo scrolled to its end would jump (see barProperties).
+        const bar = barProperties.map((name) => [name, el.style.getPropertyValue(name)]);
         for (const name of el.getAttributeNames()) {
             if (!next.hasAttribute(name) && !local.includes(name))
                 el.removeAttribute(name);
@@ -179,6 +187,9 @@ const live = (() => {
             if (el.getAttribute(name) !== value)
                 el.setAttribute(name, value);
         }
+        for (const [name, value] of bar)
+            if (value)
+                el.style.setProperty(name, value);
     }
     return { hold };
 })();
@@ -284,7 +295,9 @@ const typing = (e) => e.target instanceof Element && e.target.closest("[data-edi
         const at = input.getBoundingClientRect();
         const scale = view.height / box.offsetHeight || 1; // the canvas may be zoomed
         const above = (at.top - view.top) / scale - margin;
-        const below = (at.bottom - view.top) / scale + margin - box.clientHeight;
+        const memo = box.closest("[data-memo]");
+        const covered = memo && !memo.hasAttribute("data-maximised") ? Number.parseFloat(memo.style.getPropertyValue("--bar-cover")) || 0 : 0;
+        const below = (at.bottom - view.top) / scale + margin - (box.clientHeight - covered);
         if (above < 0)
             box.scrollTop += above;
         else if (below > 0)
@@ -439,6 +452,122 @@ const zoom = (() => {
     document.addEventListener("memo:raise", (e) => raise(e.target));
     document.addEventListener("focusin", (e) => raise(e.target));
     document.addEventListener("live:refreshed", apply);
+})();
+// The memo focused last, which is the one pressed anywhere, that the focus moved
+// into or that a chip showed, is marked with data-focused: it keeps its composer
+// in view, which others only show while hovered or in use (input.css). Maximising a
+// memo clears the mark, and a maximised memo, which always shows its composer,
+// does not get it.
+(() => {
+    const canvas = document.getElementById("canvas");
+    if (!canvas)
+        return;
+    const maximised = () => canvas.querySelector("[data-maximised]") !== null;
+    let at = null; // where the focus went last: the ID, if it has one
+    function mark(memo) {
+        for (const other of canvas.querySelectorAll("[data-focused]")) {
+            if (other !== memo)
+                other.removeAttribute("data-focused");
+        }
+        memo?.toggleAttribute("data-focused", true);
+    }
+    function focus(target) {
+        const memo = target instanceof Element ? target.closest("[data-memo]") : null;
+        if (memo && !maximised())
+            mark(memo);
+    }
+    document.addEventListener("pointerdown", (e) => {
+        at = null;
+        focus(e.target);
+    });
+    document.addEventListener("memo:raise", (e) => focus(e.target));
+    document.addEventListener("focusin", (e) => {
+        // The browser moves the focus to where it was when its window gets it
+        // back, and so does a refresh: that focuses no memo anew.
+        const to = (e.target instanceof Element && e.target.id) || e.target;
+        if (to === at)
+            return;
+        at = to;
+        focus(e.target);
+    });
+    // Several places maximise a memo.
+    new MutationObserver(() => {
+        if (maximised())
+            mark(null);
+    }).observe(canvas, { subtree: true, attributeFilter: ["data-maximised"] });
+})();
+// The memo that files are dragged over is marked with data-file-over, which shows
+// its composer to drop images on: the browser hovers nothing during such a drag.
+(() => {
+    function mark(memo) {
+        for (const other of document.querySelectorAll("[data-file-over]")) {
+            if (other !== memo)
+                other.removeAttribute("data-file-over");
+        }
+        memo?.toggleAttribute("data-file-over", true);
+    }
+    // Capturing, as an editor may stop the events.
+    document.addEventListener("dragover", (e) => {
+        const files = e.dataTransfer?.types.includes("Files");
+        mark(files && e.target instanceof Element ? e.target.closest("[data-memo]") : null);
+    }, true);
+    document.addEventListener("dragleave", (e) => !e.relatedTarget && mark(null), true); // out of the window
+    document.addEventListener("pointermove", () => mark(null)); // none come during a drag
+    // A drop on the composer focuses the memo, so that it stays in view.
+    document.addEventListener("drop", (e) => {
+        mark(null);
+        if (!(e.target instanceof Element))
+            return;
+        e.target.closest("[data-memo] > [data-composer]")?.dispatchEvent(new Event("memo:raise", { bubbles: true }));
+    }, true);
+})();
+// Measures how the composer of each memo lies over its text (input.css), into
+// barProperties and data-fits, whenever one of the two or the card changes its
+// size. A maximised memo keeps its measures for when it is shrunk.
+(() => {
+    const canvas = document.getElementById("canvas");
+    if (!canvas)
+        return;
+    function measure(memo) {
+        const bar = memo.querySelector(":scope > [data-composer]");
+        const body = memo.querySelector(":scope > [data-scroll]");
+        const head = memo.querySelector(":scope > header");
+        const last = body?.lastElementChild;
+        if (!bar || !body || !head || !last || memo.hasAttribute("data-maximised"))
+            return;
+        // Above a horizontal scrollbar. A long draft that would cover the header
+        // reaches out of the card below instead.
+        const scrollbar = body.offsetHeight - body.clientHeight;
+        const bottom = Math.min(scrollbar, memo.clientHeight - head.offsetHeight - bar.offsetHeight);
+        const values = [body.offsetWidth - body.clientWidth, bottom, Math.max(0, bar.offsetHeight + bottom - scrollbar)];
+        barProperties.forEach((name, i) => memo.style.setProperty(name, `${values[i]}px`));
+        // Whether the text needs no scrollbar by itself, or, if "wide", just a
+        // horizontal one.
+        const view = body.getBoundingClientRect();
+        const scale = view.height / body.offsetHeight || 1; // the canvas may be zoomed
+        const end = (last.getBoundingClientRect().bottom - view.top) / scale + body.scrollTop;
+        if (end > body.clientHeight + 1)
+            memo.removeAttribute("data-fits");
+        else
+            memo.setAttribute("data-fits", body.scrollWidth > body.clientWidth ? "wide" : "");
+    }
+    const sizes = new ResizeObserver((entries) => {
+        const memos = new Set(entries.map(({ target }) => target.closest("[data-memo]")));
+        for (const memo of memos)
+            if (memo?.isConnected)
+                measure(memo);
+    });
+    // An update replaces the text, so what is new is observed after each.
+    const all = () => {
+        for (const memo of canvas.querySelectorAll("[data-memo]")) {
+            for (const el of [memo, ...memo.querySelectorAll(":scope > [data-composer], :scope > [data-scroll], :scope > [data-scroll] > *")]) {
+                sizes.observe(el);
+            }
+            measure(memo);
+        }
+    };
+    all();
+    document.addEventListener("live:refreshed", all);
 })();
 // redrawLinks draws the links of memo, or of all memos, anew between the
 // nearest edges of the cards as they are now. The server draws them the same

@@ -285,9 +285,6 @@
   /* Keeps the z-index of what lies over its text, such as the pills and the
      buttons, inside: they don't lie over other memos. */
   isolation: isolate;
-  /* In a low memo, a long draft must leave room for the header and some of the
-     text. 32px is one line. */
-  --editor-h: clamp(32px, var(--h, 440) * 1px - 6.75rem, 10rem);
 }
 
 /* A memo resized when the least height was lower is raised to today's. */
@@ -327,6 +324,64 @@
     margin-left: 0.75rem;
     opacity: 1;
   }
+}
+
+/* A memo's composer lies over the bottom of the text, so that showing it neither
+   resizes the card nor moves the text. It shows on the memo focused last
+   (data-focused), on one with an unsent draft (data-draft on the composer), on
+   one a file is dragged over (data-file-over), and on a hovered one. A
+   maximised memo has it below the text, always.
+
+   live.ts measures the --bar properties: the space the composer leaves to the
+   scrollbars, and how much of the text it covers. While it shows, the text
+   scrolls that much further, so that its end can be read. */
+.memo-pos:not([data-maximised], [data-agent-memo]) {
+  > [data-composer] {
+    position: absolute;
+    left: 0;
+    right: var(--bar-right, 0);
+    bottom: var(--bar-bottom, 0);
+    z-index: 15; /* over the contents (data-toc), below data-zoom */
+    visibility: hidden;
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: 0 -4px 6px -4px rgb(0 0 0 / 0.15);
+  }
+  > [data-scroll] {
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  }
+  &:is([data-focused], [data-file-over], :has(> [data-draft]), .canvas:not([data-linking]) > :hover) {
+    > [data-composer] {
+      visibility: visible;
+    }
+    /* Reaches out of the text below without making it higher. */
+    > [data-scroll]::after {
+      content: "";
+      display: block;
+      height: var(--bar-cover, 0);
+      margin-bottom: calc(-1 * var(--bar-cover, 0));
+    }
+    /* No scrollbar for that alone: it would take width from the text. */
+    &[data-fits=""] > [data-scroll] {
+      scrollbar-width: none;
+    }
+  }
+  /* A text that needs only the horizontal scrollbar must keep that one, so it has
+     room for the composer below it all the time instead. */
+  &[data-fits="wide"] > [data-scroll] {
+    padding-bottom: 4.5rem;
+    &::after {
+      content: none !important;
+    }
+  }
+}
+/* Room for the header, a line of text and the composer, whether it shows or not. */
+.memo-pos:not([style*="--h:"], [data-agent-memo]) {
+  min-height: 170px;
+}
+/* The grip and the connector stay on top of the composer. */
+.memo-pos > :is([data-grip], [data-connector="bottom"]) {
+  z-index: 16;
 }
 
 /* live.ts brings the memo that is clicked or focused to the front with its
@@ -483,7 +538,6 @@
   max-height: none;
   box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.15);
   --text-w: 42rem;
-  --editor-h: 10rem;
 
   > [data-drag] {
     cursor: auto;
@@ -885,7 +939,7 @@ main:has([data-maximised]) ~ #minimap {
 }
 
 .composer .ql-editor {
-  max-height: var(--editor-h, 10rem);
+  max-height: 10rem;
   padding: 0.375rem 0.625rem;
   line-height: 1.25rem;
   overflow-wrap: anywhere;
