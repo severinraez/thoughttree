@@ -142,7 +142,7 @@ Styles use Tailwind CSS, built with the standalone `tailwindcss` CLI (a single b
 - `static/app.css` is committed, so `go build` works without the CLI. Only people who change styles need it, and they run `go generate ./...` before building.
 - Class names must appear in full in the templates (and in any JS), because the CLI finds them by reading the files as text. `bg-blue-500` is found; a name put together at runtime from `bg-` plus a colour is not.
 - Repeated markup, such as a memo's frame, is a named template (`{{define "memo"}}`), so its class list lives in one place.
-- Memo content uses the typography plugin's `prose` class.
+- Memo content uses the typography plugin's `prose` class. The backticks it writes around inline code are turned off in `input.css`.
 - Layout that utilities express poorly, such as canvas transforms or positions set by script, goes in plain CSS in `input.css`.
 - The composers use Quill's own stylesheet (`static/quill/quill.bubble.css`), which is loaded before ours. Quill builds its elements itself, so the rules that fit them to our look are plain CSS in `input.css` too.
 - **Light and dark mode** follow the operating system, or the "Appearance" switch in the settings sidebar:
