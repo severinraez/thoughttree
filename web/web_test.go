@@ -55,7 +55,8 @@ type fakeBackend struct {
 	limits       agents.Limits
 	limitsRead   time.Time // when limits were read
 	calls        []agents.Call
-	settingsFake // runner status and instructions, in settings_test.go
+	efforts      []string // "idea/role=level" or "idea/agent ID=level"
+	settingsFake          // runner status and instructions, in settings_test.go
 
 	transcript       []store.TranscriptEntry // of every agent; offsets count entries
 	partial          *store.TranscriptEntry

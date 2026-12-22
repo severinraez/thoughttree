@@ -180,6 +180,14 @@ type agentView struct {
 	// ID of the one that answered last, empty before its first answer.
 	Model, UsedModel string
 
+	// Effort is the effort level of its next turn, and OwnEffort is set if it
+	// was chosen for the agent. EffortMenu is set if the user can change it.
+	// DefaultEffort is the idea's level.
+	Effort        effortView
+	OwnEffort     bool
+	EffortMenu    bool
+	DefaultEffort string
+
 	// Runner is the runner it runs on, and Waiting is set while its turn
 	// waits for the runner to start. RunnerColor is the runner's colour
 	// once the bar is colour-coded by runner (byRunner, see setLegend).
@@ -225,7 +233,14 @@ func newAgentView(a store.AgentRecord, budget int) agentView {
 		Blocked:     a.Blocked,
 		Model:       a.Model,
 		UsedModel:   a.UsedModel,
-		Helpers:     a.Helpers,
+
+		Effort:        newEffortView("effort", a.EffortLevel()),
+		OwnEffort:     a.Effort != "",
+		DefaultEffort: a.DefaultEffort,
+		// A control agent that has handed over gets no more turns.
+		EffortMenu: a.Role != store.RoleControl || a.Status != store.StatusFinished,
+
+		Helpers: a.Helpers,
 	}
 	if v.Control {
 		v.Runner = store.HostRunner // control agents always run on host

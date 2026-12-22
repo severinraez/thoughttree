@@ -46,6 +46,7 @@ var schema = json.RawMessage(`{"type":"object","properties":{"ok":{"type":"boole
 func TestNewArgs(t *testing.T) {
 	cfg, seen := fake(t, "ok")
 	cfg.Model = "haiku"
+	cfg.Effort = "xhigh"
 	cfg.MCPConfig = `{"mcpServers":{}}`
 	cfg.AllowedTools = []string{"mcp__thoughttree__*", "WebSearch"}
 	cfg.AppendSystemPrompt = "-be brief"
@@ -83,6 +84,7 @@ func TestNewArgs(t *testing.T) {
 		"--output-format": "stream-json",
 		"--tools":         "WebSearch,WebFetch",
 		"--model":         "haiku",
+		"--effort":        "xhigh",
 		"--autocompact":   "400000",
 		"--mcp-config":    cfg.MCPConfig,
 		"--allowedTools":  "mcp__thoughttree__*,WebSearch",
@@ -118,7 +120,7 @@ func TestDefaults(t *testing.T) {
 	if got := value(t, r.Args, "--tools"); got != "" {
 		t.Errorf("--tools %q, want empty", got)
 	}
-	for _, a := range []string{"--json-schema", "--model", "--mcp-config", "--strict-mcp-config", "--allowedTools"} {
+	for _, a := range []string{"--json-schema", "--model", "--effort", "--mcp-config", "--strict-mcp-config", "--allowedTools"} {
 		if slices.Contains(r.Args, a) {
 			t.Errorf("%s passed: %q", a, r.Args)
 		}

@@ -18,7 +18,7 @@ import (
 const maxInstructionsSize = 1 << 20
 
 // settingsView is the settings sidebar of an idea: the runners its subagents
-// may run on, and the user's instructions for its control agent.
+// may run on, how thoroughly its agents think, and the user's instructions for its control agent.
 type settingsView struct {
 	IdeaID string
 	// Runners lists the configured runners, host first, then any runner the
@@ -28,6 +28,8 @@ type settingsView struct {
 	// Instructions is the idea's instructions, rendered, for the editor to
 	// start with.
 	Instructions template.HTML
+	// The effort levels of the subagents and of the control agent.
+	SubagentEffort, ControlEffort effortView
 }
 
 // runnerSetting is one runner in the settings sidebar.
@@ -46,8 +48,13 @@ type runnerSetting struct {
 }
 
 // newSettingsView returns the settings sidebar of idea.
-func newSettingsView(idea store.Idea, cfg *runners.Config, status func(string) runners.Status) settingsView {
-	v := settingsView{IdeaID: idea.ID, Instructions: renderMarkdown(idea.Instructions)}
+func newSettingsView(idea store.Idea, effort store.IdeaEffort, cfg *runners.Config, status func(string) runners.Status) settingsView {
+	v := settingsView{
+		IdeaID:         idea.ID,
+		Instructions:   renderMarkdown(idea.Instructions),
+		SubagentEffort: newEffortView(store.RoleSubagent, effort.Subagent),
+		ControlEffort:  newEffortView(store.RoleControl, effort.Control),
+	}
 	allowed := idea.Runners.AllowedOrHost()
 	def := idea.Runners.DefaultOrHost()
 	for _, r := range cfg.Runners() {

@@ -1,5 +1,6 @@
 {{/* settings: the sidebar of the idea's settings: the runners its subagents
-     may run on, and the user's instructions for its control agent. It takes
+     may run on, how thoroughly its agents think, and the user's
+     instructions for its control agent. It takes
      the same place as the updates and archive sidebars; live.ts shows at
      most one of them. The runners are live (their states change); a change
      to a checkbox or radio is saved at once (live.ts). The instructions are
@@ -22,6 +23,19 @@
       {{else}}
         <p class="mt-1 text-xs text-stone-500">Subagents run on this machine (<span class="font-medium text-stone-700">host</span>). To let them run elsewhere, such as in a VM, define runners in <code class="text-[11px]">~/.config/thoughttree/runners.json</code>.</p>
       {{end}}
+    </section>
+    <section class="border-b border-stone-200 px-4 py-3" aria-labelledby="settings-effort-head">
+      <h3 id="settings-effort-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Effort</h3>
+      <p class="mt-1 text-xs text-stone-500">How thoroughly agents think. More effort takes longer and uses up your limits faster. Applies from each agent's next turn.</p>
+      <form id="settings-effort-form" data-live data-settings-effort method="post" action="/ideas/{{.IdeaID}}/settings/effort">
+        <p id="settings-effort-subagent" class="mt-3 text-xs font-medium text-stone-800">Subagents</p>
+        {{template "settings-effort" .SubagentEffort}}
+        <p class="mt-1 text-[11px] text-stone-400">Unless another level was chosen for an agent.</p>
+        <p id="settings-effort-control" class="mt-3 text-xs font-medium text-stone-800">Control agent</p>
+        {{template "settings-effort" .ControlEffort}}
+        <p class="mt-1 text-[11px] text-stone-400">It only passes work on, so medium is usually enough.</p>
+      </form>
+      <p id="settings-effort-notice" role="status" hidden class="mt-2 text-xs break-words text-red-700"></p>
     </section>
     <section class="px-4 py-3" aria-labelledby="settings-instructions-head">
       <h3 id="settings-instructions-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Instructions</h3>
@@ -50,6 +64,18 @@
     </section>
   </div>
 </aside>
+{{end}}
+
+{{/* settings-effort: the switch between the effort levels for the agents of
+     one role, which is the name of its radios. Data: effortView. */}}
+{{define "settings-effort"}}
+<div role="radiogroup" aria-labelledby="settings-effort-{{.Name}}" class="mt-1 flex rounded-md border border-stone-200 bg-stone-50 p-0.5 text-xs">
+  {{range .Levels}}
+  <label title="{{.Hint}}" class="flex-1 cursor-pointer rounded px-1 py-1 text-center text-stone-500 hover:text-stone-900 has-checked:bg-emerald-50 has-checked:font-medium has-checked:text-emerald-800 has-focus-visible:outline-2 has-focus-visible:outline-emerald-500">
+    <input type="radio" name="{{$.Name}}" value="{{.Name}}" {{if eq .Name $.Level}}checked{{end}} autocomplete="off" class="sr-only">{{.Name}}
+  </label>
+  {{end}}
+</div>
 {{end}}
 
 {{/* theme-option: one choice of the switch between light and dark. Data: its
@@ -124,7 +150,7 @@
      sidebar; live.ts marks it pressed while the sidebar is open. */}}
 {{define "settings-toggle"}}
 <div id="settings-toggle" class="shrink-0">
-  <button type="button" data-sidebar-toggle="settings" aria-controls="settings" title="Runners and instructions for this idea"
+  <button type="button" data-sidebar-toggle="settings" aria-controls="settings" title="Runners, effort and instructions for this idea"
           class="cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
     Settings
   </button>

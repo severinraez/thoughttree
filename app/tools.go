@@ -400,6 +400,9 @@ type Spawn struct {
 	// Model is the model it uses, from SubagentModels; empty means
 	// Options.Model. It keeps it.
 	Model string
+	// Effort is its effort level, from agents.EffortLevels; empty means the
+	// idea's.
+	Effort string
 }
 
 // SpawnAgent starts a subagent and returns its ID at once. Its result is
@@ -423,6 +426,11 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 	}
 	if s.Model != "" && !slices.Contains(SubagentModels, s.Model) {
 		return "", fmt.Errorf("model %q is not allowed; choose from %s, or leave it out for the default", s.Model, strings.Join(SubagentModels, ", "))
+	}
+	if s.Effort != "" {
+		if err := checkEffort(s.Effort); err != nil {
+			return "", err
+		}
 	}
 	runner, err := a.checkRunner(c.IdeaID, s.Runner)
 	if err != nil {
@@ -474,6 +482,7 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 		Role:        store.RoleSubagent,
 		Runner:      storedRunner(runner),
 		Model:       s.Model,
+		Effort:      s.Effort,
 		Task:        s.Task,
 		MemoID:      s.MemoID,
 		Tools:       tools,
@@ -532,7 +541,7 @@ func (a *App) checkLimitLocked() error {
 // With handover, the agent first writes its handover for the message, and
 // then gets the message in a fresh session.
 func (a *App) SendToAgent(c Caller, agentID string, inputs []string, note string, handover bool) error {
-	return a.sendToAgent(c, agentID, inputs, note, handover, false)
+	return a.Send(c, agentID, Send{Inputs: inputs, Note: note, Handover: handover})
 }
 
 // StopAndSend is SendToAgent for when the user wants what the agent is doing
@@ -540,14 +549,33 @@ func (a *App) SendToAgent(c Caller, agentID string, inputs []string, note string
 // goes on with the message at once. Unlike with CancelSubagent, its other
 // messages stay. An agent that is not working just gets the message.
 func (a *App) StopAndSend(c Caller, agentID string, inputs []string, note string) error {
-	return a.sendToAgent(c, agentID, inputs, note, false, true)
+	return a.Send(c, agentID, Send{Inputs: inputs, Note: note, Stop: true})
 }
 
-func (a *App) sendToAgent(c Caller, agentID string, inputs []string, note string, handover, stop bool) error {
+// Send is a message to a subagent, with what goes with it.
+type Send struct {
+	Inputs   []string // IDs of user inputs to pass on verbatim
+	Note     string   // the control agent's text
+	Handover bool     // see SendToAgent
+	Stop     bool     // see StopAndSend; not together with Handover
+	// Effort is the effort level the agent has from its next turn on; empty
+	// leaves it as it is. If the agent reads the message while it works, it
+	// still answers it at its old level.
+	Effort string
+}
+
+// Send sends s to one of the caller's subagents. If it is refused, the
+// agent's effort level stays as it was.
+func (a *App) Send(c Caller, agentID string, s Send) error {
 	if err := requireControl(c); err != nil {
 		return err
 	}
-	msg, err := a.delegation(c.IdeaID, inputs, note)
+	if s.Effort != "" {
+		if err := checkEffort(s.Effort); err != nil {
+			return err
+		}
+	}
+	msg, err := a.delegation(c.IdeaID, s.Inputs, s.Note)
 	if err != nil {
 		return err
 	}
@@ -583,13 +611,16 @@ func (a *App) sendToAgent(c Caller, agentID string, inputs []string, note string
 			return err
 		}
 	}
-	if stop && ag.handingOver() {
+	if s.Stop && ag.handingOver() {
 		return fmt.Errorf("agent %s is handing over, or will before it gets further messages, so it cannot be stopped for this one: nothing was sent. Send it without stop_running, or cancel the agent with cancel_agent if the user wants that", agentID)
 	}
-	if handover && (ag.rec.SessionID != "" || ag.sess != nil) {
+	if s.Effort != "" {
+		a.setEffortLocked(ag, s.Effort)
+	}
+	if s.Handover && (ag.rec.SessionID != "" || ag.sess != nil) {
 		a.enqueueLocked(ag, store.Message{Handover: true, HandoverFor: msg.Text})
 	}
-	msg.Stop = stop
+	msg.Stop = s.Stop
 	a.enqueueLocked(ag, msg)
 	return nil
 }

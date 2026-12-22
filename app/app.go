@@ -24,6 +24,7 @@ import (
 // Defaults for Options fields left zero.
 const (
 	DefaultModel             = "opus"
+	DefaultEffort            = "medium"
 	DefaultMaxSubagents      = 10
 	DefaultRotateAt          = 250_000
 	DefaultWarmHandoverAfter = 55 * time.Minute
@@ -98,6 +99,10 @@ type Options struct {
 	// which none was chosen (default opus). The app always names a model, so
 	// claude's own setting does not apply and the app can show the model.
 	Model string
+	// Effort is the effort level of agents for which neither the user nor the
+	// control agent chose one (default medium), one of agents.EffortLevels.
+	// Like Model, it is always passed on.
+	Effort string
 	// Starter creates sessions; nil means ClaudeStarter.
 	Starter Starter
 	// ReadLimits reads the usage limits of the user's account; nil means
@@ -209,6 +214,12 @@ func New(opts Options) (*App, error) {
 	if opts.Model == "" {
 		opts.Model = DefaultModel
 	}
+	if opts.Effort == "" {
+		opts.Effort = DefaultEffort
+	}
+	if err := checkEffort(opts.Effort); err != nil {
+		return nil, fmt.Errorf("app: %w", err)
+	}
 	if opts.MaxSubagents <= 0 {
 		opts.MaxSubagents = DefaultMaxSubagents
 	}
@@ -287,6 +298,10 @@ func (a *App) restore() error {
 				log.Printf("app: restore agent %s: dropped model %q, which is not allowed", rec.ID, rec.Model)
 				rec.Model = ""
 			}
+			if rec.Effort != "" && checkEffort(rec.Effort) != nil {
+				log.Printf("app: restore agent %s: dropped effort %q, which does not exist", rec.ID, rec.Effort)
+				rec.Effort = ""
+			}
 			ag, err := a.register(rec)
 			if err != nil {
 				return err
@@ -356,15 +371,20 @@ func (a *App) Memos(ideaID string) ([]store.Memo, error) { return a.st.Memos(ide
 
 // Agents returns the idea's agent records, oldest first. The context size of
 // a running agent is the current one, and Model is the model each agent uses,
-// also when it is the default.
+// also when it is the default. DefaultEffort is filled in.
 func (a *App) Agents(ideaID string) ([]store.AgentRecord, error) {
 	recs, err := a.st.Agents(ideaID)
+	if err != nil {
+		return nil, err
+	}
+	effort, err := a.IdeaEffort(ideaID)
 	if err != nil {
 		return nil, err
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for i, rec := range recs {
+		recs[i].DefaultEffort = defaultEffort(effort, rec.Role)
 		recs[i].Model = a.modelOf(rec)
 		if ag, ok := a.agents[key(ideaID, rec.ID)]; ok {
 			recs[i].Context = ag.rec.Context
@@ -889,6 +909,7 @@ func (a *App) mailbox(ag *agent) {
 		ag.rec.Error = ""
 		ag.rec.Blocked = nil
 		a.saveLocked(ag)
+		a.useEffortLocked(ag)
 		if ag.sess == nil && ag.rec.SessionID != "" {
 			ag.sess = a.starter.Resume(ag.cfg, ag.rec.SessionID)
 		}
