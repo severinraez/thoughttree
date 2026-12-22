@@ -134,3 +134,43 @@ func TestReplyOnPage(t *testing.T) {
 		}
 	}
 }
+
+func TestStarters(t *testing.T) {
+	b := houseBackend()
+	ago := func(min int) time.Time { return time.Now().Add(-time.Duration(min) * time.Minute) }
+	archived := ago(1)
+	b.memos["i1"] = append(b.memos["i1"], store.Memo{ID: "m4", Title: "Old plan", ArchivedAt: archived,
+		Inputs: []store.Input{{ID: "n4", Target: "Roof", Text: "build *this*", Time: ago(20)}}})
+	act := func(memo, kind string, inputs ...string) store.Activity {
+		return store.Activity{Time: ago(5), MemoID: memo, Kind: kind, AgentID: "a1", Role: store.RoleControl, Inputs: inputs}
+	}
+	b.activities = []store.Activity{
+		act("m2", store.ActivityCreated, "n1", "n4", "unknown"),
+		act("m2", store.ActivityUpdated, "n2"), // an update starts nothing
+		act("m3", store.ActivityUpdated, "n1"), // created before it was recorded
+	}
+	page := get(t, Handler(b), "/ideas/i1").Body.String()
+
+	if n := strings.Count(page, "<li data-starter="); n != 2 {
+		t.Errorf("the page has %d starters, want 2", n)
+	}
+	_, card, _ := strings.Cut(page, `<article id="m2"`)
+	card, _, _ = strings.Cut(card, "</article>")
+	first, second, ok := strings.Cut(card, `<li data-starter="n4"`)
+	if !ok || !strings.Contains(first, `<li data-starter="n1"`) {
+		t.Fatalf("memo m2 does not show n1, then n4:\n%s", card)
+	}
+	for _, want := range []string{"on the idea", "What does a house need?", "30 min ago"} {
+		if !strings.Contains(first, want) {
+			t.Errorf("the starter on the idea has no %q", want)
+		}
+	}
+	for _, want := range []string{`data-archived-ref="m4"`, "Roof:", "build <em>this</em>", "20 min ago"} {
+		if !strings.Contains(second, want) {
+			t.Errorf("the starter on an archived memo has no %q", want)
+		}
+	}
+	if strings.Contains(card, "data-input") {
+		t.Error("a starter is marked as an input on the memo")
+	}
+}

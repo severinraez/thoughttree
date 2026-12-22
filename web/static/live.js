@@ -6,6 +6,7 @@ import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
 import { prepareFolds, stripFolds, unfold, unfoldTo } from "./fold.js";
 import { prepareSorting, stripSorting } from "./sort.js";
+import { prepareStarters } from "./starter.js";
 import { keepTableScroll, placeTables, prepareTables, stripTables, tablesReach, wideTables } from "./table.js";
 // Live updates: on each "change" event from the server, fetch the page again
 // and take over what changed. Elements marked data-live are replaced as a
@@ -87,14 +88,16 @@ const live = (() => {
         if (!nextCanvas)
             return;
         // Diagrams already drawn, headings folded, the chapter highlighted, code
-        // blocks with their copy buttons, tables sorted and wide ones in their boxes, so that the
-        // memos with them compare equal.
+        // blocks with their copy buttons, tables sorted and wide ones in their boxes,
+        // long starters with their "Show all", so that the memos with them compare
+        // equal.
         showDiagrams(doc);
         prepareFolds(doc);
         prepareChapters(doc);
         prepareCopyButtons(doc);
         prepareSorting(doc);
         prepareTables(doc);
+        prepareStarters(doc);
         const focusID = document.activeElement?.id;
         copyAttributes(canvas, nextCanvas);
         for (const card of canvas.querySelectorAll("[data-memo]")) {

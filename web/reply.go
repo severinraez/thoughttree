@@ -217,6 +217,46 @@ func (p *ideaPage) setReplies(r replies) {
 	}
 }
 
+// setStarters adds to the memos the inputs they were created for, which the
+// agent named when it created them. Memos from before that was recorded have
+// none.
+func (p *ideaPage) setStarters(idea store.Idea, memos []store.Memo, acts []store.Activity, r replies) {
+	type placed struct {
+		in store.Input
+		on string // the memo's ID, empty for the idea
+	}
+	inputs := map[string]placed{}
+	for _, in := range idea.Inputs {
+		inputs[in.ID] = placed{in, ""}
+	}
+	for _, m := range memos {
+		for _, in := range m.Inputs {
+			inputs[in.ID] = placed{in, m.ID}
+		}
+	}
+	created := map[string][]string{} // the inputs by the memo created for them
+	for _, a := range acts {
+		if a.Kind == store.ActivityCreated {
+			created[a.MemoID] = a.Inputs
+		}
+	}
+	for i := range p.Memos {
+		m := &p.Memos[i]
+		for _, id := range created[m.ID] {
+			in, ok := inputs[id]
+			if !ok {
+				continue
+			}
+			s := starterView{inputView: inputViews([]store.Input{in.in}, r.now, r.refs)[0]}
+			if in.on != "" {
+				ref := r.refs.memos[in.on]
+				s.On = &ref
+			}
+			m.Starters = append(m.Starters, s)
+		}
+	}
+}
+
 // inputRow is an input in the updates sidebar.
 type inputRow struct {
 	On         *memoRef // nil for the idea
