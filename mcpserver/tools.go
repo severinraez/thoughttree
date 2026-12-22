@@ -226,16 +226,17 @@ type agentInput struct {
 }
 
 type agentInfo struct {
-	ID      string `json:"id"`
-	Role    string `json:"role" jsonschema:"control or subagent"`
-	Task    string `json:"task"`
-	Status  string `json:"status" jsonschema:"running, idle, finished, cancelled, failed or suspended (was not done when the app stopped; the user chooses whether it continues)"`
-	MemoID  string `json:"memo_id,omitempty"`
-	Context int    `json:"context" jsonschema:"context size in tokens after its last turn"`
-	Error   string `json:"error,omitempty"`
-	Runner  string `json:"runner,omitempty" jsonschema:"the runner it runs on; missing if only host is configured"`
-	Model   string `json:"model" jsonschema:"the model it uses; opus, sonnet and haiku stand for the latest version of each"`
-	Waiting bool   `json:"waiting,omitempty" jsonschema:"it is running but waits for its runner to start"`
+	ID        string `json:"id"`
+	Role      string `json:"role" jsonschema:"control or subagent"`
+	Task      string `json:"task"`
+	Status    string `json:"status" jsonschema:"running, idle, finished, cancelled, failed or suspended (was not done when the app stopped; the user chooses whether it continues)"`
+	MemoID    string `json:"memo_id,omitempty"`
+	Context   int    `json:"context" jsonschema:"context size in tokens after its last turn"`
+	Error     string `json:"error,omitempty"`
+	Runner    string `json:"runner,omitempty" jsonschema:"the runner it runs on; missing if only host is configured"`
+	Model     string `json:"model" jsonschema:"the model it uses; opus, sonnet and haiku stand for the latest version of each"`
+	UsedModel string `json:"used_model,omitempty" jsonschema:"the exact model that answered its latest step, for example claude-opus-5-6; missing until its first one"`
+	Waiting   bool   `json:"waiting,omitempty" jsonschema:"it is running but waits for its runner to start"`
 }
 
 type listAgentsOutput struct {
@@ -589,7 +590,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		}
 		out := listAgentsOutput{Agents: make([]agentInfo, 0, len(recs))}
 		for _, r := range recs {
-			info := agentInfo{ID: r.ID, Role: r.Role, Task: r.Task, Status: r.Status, MemoID: r.MemoID, Context: r.Context, Error: r.Error, Waiting: r.Waiting, Model: r.Model}
+			info := agentInfo{ID: r.ID, Role: r.Role, Task: r.Task, Status: r.Status, MemoID: r.MemoID, Context: r.Context, Error: r.Error, Waiting: r.Waiting, Model: r.Model, UsedModel: r.UsedModel}
 			if a.MultiRunner() {
 				info.Runner = store.RunnerOrHost(r.Runner)
 			}

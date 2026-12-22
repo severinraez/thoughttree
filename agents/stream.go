@@ -21,6 +21,7 @@ const (
 	EventCall       EventKind = "call"        // an API call finished
 	EventSession    EventKind = "session"     // the session's ID, when claude has started
 	EventBlocked    EventKind = "blocked"     // claude's permission check refused a tool call; reported when the turn ends
+	EventModel      EventKind = "model"       // the model that answers, at the start of each API call
 	EventLimits     EventKind = "limits"      // the account's usage limits, after an API call's response headers
 	EventRead       EventKind = "read"        // claude has read a message sent with Input.Send
 )
@@ -41,6 +42,7 @@ type Event struct {
 	Context int             // EventContext: input tokens, as in Usage.Context
 	Call    *Call           // EventCall: the call
 	Session string          // EventSession: the session ID
+	Model   string          // EventModel: the model's ID, for example "claude-opus-5-6"
 	Limits  *Limits         // EventLimits: the five-hour and seven-day limits
 	Message string          // EventRead: the message's ID
 }
@@ -222,6 +224,7 @@ func (p *streamParser) delta(line []byte) {
 		Event           struct {
 			Type    string `json:"type"`
 			Message struct {
+				Model string   `json:"model"`
 				Usage rawUsage `json:"usage"`
 			} `json:"message"`
 			Usage        json.RawMessage `json:"usage"` // message_delta
@@ -246,6 +249,9 @@ func (p *streamParser) delta(line []byte) {
 			p.calls = make(map[string]*callUnderWay)
 		}
 		p.calls[msg.ParentToolUseID] = &callUnderWay{start: time.Now(), usage: msg.Event.Message.Usage}
+		if m := msg.Event.Message.Model; m != "" && msg.ParentToolUseID == "" {
+			p.emit(Event{Kind: EventModel, Model: m})
+		}
 		if n := msg.Event.Message.Usage.context(); n > 0 && msg.ParentToolUseID == "" {
 			p.emit(Event{Kind: EventContext, Context: n})
 		}

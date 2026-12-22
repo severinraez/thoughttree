@@ -117,7 +117,7 @@
 </div>
 <div class="mt-1 flex items-center gap-3 text-xs text-stone-500">
   {{if .ByRunner}}<span title="The runner it runs on" class="shrink-0 font-medium {{.RunnerColor.Text}}">{{.Runner}}</span>{{end}}
-  {{with .Model}}<span title="The model it uses. Opus, Sonnet and Haiku stand for the latest version of each" class="shrink-0 first-letter:uppercase">{{.}}</span>{{end}}
+  {{if .UsedModel}}<span title="The model that answered last{{with .Model}} (set to use {{.}}){{end}}" class="shrink-0">{{.UsedModel}}</span>{{else if .Model}}<span title="The model it is set to use. The exact version shows once it has answered" class="shrink-0">{{.Model}}</span>{{end}}
   <span class="shrink-0 tabular-nums">{{tokens .Context.Used}} of {{tokens .Context.Budget}} context</span>
   {{if gt .Sessions 1}}<span title="It handed over and continued in a fresh session" class="shrink-0 tabular-nums">Sessions {{.Sessions}}</span>{{end}}
   {{with .Memo}}<span class="flex min-w-0 text-sm">{{memoChip .}}</span>{{end}}

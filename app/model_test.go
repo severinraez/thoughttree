@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/severinraez/thoughttree/agents"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -45,11 +46,15 @@ func TestSpawnModel(t *testing.T) {
 	if sub.cfg.Model != "haiku" {
 		t.Errorf("chosen model = %q, want haiku", sub.cfg.Model)
 	}
+	if rec := agentStatus(t, a, idea.ID, id); rec.UsedModel != "" {
+		t.Errorf("used model before an answer = %q", rec.UsedModel)
+	}
+	sub.cfg.OnEvent(agents.Event{Kind: agents.EventModel, Model: "claude-haiku-5-5"})
 	a.Close()
 
 	a2, f2 := newApp(t, Options{Store: st, Model: "default-model"})
-	if rec := agentStatus(t, a2, idea.ID, id); rec.Model != "haiku" {
-		t.Errorf("stored model = %q", rec.Model)
+	if rec := agentStatus(t, a2, idea.ID, id); rec.Model != "haiku" || rec.UsedModel != "claude-haiku-5-5" {
+		t.Errorf("stored model = %q, used %q", rec.Model, rec.UsedModel)
 	}
 	if err := a2.ResumeAgents(idea.ID, id); err != nil {
 		t.Fatal(err)

@@ -357,8 +357,8 @@ func Setup(t *testing.T, mode string) ([]string, func() Record) {
 const StreamLines = `{"type":"system","subtype":"init","session_id":"sess-new"}
 {"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1797779400,"rateLimitType":"five_hour","unifiedWindows":{"five_hour":{"utilization":0.55,"resetsAt":1797779400,"status":"allowed"},"seven_day":{"utilization":0.05,"resetsAt":1798146000,"status":"allowed"}},"usageScopes":{"others":{}}}}
 {"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}
-{"type":"stream_event","event":{"type":"message_start","message":{"content":[],"usage":{"input_tokens":2,"cache_creation_input_tokens":30,"cache_read_input_tokens":400,"output_tokens":5}}}}
-{"type":"stream_event","parent_tool_use_id":"t0","event":{"type":"message_start","message":{"content":[],"usage":{"input_tokens":9}}}}
+{"type":"stream_event","event":{"type":"message_start","message":{"model":"claude-opus-5-6","content":[],"usage":{"input_tokens":2,"cache_creation_input_tokens":30,"cache_read_input_tokens":400,"output_tokens":5}}}}
+{"type":"stream_event","parent_tool_use_id":"t0","event":{"type":"message_start","message":{"model":"claude-haiku-5-5","content":[],"usage":{"input_tokens":9}}}}
 {"type":"stream_event","event":{"type":"message_start","message":{"content":[]}}}
 {"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}}
 {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Two files."}}}

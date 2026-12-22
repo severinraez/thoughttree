@@ -29,6 +29,7 @@ func TestEvents(t *testing.T) {
 			FiveHour: &Limit{Percent: 55, Resets: time.Unix(1797779400, 0)},
 			SevenDay: &Limit{Percent: 5, Resets: time.Unix(1798146000, 0)},
 		}},
+		{Kind: EventModel, Model: "claude-opus-5-6"},
 		{Kind: EventContext, Context: 432},
 		{Kind: EventThinking, Partial: true},
 		{Kind: EventThinking, Partial: true, Text: "Two files."},
@@ -88,8 +89,8 @@ func TestStreamParserSplitWrites(t *testing.T) {
 		return n
 	}
 	for _, size := range []int{1, 7, 1 << 20} {
-		if n := count(size); n != 14 {
-			t.Errorf("writes of %d: %d events, want 14", size, n)
+		if n := count(size); n != 15 {
+			t.Errorf("writes of %d: %d events, want 15", size, n)
 		}
 	}
 }

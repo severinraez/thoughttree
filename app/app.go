@@ -603,6 +603,8 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 			a.addCall(rec.IdeaID, c)
 		case agents.EventSession:
 			a.setSession(ag, e.Session)
+		case agents.EventModel:
+			a.setUsedModel(ag, e.Model)
 		case agents.EventLimits:
 			a.sessionLimits(*e.Limits)
 		case agents.EventBlocked:
@@ -715,6 +717,18 @@ func (a *App) setSession(ag *agent, id string) {
 		return
 	}
 	ag.rec.SessionID = id
+	a.saveLocked(ag)
+}
+
+// setUsedModel notes the ID of the model that answers ag. It rarely changes
+// between the calls of a session.
+func (a *App) setUsedModel(ag *agent, model string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if ag.rec.UsedModel == model {
+		return
+	}
+	ag.rec.UsedModel = model
 	a.saveLocked(ag)
 }
 

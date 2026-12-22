@@ -348,12 +348,15 @@ type BlockedAction struct {
 // which it keeps; empty means HostRunner, where control agents always run.
 // Model is the model chosen for a subagent when it was spawned, which it keeps;
 // empty means the default, which App.Agents fills in.
+// UsedModel is the ID of the model that answered its latest API call, as
+// claude reported it; empty until the first one.
 type AgentRecord struct {
 	ID        string       `json:"id"`
 	IdeaID    string       `json:"idea_id"`
 	Role      string       `json:"role"`
 	Runner    string       `json:"runner,omitempty"`
 	Model     string       `json:"model,omitempty"`
+	UsedModel string       `json:"used_model,omitempty"`
 	SessionID string       `json:"session_id,omitempty"`
 	Task      string       `json:"task"`
 	Status    string       `json:"status"`
