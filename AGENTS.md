@@ -14,6 +14,8 @@ This covers terminology (module, package, command, subpackage, type, method, int
 
 You usually run in a nono sandbox, started either by `nclaude` or by `nthoughttree` (as a subagent of thoughttree). Both have the same policy, `nono/sandbox.sh`, so what is said about nclaude below holds for both.
 
+Tools installed with mise (`node`, `npm`, `npx`, `prettier`, `ruby`, `kubectl`) don't run in the sandbox. They fail with "Permission denied" or `mise ERROR error parsing config file`. Don't look for another way to start them. Write helper scripts in Python (`python3`, standard library only) or Go. The build doesn't need Node: `scripts/tsc` and `scripts/tailwindcss` are native programs.
+
 ## Feature requests
 
 Implement each new feature request in its own git worktree under `.claude/worktrees/`, not in the main checkout.
@@ -45,6 +47,8 @@ scripts/chrome --dump-dom http://localhost:8080/
 ```
 
 Read the screenshot to check it. The sandbox only lets Chrome reach localhost and the domains allowed in `nono/claude.json`.
+
+`--dump-dom` and `--screenshot` may finish before the page's scripts have (for example before Mermaid diagrams are drawn), and `--virtual-time-budget` hangs on the app's pages. To wait, click or read the console, control Chrome from a Python script with `--remote-debugging-pipe`: Chrome reads commands on file descriptor 3 and writes replies on 4, as JSON messages that each end in a NUL byte. `--remote-debugging-port` doesn't work: the sandbox only opens ports 8080-8089, which the apps need.
 
 ## Stylesheet
 
