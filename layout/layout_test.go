@@ -175,12 +175,14 @@ func TestRingsBookmarks(t *testing.T) {
 		bookmarks []string
 		want      store.Layout
 	}{
-		{"before older memos, those linked to it next", hub, []string{"p"},
-			store.Layout{"p": at(0, 0), "a": at(1, 0), "b": at(2, 0), "x": at(3, 0)}},
-		{"in the order bookmarked, taken out of their group", hub, []string{"b", "x"},
-			store.Layout{"b": at(0, 0), "x": at(1, 0), "a": at(2, 0), "p": at(3, 0)}},
-		{"wrap, others beside them", many, []string{"0", "1", "2", "3", "4"},
-			store.Layout{"0": at(0, 0), "1": at(1, 0), "2": at(2, 0), "3": at(3, 0), "4": at(0, 1), "x": at(4, 0), "y": at(5, 0)}},
+		{"its group first, itself at the top left", hub, []string{"p"},
+			store.Layout{"p": at(0, 0), "a": at(1, 0), "b": at(0, 1), "x": at(2, 0)}},
+		{"groups in the order bookmarked", hub, []string{"b", "x"},
+			store.Layout{"b": at(0, 0), "p": at(1, 0), "a": at(2, 0), "x": at(3, 0)}},
+		{"two in a group", hub, []string{"a", "b"},
+			store.Layout{"a": at(0, 0), "b": at(1, 0), "p": at(1, 1), "x": at(2, 0)}},
+		{"unlinked side by side", many, []string{"4", "1"},
+			store.Layout{"4": at(0, 0), "1": at(1, 0), "0": at(2, 0), "2": at(3, 0), "3": at(4, 0), "x": at(5, 0), "y": at(6, 0)}},
 		{"archived, agent and missing memos ignored", []store.Memo{
 			{ID: "gone", ArchivedAt: time.Now(), ArchivedBy: "user"}, {ID: "a"}, {ID: "b"}, {ID: "n", Kind: store.KindNotes, Links: link("b")}},
 			[]string{"gone", "n", "nope", "b"},
@@ -192,6 +194,62 @@ func TestRingsBookmarks(t *testing.T) {
 				t.Errorf("Rings = %v; want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestBehind(t *testing.T) {
+	tests := []struct {
+		a, b, c cell
+		want    bool
+	}{
+		{cell{0, 0}, cell{2, 0}, cell{1, 0}, true},
+		{cell{2, 0}, cell{0, 0}, cell{1, 0}, true},
+		{cell{0, 0}, cell{2, 0}, cell{1, 1}, false},
+		{cell{0, 0}, cell{2, 0}, cell{3, 0}, false},
+		{cell{0, 0}, cell{0, 2}, cell{0, 1}, true},
+		{cell{0, 0}, cell{1, 1}, cell{1, 0}, false},
+		{cell{0, 0}, cell{2, 1}, cell{1, 0}, true},
+	}
+	for _, tt := range tests {
+		if got := behind(tt.a, tt.b, tt.c); got != tt.want {
+			t.Errorf("behind(%v, %v, %v) = %v; want %v", tt.a, tt.b, tt.c, got, tt.want)
+		}
+	}
+}
+
+// The groups the user bookmarked memos of when links ran behind unrelated
+// memos: whichever memo is bookmarked, no link does so.
+func TestRingsBookmarksHideNoLinks(t *testing.T) {
+	memos := []store.Memo{
+		{ID: "sqlite", Links: link("blobs", "cleanup")}, {ID: "blobs", Links: link("cleanup")}, {ID: "cleanup"},
+		{ID: "hole", Links: link("ideas", "vm", "pod")}, {ID: "ideas", Links: link("pod")}, {ID: "vm", Links: link("pod")}, {ID: "pod"},
+		{ID: "howto", Links: link("runner", "remote")}, {ID: "runner"}, {ID: "remote", Links: link("cli")}, {ID: "cli"},
+		{ID: "zed"}, {ID: "deps"},
+	}
+	marks := [][]string{nil, {"pod", "zed", "howto", "deps", "blobs"}}
+	for _, a := range memos {
+		marks = append(marks, []string{a.ID})
+		for _, b := range memos {
+			marks = append(marks, []string{a.ID, b.ID})
+		}
+	}
+	for _, bookmarks := range marks {
+		cells := map[string]cell{}
+		for id, f := range Rings(memos, bookmarks) {
+			cells[id] = cell{f.X / column, f.Y / row}
+		}
+		if len(bookmarks) > 0 && cells[bookmarks[0]] != (cell{}) {
+			t.Errorf("bookmarks %v: the first is at %v", bookmarks, cells[bookmarks[0]])
+		}
+		for _, m := range memos {
+			for _, other := range m.LinkIDs(false) {
+				for id, c := range cells {
+					if id != m.ID && id != other && behind(cells[m.ID], cells[other], c) {
+						t.Errorf("bookmarks %v: the link %s to %s runs behind %s", bookmarks, m.ID, other, id)
+					}
+				}
+			}
+		}
 	}
 }
 
