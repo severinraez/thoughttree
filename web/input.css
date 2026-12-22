@@ -676,6 +676,25 @@
   }
 }
 
+/* The chapter that a hovered link leads to (chapter.ts). The shadows fill
+   the gaps between its parts, which are larger above headings. Code blocks keep
+   their own background. */
+.memo-content [data-chapter-lit] {
+  --lit-up: 0rem;
+  box-shadow:
+    0 0 0 0.5rem var(--color-emerald-50),
+    0 calc(-1 * var(--lit-up)) 0 0.5rem var(--color-emerald-50);
+}
+.memo-content [data-chapter-lit] + [data-chapter-lit] {
+  --lit-up: 0.5rem;
+}
+.memo-content [data-chapter-lit] + [data-chapter][data-chapter-lit] {
+  --lit-up: 1rem;
+}
+.memo-content [data-chapter-lit]:not(pre) {
+  background-color: var(--color-emerald-50);
+}
+
 /* Copy buttons of code blocks (copy.ts): in the top right corner of the
    block, shown while it is hovered or the button focused, and always where
    there is no hover. A check shows for a moment once the code is copied.
@@ -747,6 +766,11 @@ pre:hover > [data-copy-code] {
 }
 [data-toc-list] button:hover {
   background: var(--color-stone-100);
+  color: var(--color-stone-900);
+}
+
+[data-toc-list] button[data-chapter-lit] {
+  background: var(--color-emerald-50);
   color: var(--color-stone-900);
 }
 

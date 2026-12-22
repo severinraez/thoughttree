@@ -12,6 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/severinraez/thoughttree/app"
+	"github.com/severinraez/thoughttree/internal/chapter"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -126,6 +127,7 @@ type createMemoInput struct {
 type createMemoOutput struct {
 	MemoID  string `json:"memo_id"`
 	Version int    `json:"version"`
+	Warning string `json:"warning,omitempty" jsonschema:"links in the memo that lead to no heading, for you to fix"`
 }
 
 type updateMemoInput struct {
@@ -180,7 +182,8 @@ type controlEditMemoInput struct {
 }
 
 type updateMemoOutput struct {
-	Version int `json:"version" jsonschema:"the memo's new version"`
+	Version int    `json:"version" jsonschema:"the memo's new version"`
+	Warning string `json:"warning,omitempty" jsonschema:"links in the memo that lead to no heading, for you to fix"`
 }
 
 type linkInput struct {
@@ -400,7 +403,7 @@ func updateMemo(a *app.App, c app.Caller, id string, version int, title, content
 	if err != nil {
 		return updateMemoOutput{}, err
 	}
-	return updateMemoOutput{Version: m.Version}, nil
+	return updateMemoOutput{Version: m.Version, Warning: chapter.Check(m.Content, m.Questions)}, nil
 }
 
 // addSubagentTools adds the tools with which a subagent writes its results
@@ -416,7 +419,7 @@ func addSubagentTools(s *mcp.Server, a *app.App) {
 		if err != nil {
 			return createMemoOutput{}, err
 		}
-		return createMemoOutput{MemoID: m.ID, Version: m.Version}, nil
+		return createMemoOutput{MemoID: m.ID, Version: m.Version, Warning: chapter.Check(m.Content, m.Questions)}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -451,7 +454,7 @@ func addSubagentTools(s *mcp.Server, a *app.App) {
 		if err != nil {
 			return updateMemoOutput{}, err
 		}
-		return updateMemoOutput{Version: m.Version}, nil
+		return updateMemoOutput{Version: m.Version, Warning: chapter.Check(m.Content, m.Questions)}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -503,7 +506,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		if err != nil {
 			return createMemoOutput{}, err
 		}
-		return createMemoOutput{MemoID: m.ID, Version: m.Version}, nil
+		return createMemoOutput{MemoID: m.ID, Version: m.Version, Warning: chapter.Check(m.Content, m.Questions)}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -525,7 +528,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		if err != nil {
 			return updateMemoOutput{}, err
 		}
-		return updateMemoOutput{Version: m.Version}, nil
+		return updateMemoOutput{Version: m.Version, Warning: chapter.Check(m.Content, m.Questions)}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{

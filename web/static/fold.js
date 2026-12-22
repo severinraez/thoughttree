@@ -122,6 +122,10 @@ function toggleFold(heading) {
     apply(content);
     return true;
 }
+// unfold expands the heading, if it is collapsed, and reports whether it was.
+export function unfold(heading) {
+    return heading.hasAttribute("data-folded") && toggleFold(heading);
+}
 // unfoldTo expands the headings that hide el, and reports whether there were
 // any.
 export function unfoldTo(el) {

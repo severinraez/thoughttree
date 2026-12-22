@@ -573,3 +573,30 @@ func TestGetMemoSinceVersion(t *testing.T) {
 		t.Errorf("read of the updated version: %+v", m)
 	}
 }
+
+// A memo with a link to a heading it doesn't have is saved, with a warning.
+func TestChapterLinkWarning(t *testing.T) {
+	_, f, h, _ := setup(t)
+	cs := connect(t, h, f.token(t, 0))
+	var out struct {
+		MemoID  string `json:"memo_id"`
+		Version int    `json:"version"`
+		Warning string `json:"warning"`
+	}
+	call(t, cs, "create_memo", map[string]any{"title": "T", "content": "see [B](#b)\n\n## A"}, &out)
+	if out.MemoID == "" || !strings.Contains(out.Warning, "#b") || !strings.Contains(out.Warning, "#a") {
+		t.Fatalf("create_memo: %+v", out)
+	}
+	edit := func(old, new string) string {
+		t.Helper()
+		out.Warning = ""
+		call(t, cs, "edit_memo", map[string]any{"memo_id": out.MemoID, "edits": []map[string]string{{"old": old, "new": new}}}, &out)
+		return out.Warning
+	}
+	if w := edit("## A", "## B"); w != "" {
+		t.Errorf("link is right now, got warning %q", w)
+	}
+	if w := edit("## B", "## C"); !strings.Contains(w, "#b") {
+		t.Errorf("heading renamed, got warning %q", w)
+	}
+}

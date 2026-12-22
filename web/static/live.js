@@ -1,9 +1,10 @@
 // The idea page: live updates, the canvas with its memos, and the session bar
 // with its transcripts.
+import { flashChapter, headingOf, prepareChapters } from "./chapter.js";
 import { composeAll, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
-import { prepareFolds, stripFolds, unfoldTo } from "./fold.js";
+import { prepareFolds, stripFolds, unfold, unfoldTo } from "./fold.js";
 // Live updates: on each "change" event from the server, fetch the page again
 // and take over what changed. Elements marked data-live are replaced as a
 // whole, data-memo marks the memo cards. The composers are never touched, so
@@ -83,10 +84,11 @@ const live = (() => {
         const nextCanvas = doc.getElementById("canvas");
         if (!nextCanvas)
             return;
-        // Diagrams already drawn, headings folded and code blocks with their
-        // copy buttons, so that the memos with them compare equal.
+        // Diagrams already drawn, headings folded, the chapter highlighted and code
+        // blocks with their copy buttons, so that the memos with them compare equal.
         showDiagrams(doc);
         prepareFolds(doc);
+        prepareChapters(doc);
         prepareCopyButtons(doc);
         const focusID = document.activeElement?.id;
         copyAttributes(canvas, nextCanvas);
@@ -1265,12 +1267,14 @@ document.addEventListener("click", async (e) => {
             const button = document.createElement("button");
             button.type = "button";
             button.dataset.tocEntry = String(i);
+            button.dataset.tocChapter = h.dataset.chapter ?? "";
             button.textContent = h.textContent;
             button.title = h.textContent ?? "";
             button.style.setProperty("--level", String(Number(h.tagName[1]) - top));
             item.append(button);
             return item;
         }));
+        prepareChapters(memo);
     }
     // place shows or hides the contents and puts them left of the text, if
     // there is room for them there, or else over its top left corner. They are
@@ -1397,6 +1401,25 @@ document.addEventListener("click", async (e) => {
         const memo = e.target.closest("[data-memo]");
         if (!memo)
             return;
+        // A link to a chapter of the memo (chapter.ts). Agent memos have them
+        // too, though no contents.
+        const link = e.target.closest("a[data-to-chapter]");
+        if (link) {
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)
+                return;
+            e.preventDefault();
+            const slug = link.dataset.toChapter;
+            const heading = headingOf(memo, slug);
+            const content = heading?.closest("[data-content]");
+            const body = content?.parentElement?.closest("[data-scroll]");
+            if (!heading || !content || !body)
+                return;
+            if (unfold(heading))
+                layout(memo); // the link is to its text too
+            go(memo, heading, content, body);
+            flashChapter(memo.id, slug);
+            return;
+        }
         const arrow = e.target.closest("[data-cols-more]");
         if (arrow) {
             more(memo, arrow);
@@ -2086,6 +2109,9 @@ document.addEventListener("change", async (e) => {
             title.textContent = memo.querySelector("h2")?.textContent ?? "";
             const content = memo.querySelector("[data-content]").cloneNode(true);
             content.querySelector("[data-asked]")?.remove(); // not part of the content
+            // Links to chapters lead nowhere outside of the memo.
+            for (const a of content.querySelectorAll("a[data-to-chapter]"))
+                a.replaceWith(...a.childNodes);
             stripFolds(content); // all of it, also what is collapsed
             stripCopyButtons(content);
             stripDiagramButtons(content);
