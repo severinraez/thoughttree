@@ -5,7 +5,7 @@
 <article id="{{.ID}}" data-memo class="memo-pos group/memo flex flex-col rounded-lg border bg-surface shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}} data-unread:border-violet-400 data-unread:ring-2 data-unread:ring-violet-200"
          style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-resize="/ideas/{{.IdeaID}}/memos/{{.ID}}/size" data-link-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/link" data-unlink-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/unlink"{{if .Working}} data-working{{end}} data-see="/ideas/{{.IdeaID}}/memos/{{.ID}}/seen"{{with .Unread}} data-unread="{{.Version}}"{{end}}>
   {{/* The header is the handle to drag the memo by; see live.ts. */}}
-  <header id="head-{{.ID}}" data-live data-drag class="relative flex cursor-grab touch-none select-none shrink-0 border-b border-stone-100 px-4 py-2.5">
+  <header id="head-{{.ID}}" data-live data-drag class="relative flex cursor-grab touch-none select-none shrink-0 border-b border-stone-100 px-4 pt-2.5 {{if .Status}}pb-3.5{{else}}pb-2.5{{end}}">
     <h2 class="line-clamp-2 h-10 min-w-0 flex-1 text-sm font-semibold wrap-break-word" title="{{.Title}}">{{.Title}}</h2>
     {{/* The marks stand on the second line, below the buttons. The element is
          there without marks too, since live.ts takes only the mark out. */}}
@@ -80,6 +80,10 @@
       </span>
     </button>
     </div>
+    {{/* What the agent said the memo is when it last wrote it, centred on the
+         line below the header. The text scrolls behind it, an enlarged image
+         (data-zoom) too, but the copy menu opens over it. */}}
+    {{with .Status}}<span title="Status" class="absolute bottom-0 left-1/2 z-[25] -translate-x-1/2 translate-y-1/2 rounded-full border px-2 py-px text-xs font-medium whitespace-nowrap {{if eq . "answer"}}border-emerald-200 bg-emerald-50 text-emerald-700{{else if eq . "options"}}border-sky-200 bg-sky-50 text-sky-700{{else if eq . "built"}}border-teal-200 bg-teal-50 text-teal-700{{else}}border-amber-200 bg-amber-100 text-amber-800{{end}}">{{if eq . "waiting for user"}}waiting for your answer{{else}}{{.}}{{end}}</span>{{end}}
   </header>
 
   {{/* The body scrolls both ways, so that the horizontal scrollbar stays in
@@ -90,14 +94,13 @@
   {{/* live.ts flows the text into columns: see data-cols in input.css. In
        flowing columns it scrolls sideways itself; data-scroll keeps its place
        over updates. */}}
-  {{/* The memo's text. What the agent said when it last wrote the memo, its
-       status and questions for the user (data-asked), comes first in it, so
-       that it flows into the columns with the content. live.ts leaves it out
-       of the contents and of what is copied. */}}
-  <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 py-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">
-    {{- if or .Status .Questions}}
-    <section data-asked class="mb-3 space-y-3">
-      {{with .Status}}<div class="flex"><span title="Status" class="rounded-full px-2 py-0.5 text-xs font-medium {{if eq . "answer"}}bg-emerald-50 text-emerald-700{{else if eq . "options"}}bg-sky-50 text-sky-700{{else if eq . "built"}}bg-teal-50 text-teal-700{{else}}bg-amber-100 text-amber-800{{end}}">{{if eq . "waiting for user"}}waiting for your answer{{else}}{{.}}{{end}}</span></div>{{end}}
+  {{/* The memo's text. The agent's questions for the user (data-asked)
+       come first in it, so that they flow into the columns with the content.
+       live.ts leaves them out of the contents and of what is copied. With a
+       status, whose pill hangs into the text, it starts lower. */}}
+  <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 {{if .Status}}pt-5{{else}}pt-3{{end}} pb-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">
+    {{- if .Questions}}
+    <section data-asked class="mb-3">
       {{with .Questions}}
         <div data-questions class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
           <h3>Questions for you</h3>

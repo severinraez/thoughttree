@@ -597,7 +597,7 @@
   }
 }
 
-/* The status and questions at the top of a memo's text (data-asked) are not
+/* The questions at the top of a memo's text (data-asked) are not
    part of its content, so the prose styles must not reach their heading. */
 .memo-content > [data-asked] h3 {
   margin: 0;
@@ -608,8 +608,7 @@
 }
 
 /* The questions may break across columns: kept whole, a box taller than a
-   column would be pushed into the next one and leave the status alone in the
-   first. Each part gets its own border and padding, and the heading stays
+   column would be pushed into the next one and leave the first empty. Each part gets its own border and padding, and the heading stays
    with what follows it. */
 .memo-content > [data-asked] [data-questions] {
   -webkit-box-decoration-break: clone;
