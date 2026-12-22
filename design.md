@@ -9,7 +9,7 @@ thoughttree is for working on ideas together with agents. An idea grows as a gra
 - **App:** the system of record. It stores ideas and memos, owns all agent sessions, serves the MCP server that agents use, and shows everything (memos, agents, their state) in the web UI. Only the app changes the idea, when agents ask it to through tool calls.
 - **Input:** a user message on a memo or on the idea as a whole, written as rich text and kept as Markdown. Input is per memo for now; finer targets (an item in a list, a text selection) may come later.
 - **Image:** a picture that the user adds to an input, or a subagent adds for a memo (`add_image`). It belongs to the idea, and any Markdown in the idea (inputs, memos, prompts to agents) can refer to it.
-- **File:** a log, test output or any other file that a subagent attaches to the idea (`add_file`) and links in a memo. Subagents download it (`get_file`); the user opens it with a click on the link.
+- **File:** a log, test output or any other file that the user sends with an input, or a subagent attaches to the idea (`add_file`) and links in a memo. Subagents download it (`get_file`); the user opens it with a click on the link, and can delete it.
 - **Control agent:** one long-lived agent per idea (the app has many ideas, so many control agents). It gets input and subagent results from the app, decides what to do, changes memos and delegates work, all through the app's tools.
 - **Subagent:** an agent that does one delegated piece of work in its own session. There are no fixed agent types: the control agent decides each subagent's task, prompt and tools when it spawns it. The control agent or the user can cancel a subagent.
 - **CLI session:** a Claude session that the user starts themselves, in a terminal or an IDE, and that may read and change an idea's memos. The app does not run it: it only sees that it is connected and which memos it touches (see CLI sessions).
@@ -354,6 +354,8 @@ func (s *Store) AddImage(ideaID string, data []byte) (name string, err error) //
 func (s *Store) Image(ideaID, name string) (Image, error)             // media type and data
 func (s *Store) AddFile(ideaID, name string, data []byte) (stored string, err error) // ErrFileSize if refused
 func (s *Store) File(ideaID, name string) ([]byte, error)             // name as AddFile returned it
+func (s *Store) DeleteFile(ideaID, name string) error                  // noted for TakeDeletedFiles
+func (s *Store) TakeDeletedFiles(ideaID string) ([]string, error)     // for the control agent, once
 func (s *Store) Agents(ideaID string) ([]AgentRecord, error)          // oldest first
 func (s *Store) Agent(ideaID, agentID string) (AgentRecord, error)
 func (s *Store) SaveAgent(rec AgentRecord) (AgentRecord, error)       // sets ID and Created if empty, Updated always; returns the saved record
@@ -507,11 +509,11 @@ Memo content and inputs are Markdown. `web` renders them with `goldmark` (GitHub
 
 ### Images
 
-Images are PNG, JPEG, GIF or WebP, at most 5 MB each and 10 per message. Markdown refers to them as `![alt](/ideas/<idea-id>/images/<name>)`. The same reference works in inputs, memos and prompts to agents.
+Images are PNG, JPEG, GIF or WebP, at most 5 MB each. A message may have 10 images and other files together. Markdown refers to them as `![alt](/ideas/<idea-id>/images/<name>)`. The same reference works in inputs, memos and prompts to agents.
 
 - Images are sent with the message, not before, so the new-idea page, where no idea exists yet, works like the others. A message is a multipart form. Each image is a file in it, whose field name is `attachment:` and 32 random hex digits; the Markdown in the field `text` refers to the image by that name. The app stores the images and replaces exactly these names by the URLs. As they are random, nothing that the user types is taken for one.
 - `store` goes by the content to tell the type, not by what the browser says. `app` checks all images before it stores anything, so a message with a bad one is refused as a whole.
-- `web` refuses requests of more than 55 MB and files that the text does not refer to. The templates pass the limits on to `composer.ts`, so they are defined only in Go.
+- `web` refuses requests of more than 205 MB and files that the text does not refer to. The templates pass the limits on to `composer.ts`, so they are defined only in Go.
 - Only names of the form that `AddImage` makes are accepted, so a name cannot lead out of the images folder. Images are served with their type and `X-Content-Type-Options: nosniff`.
 - Agents see an image by calling `get_image`, which returns it as MCP image content. A subagent needs the reference in its prompt; the system prompts say so.
 - Subagents add images of their own (screenshots, mockups) with `add_image`, which uploads like `add_file` (see Files). The image goes through the same checks as an upload in the browser.
@@ -519,8 +521,10 @@ Images are PNG, JPEG, GIF or WebP, at most 5 MB each and 10 per message. Markdow
 
 ### Files
 
-Subagents attach files of any type, at most 20 MB, and link them in memos as `[test.log](/ideas/<idea-id>/files/<file-id>-<name>)`. The contents move with `curl` between the app and the machine the agent runs on, so they never pass through an agent's context unless it reads them. The code is in `app/files.go` and `mcpserver/files.go`.
+The user sends files of any type, at most 20 MB, with a message, and subagents attach them and link them in memos, both as `[test.log](/ideas/<idea-id>/files/<file-id>-<name>)`. For agents, the contents move with `curl` between the app and the machine the agent runs on, so they never pass through an agent's context unless it reads them. The code is in `app/files.go` and `mcpserver/files.go`.
 
+- **From the user** (`composer.ts`, `web/message.go`): files are picked with the paperclip, pasted, or dropped anywhere on a memo, and stand as chips in the draft. They are sent like images (see Images), in form fields named `file:` and 32 random hex digits, with their names. Images that are not PNG, JPEG, GIF or WebP go this way too.
+- **Deleting** (`App.DeleteFile`): the list of files at the bottom of a memo has a button for each that deletes the file from the disk, whoever attached it. No memo is changed: links to the file show as plain text. The names stay in the idea's `deleted_files` until the control agent is told with its next prompt, with the memos that link to them. Files are served with `no-store`, so that the browser keeps no copy.
 - **Upload:** `add_file` (or `add_image`) takes a path and returns a `curl` command. The agent runs it with Bash, and it prints the Markdown reference. The reference comes from the upload, not from the tool, so that no memo links to a file that never arrived.
 - **Download:** `get_file` takes the name from a link and returns the size and a `curl` command, which saves the file in the agent's temp dir and prints its path.
 - **The app makes the whole command.** It never opens the agent's path, so this works on every runner, with the agent's own rights. The path is quoted for the shell. File names keep only ASCII letters, digits, `.`, `-` and `_`, as one agent chooses them and another runs a command with them. `--noproxy '*'` keeps `curl` from using a proxy.
@@ -529,7 +533,7 @@ Subagents attach files of any type, at most 20 MB, and link them in memos as `[t
 - **Subagents only,** and they need Bash: without it, the tools say so instead of returning a command.
 - **In the browser** (`web/file.go`), plain text is shown, going by the content; everything else is sent as a download, so that HTML or SVG cannot run scripts with the app's origin. `nosniff` and a `sandbox` policy back that up.
 - **Links to source code** (`web/sourcelink.go`): a link to an absolute path, `[shop/app/title.go:12:6](/home/me/shop/app/title.go:12:6)`, opens the file in the Zed editor at that line and column. The memo keeps the path; only the page has `zed://file/…`, so texts don't depend on the editor. Paths of the app itself (`/ideas/…`, `/static/…`, `/mcp…`) and paths outside of links stay as they are. A path may be percent-encoded or not, so a file whose name has something like `%20` in it needs `%2520`. Quoting part of a memo (`composer.ts`) turns the link back into the path. Links written as `zed://file/…` work too. The browser hands the link to Zed on the machine it runs on. Agents on every runner link to files by the path they have there; whether the user's machine has the file at that path is up to the user. Of the `zed:` links, the sanitizer lets only `zed://file/…` through: others can connect to a host or install an extension.
-- **File chips** (`web/filechip.go`): a link to a file, in memos, inputs and transcripts, is a chip like those of memos, with an icon, the file's name whatever text the link has, its size, and a button that downloads it. A click on the name opens text in a new tab and downloads other files. Whether a file is text, and its size, are read from the file each time the chip is drawn (`FileInfo`). A link to a file that doesn't exist is shown as plain text. The bottom of a memo lists the files that its text and questions link to, each once, after the linked memos (`renderMemo` collects them); a file that no memo links to is shown nowhere. Quoted or copied, the chip is a plain link again (`plainFileChip` in `copy.ts`).
+- **File chips** (`web/filechip.go`): a link to a file, in memos, inputs and transcripts, is a chip like those of memos, with an icon, the file's name whatever text the link has (or the text, if it is the name before `CleanFileName`), its size, and a button that downloads it. A click on the name opens text in a new tab and downloads other files. Whether a file is text, and its size, are read from the file each time the chip is drawn (`FileInfo`). A link to a file that doesn't exist is shown as plain text. The bottom of a memo lists the files that its text and questions link to, each once, after the linked memos (`renderMemo` collects them); a file that no memo links to is shown nowhere. Quoted or copied, the chip is a plain link again (`plainFileChip` in `copy.ts`).
 - Files are never deleted.
 
 ### Diagrams

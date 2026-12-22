@@ -1,5 +1,5 @@
 // The composers: the forms to write a message to an idea or a memo. Each has a
-// Quill editor, whose text is sent as Markdown together with its images.
+// Quill editor, whose text is sent as Markdown together with its images and other files.
 import { plainFileChip } from "./copy.js";
 import { toMarkdown } from "./markdown.js";
 import { resetRunner } from "./runner.js";
@@ -9,6 +9,9 @@ const maxImageEdge = 1568;
 // The images in the editors that are not sent yet, by their blob: URL. They
 // stay here when they are deleted from an editor, as undo brings them back.
 const newImages = new Map();
+// The other files in the editors that are not sent yet, by key: what the text
+// of the message refers to them by (message.go). They stay here like images.
+const newFiles = new Map();
 // imageRef returns what an editor may refer to an image by: the URL of a new
 // image or the path of one that this idea has already, or "" for any other.
 function imageRef(src) {
@@ -41,6 +44,56 @@ Quill.register(class extends Quill.import("formats/image") {
         return imageRef(src) || (foreignImage(src) ? src : "//:0");
     }
 }, true);
+// A file in the text: a chip with its name and size, and a button that takes it
+// out again. Its value is the key in newFiles.
+Quill.register(class extends Quill.import("blots/embed") {
+    static blotName = "file";
+    static className = "composer-file";
+    static tagName = "SPAN";
+    static create(key) {
+        const node = super.create(key);
+        const file = newFiles.get(key);
+        node.dataset.file = key;
+        const chip = document.createElement("span");
+        chip.className = "memo-chip";
+        const label = document.createElement("span");
+        label.className = "memo-ref memo-ref-file";
+        const { name, data } = file ?? { name: "file", data: new Blob() };
+        label.dataset.size = fileSize(data.size);
+        label.title = `${name} (${label.dataset.size})`;
+        const dot = name.lastIndexOf(".");
+        const cut = dot > 0 && name.length - dot <= 10 ? dot : name.length;
+        for (const [part, className] of [
+            [name.slice(0, cut), "memo-ref-title"],
+            [name.slice(cut), "memo-ref-end"],
+        ]) {
+            const span = document.createElement("span");
+            span.className = className;
+            span.textContent = part;
+            label.append(span);
+        }
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "memo-copy memo-remove";
+        remove.title = `Remove ${name}`;
+        remove.setAttribute("aria-label", remove.title);
+        remove.dataset.removeFile = "";
+        chip.append(label, remove);
+        node.append(chip);
+        return node;
+    }
+    static value(node) {
+        return node.dataset.file ?? "";
+    }
+}, true);
+// fileSize returns a size in bytes for people, like fileSize in filechip.go.
+function fileSize(n) {
+    const kb = 1024;
+    const mb = 1024 * kb;
+    if (n < kb)
+        return `${n} B`;
+    return n < mb - kb / 2 ? `${Math.round(n / kb)} KB` : `${(n / mb).toFixed(1)} MB`;
+}
 Quill.register(class extends Quill.import("formats/link") {
     static PROTOCOL_WHITELIST = ["http", "https", "mailto", "zed"]; // what the server lets through
     static sanitize(url) {
@@ -208,9 +261,10 @@ function compose(form) {
     const picker = form.querySelector("input[type=file]");
     // What the server takes: the template has it from the Go code.
     const limits = {
-        types: picker.accept.split(","),
-        images: Number(picker.dataset.maxImages),
-        size: Number(picker.dataset.maxSize),
+        types: (picker.dataset.imageTypes ?? "").split(","),
+        imageSize: Number(picker.dataset.maxImageSize),
+        files: Number(picker.dataset.maxFiles),
+        fileSize: Number(picker.dataset.maxFileSize),
     };
     const startsIdea = form.dataset.composer === "idea";
     const label = editor.dataset.placeholder ?? "";
@@ -218,7 +272,7 @@ function compose(form) {
         theme: "bubble",
         bounds: form.closest("main") ?? document.body, // keeps the toolbar in view
         placeholder: label,
-        formats: ["bold", "italic", "code", "link", "list", "indent", "blockquote", "code-block", "image"],
+        formats: ["bold", "italic", "code", "link", "list", "indent", "blockquote", "code-block", "image", "file"],
         modules: {
             toolbar: [
                 ["bold", "italic", "code", "link"],
@@ -228,6 +282,8 @@ function compose(form) {
             clipboard: {
                 matchers: [
                     ["img", keepImage],
+                    // A copied chip is the same file again, unless it is from another page.
+                    [".composer-file", (node, delta) => (newFiles.has(node.dataset.file ?? "") ? delta : new Delta())],
                     ["script, noscript, template, title", () => new Delta()],
                 ],
             },
@@ -391,7 +447,8 @@ function compose(form) {
         if (found)
             quill.updateContents(change, "silent");
     }
-    // Images are added one after the other. Sending waits for them.
+    // Files are added one after the other: images as images, any other file as a
+    // chip. Sending waits for them.
     let adding = Promise.resolve();
     function add(range, files) {
         if (paused)
@@ -402,17 +459,25 @@ function compose(form) {
         say("");
         if (range.length > 0)
             quill.updateContents(new Delta().retain(range.index).delete(range.length), "user");
-        // Where the next image goes, whatever is typed in the meantime.
+        // Where the next file goes, whatever is typed in the meantime.
         let at = range.index;
         const follow = (change) => (at = change.transformPosition(at));
         quill.on("text-change", follow);
         adding = adding.then(async () => {
             for (const file of all) {
                 try {
-                    const image = await prepare(file, limits);
-                    const url = URL.createObjectURL(image);
-                    newImages.set(url, image);
-                    insertImage(at, url, file.name.replace(/\.\w+$/, ""));
+                    if (limits.types.includes(file.type)) {
+                        const image = await prepare(file, limits);
+                        const url = URL.createObjectURL(image);
+                        newImages.set(url, image);
+                        insertEmbed(at, { image: url }, { alt: file.name.replace(/\.\w+$/, "") });
+                    }
+                    else {
+                        const data = await copyFile(file, limits);
+                        const key = "file:" + randomHex(16);
+                        newFiles.set(key, { name: file.name, data });
+                        insertEmbed(at, { file: key });
+                    }
                 }
                 catch (err) {
                     say(err.message);
@@ -423,13 +488,19 @@ function compose(form) {
                 quill.setSelection(at);
         });
     }
-    function insertImage(at, url, alt) {
+    // insertEmbed puts an image or a file into the text. A file gets spaces
+    // around it, as it is part of a sentence.
+    function insertEmbed(at, embed, attributes) {
         const change = new Delta().retain(at);
-        // A code block cannot have images, so end it before and go on after it.
+        // A code block cannot have either, so end it before and go on after it.
         const code = quill.getFormat(at)["code-block"];
         if (code)
             change.insert("\n", { "code-block": code });
-        change.insert({ image: url }, { alt });
+        if ("file" in embed && !code && at > 0 && !/\s/.test(quill.getText(at - 1, 1)))
+            change.insert(" ");
+        change.insert(embed, attributes);
+        if ("file" in embed && !code)
+            change.insert(" ");
         if (code)
             change.insert("\n");
         const cursor = quill.getSelection();
@@ -448,6 +519,23 @@ function compose(form) {
     picker.addEventListener("change", () => {
         add(quill.getSelection(true), picker.files ?? []);
         picker.value = "";
+    });
+    // The × of a file. Undo brings it back.
+    quill.root.addEventListener("click", (e) => {
+        const button = e.target instanceof Element ? e.target.closest("[data-remove-file]") : null;
+        const chip = button?.closest(".composer-file");
+        const blot = chip && Quill.find(chip);
+        if (!blot || paused || sending)
+            return;
+        quill.history.cutoff();
+        quill.updateContents(new Delta().retain(quill.getIndex(blot)).delete(1), "user");
+        quill.history.cutoff();
+    });
+    // Files dropped on the memo, but not on the text: they go to the cursor, or
+    // to the end if there is none.
+    adders.set(form, (files) => {
+        if (!sending)
+            add(quill.getSelection() ?? { index: quill.getLength() - 1, length: 0 }, files);
     });
     // unlock makes the editor editable again after sending, and puts the cursor
     // back if it was there and the user has not gone elsewhere. It does not scroll
@@ -478,7 +566,8 @@ function compose(form) {
             await adding;
             const data = new FormData(form, submitter);
             const names = new Map(); // form field by URL
-            const text = toMarkdown(quill.getContents().ops, (src) => {
+            const files = new Set();
+            const image = (src) => {
                 const image = newImages.get(src);
                 if (!image)
                     return imageRef(src);
@@ -489,11 +578,19 @@ function compose(form) {
                     data.set(name, image);
                 }
                 return name;
+            };
+            const text = toMarkdown(quill.getContents().ops, image, (key) => {
+                const file = newFiles.get(key);
+                if (!file)
+                    return null;
+                files.add(key);
+                data.set(key, file.data, file.name);
+                return { url: key, name: file.name };
             });
             if (text === "")
                 return;
-            if (names.size > limits.images)
-                throw new Error(`A message may have ${limits.images} images.`);
+            if (names.size + files.size > limits.files)
+                throw new Error(`A message may have ${limits.files} images and files.`);
             data.set("text", text);
             say("");
             quill.enable(false);
@@ -635,6 +732,8 @@ function lineFormat(formats) {
 }
 // The function that quotes into a composer, by its form.
 const quoters = new WeakMap();
+// The function that adds files to a composer, by its form.
+const adders = new WeakMap();
 // quoteLines returns the lines of a quote, without their line formats and
 // without empty lines. The text of a code block becomes code.
 function quoteLines(delta) {
@@ -764,6 +863,17 @@ function quoteLines(delta) {
         quoters.get(form)?.(html);
     });
 })();
+// copyFile returns a copy of a file, as the file may be gone or changed when
+// the message is sent.
+async function copyFile(file, limits) {
+    if (file.size > limits.fileSize) {
+        throw new Error(`${file.name} was not added: it is larger than ${limits.fileSize / 1024 / 1024} MB.`);
+    }
+    const data = await file.arrayBuffer().catch(() => {
+        throw new Error(`${file.name} was not added: it could not be read. Folders can't be added.`);
+    });
+    return new Blob([data], { type: file.type });
+}
 // prepare returns the image to send for a file: a smaller version if it is
 // larger than needed. GIFs are left alone, as they may be animated.
 async function prepare(file, limits) {
@@ -775,7 +885,7 @@ async function prepare(file, limits) {
     });
     const scale = Math.min(1, maxImageEdge / Math.max(bitmap.width, bitmap.height));
     let image;
-    if (file.type !== "image/gif" && (scale < 1 || file.size > limits.size)) {
+    if (file.type !== "image/gif" && (scale < 1 || file.size > limits.imageSize)) {
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(bitmap.width * scale));
         canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -784,7 +894,7 @@ async function prepare(file, limits) {
         context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         const encode = (type) => new Promise((resolve) => canvas.toBlob(resolve, type, 0.9));
         image = await encode(file.type);
-        if (!image || image.size > limits.size)
+        if (!image || image.size > limits.imageSize)
             image = await encode("image/webp");
     }
     else {
@@ -792,8 +902,8 @@ async function prepare(file, limits) {
         image = new Blob([await file.arrayBuffer()], { type: file.type });
     }
     bitmap.close();
-    if (!image || image.size > limits.size) {
-        throw new Error(`${file.name} was not added: it is larger than ${limits.size / 1024 / 1024} MB.`);
+    if (!image || image.size > limits.imageSize) {
+        throw new Error(`${file.name} was not added: it is larger than ${limits.imageSize / 1024 / 1024} MB.`);
     }
     return image;
 }
@@ -804,7 +914,18 @@ function randomHex(n) {
     return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 composeAll(document);
-// A file dropped next to an editor would replace the page and lose the drafts.
+// A file dropped on a memo, next to its editor, is added to its message.
+document.addEventListener("drop", (e) => {
+    const files = e.dataTransfer?.files;
+    if (e.defaultPrevented || !files?.length || !(e.target instanceof Element))
+        return;
+    const form = e.target.closest("[data-memo]")?.querySelector(":scope > form[data-composer]");
+    if (!form)
+        return;
+    e.preventDefault();
+    adders.get(form)?.(files);
+});
+// A file dropped elsewhere would replace the page and lose the drafts.
 for (const type of ["dragover", "drop"]) {
     document.addEventListener(type, (e) => {
         if (!e.defaultPrevented && e.dataTransfer?.types.includes("Files"))

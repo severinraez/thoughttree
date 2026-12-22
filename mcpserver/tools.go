@@ -623,14 +623,14 @@ func addFileTools(s *mcp.Server, a *app.App) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: app.ToolGetFile,
-		Description: "Download a file that a memo links to as [test.log](/ideas/<idea>/files/<name>). " +
+		Description: "Download a file that a memo or a user input links to as [test.log](/ideas/<idea>/files/<name>). " +
 			"Returns the file's size and a curl command that saves it on the machine you run on; run it with Bash. " +
 			"Then search the file with Grep or read only the parts you need." + transferDoc,
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, in getFileInput) (getFileOutput, error) {
 		size, cmd, err := a.DownloadCommand(c, path.Base(in.Name)) // the whole URL works too
 		if errors.Is(err, store.ErrNotFound) {
-			return getFileOutput{}, fmt.Errorf("this idea has no file %q: give the name from a link, so for [test.log](/ideas/<idea>/files/<name>) the part <name>. For images, use get_image", in.Name)
+			return getFileOutput{}, fmt.Errorf("this idea has no file %q: give the name from a link, so for [test.log](/ideas/<idea>/files/<name>) the part <name>. For images, use get_image. If the name is right, the user has deleted the file", in.Name)
 		}
 		return getFileOutput{Size: size, Command: cmd}, err
 	}))

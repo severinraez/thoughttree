@@ -9,6 +9,12 @@ export interface Op {
   attributes?: Record<string, unknown>;
 }
 
+// FileRef is how the text refers to a file: a link with the file's name.
+export interface FileRef {
+  url: string;
+  name: string;
+}
+
 // Piece is a run of text with one format, or an image.
 interface Piece {
   text: string;
@@ -26,9 +32,10 @@ interface Line {
 
 // toMarkdown returns the document as Markdown, "" if there is nothing in it.
 // imageURL returns what to refer to an image by, given its URL in the editor,
-// or "" to leave the image out.
-export function toMarkdown(ops: Op[], imageURL: (src: string) => string): string {
-  const lines = split(ops, imageURL);
+// or "" to leave the image out. fileRef does the same for a file, given its key
+// in the editor; without it, files are left out.
+export function toMarkdown(ops: Op[], imageURL: (src: string) => string, fileRef?: (key: string) => FileRef | null): string {
+  const lines = split(ops, imageURL, fileRef);
   const blocks: string[] = [];
   let otherMarker = false; // whether a list here would follow one with the usual marker
 
@@ -58,7 +65,7 @@ function blockFormat(line: Line): string | undefined {
 }
 
 // split splits a document into its lines.
-function split(ops: Op[], imageURL: (src: string) => string): Line[] {
+function split(ops: Op[], imageURL: (src: string) => string, fileRef?: (key: string) => FileRef | null): Line[] {
   const lines: Line[] = [];
   let pieces: Piece[] = [];
   for (const { insert, attributes = {} } of ops) {
@@ -84,6 +91,9 @@ function split(ops: Op[], imageURL: (src: string) => string): Line[] {
       if (!url) continue;
       const alt = typeof attributes.alt === "string" ? attributes.alt.replace(/\s+/g, " ") : "";
       pieces.push({ ...piece, code: false, text: alt, image: url });
+    } else if (typeof insert?.file === "string") {
+      const file = fileRef?.(insert.file);
+      if (file) pieces.push({ ...piece, code: false, text: file.name.replace(/\s+/g, " ").trim() || "file", link: file.url });
     }
   }
   if (pieces.length > 0) lines.push({ pieces, format: {} });

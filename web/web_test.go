@@ -24,25 +24,25 @@ type fakeBackend struct {
 	memos        map[string][]store.Memo
 	layouts      map[string]store.Layout
 	agents       map[string][]store.AgentRecord
-	inputs       []string            // "idea/memo/target/text"; target "handover" for "Hand over first"
-	inputRunners []string            // the runner chosen with each input
-	runners      *runners.Config     // nil: host only
-	images       map[string][]byte   // the images of the last message
-	cancelled    []string            // "idea/agent"
-	handovers    []string            // "idea/agent"
-	forced       []string            // "idea/agent"
-	resetting    map[string]int      // idea → agents the reset waits for
-	resetAgts    []string            // idea
-	pruned       []string            // idea, or "idea/agent" for one
-	prunable     map[string][]string // idea → agents PruneAgents would drop
-	resumed      []string            // "idea/agent"
-	left         []string            // "idea/agent"
-	blocked      map[string]string   // agent → why it cannot be resumed
-	moved        []string            // "idea/memo/x,y"
-	archived     []string            // "idea/memo"
-	unarchived   []string            // "idea/memo"
-	links        []string            // "link idea/a/b" or "unlink idea/a/b"
-	resized      []string            // "idea/memo/w,h"
+	inputs       []string                    // "idea/memo/target/text"; target "handover" for "Hand over first"
+	inputRunners []string                    // the runner chosen with each input
+	runners      *runners.Config             // nil: host only
+	files        map[string]store.Attachment // the files of the last message
+	cancelled    []string                    // "idea/agent"
+	handovers    []string                    // "idea/agent"
+	forced       []string                    // "idea/agent"
+	resetting    map[string]int              // idea → agents the reset waits for
+	resetAgts    []string                    // idea
+	pruned       []string                    // idea, or "idea/agent" for one
+	prunable     map[string][]string         // idea → agents PruneAgents would drop
+	resumed      []string                    // "idea/agent"
+	left         []string                    // "idea/agent"
+	blocked      map[string]string           // agent → why it cannot be resumed
+	moved        []string                    // "idea/memo/x,y"
+	archived     []string                    // "idea/memo"
+	unarchived   []string                    // "idea/memo"
+	links        []string                    // "link idea/a/b" or "unlink idea/a/b"
+	resized      []string                    // "idea/memo/w,h"
 	unread       store.Unread
 	bookmarks    []string
 	bookmarked   []string // calls of BookmarkMemo
@@ -55,7 +55,7 @@ type fakeBackend struct {
 	reset        []string // idea
 	started      []string
 	err          error        // what StartIdea and Input return, if set
-	st           *store.Store // has the images
+	st           *store.Store // has the images and files
 	events       chan struct{}
 	limits       agents.Limits
 	limitsRead   time.Time // when limits were read
@@ -121,7 +121,7 @@ func (f *fakeBackend) Limits() (agents.Limits, time.Time) { return f.limits, f.l
 
 func (f *fakeBackend) Calls(ideaID string) []agents.Call { return f.calls }
 
-func (f *fakeBackend) StartIdeaWithRunners(text string, images map[string][]byte, r store.IdeaRunners) (store.Idea, error) {
+func (f *fakeBackend) StartIdeaWithRunners(text string, files map[string]store.Attachment, r store.IdeaRunners) (store.Idea, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -132,13 +132,13 @@ func (f *fakeBackend) StartIdeaWithRunners(text string, images map[string][]byte
 			return store.Idea{}, err
 		}
 	}
-	f.images = images
+	f.files = files
 	f.started = append(f.started, text)
 	f.startRunners = append(f.startRunners, r)
 	return store.Idea{ID: "new1", Title: text}, nil
 }
 
-func (f *fakeBackend) InputWith(ideaID, memoID, target, text string, images map[string][]byte, o store.InputOptions) error {
+func (f *fakeBackend) InputWith(ideaID, memoID, target, text string, files map[string]store.Attachment, o store.InputOptions) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -150,7 +150,7 @@ func (f *fakeBackend) InputWith(ideaID, memoID, target, text string, images map[
 			return fmt.Errorf("%w: runner %q is not one of the runners this idea allows: %s", store.ErrRunnerNotAllowed, o.Runner, strings.Join(allowed, ", "))
 		}
 	}
-	f.images = images
+	f.files = files
 	if o.Handover {
 		target = "handover"
 	}
@@ -323,6 +323,8 @@ func (f *fakeBackend) changeLink(verb, ideaID, a, b string) error {
 	f.links = append(f.links, fmt.Sprintf("%s %s/%s/%s", verb, ideaID, a, b))
 	return nil
 }
+
+func (f *fakeBackend) DeleteFile(ideaID, name string) error { return f.st.DeleteFile(ideaID, name) }
 
 func (f *fakeBackend) Unread(ideaID string) (store.Unread, error) { return f.unread, nil }
 
@@ -680,7 +682,7 @@ func TestComposers(t *testing.T) {
 			for _, want := range []string{
 				`data-composer="` + tt.kind + `"`, `enctype="multipart/form-data"`,
 				"data-editor", "data-placeholder=", "data-pick", "data-notice",
-				`accept="image/gif,image/jpeg,image/png,image/webp"`, `data-max-images="10"`, `data-max-size="5242880"`,
+				`data-image-types="image/gif,image/jpeg,image/png,image/webp"`, `data-max-image-size="5242880"`, `data-max-files="10"`, `data-max-file-size="20971520"`,
 			} {
 				if !strings.Contains(form, want) {
 					t.Errorf("%s: form lacks %s:\n<form%s", tt.path, want, form)

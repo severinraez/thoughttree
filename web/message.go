@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -14,22 +15,26 @@ import (
 )
 
 const (
-	// maxImages is how many images one message may have.
-	maxImages = 10
-	// maxMessageSize is how many bytes a message form may have: its images and
+	// maxAttachments is how many images and other files one message may have.
+	maxAttachments = 10
+	// maxMessageSize is how many bytes a message form may have: its files and
 	// plenty of text.
-	maxMessageSize = maxImages*store.MaxImageSize + 5<<20
+	maxMessageSize = maxAttachments*store.MaxFileSize + 5<<20
+	// maxMessageMemory is how much of a form is kept in memory while it is
+	// read; the rest goes to temporary files.
+	maxMessageMemory = 32 << 20
 )
 
-// attachmentName is what the form fields with a message's images are called.
-// The text refers to an image by its field's name. The random part, made by
+// attachmentName is what the form fields with a message's files are called:
+// "attachment:" for images to show in the text, "file:" for any other file.
+// The text refers to a file by its field's name. The random part, made by
 // composer.ts, keeps anything the user typed from being taken for one.
-var attachmentName = regexp.MustCompile(`^attachment:[0-9a-f]{32}$`)
+var attachmentName = regexp.MustCompile(`^(attachment|file):[0-9a-f]{32}$`)
 
 // message is what a composer sends.
 type message struct {
-	text   string            // Markdown
-	images map[string][]byte // by what text refers to them with
+	text  string                      // Markdown
+	files map[string]store.Attachment // by what text refers to them with
 }
 
 // badMessage is an error in a message form, answered with status.
@@ -45,7 +50,7 @@ func (e badMessage) Error() string { return e.text }
 // for fail.
 func readMessage(w http.ResponseWriter, r *http.Request) (message, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxMessageSize)
-	if err := r.ParseMultipartForm(maxMessageSize); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+	if err := r.ParseMultipartForm(maxMessageMemory); err != nil && !errors.Is(err, http.ErrNotMultipart) {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			return message{}, badMessage{http.StatusRequestEntityTooLarge,
@@ -55,14 +60,14 @@ func readMessage(w http.ResponseWriter, r *http.Request) (message, error) {
 	}
 	// Browsers send line breaks in form fields as CRLF.
 	m := message{
-		text:   strings.TrimSpace(strings.ReplaceAll(r.FormValue("text"), "\r\n", "\n")),
-		images: map[string][]byte{},
+		text:  strings.TrimSpace(strings.ReplaceAll(r.FormValue("text"), "\r\n", "\n")),
+		files: map[string]store.Attachment{},
 	}
 	if r.MultipartForm == nil {
 		return m, nil
 	}
-	if len(r.MultipartForm.File) > maxImages {
-		return message{}, badMessage{http.StatusBadRequest, fmt.Sprintf("A message may have %d images.", maxImages)}
+	if len(r.MultipartForm.File) > maxAttachments {
+		return message{}, badMessage{http.StatusBadRequest, fmt.Sprintf("A message may have %d images and files.", maxAttachments)}
 	}
 	for name, files := range r.MultipartForm.File {
 		if !attachmentName.MatchString(name) || len(files) != 1 || !strings.Contains(m.text, name) {
@@ -70,14 +75,18 @@ func readMessage(w http.ResponseWriter, r *http.Request) (message, error) {
 		}
 		f, err := files[0].Open()
 		if err != nil {
-			return message{}, fmt.Errorf("read image: %w", err)
+			return message{}, fmt.Errorf("read attached file: %w", err)
 		}
 		data, err := io.ReadAll(f)
 		f.Close()
 		if err != nil {
-			return message{}, fmt.Errorf("read image: %w", err)
+			return message{}, fmt.Errorf("read attached file: %w", err)
 		}
-		m.images[name] = data
+		a := store.Attachment{Data: data}
+		if strings.HasPrefix(name, "file:") {
+			a.Name = cmp.Or(files[0].Filename, "file")
+		}
+		m.files[name] = a
 	}
 	return m, nil
 }

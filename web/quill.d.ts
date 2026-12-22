@@ -6,7 +6,9 @@ declare class Quill {
   static import(name: "delta"): typeof QuillDelta;
   static import(name: "formats/image"): typeof QuillImage;
   static import(name: "formats/link"): typeof QuillLink;
+  static import(name: "blots/embed"): typeof QuillEmbed;
   static import(name: "ui/icons"): Record<string, unknown>;
+  static find(node: Node): unknown; // the blot of a node
   static register(blot: unknown, overwrite: boolean): void;
 
   readonly root: HTMLElement; // the editable element
@@ -22,6 +24,8 @@ declare class Quill {
   formatLine(index: number, length: number, formats: Record<string, unknown>, source?: QuillSource): void;
   getContents(): QuillDelta;
   getFormat(index: number): Record<string, unknown>;
+  getIndex(blot: unknown): number;
+  getText(index: number, length: number): string;
   getLength(): number; // with the "\n" that always ends the text
   getLine(index: number): [{ length(): number } | null, number]; // the line and the offset in it
   getSelection(focus: true): QuillRange;
@@ -78,6 +82,14 @@ declare class QuillDelta {
 declare class QuillImage {
   static create(src: string): HTMLImageElement;
   static sanitize(src: string): string;
+}
+
+// An element within a line that is one character of the text.
+declare class QuillEmbed {
+  static blotName: string;
+  static className: string;
+  static tagName: string;
+  static create(value: unknown): HTMLElement;
 }
 
 declare class QuillLink {
