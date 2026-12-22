@@ -259,7 +259,7 @@ func TestBlockedShown(t *testing.T) {
 	s := &server{b: b, tmpl: template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html")), now: time.Now}
 	var bar strings.Builder
 	for _, a := range b.agents["i1"] {
-		if err := s.tmpl.ExecuteTemplate(&bar, "session", sessionHead{Agent: newAgentView(a, nil, 1000), IdeaID: "i1"}); err != nil {
+		if err := s.tmpl.ExecuteTemplate(&bar, "session", sessionHead{Agent: newAgentView(a, 1000), IdeaID: "i1"}); err != nil {
 			t.Fatal(err)
 		}
 	}

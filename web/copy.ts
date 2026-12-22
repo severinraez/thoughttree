@@ -30,9 +30,10 @@ export function prepareCopyButtons(root: ParentNode): void {
   }
 }
 
-// stripCopyButtons removes the copy buttons from a copy of a memo's text.
+// stripCopyButtons removes the copy buttons, also those of memo chips, from a
+// copy of a memo's text.
 export function stripCopyButtons(copy: ParentNode): void {
-  for (const button of copy.querySelectorAll("button[data-copy-code]")) button.remove();
+  for (const button of copy.querySelectorAll("button[data-copy-code], button[data-copy-memo]")) button.remove();
 }
 
 document.addEventListener("click", (e) => {

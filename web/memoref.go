@@ -31,9 +31,14 @@ type memoRefs map[string]memoRef
 func refsOf(memos []store.Memo) memoRefs {
 	refs := make(memoRefs, len(memos))
 	for _, m := range memos {
-		refs[m.ID] = memoRef{ID: m.ID, Title: m.DisplayTitle(), Archived: m.Archived()}
+		refs[m.ID] = refTo(m)
 	}
 	return refs
+}
+
+// refTo returns the memoRef that names m.
+func refTo(m store.Memo) memoRef {
+	return memoRef{ID: m.ID, Title: m.DisplayTitle(), Archived: m.Archived(), Kind: m.Kind}
 }
 
 var (
@@ -165,14 +170,33 @@ func (refRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 // memoChip returns the chip that links to a memo. It is the only one: texts
 // have it for memo IDs, and the templates wherever they link to a memo. A
 // click shows the memo on the canvas, or if it is archived, in the archive
-// sidebar (live.ts).
+// sidebar; the button at its right end copies the memo's ID (live.ts).
 func memoChip(ref memoRef) template.HTML {
 	id, title := template.HTMLEscapeString(ref.ID), template.HTMLEscapeString(ref.Title)
 	open := `<a href="#` + id + `" data-jump="` + id + `" class="memo-ref" title="` + title + `">`
 	if ref.Archived {
 		open = `<a href="#archive" data-archived-ref="` + id + `" class="memo-ref memo-ref-archived" title="` + title + ` (archived)">`
 	}
-	return template.HTML(open) + memoChipLabel(ref) + `</a>`
+	return chipStart(ref) + template.HTML(open) + memoChipLabel(ref) + `</a>` + memoChipCopy(ref) + `</span>`
+}
+
+// chipStart opens the element around a chip's parts, whose class gives the
+// chip its colour: that of agent memos, of the memo an agent was started for,
+// or of all others.
+func chipStart(ref memoRef) template.HTML {
+	switch {
+	case ref.Started:
+		return `<span class="memo-chip memo-chip-started">`
+	case ref.Kind != "":
+		return `<span class="memo-chip memo-chip-agent">`
+	}
+	return `<span class="memo-chip">`
+}
+
+// memoChipCopy returns the part of a chip that copies the memo's ID. Its icon
+// comes from input.css, so that the sanitizer need not allow SVG.
+func memoChipCopy(ref memoRef) template.HTML {
+	return template.HTML(`<button type="button" data-copy-memo="` + template.HTMLEscapeString(ref.ID) + `" class="memo-copy" title="Copy the memo&#39;s ID"></button>`)
 }
 
 // memoChipLabel returns what a chip shows: the memo's ID and the start of its

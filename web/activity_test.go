@@ -115,13 +115,37 @@ func TestAgentMemos(t *testing.T) {
 		{Time: now, MemoID: "m3", Kind: store.ActivityUpdated, AgentID: "a3", Role: store.RoleSubagent, Status: store.MemoBuilt},
 		{Time: now, MemoID: "m1", Kind: store.ActivityUpdated, AgentID: "a1", Role: store.RoleControl},
 	}
-	v := newAgentMemos(a3, acts, []string{"m1", "m2", "m3"}, b.memos["i1"], agents, store.Unread{"m3": {}}, now)
-	if len(v.Changed) != 1 || v.Changed[0].Memo.ID != "m3" || v.Changed[0].Status != store.MemoBuilt || !v.Changed[0].Unread {
-		t.Errorf("Changed = %+v; want m3, built, unread", v.Changed)
+	a3.AgentMemos = []string{"h1"}
+	memos := append(slices.Clone(b.memos["i1"]),
+		store.Memo{ID: "h1", Title: "balcony", Kind: store.KindHandover},
+		store.Memo{ID: "n1", Title: "Measurements", Kind: store.KindNotes},
+		store.Memo{ID: "m5", Title: "Roof"})
+	rows := func(agent store.AgentRecord, acts []store.Activity, read ...string) string {
+		var got []string
+		for _, g := range newAgentMemos(agent, acts, read, memos, agents, store.Unread{"m3": {}}, now).Groups {
+			for _, r := range g.Rows {
+				got = append(got, strings.Join([]string{g.Name, r.Memo.ID, r.Label, r.Status, flag(r.Unread, "unread"), flag(r.Memo.Started, "started")}, "|"))
+			}
+		}
+		return strings.Join(got, "\n")
 	}
-	// m2 is its task, m3 is listed as changed.
-	if len(v.Read) != 1 || v.Read[0].ID != "m1" {
-		t.Errorf("Read = %+v; want only m1", v.Read)
+	got := rows(a3, acts, "m1", "m2", "m3", "m5", "n1", "gone")
+	want := strings.Join([]string{
+		"Agent memos|h1||||",
+		"Agent memos|n1|read|||",
+		"Started for|m2|read|||started",
+		"Changed|m3|updated|built|unread|",
+		"Read|m5||||",
+		"Read|m1||||",
+	}, "\n")
+	if got != want {
+		t.Errorf("subagent's memos:\n%s\nwant:\n%s", got, want)
+	}
+	// The control agent has the same list. No memo was named for it.
+	a1 := agents[0]
+	a1.AgentMemos = []string{"n1"}
+	if got, want := rows(a1, acts, "m2"), "Agent memos|n1||||\nChanged|m1|updated|||\nRead|m2||||"; got != want {
+		t.Errorf("control agent's memos:\n%s\nwant:\n%s", got, want)
 	}
 }
 
@@ -154,7 +178,7 @@ func TestSessionHeadListsMemos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"data-tip-memos", "changed 1", "read 1", `data-jump="m3"`, `data-jump="m1"`, `data-jump="m2"`} {
+	for _, want := range []string{"data-tip-memos", ">Started for<", ">Changed<", ">Read<", `data-jump="m3"`, `data-jump="m1"`, `data-jump="m2"`} {
 		if !strings.Contains(h, want) {
 			t.Errorf("head lacks %q:\n%s", want, h)
 		}

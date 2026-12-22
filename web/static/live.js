@@ -1482,13 +1482,13 @@ document.addEventListener("click", async (e) => {
         shown = circle.id;
         stream = new EventSource(circle.dataset.session ?? "");
         stream.addEventListener("head", (e) => {
-            // The list of the agent's memos stays open or closed.
-            const open = head.querySelector("[data-tip-memos]")?.open ?? false;
+            // The list of the agent's memos stays scrolled as it is.
+            const top = head.querySelector("[data-tip-memos]")?.scrollTop ?? 0;
             head.innerHTML = e.data;
+            tip.hidden = false;
             const memos = head.querySelector("[data-tip-memos]");
             if (memos)
-                memos.open = open;
-            tip.hidden = false;
+                memos.scrollTop = top;
             place();
         });
         stream.addEventListener("entries", (e) => update(() => append(e.data)));
@@ -1659,10 +1659,12 @@ const showMemo = (() => {
             return;
         e.preventDefault();
         // While a memo is maximised, a memo chip (memoChip in memoref.go)
-        // maximises the memo it links to in its place.
+        // maximises the memo it links to in its place. In an agent's tooltip, the
+        // chip of an agent memo always does, as its card shows only the title.
         const open = document.querySelector("[data-maximised]");
-        if (link.matches(".memo-ref") && open && open !== memo) {
-            open.toggleAttribute("data-maximised", false);
+        const agentMemo = memo.matches("[data-agent-memo]") && link.closest("#session-tip");
+        if (link.matches(".memo-ref") && (open || agentMemo) && open !== memo) {
+            open?.toggleAttribute("data-maximised", false);
             memo.scrollIntoView();
             memo.toggleAttribute("data-maximised", true);
             return;
@@ -1671,30 +1673,16 @@ const showMemo = (() => {
     });
     return show;
 })();
-// In an agent's tooltip, the agent memos it works with: Open shows one on the
-// canvas and maximises it, Copy ID copies its ID.
+// The button at the right end of every memo chip (memoChipCopy in memoref.go)
+// copies the memo's ID.
 document.addEventListener("click", (e) => {
     if (!(e.target instanceof Element))
         return;
-    const open = e.target.closest("[data-open-memo]");
-    if (open) {
-        const memo = document.getElementById(open.dataset.openMemo ?? "");
-        if (!memo?.matches("[data-memo]"))
-            return;
-        e.preventDefault();
-        const other = document.querySelector("[data-maximised]");
-        if (other && other !== memo)
-            other.toggleAttribute("data-maximised", false);
-        memo.scrollIntoView({ block: "nearest", inline: "nearest" });
-        memo.toggleAttribute("data-maximised", true);
-        return;
-    }
-    const copy = e.target.closest("[data-copy-text]");
+    const copy = e.target.closest("[data-copy-memo]");
     if (copy) {
-        const label = copy.textContent;
-        navigator.clipboard.writeText(copy.dataset.copyText ?? "").then(() => {
-            copy.textContent = "Copied";
-            setTimeout(() => (copy.textContent = label), 1200);
+        navigator.clipboard.writeText(copy.dataset.copyMemo ?? "").then(() => {
+            copy.toggleAttribute("data-copied", true);
+            setTimeout(() => copy.removeAttribute("data-copied"), 1200);
         }, () => alert("Could not copy."));
     }
 });

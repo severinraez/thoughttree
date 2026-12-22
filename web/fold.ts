@@ -150,7 +150,7 @@ export function unfoldTo(el: HTMLElement): boolean {
 function handle(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   const heading = target.closest<HTMLElement>("[data-fold]");
-  if (!heading || target.closest("a") || !toggleFold(heading)) return false;
+  if (!heading || target.closest("a, [data-copy-memo]") || !toggleFold(heading)) return false;
   memoOf(heading)?.dispatchEvent(new Event("fold:toggled", { bubbles: true }));
   return true;
 }
