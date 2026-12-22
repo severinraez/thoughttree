@@ -383,6 +383,9 @@ type Spawn struct {
 	// Runner is the runner it runs on, one the idea allows; empty means the
 	// idea's default. It keeps it.
 	Runner string
+	// Model is the model it uses, from SubagentModels; empty means
+	// Options.Model. It keeps it.
+	Model string
 }
 
 // SpawnAgent starts a subagent and returns its ID at once. Its result is
@@ -403,6 +406,9 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 		if !slices.Contains(tools, t) {
 			tools = append(tools, t)
 		}
+	}
+	if s.Model != "" && !slices.Contains(SubagentModels, s.Model) {
+		return "", fmt.Errorf("model %q is not allowed; choose from %s, or leave it out for the default", s.Model, strings.Join(SubagentModels, ", "))
 	}
 	runner, err := a.checkRunner(c.IdeaID, s.Runner)
 	if err != nil {
@@ -453,6 +459,7 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 		IdeaID:      c.IdeaID,
 		Role:        store.RoleSubagent,
 		Runner:      storedRunner(runner),
+		Model:       s.Model,
 		Task:        s.Task,
 		MemoID:      s.MemoID,
 		Tools:       tools,

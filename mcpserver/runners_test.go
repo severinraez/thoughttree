@@ -17,6 +17,13 @@ import (
 // session sees it, nil if there is none.
 func spawnRunnerSchema(t *testing.T, cs *mcp.ClientSession) map[string]any {
 	t.Helper()
+	return spawnParam(t, cs, "runner")
+}
+
+// spawnParam returns the schema of a parameter of spawn_agent as the session
+// sees it, nil if there is none.
+func spawnParam(t *testing.T, cs *mcp.ClientSession, name string) map[string]any {
+	t.Helper()
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +42,7 @@ func spawnRunnerSchema(t *testing.T, cs *mcp.ClientSession) map[string]any {
 		if err := json.Unmarshal(b, &s); err != nil {
 			t.Fatal(err)
 		}
-		return s.Properties["runner"]
+		return s.Properties[name]
 	}
 	t.Fatal("no spawn_agent")
 	return nil

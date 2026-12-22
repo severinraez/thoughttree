@@ -346,11 +346,14 @@ type BlockedAction struct {
 // are unknown because the record was stored before Tools existed. A control
 // agent has none, and Tools is nil. Runner is the runner the agent runs on,
 // which it keeps; empty means HostRunner, where control agents always run.
+// Model is the model chosen for a subagent when it was spawned, which it keeps;
+// empty means the default.
 type AgentRecord struct {
 	ID        string       `json:"id"`
 	IdeaID    string       `json:"idea_id"`
 	Role      string       `json:"role"`
 	Runner    string       `json:"runner,omitempty"`
+	Model     string       `json:"model,omitempty"`
 	SessionID string       `json:"session_id,omitempty"`
 	Task      string       `json:"task"`
 	Status    string       `json:"status"`

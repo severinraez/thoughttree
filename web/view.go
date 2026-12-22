@@ -165,6 +165,8 @@ type agentView struct {
 	Sessions int       // how many sessions it had: one more than its handovers
 	Notes    []memoRef // the agent memos it works with, only in the tooltip
 
+	Model string // the model chosen for it; empty for the default
+
 	// Runner is the runner it runs on, and Waiting is set while its turn
 	// waits for the runner to start. RunnerColor is the runner's colour
 	// once the bar is colour-coded by runner (byRunner, see setLegend).
@@ -208,6 +210,7 @@ func newAgentView(a store.AgentRecord, memo *memoRef, budget int) agentView {
 		Runner:      store.RunnerOrHost(a.Runner),
 		Waiting:     a.Waiting,
 		Blocked:     a.Blocked,
+		Model:       a.Model,
 	}
 	if v.Control {
 		v.Runner = store.HostRunner // control agents always run on host

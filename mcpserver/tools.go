@@ -206,6 +206,7 @@ type spawnInput struct {
 	FromHandover string   `json:"from_handover,omitempty" jsonschema:"ID of a handover memo to branch off from: the subagent shares it with the agents working with it, gets a State section in it, and starts with it"`
 	AgentMemos   []string `json:"agent_memos,omitempty" jsonschema:"IDs of further agent memos it should work with, such as another agent's notes"`
 	Runner       string   `json:"runner,omitempty" jsonschema:"the runner it runs on, which it keeps; see Runners in your prompt"`
+	Model        string   `json:"model,omitempty" jsonschema:"the model it uses, which it keeps: the latest version of the one named. Leave it out for the user's default"`
 }
 
 type spawnOutput struct {
@@ -233,6 +234,7 @@ type agentInfo struct {
 	Context int    `json:"context" jsonschema:"context size in tokens after its last turn"`
 	Error   string `json:"error,omitempty"`
 	Runner  string `json:"runner,omitempty" jsonschema:"the runner it runs on; missing if only host is configured"`
+	Model   string `json:"model,omitempty" jsonschema:"the model chosen when it was spawned; missing if it uses the default"`
 	Waiting bool   `json:"waiting,omitempty" jsonschema:"it is running but waits for its runner to start"`
 }
 
@@ -587,7 +589,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		}
 		out := listAgentsOutput{Agents: make([]agentInfo, 0, len(recs))}
 		for _, r := range recs {
-			info := agentInfo{ID: r.ID, Role: r.Role, Task: r.Task, Status: r.Status, MemoID: r.MemoID, Context: r.Context, Error: r.Error, Waiting: r.Waiting}
+			info := agentInfo{ID: r.ID, Role: r.Role, Task: r.Task, Status: r.Status, MemoID: r.MemoID, Context: r.Context, Error: r.Error, Waiting: r.Waiting, Model: r.Model}
 			if a.MultiRunner() {
 				info.Runner = store.RunnerOrHost(r.Runner)
 			}
@@ -627,6 +629,9 @@ var spawnSchema = func() *jsonschema.Schema {
 	if err != nil {
 		panic(err)
 	}
+	for _, m := range app.SubagentModels {
+		s.Properties["model"].Enum = append(s.Properties["model"].Enum, m)
+	}
 	return s
 }()
 
@@ -664,7 +669,7 @@ func addSpawnTool(s *mcp.Server, a *app.App, allowed []string, def string) {
 			"Returns the agent ID at once; the subagent's result arrives later as a separate message, with the memos it changed, so end your turn instead of waiting. " +
 			"Refused when too many subagents are running: then wait for results or reuse an agent with send_to_agent." + runnerDoc,
 	}, tool(func(c app.Caller, in spawnInput) (spawnOutput, error) {
-		id, err := a.SpawnAgent(c, app.Spawn{Task: in.Task, Inputs: in.Inputs, Note: in.Note, Tools: in.Tools, MemoID: in.MemoID, FromHandover: in.FromHandover, AgentMemos: in.AgentMemos, Runner: in.Runner})
+		id, err := a.SpawnAgent(c, app.Spawn{Task: in.Task, Inputs: in.Inputs, Note: in.Note, Tools: in.Tools, MemoID: in.MemoID, FromHandover: in.FromHandover, AgentMemos: in.AgentMemos, Runner: in.Runner, Model: in.Model})
 		if err != nil {
 			return spawnOutput{}, err
 		}

@@ -37,6 +37,11 @@ const SubagentCompactAt = 400_000
 // SubagentTools are the built-in tools a subagent may be given.
 var SubagentTools = []string{"WebSearch", "WebFetch", "Read", "Glob", "Grep", "Write", "Edit", "Bash"}
 
+// SubagentModels are the models the control agent may choose from for a
+// subagent. They are claude's aliases, which stand for the latest version of
+// each that the claude running the agent knows.
+var SubagentModels = []string{"opus", "sonnet", "haiku"}
+
 // MCP tool names as Claude sees them.
 const (
 	mcpServerName  = "thoughttree"
@@ -87,7 +92,8 @@ type Options struct {
 	// RotateAt is the control agent's context size, in tokens, at which it
 	// is asked to finish work (default 250000).
 	RotateAt int
-	// Model selects the agents' model; empty means claude's default.
+	// Model selects the model of the control agents, and of subagents for
+	// which none was chosen; empty means claude's default.
 	Model string
 	// Starter creates sessions; nil means ClaudeStarter.
 	Starter Starter
@@ -258,6 +264,10 @@ func (a *App) restore() error {
 				log.Printf("app: restore agent %s: dropped tool %q, which is not allowed", rec.ID, t)
 				return true
 			})
+			if rec.Model != "" && !slices.Contains(SubagentModels, rec.Model) {
+				log.Printf("app: restore agent %s: dropped model %q, which is not allowed", rec.ID, rec.Model)
+				rec.Model = ""
+			}
 			ag, err := a.register(rec)
 			if err != nil {
 				return err
@@ -632,6 +642,9 @@ func (a *App) config(rec store.AgentRecord, token string) (agents.Config, error)
 		cfg.AllowedTools = []string{controlAllowed}
 		cfg.AppendSystemPrompt = ControlSystemPrompt
 		return cfg, nil
+	}
+	if rec.Model != "" {
+		cfg.Model = rec.Model
 	}
 	cfg.Command = launcher
 	cfg.Tools = tools
