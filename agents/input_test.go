@@ -173,13 +173,43 @@ func TestInputWhileWaiting(t *testing.T) {
 	}
 }
 
-// The input does not stay open forever for a background command.
-func TestInputBackgroundLimit(t *testing.T) {
-	short(t, &backgroundLimit, 100*time.Millisecond)
-	c := startLive(t, context.Background(), "background")
-	c.wait(t)
-	if c.err != nil || c.answer != "read: background" {
-		t.Errorf("answer %q, err %v", c.answer, c.err)
+// While something runs in the background, no time limit closes the input. Once
+// nothing does, one applies again.
+func TestInputOpenWhileBackgroundRuns(t *testing.T) {
+	const (
+		started = `{"tasks":[{"task_id":"t1"}]}`
+		none    = `{"tasks":[]}`
+	)
+	timer := func(in *input) bool {
+		in.mu.Lock()
+		defer in.mu.Unlock()
+		return in.idleFor != nil
+	}
+	in := newInput("go")
+	defer in.close()
+	in.observe("system", "background_tasks_changed", []byte(started))
+	in.observe("result", "", nil)
+	if timer(in) {
+		t.Error("claude waits for a background command: a limit runs")
+	}
+	in.observe("assistant", "", []byte(`{"parent_tool_use_id":"tool1"}`))
+	if timer(in) {
+		t.Error("a helper works: a limit runs")
+	}
+	id := NewMessageID()
+	if !in.Send(id, "hello") || timer(in) {
+		t.Error("a message during the wait was refused, or started a limit")
+	}
+	in.observe("system", "background_tasks_changed", []byte(none))
+	if !timer(in) {
+		t.Error("the command ended with a message unread: no limit runs")
+	}
+	if got := in.observe("user", "", []byte(`{"isReplay":true,"uuid":"`+id+`"}`)); got != id {
+		t.Errorf("read %q, want %q", got, id)
+	}
+	in.observe("result", "", nil)
+	if !timer(in) {
+		t.Error("the command has ended: no limit runs")
 	}
 }
 

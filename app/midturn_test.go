@@ -260,3 +260,88 @@ func TestMidTurnLocking(t *testing.T) {
 		t.Fatal("blocked")
 	}
 }
+
+// Send says what became of the message, and an agent's record how many it has
+// not read.
+func TestDelivery(t *testing.T) {
+	w := startWork(t, Options{})
+	c := w.ctl.caller(t, w.a)
+	want := func(s Send, d Delivery, unread int) {
+		t.Helper()
+		s.Note = "more"
+		if got, err := w.a.Send(c, w.sub, s); err != nil || got != d {
+			t.Errorf("Send(%+v) = %d, %v; want %d", s, got, err, d)
+		}
+		if got := agentStatus(t, w.a, w.idea, w.sub).Unread(); got != unread {
+			t.Errorf("after Send(%+v): %d unread, want %d", s, got, unread)
+		}
+	}
+	want(Send{}, DeliverySoon, 1)
+	in := w.job.open()
+	want(Send{}, DeliveryPassed, 2)
+	want(Send{Stop: true}, DeliveryPassed, 3)
+	for i := range 3 {
+		w.job.read(in, i)
+	}
+	if got := agentStatus(t, w.a, w.idea, w.sub).Unread(); got != 0 {
+		t.Errorf("after reading all: %d unread", got)
+	}
+	in.mu.Lock()
+	in.closed = true
+	in.mu.Unlock()
+	want(Send{}, DeliveryNextTurn, 1)
+	want(Send{Stop: true}, DeliveryNextTurn, 2)
+	w.job.answer("doors")
+
+	job := w.f.next(t)
+	in = job.open()
+	w.job = job
+	w.job.read(in, 0)
+	want(Send{Handover: true}, DeliveryAfterHandover, 1)
+	want(Send{}, DeliveryAfterHandover, 2)
+	w.job.answer("doors")
+	w.f.next(t).answer("handed over")
+	job = w.f.next(t)
+	job.read(job.open(), 0)
+	job.answer("done")
+	waitStatus(t, w.a, w.idea, w.sub, store.StatusFinished)
+	if got, err := w.a.Send(c, w.sub, Send{Note: "more"}); err != nil || got != DeliveryStarts {
+		t.Errorf("Send to an agent that is not working = %d, %v", got, err)
+	}
+}
+
+// An agent that finds an input in a memo before the message with it has
+// reached it can name it. One that was not sent to it stays refused.
+func TestChangeForWaitingInput(t *testing.T) {
+	a, f := newApp(t, Options{})
+	c, _, sub, sc := passInput(t, a, f)
+	var ids []string
+	for _, text := range []string{"Why?", "Someone else's."} {
+		in, err := a.st.AddInput(c.IdeaID, "", store.Input{Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, in.ID)
+	}
+	name := func(id string) error {
+		_, err := a.CreateMemo(sc, "x", "", nil, MemoReport{Status: store.MemoAnswer, Summary: "s", Minor: true, Inputs: []string{id}})
+		return err
+	}
+	if err := name(ids[0]); err == nil || !strings.Contains(err.Error(), "not given an input") {
+		t.Errorf("named an input before it was sent: %v", err)
+	}
+	if err := a.SendToAgent(c, sc.AgentID, ids[:1], "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := name(ids[0]); err != nil {
+		t.Errorf("naming an input that waits for it: %v", err)
+	}
+	if err := name(ids[1]); err == nil || !strings.Contains(err.Error(), "not given an input") {
+		t.Errorf("named an input that was not sent to it: %v", err)
+	}
+	in := sub.open()
+	sub.read(in, 0)
+	if err := name(ids[0]); err != nil {
+		t.Errorf("naming the input after reading it: %v", err)
+	}
+}

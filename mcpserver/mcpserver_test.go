@@ -29,12 +29,20 @@ import (
 type fakeStarter struct {
 	mu   sync.Mutex
 	cfgs []agents.Config
+	hold string // a new session whose prompt has this works until it is cancelled
 }
 
 func (f *fakeStarter) New(ctx context.Context, cfg agents.Config, prompt string) (app.Session, string, agents.Usage, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.cfgs = append(f.cfgs, cfg)
+	hold := f.hold != "" && strings.Contains(prompt, f.hold)
+	f.mu.Unlock()
+	if hold {
+		<-ctx.Done()
+		return nil, "", agents.Usage{}, ctx.Err()
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	return fakeSession(fmt.Sprintf("s%d", len(f.cfgs))), "ok", agents.Usage{}, nil
 }
 

@@ -43,12 +43,9 @@ var (
 	// command has ended.
 	settle = 3 * time.Second
 	// unreadLimit is how long claude may do nothing although it was sent a
-	// message, before the input is closed.
+	// message, before the input is closed. It does not count while something
+	// runs in the background (see restLocked).
 	unreadLimit = time.Minute
-	// backgroundLimit is how long the input stays open while claude has
-	// answered and only waits for background commands. Afterwards claude
-	// decides how long it waits, as it does without open input.
-	backgroundLimit = 30 * time.Minute
 )
 
 // movedNote is sent along when running commands are moved to the background:
@@ -118,7 +115,7 @@ func (in *input) Send(id, text string) bool {
 	in.message(id, text)
 	in.unread[id] = time.Now()
 	if in.idle {
-		in.waitLocked(unreadLimit)
+		in.restLocked(unreadLimit)
 	}
 	if in.move == nil {
 		in.move = time.AfterFunc(moveAfter, in.moveCommands)
@@ -153,7 +150,7 @@ func (in *input) StopHelper(id, note string) bool {
 	in.message(noteID, note)
 	in.request(map[string]any{"subtype": "stop_task", "task_id": id})
 	if in.idle {
-		in.waitLocked(unreadLimit)
+		in.restLocked(unreadLimit)
 	}
 	return true
 }
@@ -208,10 +205,16 @@ func (in *input) closeLocked() {
 	}
 }
 
-// waitLocked closes the input if claude does nothing for d.
-func (in *input) waitLocked(d time.Duration) {
+// restLocked notes that claude does nothing by itself, and closes the input
+// if that stays so for d. While commands or helpers run in the background, it
+// stays open however long they take: claude goes on when they end, and could
+// not be sent anything any more if it were closed.
+func (in *input) restLocked(d time.Duration) {
 	in.busyLocked()
 	in.idle = true
+	if len(in.background) > 0 {
+		return
+	}
 	var t *time.Timer
 	t = time.AfterFunc(d, func() {
 		in.mu.Lock()
@@ -245,11 +248,7 @@ func (in *input) observe(kind, subtype string, line []byte) string {
 			ParentToolUseID string `json:"parent_tool_use_id"`
 		}
 		if json.Unmarshal(line, &m) == nil && m.ParentToolUseID != "" {
-			// A helper works, which says nothing about claude itself.
-			if in.idle && len(in.unread)+len(in.notes) == 0 {
-				in.waitLocked(backgroundLimit)
-			}
-			return ""
+			return "" // a helper works, which says nothing about claude itself
 		}
 	}
 	switch kind {
@@ -283,13 +282,11 @@ func (in *input) answeredLocked() {
 	in.ended = false
 	clear(in.foreground)
 	switch {
-	case len(in.unread)+len(in.notes) > 0:
-		in.waitLocked(unreadLimit)
-	case len(in.background) > 0:
-		in.waitLocked(backgroundLimit)
+	case len(in.unread)+len(in.notes) > 0 || len(in.background) > 0:
+		in.restLocked(unreadLimit)
 	case ended:
 		// claude may not have looked at its result yet.
-		in.waitLocked(settle)
+		in.restLocked(settle)
 	default:
 		in.closeLocked()
 	}
@@ -337,8 +334,12 @@ func (in *input) taskLocked(subtype string, line []byte) {
 			in.ended = true
 		}
 		in.background = now
-		if in.idle && len(now) == 0 && len(in.unread)+len(in.notes) == 0 {
-			in.waitLocked(settle)
+		if in.idle && len(now) == 0 {
+			if len(in.unread)+len(in.notes) > 0 {
+				in.restLocked(unreadLimit)
+			} else {
+				in.restLocked(settle)
+			}
 		}
 	}
 }

@@ -67,6 +67,44 @@ func (a *App) deliverLocked(ag *agent) {
 	}
 }
 
+// Delivery says what became of a message sent to a subagent.
+type Delivery int
+
+const (
+	// DeliveryStarts: the agent was not working and starts on the message.
+	DeliveryStarts Delivery = iota
+	// DeliveryPassed: the message was passed into the agent's running turn.
+	// The agent has not read it yet; until then it counts as unread.
+	DeliveryPassed
+	// DeliverySoon: the agent's turn is only starting, and the message will be
+	// passed into it.
+	DeliverySoon
+	// DeliveryAfterHandover: the agent gets the message after its handover.
+	DeliveryAfterHandover
+	// DeliveryNextTurn: the running turn takes no more messages, so the agent
+	// gets the message in its next one. If the message asked to stop what the
+	// agent is running, nothing was stopped.
+	DeliveryNextTurn
+)
+
+// deliveryLocked returns what became of the message queued for ag last.
+// worked is whether ag was working before it was queued.
+func (ag *agent) deliveryLocked(worked bool) Delivery {
+	m := ag.rec.Queue[len(ag.rec.Queue)-1]
+	switch {
+	case ag.input != nil && ag.sent[m.ID]:
+		return DeliveryPassed
+	case ag.handingOver():
+		return DeliveryAfterHandover
+	case !worked:
+		return DeliveryStarts
+	case ag.input == nil && !ag.cancelled:
+		return DeliverySoon
+	default:
+		return DeliveryNextTurn
+	}
+}
+
 // ownTurn reports whether a queued message needs a turn of its own.
 func ownTurn(m store.Message) bool { return m.Handover || m.FinishWork || m.CutOff }
 

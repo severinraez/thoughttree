@@ -433,6 +433,19 @@ func (r AgentRecord) Has(inputID string) bool {
 	return r.Current != nil && has(*r.Current) || slices.ContainsFunc(r.Read, has) || slices.ContainsFunc(r.Queue, has)
 }
 
+// Unread returns how many messages wait for the agent that it has not read. A
+// request for a handover, and the message a stopped agent was working on, do
+// not count.
+func (r AgentRecord) Unread() int {
+	n := 0
+	for _, m := range r.Queue {
+		if !m.Handover && !m.FinishWork && !m.CutOff {
+			n++
+		}
+	}
+	return n
+}
+
 // Unfinished says what a suspended agent still had to do: whether it was cut
 // off while working, and how many messages were waiting besides.
 func (r AgentRecord) Unfinished() (working bool, waiting int) {
