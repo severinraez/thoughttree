@@ -12,6 +12,7 @@ thoughttree is for working on ideas together with agents. An idea grows as a gra
 - **File:** a log, test output or any other file that a subagent attaches to the idea (`add_file`) and links in a memo. Subagents download it (`get_file`); the user opens it with a click on the link.
 - **Control agent:** one long-lived agent per idea (the app has many ideas, so many control agents). It gets input and subagent results from the app, decides what to do, changes memos and delegates work, all through the app's tools.
 - **Subagent:** an agent that does one delegated piece of work in its own session. There are no fixed agent types: the control agent decides each subagent's task, prompt and tools when it spawns it. The control agent or the user can cancel a subagent.
+- **CLI session:** a Claude session that the user starts themselves, in a terminal or an IDE, and that may read and change an idea's memos. The app does not run it: it only sees that it is connected and which memos it touches (see CLI sessions).
 - **Agent record:** the app's entry for an agent: ID, role (control or subagent), session ID, task, status (running, idle, finished, cancelled, failed, suspended), the memo it concerns, its token usage, and the messages it still has to work on. For a subagent also the built-in tools it was given.
 
 ## Use cases
@@ -88,6 +89,7 @@ The token identifies the calling agent, so the app knows who made each call and 
   - Memos: `create_memo`, `update_memo`, `edit_memo`, with two required fields more than the control agent's: `status` (answer, options, built, waiting for user) and `summary` (two or three sentences), and the optional `questions`. Linking happens through `link_to`; archiving stays with the control agent.
   - Images and files: `add_image`, `add_file`, `get_file` (see Files)
   - Helpers: `list_helper_changes` (see Helpers and skills)
+- **CLI sessions** (the user's own): `get_idea`, `get_memo`, `search_memos`, `get_image`, `create_memo`, `update_memo`, `edit_memo`, `add_image`, `add_file`, `get_file` (see CLI sessions)
 
 ### Helpers and skills
 
@@ -306,6 +308,7 @@ Decisions made for the first version. Where they differ from the sections above,
 <ideas>/<idea-id>/helpers/<agent-id>/<helper-id>.json          (its record, see HelperRecord)
 <ideas>/<idea-id>/helpers/<agent-id>/<helper-id>.jsonl         (its transcript)
 <ideas>/<idea-id>/instructions/<id>.json                       (what agents' sessions were told, see AgentRecord.Instructions)
+<ideas>/<idea-id>/cli/<session-id>.json                        (a CLI session of the user, see CLI sessions)
 <ideas>/<idea-id>/dropped/<time>/agents/<agent-id>.json        (after a reset of the agents)
 <ideas>/<idea-id>/dropped/<time>/transcripts/<agent-id>.jsonl
 <ideas>/<idea-id>/dropped/<time>/helpers/<agent-id>/...
@@ -359,6 +362,14 @@ func (s *Store) AppendActivity(ideaID string, a Activity) error       // sets Ti
 func (s *Store) Activities(ideaID string) ([]Activity, error)         // oldest first; none before the file existed
 func (s *Store) AddRead(ideaID string, r MemoRead) (bool, error)      // false if the agent or helper opened the memo before
 func (s *Store) Reads(ideaID string) ([]MemoRead, error)              // oldest first; none before the file existed
+func (s *Store) AddCLIKey(ideaID, name, hash string) (CLIKey, error)  // Idea.CLIKeys; only the key's hash is stored
+func (s *Store) SetCLIKeyDir(ideaID, keyID, dir string) error         // where the latest session with the key ran
+func (s *Store) RenameCLIKey(ideaID, keyID, name string) error        // not the KeyName of its sessions
+func (s *Store) RemoveCLIKey(ideaID, keyID string) error
+func (s *Store) SetCLIToldAt(ideaID string, t time.Time) error        // up to when the control agent knows what CLI sessions changed
+func (s *Store) SaveCLISession(c CLISession) (CLISession, error)      // sets ID and Created if empty
+func (s *Store) CLISessions(ideaID string) ([]CLISession, error)      // oldest first
+func (s *Store) RemoveCLISession(ideaID, id string) error
 func (s *Store) Transcript(ideaID, agentID string, offset int64) (entries []TranscriptEntry, next int64, err error)
 func (s *Store) SaveHelper(ideaID string, h HelperRecord) error
 func (s *Store) Helpers(ideaID, agentID string) ([]HelperRecord, error) // oldest first
@@ -588,6 +599,18 @@ Agent memos are the agents' working notes: memos with a `kind`, `handover` or `n
 - **Model:** `spawn_agent(model)` takes one of `app.SubagentModels`: `opus`, `sonnet` or `haiku`. They are claude's aliases, passed on as `--model`, so each stands for the latest version that the claude on the agent's runner knows, and the app needs no list of versions. The choice is stored in the record (`model`), so the agent keeps it after a restart or a handover. Without one, `-model` applies (default `app.DefaultModel`, `opus`), also to agents started before; the control agent always uses that. The default is not stored: `App.Agents` fills in `Model` for every agent, for `list_agents` and the tooltip. The model that really answers comes from claude's stream: each `message_start` names it (`EventModel`), which costs no extra prompt. The record keeps the latest as `used_model` (for example `claude-opus-5-6`); `list_agents` gives both, and the tooltip shows it instead of the alias once there is one. The app always passes `--model`, so the model in claude's own settings does not apply.
 - **Effort:** how thoroughly an agent thinks, one of `agents.EffortLevels`, passed on as `--effort` with every turn. An agent runs at the first of these that is set: its own level (`effort` in the record; subagents only), the idea's level for its role (`Idea.Effort`, *Settings*), `-effort` (default `app.DefaultEffort`, `medium`). The own level comes from `effort` on `spawn_agent` or `send_to_agent`, or from the menu in the tooltip (`App.SetAgentEffort`); in a control agent's tooltip, that menu sets the idea's level. The control agent may only set it if the user or the idea's instructions ask for it. A change applies from the next turn: `useEffortLocked` opens the session again with the new level, which keeps the prompt cache (checked with 2.1.355). So a message that a working agent reads during its turn is still answered at the old level. `list_agents` shows the level that counts, but no tool description names the idea's level: that would change the control agent's tools, and it would hand over. Helpers on their agent's model run at its level, those on another model at that model's default.
 
+### CLI sessions
+
+The user can connect the Claude sessions they start themselves. The app shows that they exist and which memos they touch, and gives them access to the memos. It does not run them, has no transcript of them and cannot send them anything. The code is in `app/cli.go`, `mcpserver/cli.go`, `store/cli.go`, `web/cli.go` and `templates/cli.html`.
+
+- **Connecting a directory:** "Connect…" under "CLI sessions" in the settings sidebar makes a key, which must have a name, and shows the `claude mcp add --scope local` command with it, once. The user runs it in a directory, and every session started there from then on connects by itself. The server is called `thoughttree-cli`, so that it does not clash with the app's own `thoughttree`; the app's agents run with `--strict-mcp-config` and never load it. The command names the app's address on this machine.
+- **Keys:** `Idea.CLIKeys` holds each key's SHA-256 only. So a key cannot be shown again, and an idea has as many keys as the user made, normally one per directory. The list shows for each its name and the directory of its latest session. "Rename" changes the name: the key's sessions go by it (`CLISession.KeyName`, kept in their records for when the key is gone), unless they have a name of their own. A key without a name is refused (`ErrCLIKeyName`). "Revoke" closes the sessions that use a key at once. A key gives access to its idea only, as `store.RoleCLI`.
+- **Telling sessions apart:** those of one directory share a key, so a session is one MCP session. The middleware in `mcpserver/cli.go` tells the app of it at `notifications/initialized`, or at its first tool call, and then asks it for its directory (`roots/list`). A subagent of a session counts as the session.
+- **Its end:** when the MCP session ends. A CLI that was killed says no goodbye, and one that exits may not either: the server pings every 20 s and closes the session after two pings without an answer. After a restart of the app or a lost connection, claude connects again as a new MCP session, and so as a new entry. An ended session that touched no memo is forgotten (`claude mcp list` makes one for a moment); the others stay as closed until the user removes them.
+- **Memos:** its changes are in the activity log and what it opens in `reads.jsonl`, both with its ID, like those of the app's agents. `input_ids` are optional, as its user asks in the CLI. Answers to a memo's questions go to the control agent; the tools say so. It can read agent memos but not change them, and has no `link_memos`.
+- **The control agent** is told of memos that CLI sessions changed with its next message, once (`[note from the app: CLI sessions]`, `Idea.CLIToldAt`). It is not woken for it. A reset of the agents leaves CLI sessions alone.
+- **Web:** one circle per session after those of the agents in the session bar, with the initial of its name. A small prompt sign at its corner tells it from an agent, and it has no arc, as the app knows no status or context. The connected ones come first, with a green badge; closed ones are dashed with a grey one. The name and the start are in the tooltip. The tooltip has the directory, the memos, Rename, and Remove for a closed one. In the updates sidebar a session has a chip like an agent; one that was removed is a "Former CLI session".
+
 ### Resetting the agents
 
 The code is in `app/reset.go`. "Reset agents" at the end of the circles in the session bar starts over with new agents for one idea. Memos, inputs, images and the layout stay.
@@ -735,6 +758,12 @@ type Backend interface {
 	BookmarkMemo(ideaID, memoID string, on bool) error
 	ResetLayout(ideaID string) error                          // drops all sizes and places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
+	CLISessions(ideaID string) ([]store.CLISession, error)    // see CLI sessions; the oldest first
+	RenameCLISession(ideaID, id, name string) error           // "" for the name of its key
+	RemoveCLISession(ideaID, id string) error                 // a closed one; id "" for all closed ones
+	AddCLIKey(ideaID, name string) (command string, err error) // the command that connects a directory, with a new key in it
+	RenameCLIKey(ideaID, keyID, name string) error            // its sessions go by it
+	RevokeCLIKey(ideaID, keyID string) error                  // closes the sessions that use it
 	Transcript(ideaID, agentID string, offset int64) (entries []store.TranscriptEntry, partial *store.TranscriptEntry, next int64, err error)
 	SubscribeTranscript(ideaID, agentID string) (events <-chan struct{}, cancel func())
 }
@@ -742,6 +771,8 @@ func Handler(b Backend) http.Handler
 ```
 
 Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `GET /ideas/{id}/files/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/memos/{memo}/archive`, `POST /ideas/{id}/memos/{memo}/unarchive`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/prune`, `POST /ideas/{id}/agents/{agent}/prune`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/agents/{agent}/helpers/{helper}/transcript`, `POST /ideas/{id}/agents/{agent}/helpers/{helper}/stop`, `GET /ideas/{id}/events`, `GET /static/`.
+
+CLI sessions: `POST /ideas/{id}/settings/cli` (`name`; answers with the command, as text), `POST /ideas/{id}/settings/cli/{key}/rename` (`name`), `POST /ideas/{id}/settings/cli/{key}/revoke`, `GET /ideas/{id}/cli/{session}` (server-sent events with the tooltip), `POST /ideas/{id}/cli/{session}/rename` (`name`), `POST /ideas/{id}/cli/{session}/remove`, `POST /ideas/{id}/cli/remove` (all closed ones).
 
 ### Tests
 

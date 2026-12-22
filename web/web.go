@@ -90,6 +90,16 @@ type Backend interface {
 	// once, a running one after its current turn. A subagent then continues
 	// in a fresh session; a control agent hands over to a new one.
 	HandOver(ideaID, agentID string) error
+	// CLISessions returns the user's own CLI sessions that are connected to
+	// the idea, or were and touched a memo, the oldest first.
+	CLISessions(ideaID string) ([]store.CLISession, error)
+	RenameCLISession(ideaID, id, name string) error // "" for the name of its key
+	RemoveCLISession(ideaID, id string) error       // a closed one; id "" for all closed ones
+	// AddCLIKey makes a key for CLI sessions and returns the command, with
+	// the key in it, that connects a directory.
+	AddCLIKey(ideaID, name string) (command string, err error)
+	RenameCLIKey(ideaID, keyID, name string) error // its sessions go by it
+	RevokeCLIKey(ideaID, keyID string) error       // closes the sessions that use it
 	// ResetAgents starts a reset of the idea's agents: those working finish
 	// their turn, then all are archived and the next input starts a new
 	// control agent. The idea takes no input meanwhile.
@@ -192,6 +202,13 @@ func WithLabel(label string) Option {
 //	POST /ideas/{id}/settings/runners      set the allowed runners (form fields "allowed", one each, and "default")
 //	POST /ideas/{id}/settings/instructions set the instructions (form field "text", Markdown)
 //	POST /ideas/{id}/settings/effort       set the effort of the control agent or the subagents (form fields "role", "effort")
+//	POST /ideas/{id}/settings/cli          make a key for CLI sessions (form field "name"); answers with the command to use it, as text
+//	POST /ideas/{id}/settings/cli/{key}/rename name a key for CLI sessions (form field "name")
+//	POST /ideas/{id}/settings/cli/{key}/revoke revoke a key for CLI sessions
+//	GET  /ideas/{id}/cli/{session}         server-sent events with a CLI session's tooltip
+//	POST /ideas/{id}/cli/{session}/rename  name a CLI session (form field "name")
+//	POST /ideas/{id}/cli/{session}/remove  remove a closed CLI session
+//	POST /ideas/{id}/cli/remove            remove all closed CLI sessions
 //	POST /ideas/{id}/layout/reset          drop all sizes and place all memos automatically
 //	POST /ideas/{id}/agents/{agent}/cancel cancel an agent
 //	POST /ideas/{id}/agents/{agent}/force-cancel end an agent at once during a reset
@@ -247,6 +264,13 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/settings/runners", s.setRunners)
 	mux.HandleFunc("POST /ideas/{id}/settings/instructions", s.setInstructions)
 	mux.HandleFunc("POST /ideas/{id}/settings/effort", s.setEffort)
+	mux.HandleFunc("POST /ideas/{id}/settings/cli", s.addCLIKey)
+	mux.HandleFunc("POST /ideas/{id}/settings/cli/{key}/rename", s.renameCLIKey)
+	mux.HandleFunc("POST /ideas/{id}/settings/cli/{key}/revoke", s.revokeCLIKey)
+	mux.HandleFunc("GET /ideas/{id}/cli/{session}", s.cliSession)
+	mux.HandleFunc("POST /ideas/{id}/cli/{session}/rename", s.renameCLI)
+	mux.HandleFunc("POST /ideas/{id}/cli/{session}/remove", s.removeCLI)
+	mux.HandleFunc("POST /ideas/{id}/cli/remove", s.removeCLI)
 	mux.HandleFunc("POST /ideas/{id}/layout/reset", s.resetLayout)
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.onAgent(b.CancelAgent))
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/force-cancel", s.onAgent(b.ForceCancelAgent))
@@ -359,7 +383,13 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
 	p := buildIdeaPage(ideas, idea, memos, frames, unread, s.b.FileInfo, agents, s.b.ContextBudget, now)
 	p.setBookmarks(bookmarks)
-	replies := newReplies(acts, progress, memos, agents, unread, s.b.FileInfo, now)
+	cli, err := s.b.CLISessions(id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	p.setCLI(cli, now)
+	replies := newReplies(acts, progress, memos, withCLI(agents, cli), unread, s.b.FileInfo, now)
 	p.setReplies(replies)
 	p.setStarters(idea, memos, acts, replies)
 	p.hideEarlier()
@@ -383,6 +413,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.Settings = newSettingsView(idea, effort, s.b.RunnerConfig(), s.b.RunnerStatus)
+	p.Settings.CLIKeys = newCLIKeyViews(idea, cli, now)
 	if rs, err := s.b.IdeaRunnerStates(id); err != nil {
 		log.Printf("web: runners of idea %s: %v", id, err)
 	} else {
@@ -620,6 +651,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		http.Error(w, "not found", http.StatusNotFound)
 	case errors.Is(err, store.ErrArchived):
 		http.Error(w, "This memo is archived: it cannot be changed any more.", http.StatusConflict)
+	case errors.Is(err, store.ErrCLIKeyName):
+		http.Error(w, "The key needs a name.", http.StatusBadRequest)
 	case errors.Is(err, store.ErrImageType):
 		http.Error(w, "An image was not a PNG, JPEG, GIF or WebP image.", http.StatusUnsupportedMediaType)
 	case errors.Is(err, store.ErrImageSize):

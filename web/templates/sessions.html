@@ -16,7 +16,8 @@
       <span class="h-6 w-px shrink-0 bg-stone-200"></span>
       {{range .Idle}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
     {{end}}
-    {{if not (or .Control .Active .Idle)}}<span class="text-xs text-stone-400">No sessions yet.</span>{{end}}
+    {{if not (or .Control .Active .Idle .CLI)}}<span class="text-xs text-stone-400">No sessions yet.</span>{{end}}
+    {{template "cli" .}}
     {{template "reset" .}}
   </div>
   {{/* Always there, so that live.ts can add the limits later. */}}
@@ -43,9 +44,9 @@
 </footer>
 
 <section id="session-tip" hidden aria-label="Session transcript"
-         class="fixed z-50 flex max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-xl border border-stone-200 bg-surface shadow-xl data-pinned:border-emerald-400 [&[hidden]]:hidden">
-  <div data-tip-head class="shrink-0 border-b border-stone-200 px-4 py-3"></div>
-  <div data-tip-body class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 text-sm">
+         class="group/tip fixed z-50 flex max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-xl border border-stone-200 bg-surface shadow-xl data-pinned:border-emerald-400 [&[hidden]]:hidden">
+  <div data-tip-head class="shrink-0 border-b border-stone-200 px-4 py-3 group-has-data-no-transcript/tip:border-b-0"></div>
+  <div data-tip-body class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 text-sm group-has-data-no-transcript/tip:hidden">
     <div data-tip-entries class="space-y-2.5"></div>
     <div data-tip-partial class="mt-2.5 empty:hidden"></div>
     <p data-tip-none hidden class="text-xs text-stone-400">Nothing recorded for this session.</p>

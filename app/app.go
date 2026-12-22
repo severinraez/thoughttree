@@ -132,11 +132,14 @@ type Options struct {
 type Caller struct {
 	IdeaID  string
 	AgentID string
-	Role    string // store.RoleControl or store.RoleSubagent
+	Role    string // store.RoleControl, store.RoleSubagent or store.RoleCLI
 	ToolUse string // claude's ID of the tool call; empty if it sent none
 	Helper  string // the agent's helper that made the call, once asHelper has found out
 	// HelperTask is what that helper does, in a few words.
 	HelperTask string
+	// CLIKey is the ID of the key a CLI session connected with. AgentID is
+	// then the ID of the session, empty until OpenCLISession has given it one.
+	CLIKey string
 }
 
 // App is the orchestrator. Its methods are safe for concurrent use.
@@ -164,6 +167,7 @@ type App struct {
 	resetting map[string]bool                   // ideaID → the user is resetting its agents
 	warm      map[string]*warmTimer             // ideaID → the timer of the control agent's warm handover
 	toolDocs  func(role string) []store.ToolDoc // see SetToolDocs
+	cli       cliSessions                       // the user's own CLI sessions
 	stopping  map[string]bool                   // runner name → the user's Stop runner is running its stop command
 	// layoutMu serializes changes to layouts. Whoever holds it must not take
 	// mu; mu may be held when taking it.
@@ -277,6 +281,9 @@ func (a *App) restore() error {
 	defer a.mu.Unlock()
 	for _, idea := range ideas {
 		var orphaned []store.Message // a retired control agent did not get to hand these over
+		if err := a.restoreCLILocked(idea); err != nil {
+			return fmt.Errorf("app: restore CLI sessions of idea %s: %w", idea.ID, err)
+		}
 		if err := a.restoreLayout(idea.ID); err != nil {
 			return fmt.Errorf("app: restore layout of idea %s: %w", idea.ID, err)
 		}
@@ -418,13 +425,14 @@ func (a *App) ContextBudget(role string) int {
 	return SubagentCompactAt
 }
 
-// Authenticate returns the agent a bearer token belongs to.
+// Authenticate returns the agent a bearer token belongs to. For the key of a
+// CLI session, it returns a Caller without an AgentID.
 func (a *App) Authenticate(token string) (Caller, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	ag, ok := a.tokens[token]
 	if !ok {
-		return Caller{}, false
+		return a.cliCallerLocked(token)
 	}
 	return Caller{IdeaID: ag.rec.IdeaID, AgentID: ag.rec.ID, Role: ag.rec.Role}, true
 }
@@ -989,6 +997,7 @@ func (a *App) promptLocked(ag *agent, msg store.Message) string {
 			prompt += a.archivedNoteLocked(ag.rec.IdeaID)
 			prompt += a.linksNoteLocked(ag.rec.IdeaID)
 			prompt += a.prunedNoteLocked(ag.rec.IdeaID)
+			prompt += a.cliNoteLocked(ag.rec.IdeaID)
 			if !freshControl { // a fresh one got the settings in full
 				prompt += a.settingsNoteLocked(ag.rec.IdeaID)
 			}

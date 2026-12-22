@@ -1,6 +1,7 @@
 // Package mcpserver serves thoughttree's MCP server over HTTP. Every agent
 // connects to it with its own bearer token; the token decides the agent, its
-// idea, and which tools it sees. The tools call the app.
+// idea, and which tools it sees. The tools call the app. The user's own CLI
+// sessions connect with a key instead, see cli.go.
 package mcpserver
 
 import (
@@ -24,13 +25,14 @@ const callerKey = "caller"
 // Handler returns the HTTP handler of the MCP server (streamable HTTP).
 // Requests without a known bearer token get 401. Subagents get a server
 // with only the query tools and the memo tools, so they do not even see the
-// control tools.
+// control tools. So do the user's CLI sessions.
 //
 // It serves /mcp and, below it, /mcp/files/{code}, where agents send and
 // fetch files with a one-time code instead of their token.
 func Handler(a *app.App) http.Handler {
 	control := &controlServers{a: a, ideas: map[string]*ideaServer{}}
 	subagent := newServer(a, store.RoleSubagent)
+	cli := newCLIServer(a)
 	docs := map[string][]store.ToolDoc{store.RoleSubagent: toolDocs(subagent), store.RoleControl: controlDocs(a)}
 	a.SetToolDocs(func(role string) []store.ToolDoc { return docs[role] })
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
@@ -38,8 +40,11 @@ func Handler(a *app.App) http.Handler {
 		if !ok {
 			return nil
 		}
-		if c.Role == store.RoleControl {
+		switch c.Role {
+		case store.RoleControl:
 			return control.get(c.IdeaID)
+		case store.RoleCLI:
+			return cli
 		}
 		return subagent
 	}, nil)
@@ -48,8 +53,7 @@ func Handler(a *app.App) http.Handler {
 		if !ok {
 			return nil, fmt.Errorf("unknown token: %w", auth.ErrInvalidToken)
 		}
-		// UserID ties MCP sessions to the agent that opened them.
-		return &auth.TokenInfo{UserID: c.IdeaID + "/" + c.AgentID, Extra: map[string]any{callerKey: c}}, nil
+		return &auth.TokenInfo{UserID: userID(c), Extra: map[string]any{callerKey: c}}, nil
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{AllowMissingExpiration: true})(h))

@@ -37,6 +37,8 @@ type ideaPage struct {
 	Control      *agentView   // the current control agent; nil before the first input
 	Active       []agentView  // the other running agents, the latest first
 	Idle         []agentView  // the agents not running, the latest first
+	CLI          []cliView    // the user's own CLI sessions, those connected first
+	ClosedCLI    int          // how many of them are closed
 	Limits       limitsView
 	Rate         rateView
 	Suspended    suspendedView
@@ -300,8 +302,10 @@ func canHandOver(a store.AgentRecord) bool {
 
 // Initial returns the first letter or digit of the agent's task, which marks
 // the agent in the session bar.
-func (a agentView) Initial() string {
-	for _, r := range a.Task {
+func (a agentView) Initial() string { return initial(a.Task) }
+
+func initial(name string) string {
+	for _, r := range name {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			return string(unicode.ToUpper(r))
 		}

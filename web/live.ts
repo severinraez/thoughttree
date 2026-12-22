@@ -193,6 +193,16 @@ document.addEventListener("submit", (e) => {
   if (question && !confirm(question)) e.preventDefault();
 });
 
+// Forms with data-prompt ask for the value of their hidden field.
+document.addEventListener("submit", (e) => {
+  const form = e.target;
+  if (!(form instanceof HTMLFormElement) || form.dataset.prompt === undefined) return;
+  const field = form.querySelector<HTMLInputElement>("input[type=hidden]")!;
+  const value = prompt(form.dataset.prompt, field.value);
+  if (value === null) e.preventDefault();
+  else field.value = value;
+});
+
 // Forms with data-stay are sent without loading the page again, which would
 // lose the drafts. The server's change event then updates the page.
 document.addEventListener("submit", async (e) => {
@@ -2496,4 +2506,56 @@ document.addEventListener("change", async (e) => {
       reader.readAsDataURL(blob);
     });
   }
+})();
+
+// The settings of CLI sessions: a command with a new key, to connect a
+// directory. The key is shown only now, so an update of the page leaves it
+// alone, and it goes once the user is done with it.
+(() => {
+  const connect = document.querySelector<HTMLButtonElement>("[data-cli-connect]");
+  const box = document.querySelector<HTMLElement>("[data-cli-new]");
+  const start = document.querySelector<HTMLFormElement>("[data-cli-start]"); // holds the name and connect
+  const name = start?.querySelector<HTMLInputElement>("input");
+  const command = box?.querySelector<HTMLElement>("[data-cli-command]");
+  const copy = box?.querySelector<HTMLElement>("[data-cli-copy]");
+  const notice = document.querySelector<HTMLElement>("[data-cli-notice]");
+  if (!connect || !start || !name || !box || !command || !copy || !notice) return;
+
+  start.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    connect.disabled = true;
+    let problem = "";
+    try {
+      const res = await fetch(connect.dataset.cliConnect!, { method: "POST", body: new URLSearchParams({ name: name.value }) });
+      const text = (await res.text()).trim();
+      if (res.ok) command.textContent = text;
+      else problem = text || res.statusText;
+    } catch {
+      problem = "Could not reach the app.";
+    }
+    connect.disabled = false;
+    notice.textContent = problem;
+    notice.hidden = problem === "";
+    if (problem) return;
+    box.hidden = false;
+    name.value = "";
+    start.hidden = true;
+    box.scrollIntoView({ block: "nearest" });
+  });
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(command.textContent ?? "");
+      copy.textContent = "Copied";
+    } catch {
+      getSelection()?.selectAllChildren(command); // to copy by hand
+      copy.textContent = "Press Ctrl+C";
+    }
+    window.setTimeout(() => (copy.textContent = "Copy"), 2000);
+  });
+  box.querySelector("[data-cli-done]")?.addEventListener("click", () => {
+    box.hidden = true;
+    command.textContent = "";
+    start.hidden = false;
+    connect.focus();
+  });
 })();

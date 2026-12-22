@@ -48,6 +48,8 @@ type fakeBackend struct {
 	bookmarked   []string // calls of BookmarkMemo
 	activities   []store.Activity
 	reads        []store.MemoRead
+	cli          []store.CLISession
+	cliCalls     []string // "rename idea/id=name", "remove idea/id", "add idea", "revoke idea/key"
 	progress     []store.InputProgress
 	seen         []string // "idea/memo/version"
 	reset        []string // idea
@@ -334,6 +336,35 @@ func (f *fakeBackend) Reads(ideaID string) ([]store.MemoRead, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.reads), nil
+}
+
+func (f *fakeBackend) CLISessions(ideaID string) ([]store.CLISession, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.cli), nil
+}
+
+func (f *fakeBackend) cliCall(call string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cliCalls = append(f.cliCalls, call)
+	return nil
+}
+
+func (f *fakeBackend) RenameCLISession(ideaID, id, name string) error {
+	return f.cliCall("rename " + ideaID + "/" + id + "=" + name)
+}
+func (f *fakeBackend) RemoveCLISession(ideaID, id string) error {
+	return f.cliCall("remove " + ideaID + "/" + id)
+}
+func (f *fakeBackend) AddCLIKey(ideaID, name string) (string, error) {
+	return "claude mcp add <key>", f.cliCall("add " + ideaID + " " + name)
+}
+func (f *fakeBackend) RenameCLIKey(ideaID, keyID, name string) error {
+	return f.cliCall("name " + ideaID + "/" + keyID + "=" + name)
+}
+func (f *fakeBackend) RevokeCLIKey(ideaID, keyID string) error {
+	return f.cliCall("revoke " + ideaID + "/" + keyID)
 }
 
 func (f *fakeBackend) SeeMemo(ideaID, memoID string, version int) error {

@@ -31,7 +31,7 @@ type Activity struct {
 	Version int       `json:"version"` // of the memo after the change
 	Kind    string    `json:"kind"`
 	AgentID string    `json:"agent_id"`
-	Role    string    `json:"role"`             // RoleControl or RoleSubagent
+	Role    string    `json:"role"`             // RoleControl, RoleSubagent or RoleCLI
 	Helper  string    `json:"helper,omitempty"` // the ID of the agent's helper that did it, if it was one
 	// HelperTask is what that helper does, in a few words.
 	HelperTask string `json:"helper_task,omitempty"`
