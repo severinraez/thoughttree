@@ -53,7 +53,7 @@ func TestEffort(t *testing.T) {
 		t.Helper()
 		prev.answer("done")
 		s.Note = "more"
-		if err := a.Send(c, id, s); err != nil {
+		if _, err := a.Send(c, id, s); err != nil {
 			t.Fatal(err)
 		}
 		tr := f.next(t)
@@ -64,7 +64,7 @@ func TestEffort(t *testing.T) {
 	}
 	tr := again(sub, Send{})
 	level(tr, "high", "after the idea's changed")
-	if err := a.Send(c, id, Send{Note: "x", Effort: "nope"}); err == nil {
+	if _, err := a.Send(c, id, Send{Note: "x", Effort: "nope"}); err == nil {
 		t.Error("Send with an unknown effort succeeded")
 	}
 	tr = again(tr, Send{Effort: "xhigh"})

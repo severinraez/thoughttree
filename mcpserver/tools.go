@@ -277,6 +277,7 @@ type agentInfo struct {
 	UsedModel string `json:"used_model,omitempty" jsonschema:"the exact model that answered its latest step, for example claude-opus-5-6; missing until its first one"`
 	Effort    string `json:"effort" jsonschema:"how thoroughly it thinks, from its next turn on: low, medium, high, xhigh or max"`
 	Waiting   bool   `json:"waiting,omitempty" jsonschema:"it is running but waits for its runner to start"`
+	Unread    int    `json:"unread_messages,omitempty" jsonschema:"how many of your messages it has not read yet; missing if it has read all"`
 
 	// Only while it is running.
 	TurnFor      string        `json:"turn_running_for,omitempty" jsonschema:"how long ago its current turn started, for example 12m30s; missing if it is not running"`
@@ -289,6 +290,27 @@ type runningCall struct {
 	Action     string `json:"action" jsonschema:"the command, file or address; for a background command, the agent's description of it"`
 	For        string `json:"running_for" jsonschema:"how long it has been running, for example 4m10s"`
 	Background bool   `json:"background,omitempty" jsonschema:"it runs in the background: the agent can go on meanwhile"`
+}
+
+// describeDelivery tells the control agent what became of its message to agent
+// id. stop is whether the message was to stop what the agent is running.
+func describeDelivery(id string, d app.Delivery, stop bool) string {
+	switch d {
+	case app.DeliveryPassed:
+		return fmt.Sprintf("Passed on to agent %s, which is working. It reads the message between two steps; until then, list_agents counts it in unread_messages.", id)
+	case app.DeliverySoon:
+		return fmt.Sprintf("Queued: agent %s is only starting its turn and gets the message as soon as it has started.", id)
+	case app.DeliveryAfterHandover:
+		return fmt.Sprintf("Queued: agent %s writes its handover first and gets the message after that.", id)
+	case app.DeliveryNextTurn:
+		s := fmt.Sprintf("Queued, not passed on: the current turn of agent %s takes no more messages. It gets the message in its next turn, once the current one has ended.", id)
+		if stop {
+			s += " Nothing was stopped. Only cancel_agent can stop it now, which also drops its queued messages, this one too: if the user wants that, send it again afterwards."
+		}
+		return s
+	default:
+		return fmt.Sprintf("Passed on to agent %s, which starts on it now.", id)
+	}
 }
 
 // addDoing puts what a running agent is doing at the time now into info.
@@ -678,7 +700,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		InputSchema: sendSchema,
 		Description: "Continue an existing subagent's session with a new message, for a follow-up that needs the context it already has. " +
 			"The message is the user's inputs you name in inputs, verbatim, followed by your note. Give at least one of the two. " +
-			"Returns at once; the answer arrives later as a separate message. " +
+			"Returns at once and says whether the message was passed on or has to wait; the answer arrives later as a separate message. " +
 			"An agent that is working reads the message during its turn, between two steps; a running command that keeps it from that for more than a few seconds is moved to the background and goes on there. It then gives one result for all its messages. " +
 			"If the agent is handing over, the message waits until that is done. " +
 			"With stop_running: true, the agent's running command and its background commands are stopped, and it gets the message at once. Only when the user asked for that. " +
@@ -687,16 +709,17 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		if in.Stop && in.Handover {
 			return "", errors.New("give either handover or stop_running, not both")
 		}
-		if err := a.Send(c, in.AgentID, app.Send{Inputs: in.Inputs, Note: in.Note, Handover: in.Handover, Stop: in.Stop, Effort: in.Effort}); err != nil {
+		d, err := a.Send(c, in.AgentID, app.Send{Inputs: in.Inputs, Note: in.Note, Handover: in.Handover, Stop: in.Stop, Effort: in.Effort})
+		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("passed on to agent %s; its answer will reach you as a message", in.AgentID), nil
+		return describeDelivery(in.AgentID, d, in.Stop) + " Its answer will reach you as a message.", nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "list_agents",
 		Description: "List the idea's agents, including yourself and earlier control agents: ID, role, task, status, the memo it concerns, and context size. " +
-			"For a running agent also how long its turn has taken, how long ago it last did anything, and which commands it is running. An agent that has done nothing for long while a command runs is waiting for that command; one with nothing running may be stuck.",
+			"For a running agent also how long its turn has taken, how long ago it last did anything, and which commands it is running. An agent that has done nothing for long while a command runs is waiting for that command; one with nothing running may be stuck. unread_messages counts your messages that a subagent has not read yet.",
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, _ noInput) (listAgentsOutput, error) {
 		recs, err := a.ListAgents(c)
@@ -709,6 +732,9 @@ func addControlTools(s *mcp.Server, a *app.App) {
 			info := agentInfo{ID: r.ID, Role: r.Role, Task: r.Task, Status: r.Status, MemoID: r.MemoID, Context: r.Context, Error: r.Error, Waiting: r.Waiting, Model: r.Model, UsedModel: r.UsedModel, Effort: r.EffortLevel()}
 			if a.MultiRunner() {
 				info.Runner = store.RunnerOrHost(r.Runner)
+			}
+			if r.Role == store.RoleSubagent {
+				info.Unread = r.Unread()
 			}
 			if d, ok := doing[r.ID]; ok {
 				addDoing(&info, d, now)

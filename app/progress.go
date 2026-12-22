@@ -148,7 +148,8 @@ func unknownHeading(heading string, headings []chapter.Heading) error {
 
 // checkInputs checks the inputs that c says a change is for, and returns them
 // without repeats. A subagent must name at least one of those it was given,
-// unless it was given none. The control agent may name any input of the idea,
+// unless it was given none. It may also name those of messages that still wait
+// for it: it can find such an input in the memo before the message reaches it. The control agent may name any input of the idea,
 // as all were sent to it or its predecessors, or none, for a change that
 // follows from no input.
 func (a *App) checkInputs(c Caller, ids []string) ([]string, error) {
@@ -164,23 +165,41 @@ func (a *App) checkInputs(c Caller, ids []string) ([]string, error) {
 		}
 		return out, nil
 	}
-	given := a.turnOf(c).Inputs
+	given, waiting := a.givenInputs(c)
+	if len(given) == 0 && len(out) == 0 {
+		return nil, nil
+	}
 	if len(given) == 0 {
-		if len(out) > 0 {
+		if slices.ContainsFunc(out, func(id string) bool { return !slices.Contains(waiting, id) }) {
 			return nil, errors.New("input_ids: the app passed no user input on to you by its ID, so give an empty list. Nothing was changed")
 		}
-		return nil, nil
+		return out, nil
 	}
 	list := strings.Join(given, ", ")
 	if len(out) == 0 {
 		return nil, fmt.Errorf("input_ids is empty: name the user input the change is for. You were given %s (the oldest first). Nothing was changed", list)
 	}
 	for _, id := range out {
-		if !slices.Contains(given, id) {
+		if !slices.Contains(given, id) && !slices.Contains(waiting, id) {
 			return nil, fmt.Errorf("input_ids: you were not given an input %s. You were given %s (the oldest first). Nothing was changed", id, list)
 		}
 	}
 	return out, nil
+}
+
+// givenInputs returns the inputs c was given, and those of messages that wait
+// for it.
+func (a *App) givenInputs(c Caller) (given, waiting []string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	ag, err := a.lookupLocked(c.IdeaID, c.AgentID)
+	if err != nil {
+		return nil, nil
+	}
+	for _, m := range ag.rec.Queue {
+		waiting = append(waiting, m.Inputs...)
+	}
+	return slices.Clone(ag.rec.Inputs), waiting
 }
 
 // turnOf returns when c's turn began, and all inputs c was given.

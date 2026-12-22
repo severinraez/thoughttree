@@ -541,7 +541,8 @@ func (a *App) checkLimitLocked() error {
 // With handover, the agent first writes its handover for the message, and
 // then gets the message in a fresh session.
 func (a *App) SendToAgent(c Caller, agentID string, inputs []string, note string, handover bool) error {
-	return a.Send(c, agentID, Send{Inputs: inputs, Note: note, Handover: handover})
+	_, err := a.Send(c, agentID, Send{Inputs: inputs, Note: note, Handover: handover})
+	return err
 }
 
 // StopAndSend is SendToAgent for when the user wants what the agent is doing
@@ -549,7 +550,8 @@ func (a *App) SendToAgent(c Caller, agentID string, inputs []string, note string
 // goes on with the message at once. Unlike with CancelSubagent, its other
 // messages stay. An agent that is not working just gets the message.
 func (a *App) StopAndSend(c Caller, agentID string, inputs []string, note string) error {
-	return a.Send(c, agentID, Send{Inputs: inputs, Note: note, Stop: true})
+	_, err := a.Send(c, agentID, Send{Inputs: inputs, Note: note, Stop: true})
+	return err
 }
 
 // Send is a message to a subagent, with what goes with it.
@@ -564,65 +566,66 @@ type Send struct {
 	Effort string
 }
 
-// Send sends s to one of the caller's subagents. If it is refused, the
-// agent's effort level stays as it was.
-func (a *App) Send(c Caller, agentID string, s Send) error {
+// Send sends s to one of the caller's subagents and returns what became of the
+// message so far. If it is refused, the agent's effort level stays as it was.
+func (a *App) Send(c Caller, agentID string, s Send) (Delivery, error) {
 	if err := requireControl(c); err != nil {
-		return err
+		return 0, err
 	}
 	if s.Effort != "" {
 		if err := checkEffort(s.Effort); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	msg, err := a.delegation(c.IdeaID, s.Inputs, s.Note)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	ag, err := a.lookupLocked(c.IdeaID, agentID)
 	if errors.Is(err, store.ErrNotFound) {
-		return fmt.Errorf("there is no agent %s: list_agents shows the agents there are. The user may have pruned it; then start a new agent with spawn_agent and give it what it needs", agentID)
+		return 0, fmt.Errorf("there is no agent %s: list_agents shows the agents there are. The user may have pruned it; then start a new agent with spawn_agent and give it what it needs", agentID)
 	}
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if ag.rec.Role != store.RoleSubagent {
-		return fmt.Errorf("agent %s is not a subagent", agentID)
+		return 0, fmt.Errorf("agent %s is not a subagent", agentID)
 	}
 	if _, err := a.checkRunner(c.IdeaID, store.RunnerOrHost(ag.rec.Runner)); err != nil {
-		return fmt.Errorf("agent %s cannot be continued: it runs on runner %s, which this idea no longer allows or which is not configured. Start a new agent with spawn_agent on an allowed runner instead, and give it what it needs, such as the memos the old one wrote (%w)", agentID, store.RunnerOrHost(ag.rec.Runner), err)
+		return 0, fmt.Errorf("agent %s cannot be continued: it runs on runner %s, which this idea no longer allows or which is not configured. Start a new agent with spawn_agent on an allowed runner instead, and give it what it needs, such as the memos the old one wrote (%w)", agentID, store.RunnerOrHost(ag.rec.Runner), err)
 	}
 	if ag.rec.Tools == nil {
-		return fmt.Errorf("agent %s cannot be continued: it was started by an older version of the app, which did not store which built-in tools it was given. Start a new agent with spawn_agent instead, and put what it needs to know into the prompt", agentID)
+		return 0, fmt.Errorf("agent %s cannot be continued: it was started by an older version of the app, which did not store which built-in tools it was given. Start a new agent with spawn_agent instead, and put what it needs to know into the prompt", agentID)
 	}
 	if a.closed {
-		return errClosed
+		return 0, errClosed
 	}
 	if a.resetting[c.IdeaID] {
-		return errResettingTool
+		return 0, errResettingTool
 	}
 	if ag.rec.Status == store.StatusSuspended {
-		return errSuspended(agentID)
+		return 0, errSuspended(agentID)
 	}
 	if !ag.active {
 		if err := a.checkLimitLocked(); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	if s.Stop && ag.handingOver() {
-		return fmt.Errorf("agent %s is handing over, or will before it gets further messages, so it cannot be stopped for this one: nothing was sent. Send it without stop_running, or cancel the agent with cancel_agent if the user wants that", agentID)
+		return 0, fmt.Errorf("agent %s is handing over, or will before it gets further messages, so it cannot be stopped for this one: nothing was sent. Send it without stop_running, or cancel the agent with cancel_agent if the user wants that", agentID)
 	}
 	if s.Effort != "" {
 		a.setEffortLocked(ag, s.Effort)
 	}
+	worked := ag.active
 	if s.Handover && (ag.rec.SessionID != "" || ag.sess != nil) {
 		a.enqueueLocked(ag, store.Message{Handover: true, HandoverFor: msg.Text})
 	}
 	msg.Stop = s.Stop
 	a.enqueueLocked(ag, msg)
-	return nil
+	return ag.deliveryLocked(worked), nil
 }
 
 // ListAgents returns the agent records of the caller's idea.
