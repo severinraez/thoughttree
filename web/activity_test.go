@@ -178,7 +178,7 @@ func TestSessionHeadListsMemos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"data-tip-memos", ">started for<", ">updated<", ">read<", `data-jump="m3"`, `data-jump="m1"`, `data-jump="m2"`} {
+	for _, want := range []string{"data-tip-memos", `title="Started for: `, ">updated<", ">read<", `data-jump="m3"`, `data-jump="m1"`, `data-jump="m2"`} {
 		if !strings.Contains(h, want) {
 			t.Errorf("head lacks %q:\n%s", want, h)
 		}
