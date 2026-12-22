@@ -172,6 +172,8 @@ type agentView struct {
 	Prunable         bool // it is idle and can be pruned
 	HandOver         bool // the user can ask it for a handover
 
+	Helpers int // how many of its helpers are running
+
 	Sessions int // how many sessions it had: one more than its handovers
 
 	// Model is the model it is set to use, such as "opus", and UsedModel the
@@ -223,6 +225,7 @@ func newAgentView(a store.AgentRecord, budget int) agentView {
 		Blocked:     a.Blocked,
 		Model:       a.Model,
 		UsedModel:   a.UsedModel,
+		Helpers:     a.Helpers,
 	}
 	if v.Control {
 		v.Runner = store.HostRunner // control agents always run on host

@@ -149,23 +149,20 @@ func TestCalls(t *testing.T) {
 	})
 }
 
-// Calls of claude's own subagents overlap with each other, usage is cumulative
-// and may be incomplete, and a call that is cut off is none.
-func TestCallsOverlap(t *testing.T) {
+// Usage is cumulative and may be incomplete, a call that is cut off is none,
+// and pieces of a helper's messages are left alone.
+func TestCallUsage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		got, _ := parseCalls(`{"type":"stream_event","parent_tool_use_id":"a","event":{"type":"message_start","message":{"usage":{"input_tokens":1,"output_tokens":1}}}}
-{"type":"stream_event","parent_tool_use_id":"b","event":{"type":"message_start","message":{"usage":{"input_tokens":2,"output_tokens":1}}}}
-{"type":"stream_event","parent_tool_use_id":"a","event":{"type":"message_delta","usage":{"output_tokens":10}}}
-{"type":"stream_event","parent_tool_use_id":"b","event":{"type":"message_delta","usage":{"input_tokens":null,"output_tokens":20}}}
-{"type":"stream_event","parent_tool_use_id":"a","event":{"type":"message_delta","usage":{"output_tokens":30}}}
-{"type":"stream_event","parent_tool_use_id":"b","event":{"type":"message_stop"}}
+		got, _ := parseCalls(`{"type":"stream_event","event":{"type":"message_start","message":{"usage":{"input_tokens":2,"output_tokens":1}}}}
+{"type":"stream_event","parent_tool_use_id":"a","event":{"type":"message_start","message":{"usage":{"input_tokens":9,"output_tokens":9}}}}
+{"type":"stream_event","event":{"type":"message_delta","usage":{"output_tokens":10}}}
+{"type":"stream_event","event":{"type":"message_delta","usage":{"input_tokens":null,"output_tokens":20}}}
 {"type":"stream_event","parent_tool_use_id":"a","event":{"type":"message_stop"}}
-{"type":"stream_event","parent_tool_use_id":"a","event":{"type":"message_stop"}}
+{"type":"stream_event","event":{"type":"message_stop"}}
+{"type":"stream_event","event":{"type":"message_stop"}}
 {"type":"stream_event","event":{"type":"message_start","message":{"usage":{"input_tokens":3,"output_tokens":1}}}}
 `)
-		if len(got) != 2 ||
-			got[0].Usage.InputTokens != 2 || got[0].Usage.OutputTokens != 20 || got[0].End.Sub(got[0].Start) != 4*time.Second ||
-			got[1].Usage.InputTokens != 1 || got[1].Usage.OutputTokens != 30 || got[1].End.Sub(got[1].Start) != 6*time.Second {
+		if len(got) != 1 || got[0].Usage.InputTokens != 2 || got[0].Usage.OutputTokens != 20 || got[0].End.Sub(got[0].Start) != 5*time.Second {
 			t.Errorf("calls = %+v", got)
 		}
 	})

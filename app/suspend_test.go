@@ -119,7 +119,7 @@ func TestStopMidTurnAndResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := f.next(t)
-	if job.isNew || job.session != w.job.session || !slices.Equal(job.cfg.Tools, []string{"Read"}) {
+	if job.isNew || job.session != w.job.session || !slices.Equal(job.cfg.Tools, []string{"Read", "Agent", "Skill"}) {
 		t.Errorf("resumed turn = %+v", job)
 	}
 	wantContains(t, "resumed prompt", job.prompt, "[continue after a restart", "cut you off", notRejected, "List doors.")

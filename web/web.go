@@ -111,7 +111,16 @@ type Backend interface {
 	// Transcript returns what happened in the agent's session from offset on,
 	// the entry being written (nil if none) and the offset to continue from.
 	Transcript(ideaID, agentID string, offset int64) (entries []store.TranscriptEntry, partial *store.TranscriptEntry, next int64, err error)
+	// SubscribeTranscript tells of changes to the agent's transcript, its
+	// helpers and their transcripts.
 	SubscribeTranscript(ideaID, agentID string) (events <-chan struct{}, cancel func())
+	// Helpers returns the helpers of an agent, which it started inside its
+	// session, the oldest first.
+	Helpers(ideaID, agentID string) ([]store.HelperRecord, error)
+	// HelperTranscript is Transcript for a helper; no entry is ever half written.
+	HelperTranscript(ideaID, agentID, helperID string, offset int64) (entries []store.TranscriptEntry, next int64, err error)
+	// StopHelper stops a helper; its agent goes on and is told.
+	StopHelper(ideaID, agentID, helperID string) error
 	// IdeaRunnerStates returns the runners the idea's agent bar lists in
 	// its legend, with their state; none if only host is configured.
 	IdeaRunnerStates(ideaID string) ([]runners.IdeaRunner, error)
@@ -176,6 +185,8 @@ func WithLabel(label string) Option {
 //	POST /ideas/{id}/suspended/leave       leave all suspended agents stopped
 //	POST /ideas/{id}/runners/{runner}/stop stop a runner (the page asks the user first)
 //	GET  /ideas/{id}/agents/{agent}/transcript server-sent events with the agent's transcript
+//	GET  /ideas/{id}/agents/{agent}/helpers/{helper}/transcript the same for a helper of the agent
+//	POST /ideas/{id}/agents/{agent}/helpers/{helper}/stop stop a helper
 //	GET  /ideas/{id}/events                server-sent events, one "change" per update
 //	GET  /static/                          stylesheet and scripts
 func Handler(b Backend, opts ...Option) http.Handler {
@@ -230,6 +241,8 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/suspended/leave", s.onAgent(b.LeaveStopped))
 	mux.HandleFunc("POST /ideas/{id}/runners/{runner}/stop", s.stopRunner)
 	mux.HandleFunc("GET /ideas/{id}/agents/{agent}/transcript", s.transcript)
+	mux.HandleFunc("GET /ideas/{id}/agents/{agent}/helpers/{helper}/transcript", s.transcript)
+	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/helpers/{helper}/stop", s.stopHelper)
 	mux.HandleFunc("GET /ideas/{id}/events", s.events)
 	return mux
 }

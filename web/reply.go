@@ -172,7 +172,7 @@ func (r replies) markUnread(acts []store.Activity, lines []replyLine) {
 type memoNote struct {
 	memoID, chapter, note string
 	turn                  time.Time
-	agentID               string
+	agentID               string // and its helper, if one made the change
 }
 
 // notesOf returns what the agents said about the changes in acts, which are
@@ -201,7 +201,7 @@ func notesOf(acts []store.Activity) []memoNote {
 			notes = []store.ChangeNote{{}}
 		}
 		for _, n := range notes {
-			put(memoNote{memoID: a.MemoID, chapter: n.Chapter, note: n.Note, turn: a.Turn, agentID: a.AgentID})
+			put(memoNote{memoID: a.MemoID, chapter: n.Chapter, note: n.Note, turn: a.Turn, agentID: a.AgentID + "/" + a.Helper})
 		}
 	}
 	return out

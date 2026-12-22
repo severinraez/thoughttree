@@ -68,6 +68,7 @@ var subagentMCPTools = append(slices.Clone(queryTools),
 	mcpToolPrefix+ToolAddFile,
 	mcpToolPrefix+ToolGetFile,
 	mcpToolPrefix+ToolLinkMemos,
+	mcpToolPrefix+ToolListHelperChanges,
 )
 
 // Options configure an App.
@@ -127,6 +128,10 @@ type Caller struct {
 	IdeaID  string
 	AgentID string
 	Role    string // store.RoleControl or store.RoleSubagent
+	ToolUse string // claude's ID of the tool call; empty if it sent none
+	Helper  string // the agent's helper that made the call, once asHelper has found out
+	// HelperTask is what that helper does, in a few words.
+	HelperTask string
 }
 
 // App is the orchestrator. Its methods are safe for concurrent use.
@@ -175,6 +180,10 @@ type agent struct {
 	waiting    bool               // the turn waits for the agent's runner to start
 	input      agents.Input       // passes messages into the running turn; nil if it takes none
 	sent       map[string]bool    // IDs of the messages passed into the running turn
+
+	helpers  []*store.HelperRecord // the oldest first
+	stopped  map[string]bool       // IDs of running helpers that the user stopped
+	toolUses toolUses              // who made the running turn's tool calls; has its own lock
 
 	doing  doing  // what the running turn is doing; has its own lock
 	giving string // ID of the instructions the running turn gives it; "" if it knows them
@@ -282,6 +291,9 @@ func (a *App) restore() error {
 			if err != nil {
 				return err
 			}
+			if err := a.restoreHelpers(ag); err != nil {
+				return fmt.Errorf("app: restore helpers of agent %s: %w", rec.ID, err)
+			}
 			if rec.Role == store.RoleControl {
 				// Records are oldest first, so the last control agent wins.
 				if rec.Status == store.StatusFinished {
@@ -357,6 +369,7 @@ func (a *App) Agents(ideaID string) ([]store.AgentRecord, error) {
 		if ag, ok := a.agents[key(ideaID, rec.ID)]; ok {
 			recs[i].Context = ag.rec.Context
 			recs[i].Waiting = ag.waiting
+			recs[i].Helpers = ag.runningHelpers()
 		}
 	}
 	return recs, nil
@@ -604,6 +617,13 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 	ag := &agent{rec: rec, token: token}
 	cfg.OnEvent = func(e agents.Event) {
 		ag.doing.event(e, time.Now().UTC())
+		if e.Kind == agents.EventToolUse {
+			ag.toolUses.add(e.ToolID, e.Helper)
+		}
+		if e.Helper != "" {
+			a.helperEvent(ag, e)
+			return
+		}
 		switch e.Kind {
 		case agents.EventContext:
 			a.setContext(ag, e.Context)
@@ -623,7 +643,7 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 			a.messageRead(ag, e.Message)
 		case agents.EventTasks: // only for ag.doing
 		default:
-			a.transcripts.event(rec.IdeaID, rec.ID, e)
+			a.transcripts.event(source{rec.IdeaID, rec.ID, ""}, e)
 		}
 	}
 	if rec.Role == store.RoleSubagent {
@@ -636,16 +656,19 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 }
 
 // config builds the session settings of an agent: rec's role, built-in tools
-// (a control agent gets none) and runner. A subagent on a host runner runs its
+// (a control agent gets none) and runner. A subagent also gets the tools for
+// helpers and skills if its runner allows them. A subagent on a host runner runs its
 // claude command, or the launcher if it has none. A subagent on an ssh runner runs
 // the runner's claude command through its executor, without the launcher and
 // the read-dirs, which are the host's. If its runner is not configured (any
 // longer), it gets the host settings: its turns fail before they start.
 func (a *App) config(rec store.AgentRecord, token string) (agents.Config, error) {
 	role, tools := rec.Role, rec.Tools
+	var runner *runners.Runner // nil if it is not configured
 	var remote *runners.Runner // an ssh runner
 	launcher, approve := a.opts.Launcher, true
 	if r, ok := a.runnerOf(rec); ok && role == store.RoleSubagent {
+		runner = r
 		if r.Type == runners.TypeSSH {
 			remote = r
 		} else if cmd := r.HostCommand(a.opts.WorkDir); cmd != nil {
@@ -680,8 +703,9 @@ func (a *App) config(rec store.AgentRecord, token string) (agents.Config, error)
 	cfg.AutoCompact = SubagentCompactAt
 	cfg.AllowedTools = slices.Clone(subagentMCPTools)
 	cfg.AppendSystemPrompt = SubagentSystemPrompt
+	addHelperTools(&cfg, runner)
 	if approve {
-		cfg.AllowedTools = append(slices.Clone(tools), subagentMCPTools...)
+		cfg.AllowedTools = append(slices.Clone(cfg.Tools), subagentMCPTools...)
 	} else {
 		cfg.AppendSystemPrompt += "\n" + checkedPrompt
 	}
@@ -711,7 +735,7 @@ func (a *App) config(rec store.AgentRecord, token string) (agents.Config, error)
 func (a *App) setContext(ag *agent, context int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.transcripts.step(ag.rec.IdeaID, ag.rec.ID, context, ag.rec.Context)
+	a.transcripts.step(source{ag.rec.IdeaID, ag.rec.ID, ""}, context, ag.rec.Context)
 	if ag.rec.Context == context {
 		return
 	}
@@ -857,6 +881,7 @@ func (a *App) mailbox(ag *agent) {
 		ag.rec.Current = &msg
 		ag.turn = time.Now().UTC()
 		ag.doing.start(ag.turn)
+		ag.toolUses.reset()
 		gaveInputs(ag, msg)
 		ctx, cancel := context.WithCancel(a.ctx)
 		ag.cancelCall, ag.cancelled = cancel, false
@@ -872,7 +897,7 @@ func (a *App) mailbox(ag *agent) {
 		ex, err := a.executorOf(ag.rec)
 		a.mu.Unlock()
 
-		a.transcripts.add(ideaID, agentID, store.TranscriptEntry{Kind: store.EntryPrompt, Text: prompt})
+		a.transcripts.add(source{ideaID, agentID, ""}, store.TranscriptEntry{Kind: store.EntryPrompt, Text: prompt})
 		var answer string
 		var u agents.Usage
 		if err == nil && ex != nil {
@@ -887,11 +912,12 @@ func (a *App) mailbox(ag *agent) {
 		}
 		interrupted := ctx.Err() != nil
 		cancel()
-		a.transcripts.endTurn(ideaID, agentID, err, interrupted)
+		a.transcripts.endTurn(source{ideaID, agentID, ""}, err, interrupted)
 
 		a.mu.Lock()
 		ag.cancelCall = nil
 		ag.input, ag.sent = nil, nil
+		a.endHelpersLocked(ag)
 		a.endTurnLocked(ag, msg, sess, answer, u, err, interrupted)
 	}
 }

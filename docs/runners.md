@@ -48,6 +48,30 @@ the commands it names on the host. The same goes for the `start` script.
 }
 ```
 
+## Helpers and skills
+
+Three optional fields, for runners of both types:
+
+| Field | Meaning | If left out |
+|---|---|---|
+| `max_helpers` | how many helpers one agent may have running at once; 0: agents can't start helpers | 4 |
+| `max_helper_depth` | 1: helpers can't start helpers. 2: they can, one level down, and so on. 0: agents can't start helpers | 1 |
+| `skills` | whether agents can use the skills installed where they run (`true` or `false`) | `true` |
+
+- Helpers are claude's own subagents, which an agent starts with the `Agent`
+  tool. They run in the agent's session, on its runner and in its sandbox, and
+  get no tools the agent lacks. The agent's tooltip shows them. With a 0, the
+  app leaves the `Agent` tool out: claude takes no 0 for its own limits.
+- Skills need the `Skill` tool. A skill with `context: fork` starts a helper by
+  itself, also with `max_helpers` 0; only `"skills": false` stops that. Single
+  skills can be blocked with a deny rule in the claude settings on the runner,
+  such as `Skill(superpowers:brainstorming)`.
+- A change applies to agents that exist already too, from their next turn after
+  the app has restarted.
+- With `approve_tools` `false`, the permission check looks at these two tools as
+  well. Note that a skill can name tools (`allowed-tools`) that then run without
+  the check.
+
 ## Runners on this machine (type `host`)
 
 - `claude` is the command that starts claude, before the app's own arguments.

@@ -18,10 +18,14 @@ func (s *Store) AppendTranscript(ideaID, agentID string, e TranscriptEntry) erro
 	if err := s.checkAgent(ideaID, agentID); err != nil {
 		return err
 	}
+	return appendTranscript(s.transcriptFile(ideaID, agentID), e)
+}
+
+func appendTranscript(path string, e TranscriptEntry) error {
 	if e.Time.IsZero() {
 		e.Time = now()
 	}
-	if err := appendLine(s.transcriptFile(ideaID, agentID), e); err != nil {
+	if err := appendLine(path, e); err != nil {
 		return fmt.Errorf("append transcript: %w", err)
 	}
 	return nil
@@ -37,7 +41,11 @@ func (s *Store) Transcript(ideaID, agentID string, offset int64) (entries []Tran
 	if err := s.checkAgent(ideaID, agentID); err != nil {
 		return nil, 0, err
 	}
-	f, err := os.Open(s.transcriptFile(ideaID, agentID))
+	return readTranscript(s.transcriptFile(ideaID, agentID), offset)
+}
+
+func readTranscript(path string, offset int64) (entries []TranscriptEntry, next int64, err error) {
+	f, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, 0, nil
 	}

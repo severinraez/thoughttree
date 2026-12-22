@@ -19,22 +19,37 @@ import (
 // text arriving word by word is sent in somewhat larger pieces.
 const streamPause = 100 * time.Millisecond
 
-// transcript streams an agent's transcript as HTML, until the client goes
-// away. The events are:
+// transcript streams the transcript of an agent, or of a helper of it, as
+// HTML, until the client goes away. The events are:
 //
 //   - head: the agent's task, status and so on; replaces the last one
 //   - entries: new entries, to be added at the end; the event ID is where to
 //     continue, so that a client that reconnects misses and repeats nothing
+//   - helpers: the agent's helpers, for the bar at the bottom and the calls
+//     that started them; replaces the last one, not sent if there are none
 //   - partial: the entry being written; replaces the last one, may be empty
 func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
-	ideaID, agentID := r.PathValue("id"), r.PathValue("agent")
+	ideaID, agentID, helperID := r.PathValue("id"), r.PathValue("agent"), r.PathValue("helper")
+	headOf := func(read []string) (string, error) {
+		if helperID != "" {
+			return s.helperHead(ideaID, agentID, helperID, read)
+		}
+		return s.sessionHead(ideaID, agentID, read)
+	}
+	transcriptFrom := func(offset int64) ([]store.TranscriptEntry, *store.TranscriptEntry, int64, error) {
+		if helperID != "" {
+			entries, next, err := s.b.HelperTranscript(ideaID, agentID, helperID, offset)
+			return entries, nil, next, err
+		}
+		return s.b.Transcript(ideaID, agentID, offset)
+	}
 	// Subscribe before reading, so that no change falls in between.
 	ideaEvents, cancelIdea := s.b.Subscribe(ideaID)
 	defer cancelIdea()
 	events, cancel := s.b.SubscribeTranscript(ideaID, agentID)
 	defer cancel()
 
-	if _, err := s.sessionHead(ideaID, agentID, nil); err != nil {
+	if _, err := headOf(nil); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -51,7 +66,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 	var read []string
 	seenRead := map[string]bool{}
 	if offset > 0 {
-		before, _, _, err := s.b.Transcript(ideaID, agentID, 0)
+		before, _, _, err := transcriptFrom(0)
 		if err != nil {
 			return
 		}
@@ -59,7 +74,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 	}
 	// sendHead sends the head if it changed.
 	sendHead := func() bool {
-		h, err := s.sessionHead(ideaID, agentID, read)
+		h, err := headOf(read)
 		if err != nil {
 			return false
 		}
@@ -68,6 +83,19 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		}
 		head = h
 		return es.send("head", "", head)
+	}
+	helpers := ""
+	// sendHelpers sends the helpers if they changed.
+	sendHelpers := func() bool {
+		h, err := s.sessionHelpers(ideaID, agentID, helperID)
+		if err != nil {
+			return false
+		}
+		if h == helpers {
+			return true
+		}
+		helpers = h
+		return es.send("helpers", "", helpers)
 	}
 	budget := s.contextBudget(ideaID, agentID)
 	first, lastPartial := true, ""
@@ -87,15 +115,18 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		return refs
 	}
 	// update sends what is new in the transcript, and the head first if the
-	// agent read more memos.
+	// agent read more memos or it is a helper's, which shows its tool calls.
 	update := func() bool {
-		entries, partial, next, err := s.b.Transcript(ideaID, agentID, offset)
+		entries, partial, next, err := transcriptFrom(offset)
 		if err != nil {
 			return false
 		}
 		more := readMemos(entries, seenRead)
 		read = append(read, more...)
-		if (head == "" || len(more) > 0) && !sendHead() {
+		if (head == "" || len(more) > 0 || helperID != "") && !sendHead() {
+			return false
+		}
+		if !sendHelpers() {
 			return false
 		}
 		if len(entries) > 0 {
@@ -142,7 +173,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 			}
 		case <-ideaEvents:
 			refs.memos = nil
-			if !sendHead() {
+			if !sendHead() || !sendHelpers() {
 				return
 			}
 		case <-tick.C:
@@ -234,6 +265,8 @@ type entryView struct {
 
 	When *entryTime // when the entry was recorded; nil while it is being written
 
+	Agent bool // a call of the Agent tool, which the helper's card stands for
+
 	Context *stepContext // at the start of the step the entry is the first of; nil for other entries
 }
 
@@ -321,6 +354,7 @@ func entryViewOf(e store.TranscriptEntry, now time.Time, find findInput, refs te
 	case store.EntryToolUse:
 		v.Tool = strings.TrimPrefix(e.Tool, "mcp__thoughttree__")
 		v.Arg = toolArg(e.Input)
+		v.Agent = v.Tool == "Agent" || v.Tool == "Task" // the tool's old name
 		input := e.Input
 		if v.Tool == "spawn_agent" || v.Tool == "send_to_agent" {
 			input = passedInputs(&v, e.Input, find)
@@ -341,7 +375,7 @@ func entryViewOf(e store.TranscriptEntry, now time.Time, find findInput, refs te
 
 // telling lists the tool inputs that say best what a call is about, the
 // best first.
-var telling = []string{"query", "url", "command", "file_path", "pattern", "task", "title", "message", "note", "memo_id", "agent_id"}
+var telling = []string{"query", "url", "command", "file_path", "pattern", "task", "title", "message", "note", "memo_id", "agent_id", "description", "skill"}
 
 // toolArg picks what to show of a tool's input next to its name.
 func toolArg(input json.RawMessage) string {

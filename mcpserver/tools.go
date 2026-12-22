@@ -304,6 +304,26 @@ type finishInput struct {
 	Summary string `json:"summary" jsonschema:"one line about your handover; if you did not write the handover memo, what your successor needs to know: open questions, agents still working, next steps"`
 }
 
+type helperMemo struct {
+	MemoID    string `json:"memo_id"`
+	Title     string `json:"title"`
+	Change    string `json:"change" jsonschema:"created or updated"`
+	Status    string `json:"status,omitempty" jsonschema:"the memo's status that the helper gave; missing for an agent memo"`
+	Summary   string `json:"summary,omitempty" jsonschema:"the helper's summary of the memo"`
+	Questions bool   `json:"questions_for_user,omitempty" jsonschema:"the memo has questions for the user"`
+}
+
+type helperChanges struct {
+	ID          string       `json:"id"`
+	Description string       `json:"description" jsonschema:"what you called it when you started it"`
+	Status      string       `json:"status" jsonschema:"running, finished, failed or stopped (before it was done)"`
+	Memos       []helperMemo `json:"memos" jsonschema:"the memos it changed; empty if none"`
+}
+
+type listHelperChangesOutput struct {
+	Helpers []helperChanges `json:"helpers" jsonschema:"oldest first"`
+}
+
 func inputs(ins []store.Input) []input {
 	out := make([]input, 0, len(ins))
 	for _, in := range ins {
@@ -520,6 +540,31 @@ func addSubagentTools(s *mcp.Server, a *app.App) {
 			return updateMemoOutput{}, err
 		}
 		return updateMemoOutput{Version: m.Version, Warning: linkWarning(a, c, m)}, nil
+	}))
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name: app.ToolListHelperChanges,
+		Description: "List your helpers, those you started with the Agent tool and those a skill started, with the memos each of them created or changed: ID, title, status, the helper's summary and whether the memo has questions for the user. " +
+			"The app records this itself, so it is complete even if a helper was stopped or did not report a change.",
+		Annotations: readOnly,
+	}, tool(func(c app.Caller, _ noInput) (listHelperChangesOutput, error) {
+		hs, err := a.ListHelperChanges(c)
+		if err != nil {
+			return listHelperChangesOutput{}, err
+		}
+		out := listHelperChangesOutput{Helpers: make([]helperChanges, 0, len(hs))}
+		for _, h := range hs {
+			hc := helperChanges{ID: h.ID, Description: h.Task, Status: h.Status, Memos: []helperMemo{}}
+			for _, ch := range h.Changes {
+				change := "updated"
+				if ch.Created {
+					change = "created"
+				}
+				hc.Memos = append(hc.Memos, helperMemo{MemoID: ch.MemoID, Title: ch.Title, Change: change, Status: ch.Status, Summary: ch.Summary, Questions: ch.QuestionsForUser})
+			}
+			out.Helpers = append(out.Helpers, hc)
+		}
+		return out, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{

@@ -1,0 +1,78 @@
+{{/* helpers: what an agent's tooltip shows of its helpers: the content of the
+     bar at its bottom, with the agent itself first, and a card for each helper,
+     which live.ts puts at the call that started it. A click on an element with
+     data-show-transcript shows that transcript. Data: helpersView. */}}
+{{define "helpers"}}
+<div data-tip-helpers role="group" aria-label="The agent and its helpers" class="flex items-center gap-2 overflow-x-auto overscroll-contain px-3 py-2 text-xs">
+  <button type="button" data-show-transcript="{{.AgentURL}}" aria-pressed="{{not .Selected}}" title="{{.Agent.Task}}" class="{{template "helper-chip-class"}}">
+    {{template "bar-circle" .Agent}}Agent
+  </button>
+  <span class="h-5 w-px shrink-0 bg-stone-200"></span>
+  {{range .Helpers}}
+    <button type="button" data-show-transcript="{{.URL}}" aria-pressed="{{.Selected}}" title="{{.Task}} ({{.Status}})" class="{{template "helper-chip-class"}}">
+      {{template "bar-circle" .}}<span class="max-w-28 truncate">{{.Task}}</span><span class="sr-only">, {{.Status}}</span>
+    </button>
+  {{end}}
+</div>
+{{range .Helpers}}
+<template data-helper-card="{{.ToolID}}">
+  <button type="button" data-show-transcript="{{.URL}}" title="Show this helper's transcript"
+          class="flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-left font-sans text-xs hover:border-stone-300 hover:bg-stone-100">
+    {{template "small-circle" .}}
+    <span class="min-w-0 flex-1 truncate font-medium">{{.Task}}</span>
+    <span class="shrink-0 text-stone-500 tabular-nums">{{.Calls}} · {{tokens .Context.Used}}</span>
+    {{template "status" .Status}}
+    <span aria-hidden="true" class="shrink-0 text-stone-400">›</span>
+  </button>
+</template>
+{{end}}
+{{end}}
+
+{{define "helper-chip-class"}}flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 bg-surface py-1 pr-3 pl-1 whitespace-nowrap text-stone-600 hover:border-stone-300 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:font-medium aria-pressed:text-emerald-800{{end}}
+
+{{/* small-circle: a helper's circle as in the session bar, but small.
+     bar-circle: the same without its initial. Data: agentView or helperView. */}}
+{{define "small-circle"}}{{template "small-circle-arc" .}}
+  <span class="relative flex size-4.5 items-center justify-center rounded-full text-[10px] font-semibold {{.Circle}}">{{.Initial}}</span>
+</span>
+{{end}}
+
+{{define "bar-circle"}}{{template "small-circle-arc" .}}
+  <span class="relative size-4.5 rounded-full {{.Circle}}"></span>
+</span>
+{{end}}
+
+{{/* small-circle-arc leaves its element open for the circle in it. */}}
+{{define "small-circle-arc"}}
+<span class="relative flex size-6 shrink-0 items-center justify-center" aria-hidden="true">
+  <svg viewBox="0 0 24 24" class="absolute inset-0 size-6 fill-none stroke-2">
+    <g transform="rotate(135 12 12)" stroke-linecap="round">
+      <circle cx="12" cy="12" r="11" pathLength="360" stroke-dasharray="{{.Context.Arc}} 360" class="stroke-stone-200"/>
+      {{with .Context.Fill}}<circle cx="12" cy="12" r="11" pathLength="360" stroke-dasharray="{{.}} 360" class="{{$.ArcColor}}"/>{{end}}
+    </g>
+  </svg>
+{{end}}
+
+{{/* helper-head: the top of the tooltip while it shows a helper. Data:
+     helperHead. */}}
+{{define "helper-head"}}
+<button type="button" data-show-transcript="{{.AgentURL}}" title="Back to the agent's transcript" class="flex max-w-full cursor-pointer items-center gap-1 text-xs text-blue-700 hover:underline"><span aria-hidden="true">‹</span><span class="truncate">Helper of {{.Agent.Task}}</span></button>
+{{with .Helper}}
+<div class="mt-1 flex items-start justify-between gap-2">
+  <p class="text-sm leading-snug font-medium">{{.Task}}</p>
+  {{template "status" .Status}}
+</div>
+<div class="mt-1 flex items-center gap-3 text-xs text-stone-500">
+  {{if .UsedModel}}<span title="The model that answered last" class="shrink-0">{{.UsedModel}}</span>{{end}}
+  {{if .Context.Used}}<span title="The size of its context" class="shrink-0 tabular-nums">{{tokens .Context.Used}} tokens</span>{{end}}
+  <span class="shrink-0 tabular-nums">{{.ToolCalls}} tool {{if eq .ToolCalls 1}}call{{else}}calls{{end}}</span>
+  {{with .Type}}{{if ne . "general-purpose"}}<span title="The type of helper" class="min-w-0 truncate">{{.}}</span>{{end}}{{end}}
+  {{with $.StopURL}}
+    <form data-stay method="post" action="{{.}}" class="ml-auto shrink-0">
+      <button type="submit" title="Stop this helper. Its agent goes on and is told" class="cursor-pointer font-medium text-red-600 hover:text-red-800 dark:text-red-400">Stop</button>
+    </form>
+  {{end}}
+</div>
+{{end}}
+{{template "agent-memos" .Memos}}
+{{end}}

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,6 +41,18 @@ type Config struct {
 	// []string{"WebSearch", "WebFetch"}. Nil or empty means no built-in
 	// tools at all; []string{"default"} means claude's default set.
 	Tools []string
+
+	// ReportHelpers makes claude pass on what helpers do (see Helper). Set it
+	// if Tools has the Agent tool, or the Skill tool, as skills can start
+	// helpers too.
+	ReportHelpers bool
+
+	// MaxHelpers is how many helpers may run at once, and MaxHelperDepth how
+	// deep they may nest: with 1, helpers can't start helpers. They take
+	// effect with ReportHelpers; zero means claude's default. To have no
+	// helpers, leave the Agent tool out of Tools.
+	MaxHelpers     int
+	MaxHelperDepth int
 
 	// MCPConfig is the MCP server configuration as JSON text or a file path
 	// (--mcp-config). When set, --strict-mcp-config is passed too, so only
@@ -319,9 +332,11 @@ func (cfg Config) args(schema json.RawMessage, extra ...string) []string {
 	args := []string{
 		// claude refuses stream-json without --verbose.
 		"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-		// Without this setting, thinking blocks come without their text.
-		"--settings", `{"showThinkingSummaries":true}`,
+		"--settings", cfg.settings(),
 		"--tools", strings.Join(cfg.Tools, ","),
+	}
+	if cfg.ReportHelpers {
+		args = append(args, "--forward-subagent-text")
 	}
 	if cfg.OnInput != nil {
 		// claude repeats each message when it reads it.
@@ -406,6 +421,10 @@ func run(ctx context.Context, cfg Config, prompt string, schema json.RawMessage,
 		return res, fmt.Errorf("agents: claude failed: %w", runErr)
 	}
 	if res == nil {
+		if m := unknownOption.FindStringSubmatch(stderr.String()); m != nil {
+			// Written for the control agent, which gets the error.
+			return nil, fmt.Errorf("agents: claude does not support the option %s. The Claude Code version where this agent runs might be too old. Tell the user, so that they can update it; trying again does not help until then.", m[1])
+		}
 		if runErr != nil {
 			return nil, fmt.Errorf("agents: claude failed: %w: %s", runErr, tail(stderr.String(), out.other.String()))
 		}
@@ -426,6 +445,10 @@ func run(ctx context.Context, cfg Config, prompt string, schema json.RawMessage,
 	}
 	return res, nil
 }
+
+// unknownOption matches what claude prints, before it does anything, if it
+// does not know an option.
+var unknownOption = regexp.MustCompile(`(?m)^error: unknown option '([^']+)'`)
 
 // tail returns the end of stderr, or of stdout if stderr is empty.
 func tail(stderr, stdout string) string {

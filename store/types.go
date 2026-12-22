@@ -394,7 +394,10 @@ type AgentRecord struct {
 	Instructions string `json:"instructions,omitempty"`
 	// Waiting is set while the agent waits for its runner to start before a
 	// turn. The app fills it in; it is never stored.
-	Waiting bool      `json:"-"`
+	Waiting bool `json:"-"`
+	// Helpers is how many of its helpers are running. The app fills it in; it
+	// is never stored.
+	Helpers int       `json:"-"`
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
 }

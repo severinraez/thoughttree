@@ -117,7 +117,7 @@ func TestSubagentIsToldOfUpdate(t *testing.T) {
 	w := startWork(t, Options{})
 	a, f := w.updated(t, true)
 	// What it knows: the old tools and another rule.
-	old := store.Instructions{Prompt: strings.Replace(SubagentSystemPrompt, "- Do the task", "- An old rule.\n- Do the task", 1), Tools: docs("Old.", oldSchema)("")}
+	old := store.Instructions{Prompt: strings.Replace(SubagentSystemPrompt, "- Do the task", "- An old rule.\n- Do the task", 1) + "\n" + helperPrompt + "\n" + skillPrompt, Tools: docs("Old.", oldSchema)("")}
 	id, err := a.st.SaveInstructions(w.idea, old)
 	if err != nil {
 		t.Fatal(err)

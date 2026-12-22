@@ -255,8 +255,8 @@ func TestSpawnResultReachesControlAgent(t *testing.T) {
 	if sub.prompt != "List the parts of a house." {
 		t.Errorf("subagent prompt = %q", sub.prompt)
 	}
-	wantAllowed := []string{"WebSearch", "mcp__thoughttree__get_idea", "mcp__thoughttree__get_memo", "mcp__thoughttree__search_memos", "mcp__thoughttree__get_image", "mcp__thoughttree__create_memo", "mcp__thoughttree__update_memo", "mcp__thoughttree__edit_memo", "mcp__thoughttree__add_image", "mcp__thoughttree__add_file", "mcp__thoughttree__get_file", "mcp__thoughttree__link_memos"}
-	if !slices.Equal(sub.cfg.Tools, []string{"WebSearch"}) || !slices.Equal(sub.cfg.AllowedTools, wantAllowed) ||
+	wantAllowed := []string{"WebSearch", "Agent", "Skill", "mcp__thoughttree__get_idea", "mcp__thoughttree__get_memo", "mcp__thoughttree__search_memos", "mcp__thoughttree__get_image", "mcp__thoughttree__create_memo", "mcp__thoughttree__update_memo", "mcp__thoughttree__edit_memo", "mcp__thoughttree__add_image", "mcp__thoughttree__add_file", "mcp__thoughttree__get_file", "mcp__thoughttree__link_memos", "mcp__thoughttree__list_helper_changes"}
+	if !slices.Equal(sub.cfg.Tools, []string{"WebSearch", "Agent", "Skill"}) || !slices.Equal(sub.cfg.AllowedTools, wantAllowed) ||
 		sub.cfg.Dir != "/work" || !slices.Equal(sub.cfg.Command, []string{"/bin/nagent", "/work"}) {
 		t.Errorf("subagent config = %+v", sub.cfg)
 	}
@@ -739,6 +739,7 @@ func TestRestartKeepsSubagentTools(t *testing.T) {
 			if sub.isNew || sub.prompt != "go on" {
 				t.Errorf("subagent turn: new=%v prompt=%q", sub.isNew, sub.prompt)
 			}
+			tools := append(slices.Clone(tools), "Agent", "Skill")
 			if !slices.Equal(sub.cfg.Tools, tools) || !slices.Equal(sub.cfg.AllowedTools, append(slices.Clone(tools), subagentMCPTools...)) {
 				t.Errorf("after restart: tools %v, allowed %v; want tools %v", sub.cfg.Tools, sub.cfg.AllowedTools, tools)
 			}
@@ -773,8 +774,10 @@ func TestRestartDropsForbiddenTools(t *testing.T) {
 	}
 	ctl.answer("ok")
 	sub := f.next(t)
-	if !slices.Equal(sub.cfg.Tools, []string{"Read"}) || !slices.Equal(sub.cfg.AllowedTools, append([]string{"Read"}, subagentMCPTools...)) {
-		t.Errorf("subagent: tools %v, allowed %v; want only Read", sub.cfg.Tools, sub.cfg.AllowedTools)
+	// Agent comes from the runner, not from the record.
+	want := []string{"Read", "Agent", "Skill"}
+	if !slices.Equal(sub.cfg.Tools, want) || !slices.Equal(sub.cfg.AllowedTools, append(want, subagentMCPTools...)) {
+		t.Errorf("subagent: tools %v, allowed %v; want only Read and those of the runner", sub.cfg.Tools, sub.cfg.AllowedTools)
 	}
 }
 

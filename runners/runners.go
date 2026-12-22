@@ -73,12 +73,30 @@ type Runner struct {
 	// that, since nobody can answer claude's questions. In auto mode it
 	// would let Write and Edit skip the check. True for ssh runners.
 	ApproveTools bool
+	// MaxHelpers is how many helpers (claude's own subagents, started with
+	// its Agent tool) an agent may have running at once, and MaxHelperDepth
+	// how deep they may nest: with 1, helpers can't start helpers. If either
+	// is 0, agents don't get the Agent tool (see Helpers).
+	MaxHelpers     int
+	MaxHelperDepth int
+	// Skills says whether agents get the Skill tool.
+	Skills bool
 	// Start, Stop and Connect are host commands, with ~ expanded. Start and
 	// Connect are set for every ssh runner, Stop may be empty.
 	Start   []string
 	Stop    []string
 	Connect []string
 }
+
+// What an agent may do with helpers and skills if runners.json doesn't say.
+const (
+	DefaultMaxHelpers     = 4
+	DefaultMaxHelperDepth = 1
+	DefaultSkills         = true
+)
+
+// Helpers reports whether agents on the runner can start helpers.
+func (r *Runner) Helpers() bool { return r.MaxHelpers > 0 && r.MaxHelperDepth > 0 }
 
 // HostCommand returns the command that starts claude for a host runner, with
 // workDir in the place of WorkdirArg, or nil if the runner has none.
@@ -172,9 +190,34 @@ type fileRunner struct {
 	Color       string   `json:"color"`
 	Claude      []string `json:"claude"`
 	Approve     *bool    `json:"approve_tools"`
+	MaxHelpers  *int     `json:"max_helpers"`
+	MaxDepth    *int     `json:"max_helper_depth"`
+	Skills      *bool    `json:"skills"`
 	Start       []string `json:"start"`
 	Stop        []string `json:"stop"`
 	Connect     []string `json:"connect"`
+}
+
+// setHelpers sets r's limits for helpers and skills from fr.
+func setHelpers(r *Runner, fr fileRunner) error {
+	r.MaxHelpers, r.MaxHelperDepth, r.Skills = DefaultMaxHelpers, DefaultMaxHelperDepth, DefaultSkills
+	for _, f := range []struct {
+		name string
+		from *int
+		to   *int
+	}{{"max_helpers", fr.MaxHelpers, &r.MaxHelpers}, {"max_helper_depth", fr.MaxDepth, &r.MaxHelperDepth}} {
+		if f.from == nil {
+			continue
+		}
+		if *f.from < 0 {
+			return fmt.Errorf("runner %q: %s is %d; it must be 0 (no helpers) or more", r.Name, f.name, *f.from)
+		}
+		*f.to = *f.from
+	}
+	if fr.Skills != nil {
+		r.Skills = *fr.Skills
+	}
+	return nil
 }
 
 var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
@@ -193,6 +236,9 @@ func parse(data []byte, home string) (*Config, error) {
 
 	c := &Config{}
 	host := &Runner{Name: HostName, Type: TypeHost, Description: hostDescription, ApproveTools: true}
+	if err := setHelpers(host, fileRunner{}); err != nil {
+		return nil, err
+	}
 	c.runners = append(c.runners, host)
 	var explicit []Color // colours set with "color", which the palette skips
 	type pending struct {
@@ -233,6 +279,9 @@ func parse(data []byte, home string) (*Config, error) {
 				host.Description = fr.Description
 			}
 			host.UseFor = fr.UseFor
+			if err := setHelpers(host, fr); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		if !validName.MatchString(name) {
@@ -313,14 +362,18 @@ func newHost(name string, fr fileRunner, home string) (*Runner, error) {
 	if strings.Contains(claude[0], "/") && !filepath.IsAbs(claude[0]) {
 		return nil, fmt.Errorf("runner %q: claude starts with the relative path %q; use an absolute one, or ~/", name, claude[0])
 	}
-	return &Runner{
+	r := &Runner{
 		Name:         name,
 		Type:         TypeHost,
 		Description:  fr.Description,
 		UseFor:       fr.UseFor,
 		Claude:       claude,
 		ApproveTools: fr.Approve != nil && *fr.Approve,
-	}, nil
+	}
+	if err := setHelpers(r, fr); err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 func newSSH(name string, fr fileRunner, home string) (*Runner, error) {
@@ -343,7 +396,7 @@ func newSSH(name string, fr fileRunner, home string) (*Runner, error) {
 	if len(claude) == 0 || claude[0] == "" {
 		return nil, fmt.Errorf("runner %q: claude has an empty command", name)
 	}
-	return &Runner{
+	r := &Runner{
 		Name:        name,
 		Type:        TypeSSH,
 		Description: fr.Description,
@@ -354,7 +407,11 @@ func newSSH(name string, fr fileRunner, home string) (*Runner, error) {
 		Connect:     expandAll(fr.Connect, home),
 
 		ApproveTools: true,
-	}, nil
+	}
+	if err := setHelpers(r, fr); err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 func (c *Config) checkNewIdea(ni NewIdea) error {

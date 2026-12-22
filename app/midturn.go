@@ -19,7 +19,7 @@ const midTurnHeader = "[message from the control agent]"
 // stoppedNote follows the header if the agent's work was stopped for the
 // message. claude's own note about it says that the user rejected the tool
 // call and wants the agent to wait.
-const stoppedNote = `The user wanted your work interrupted for this message. Commands that were running, also in the background, were stopped and may have left things half done: check before you rely on them. Ignore the note that a tool use was rejected and that you should wait: go on as this message says.`
+const stoppedNote = `The user wanted your work interrupted for this message. Commands and helpers that were running, also in the background, were stopped and may have left things half done: check before you rely on them. Ignore the note that a tool use was rejected and that you should wait: go on as this message says.`
 
 // setInput gives ag's running turn its input, when claude is about to start.
 func (a *App) setInput(ag *agent, in agents.Input) {
@@ -89,6 +89,6 @@ func (a *App) messageRead(ag *agent, id string) {
 	ag.rec.Queue = slices.Delete(slices.Clone(ag.rec.Queue), i, i+1)
 	ag.rec.Read = append(ag.rec.Read, m)
 	gaveInputs(ag, m)
-	a.transcripts.add(ag.rec.IdeaID, ag.rec.ID, store.TranscriptEntry{Kind: store.EntryPrompt, Text: midTurnHeader + "\n" + m.Text})
+	a.transcripts.add(source{ag.rec.IdeaID, ag.rec.ID, ""}, store.TranscriptEntry{Kind: store.EntryPrompt, Text: midTurnHeader + "\n" + m.Text})
 	a.saveLocked(ag)
 }

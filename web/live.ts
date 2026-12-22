@@ -1537,9 +1537,12 @@ document.addEventListener("click", async (e) => {
   const entries = tip?.querySelector<HTMLElement>("[data-tip-entries]");
   const partial = tip?.querySelector<HTMLElement>("[data-tip-partial]");
   const none = tip?.querySelector<HTMLElement>("[data-tip-none]");
-  if (!tip || !head || !body || !entries || !partial || !none) return;
+  const bar = tip?.querySelector<HTMLElement>("[data-tip-bar]");
+  if (!tip || !head || !body || !entries || !partial || !none || !bar) return;
 
   let shown = ""; // ID of the circle whose transcript is shown
+  let url = ""; // of the transcript shown: the agent's, or one of its helpers'
+  let cards: HTMLTemplateElement[] = []; // of the agent's helpers
   let pinned = false;
   let stream: EventSource | undefined;
   let hiding: number | undefined;
@@ -1548,14 +1551,33 @@ document.addEventListener("click", async (e) => {
     target instanceof Element ? target.closest<HTMLElement>("[data-session]") : null;
   const inTip = (target: EventTarget | null) => target instanceof Node && tip.contains(target);
 
-  function show(circle: HTMLElement): void {
+  // show opens the tooltip of an agent, or keeps it open. It shows the agent's
+  // transcript, or that of its helper at the URL given.
+  function show(circle: HTMLElement, helper = ""): void {
     clearTimeout(hiding);
     hiding = undefined;
-    if (shown === circle.id) return;
-    hide();
-    shown = circle.id;
-    stream = new EventSource(circle.dataset.session ?? "");
+    if (shown !== circle.id) {
+      hide();
+      shown = circle.id;
+      load(helper || (circle.dataset.session ?? ""));
+    } else if (helper && helper !== url) {
+      load(helper);
+    }
+  }
+
+  // load streams the transcript at the URL into the open tooltip. What it showed
+  // before stays until the first event, so that it does not flicker.
+  function load(from: string): void {
+    stream?.close();
+    url = from;
+    let fresh = true;
+    stream = new EventSource(from);
     stream.addEventListener("head", (e: MessageEvent<string>) => {
+      if (fresh) {
+        for (const el of [entries!, partial!]) el.replaceChildren();
+        none!.hidden = true;
+        fresh = false;
+      }
       // The list of the agent's memos stays scrolled as it is.
       const top = head!.querySelector("[data-tip-memos]")?.scrollTop ?? 0;
       head!.innerHTML = e.data;
@@ -1565,6 +1587,24 @@ document.addEventListener("click", async (e) => {
       place();
     });
     stream.addEventListener("entries", (e: MessageEvent<string>) => update(() => append(e.data)));
+    let first = true;
+    stream.addEventListener("helpers", (e: MessageEvent<string>) => {
+      const left = bar!.querySelector("[data-tip-helpers]")?.scrollLeft ?? 0;
+      const focused = bar!.contains(document.activeElement)
+        ? (document.activeElement as HTMLElement).dataset.showTranscript
+        : undefined;
+      bar!.innerHTML = e.data;
+      cards = [...bar!.querySelectorAll<HTMLTemplateElement>("template[data-helper-card]")];
+      const row = bar!.querySelector("[data-tip-helpers]");
+      if (row) row.scrollLeft = left;
+      if (first) bar!.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      first = false;
+      if (focused) {
+        const again = `[data-show-transcript="${CSS.escape(focused)}"]`;
+        bar!.querySelector<HTMLElement>(again)?.focus({ preventScroll: true });
+      }
+      update(placeCards);
+    });
     stream.addEventListener("partial", (e: MessageEvent<string>) =>
       update(() => (partial!.innerHTML = e.data)),
     );
@@ -1575,10 +1615,11 @@ document.addEventListener("click", async (e) => {
     hiding = undefined;
     stream?.close();
     stream = undefined;
-    shown = "";
+    shown = url = "";
+    cards = [];
     pin(false);
     tip!.hidden = true;
-    for (const el of [head!, entries!, partial!]) el.replaceChildren();
+    for (const el of [head!, entries!, partial!, bar!]) el.replaceChildren();
     none!.hidden = true;
   }
 
@@ -1614,6 +1655,22 @@ document.addEventListener("click", async (e) => {
       const id = CSS.escape(result.dataset.result ?? "");
       entries!.querySelector(`:scope > [data-call="${id}"]`)?.append(result);
     }
+    placeCards();
+  }
+
+  // placeCards puts the card of each helper at the call that started it, in
+  // place of the call if that was of the Agent tool.
+  function placeCards(): void {
+    for (const card of cards) {
+      const id = CSS.escape(card.dataset.helperCard ?? "");
+      const call = entries!.querySelector<HTMLElement>(`:scope > [data-call="${id}"]`);
+      const slot = call?.querySelector("[data-helper-slot]");
+      if (!call || !slot || slot.innerHTML === card.innerHTML) continue;
+      const focused = slot.contains(document.activeElement);
+      slot.innerHTML = card.innerHTML;
+      if (focused) slot.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+      if (call.matches("[data-call-agent]")) call.dataset.carded = "";
+    }
   }
 
   document.addEventListener("pointerover", (e) => {
@@ -1633,13 +1690,20 @@ document.addEventListener("click", async (e) => {
     if (!pinned && shown) hiding ??= window.setTimeout(hide, 250);
   });
   document.addEventListener("click", (e) => {
-    // An agent named in the updates sidebar: show its transcript, pinned,
-    // above its circle.
+    // The agent or one of its helpers, in the tooltip: show that transcript.
+    const other = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-show-transcript]") : null;
+    if (other && inTip(other)) {
+      pin(true);
+      if (other.dataset.showTranscript !== url) load(other.dataset.showTranscript ?? "");
+      return;
+    }
+    // An agent or helper named in the updates sidebar: show its transcript,
+    // pinned, above the agent's circle.
     const chip = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-open-session]") : null;
     const named = chip ? document.getElementById(chip.dataset.openSession ?? "") : null;
     if (named?.matches("[data-session]")) {
       named.scrollIntoView({ block: "nearest", inline: "nearest" });
-      show(named);
+      show(named, chip!.dataset.openHelper || named.dataset.session);
       pin(true);
       place();
       return;
@@ -1670,16 +1734,16 @@ document.addEventListener("click", async (e) => {
   window.addEventListener("resize", place);
   // A hidden page gives up the transcript stream, for the same reason as the
   // live updates (see live above), and opens it again when it is shown.
-  let away: { id: string; pinned: boolean } | undefined;
+  let away: { id: string; url: string; pinned: boolean } | undefined;
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
-      if (shown) away = { id: shown, pinned };
+      if (shown) away = { id: shown, url, pinned };
       hide();
       return;
     }
     const circle = away && document.getElementById(away.id);
     if (circle && away!.pinned) {
-      show(circle);
+      show(circle, away!.url);
       pin(true);
     }
     away = undefined;

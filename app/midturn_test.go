@@ -35,6 +35,16 @@ func (f *fakeInput) Stop() {
 	f.calls = append(f.calls, "stop")
 }
 
+func (f *fakeInput) StopHelper(id, note string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return false
+	}
+	f.calls = append(f.calls, "stop helper "+id, note)
+	return true
+}
+
 func (f *fakeInput) want(t *testing.T, calls ...string) {
 	t.Helper()
 	f.mu.Lock()
