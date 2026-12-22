@@ -511,6 +511,8 @@ func TestIdeaPage(t *testing.T) {
 		`data-from="m1" data-to="m3"`,
 		`action="/ideas/i1/layout/reset"`,
 		`id="zoom-reset"`,
+		`aria-label="Reset zoom"`, // these two buttons show only an icon
+		`aria-label="Reset layout"`,
 		"Maximise memo",
 		`data-archive="/ideas/i1/memos/m3/archive"`,
 		"waiting for you",   // m2's status
