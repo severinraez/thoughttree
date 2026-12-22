@@ -72,7 +72,7 @@ func run() error {
 	rotateAt := flag.Int("rotate-at", app.DefaultRotateAt, "context size in tokens at which the control agent hands over to a new one")
 	warmAfter := flag.Duration("warm-handover-after", app.DefaultWarmHandoverAfter, "how long the control agent may be idle before it hands over while its prompt cache is still warm; 0 turns warm handovers off")
 	warmMin := flag.Int("warm-handover-min", app.DefaultWarmHandoverMin, "least context size in tokens at which the control agent does a warm handover")
-	model := flag.String("model", "", "model for all agents; empty means claude's default")
+	model := flag.String("model", app.DefaultModel, "model for the control agent, and for subagents for which it chooses none")
 	migrateTo := flag.Int("migrate-to", -1, "migrate the ideas directory to this schema version, then exit without starting the app; -1 means don't")
 	label := flag.String("label", "", "mark every page with this label and an amber header, to tell a test instance apart; empty leaves the pages unmarked")
 	var readDirs []string

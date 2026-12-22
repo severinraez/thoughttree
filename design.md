@@ -506,6 +506,7 @@ Agent memos are the agents' working notes: memos with a `kind`, `handover` or `n
 - An agent is `running` from the moment a message is queued for it until its mailbox is empty. Only running agents can be cancelled (`AgentRecord.Cancellable`).
 - Cancel: cancels the context of the agent's running call (SIGINT) and drops its queued messages; status `cancelled`.
 - A subagent's built-in tools are stored in its record (`tools`) when it is spawned, so it has the same ones after a restart. On start, stored tools that a subagent may not get are dropped and logged, so an edited record grants no more than `spawn_agent` does. Records from before tools were stored have no `tools` field, unlike those of agents spawned without tools, which have an empty list. Such agents are still shown, but `send_to_agent` refuses to continue them and tells the control agent to spawn a new one: running them without tools would only fail later and look like a setting, and their tools cannot be guessed.
+- **Model:** `spawn_agent(model)` takes one of `app.SubagentModels`: `opus`, `sonnet` or `haiku`. They are claude's aliases, passed on as `--model`, so each stands for the latest version that the claude on the agent's runner knows, and the app needs no list of versions. The choice is stored in the record (`model`), so the agent keeps it after a restart or a handover. Without one, `-model` applies (default `app.DefaultModel`, `opus`), also to agents started before; the control agent always uses that. The default is not stored: `App.Agents` fills in `Model` for every agent, for `list_agents` and the tooltip. The model that really answers comes from claude's stream: each `message_start` names it (`EventModel`), which costs no extra prompt. The record keeps the latest as `used_model` (for example `claude-opus-5-6`); `list_agents` gives both, and the tooltip shows it instead of the alias once there is one. The app always passes `--model`, so the model in claude's own settings does not apply.
 
 ### Resetting the agents
 
@@ -573,9 +574,9 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 | `update_memo` | `memo_id`, `version`, `title` (optional), `content` (optional), `status` (optional) | new `version`; refused if the memo changed since `version` | control |
 | `link_memos` | `a`, `b` | ok | control |
 | `archive_memos` | `memo_ids` | `archived`, `already_archived` (IDs); nothing is archived if an ID is unknown | control |
-| `spawn_agent` | `task` (short label), `inputs` (input IDs), `note`, `tools` (built-ins), `memo_id` (optional), `runner` (enum of the idea's allowed runners; only if runners besides host are configured) | `agent_id` | control |
+| `spawn_agent` | `task` (short label), `inputs` (input IDs), `note`, `tools` (built-ins), `memo_id` (optional), `runner` (enum of the idea's allowed runners; only if runners besides host are configured), `model` (optional: `opus`, `sonnet` or `haiku`) | `agent_id` | control |
 | `send_to_agent` | `agent_id`, `inputs` (input IDs), `note`, `handover`, `stop_running` | ok | control |
-| `list_agents` | — | records (id, task, status, memo, context, runner, waiting) | control |
+| `list_agents` | — | records (id, task, status, memo, context, runner, model, used_model, waiting) | control |
 | `cancel_agent` | `agent_id` | ok | control |
 | `finish_work` | `summary` | ok | control |
 

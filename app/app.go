@@ -23,6 +23,7 @@ import (
 
 // Defaults for Options fields left zero.
 const (
+	DefaultModel             = "opus"
 	DefaultMaxSubagents      = 10
 	DefaultRotateAt          = 250_000
 	DefaultWarmHandoverAfter = 55 * time.Minute
@@ -36,6 +37,11 @@ const SubagentCompactAt = 400_000
 
 // SubagentTools are the built-in tools a subagent may be given.
 var SubagentTools = []string{"WebSearch", "WebFetch", "Read", "Glob", "Grep", "Write", "Edit", "Bash"}
+
+// SubagentModels are the models the control agent may choose from for a
+// subagent. They are claude's aliases, which stand for the latest version of
+// each that the claude running the agent knows.
+var SubagentModels = []string{"opus", "sonnet", "haiku"}
 
 // MCP tool names as Claude sees them.
 const (
@@ -87,7 +93,9 @@ type Options struct {
 	// RotateAt is the control agent's context size, in tokens, at which it
 	// is asked to finish work (default 250000).
 	RotateAt int
-	// Model selects the agents' model; empty means claude's default.
+	// Model selects the model of the control agents, and of subagents for
+	// which none was chosen (default opus). The app always names a model, so
+	// claude's own setting does not apply and the app can show the model.
 	Model string
 	// Starter creates sessions; nil means ClaudeStarter.
 	Starter Starter
@@ -184,6 +192,9 @@ func New(opts Options) (*App, error) {
 	if opts.Store == nil {
 		return nil, errors.New("app: no store")
 	}
+	if opts.Model == "" {
+		opts.Model = DefaultModel
+	}
 	if opts.MaxSubagents <= 0 {
 		opts.MaxSubagents = DefaultMaxSubagents
 	}
@@ -258,6 +269,10 @@ func (a *App) restore() error {
 				log.Printf("app: restore agent %s: dropped tool %q, which is not allowed", rec.ID, t)
 				return true
 			})
+			if rec.Model != "" && !slices.Contains(SubagentModels, rec.Model) {
+				log.Printf("app: restore agent %s: dropped model %q, which is not allowed", rec.ID, rec.Model)
+				rec.Model = ""
+			}
 			ag, err := a.register(rec)
 			if err != nil {
 				return err
@@ -323,7 +338,8 @@ func (a *App) Idea(id string) (store.Idea, error) { return a.st.Idea(id) }
 func (a *App) Memos(ideaID string) ([]store.Memo, error) { return a.st.Memos(ideaID) }
 
 // Agents returns the idea's agent records, oldest first. The context size of
-// a running agent is the current one.
+// a running agent is the current one, and Model is the model each agent uses,
+// also when it is the default.
 func (a *App) Agents(ideaID string) ([]store.AgentRecord, error) {
 	recs, err := a.st.Agents(ideaID)
 	if err != nil {
@@ -332,12 +348,25 @@ func (a *App) Agents(ideaID string) ([]store.AgentRecord, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for i, rec := range recs {
+		recs[i].Model = a.modelOf(rec)
 		if ag, ok := a.agents[key(ideaID, rec.ID)]; ok {
 			recs[i].Context = ag.rec.Context
 			recs[i].Waiting = ag.waiting
 		}
 	}
 	return recs, nil
+}
+
+// DefaultModel returns the model of agents for which none was chosen.
+func (a *App) DefaultModel() string { return a.opts.Model }
+
+// modelOf returns the model an agent's turns run with: the one chosen for it,
+// or the default.
+func (a *App) modelOf(rec store.AgentRecord) string {
+	if rec.Model != "" {
+		return rec.Model
+	}
+	return a.opts.Model
 }
 
 // ContextBudget returns the context size, in tokens, up to which an agent with
@@ -574,6 +603,8 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 			a.addCall(rec.IdeaID, c)
 		case agents.EventSession:
 			a.setSession(ag, e.Session)
+		case agents.EventModel:
+			a.setUsedModel(ag, e.Model)
 		case agents.EventLimits:
 			a.sessionLimits(*e.Limits)
 		case agents.EventBlocked:
@@ -624,7 +655,7 @@ func (a *App) config(rec store.AgentRecord, token string) (agents.Config, error)
 		return agents.Config{}, fmt.Errorf("app: mcp config: %w", err)
 	}
 	cfg := agents.Config{
-		Model:     a.opts.Model,
+		Model:     a.modelOf(rec),
 		MCPConfig: string(mcp),
 		Dir:       a.opts.WorkDir,
 	}
@@ -686,6 +717,18 @@ func (a *App) setSession(ag *agent, id string) {
 		return
 	}
 	ag.rec.SessionID = id
+	a.saveLocked(ag)
+}
+
+// setUsedModel notes the ID of the model that answers ag. It rarely changes
+// between the calls of a session.
+func (a *App) setUsedModel(ag *agent, model string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if ag.rec.UsedModel == model {
+		return
+	}
+	ag.rec.UsedModel = model
 	a.saveLocked(ag)
 }
 
