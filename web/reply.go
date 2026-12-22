@@ -46,23 +46,23 @@ type replies struct {
 	acts   map[string][]store.Activity // by input, the oldest first
 	ends   map[string]store.InputProgress
 	latest map[string]time.Time // when a memo last changed
-	refs   memoRefs
+	refs   textRefs
 	agents []store.AgentRecord
 	byID   map[string]store.AgentRecord
 	unread store.Unread
 	now    time.Time
 }
 
-func newReplies(acts []store.Activity, progress []store.InputProgress, memos []store.Memo, agents []store.AgentRecord, unread store.Unread, now time.Time) replies {
+func newReplies(acts []store.Activity, progress []store.InputProgress, memos []store.Memo, agents []store.AgentRecord, unread store.Unread, files fileInfo, now time.Time) replies {
 	r := replies{
 		acts: map[string][]store.Activity{}, ends: map[string]store.InputProgress{}, latest: map[string]time.Time{},
-		refs: refsOf(memos), agents: agents, byID: map[string]store.AgentRecord{}, unread: unread, now: now,
+		refs: textRefs{refsOf(memos), files}, agents: agents, byID: map[string]store.AgentRecord{}, unread: unread, now: now,
 	}
 	for _, a := range agents {
 		r.byID[a.ID] = a
 	}
 	for _, a := range acts {
-		if _, ok := r.refs[a.MemoID]; !ok {
+		if _, ok := r.refs.memos[a.MemoID]; !ok {
 			continue
 		}
 		r.latest[a.MemoID] = a.Time
@@ -83,7 +83,7 @@ func newReplies(acts []store.Activity, progress []store.InputProgress, memos []s
 func (r replies) to(inputID, here string) (v replyView, last time.Time) {
 	acts := r.acts[inputID]
 	for _, n := range notesOf(acts) {
-		l := replyLine{Note: n.note, Memo: r.refs[n.memoID], Here: n.memoID == here}
+		l := replyLine{Note: n.note, Memo: r.refs.memos[n.memoID], Here: n.memoID == here}
 		if _, ok := l.Memo.chapters.name(n.chapter); ok {
 			l.Memo.Chapter = n.chapter
 		}
@@ -254,7 +254,7 @@ func inputRows(idea store.Idea, memos []store.Memo, r replies, limit int) []upda
 	for _, p := range all[:min(limit, len(all))] {
 		row := inputRow{Target: p.in.Target, Text: renderMarkdownRefs(p.in.Text, r.refs), When: ago(r.now, p.in.Time), Time: fullTime(p.in.Time), Reply: p.reply}
 		if p.on != "" {
-			ref := r.refs[p.on]
+			ref := r.refs.memos[p.on]
 			row.On = &ref
 		}
 		rows = append(rows, updatesRow{Kind: rowInput, Input: &row, at: p.at})

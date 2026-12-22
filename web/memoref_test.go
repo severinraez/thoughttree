@@ -11,12 +11,12 @@ import (
 )
 
 func TestMemoRefs(t *testing.T) {
-	refs := memoRefs{
+	refs := textRefs{memos: memoRefs{
 		"be42a04b": {ID: "be42a04b", Title: "Target design: handovers as agent memos (compact cards)"},
 		"c49122e3": {ID: "c49122e3", Title: "UX <b>"},
 		"28efd907": {ID: "28efd907", Title: "Old", Archived: true},
 		"7acc57cd": {ID: "7acc57cd", Title: "Handover: x", Kind: store.KindHandover},
-	}
+	}}
 	chip := `<span class="memo-chip"><a href="#be42a04b" data-jump="be42a04b" class="memo-ref" title="Target design: handovers as agent memos (compact cards) (be42a04b)" rel="nofollow">Target design: handovers as agent memos…</a><button type="button" data-copy-memo="be42a04b" class="memo-copy" title="Copy the memo&#39;s ID"></button></span>`
 	for _, tt := range []struct{ name, markdown, html string }{
 		{"in text", "see be42a04b, then", "<p>see " + chip + ", then</p>"},
@@ -59,7 +59,7 @@ func TestMemoRefsSanitized(t *testing.T) {
 
 // Text and thinking in a transcript get chips; tool inputs stay as they are.
 func TestMemoRefsInTranscript(t *testing.T) {
-	refs := memoRefs{"be42a04b": {ID: "be42a04b", Title: "Design"}}
+	refs := textRefs{memos: memoRefs{"be42a04b": {ID: "be42a04b", Title: "Design"}}}
 	for _, kind := range []string{store.EntryText, store.EntryThinking} {
 		v := entryViewOf(store.TranscriptEntry{Kind: kind, Text: "see be42a04b"}, time.Now(), nil, refs)
 		if !strings.Contains(string(v.HTML), `data-jump="be42a04b" class="memo-ref"`) {

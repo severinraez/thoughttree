@@ -180,5 +180,10 @@ func (a *App) ReadDownload(t Transfer) ([]byte, error) { return a.st.File(t.idea
 // File returns the contents of a file of the idea.
 func (a *App) File(ideaID, name string) ([]byte, error) { return a.st.File(ideaID, name) }
 
+// FileInfo returns the size and the start of a file of the idea.
+func (a *App) FileInfo(ideaID, name string) (store.FileInfo, error) {
+	return a.st.FileInfo(ideaID, name)
+}
+
 // shellQuote returns s as one word for a POSIX shell.
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

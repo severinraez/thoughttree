@@ -26,10 +26,25 @@ export function prepareCopyButtons(root) {
     }
 }
 // stripCopyButtons removes the copy buttons, also those of memo chips, from a
-// copy of a memo's text.
+// copy of a memo's text, and leaves only the link of file chips.
 export function stripCopyButtons(copy) {
+    for (const chip of copy.querySelectorAll(".memo-chip"))
+        plainFileChip(chip);
     for (const button of copy.querySelectorAll("button[data-copy-code], button[data-copy-memo]"))
         button.remove();
+}
+// plainFileChip replaces the chip of a file (filechip.go), or the part of one
+// that was selected, by a plain link with the file's whole name. It reports
+// whether the chip was one.
+export function plainFileChip(chip) {
+    const href = chip.querySelector(".memo-ref-file, .memo-download")?.getAttribute("href");
+    if (!href)
+        return false;
+    const link = chip.ownerDocument.createElement("a");
+    link.setAttribute("href", href);
+    link.textContent = href.slice(href.lastIndexOf("/") + 1).replace(/^[0-9a-f]{8}-/, ""); // without the ID
+    chip.replaceWith(link);
+    return true;
 }
 document.addEventListener("click", (e) => {
     if (!(e.target instanceof Element))

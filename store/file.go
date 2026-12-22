@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"strings"
@@ -60,14 +61,8 @@ func (s *Store) AddFile(ideaID, name string, data []byte) (stored string, err er
 // File returns the contents of the file of the idea that AddFile stored under
 // name.
 func (s *Store) File(ideaID, name string) ([]byte, error) {
-	if !validID(ideaID) {
-		return nil, invalidID("idea", ideaID)
-	}
-	// Only names of the form AddFile makes get through, so none leads out of
-	// the files folder.
-	id, rest, _ := strings.Cut(name, "-")
-	if !validID(id) || rest == "" || len(rest) > maxFileName || strings.ContainsFunc(rest, func(r rune) bool { return !fileNameChar(r) }) {
-		return nil, invalidID("file", name)
+	if err := checkFile(ideaID, name); err != nil {
+		return nil, err
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -76,4 +71,46 @@ func (s *Store) File(ideaID, name string) ([]byte, error) {
 		return nil, notFound("file", name, err)
 	}
 	return data, nil
+}
+
+// FileInfo is what can be told of a file without reading all of it.
+type FileInfo struct {
+	Size  int64
+	Start []byte // its first 512 bytes, which http.DetectContentType goes by
+}
+
+// FileInfo returns the size and the start of the file that File returns.
+func (s *Store) FileInfo(ideaID, name string) (FileInfo, error) {
+	if err := checkFile(ideaID, name); err != nil {
+		return FileInfo{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	f, err := os.Open(s.attachedFile(ideaID, name))
+	if err != nil {
+		return FileInfo{}, notFound("file", name, err)
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return FileInfo{}, err
+	}
+	start, err := io.ReadAll(io.LimitReader(f, 512))
+	if err != nil {
+		return FileInfo{}, err
+	}
+	return FileInfo{Size: st.Size(), Start: start}, nil
+}
+
+// checkFile returns an error unless the idea's ID is valid and the name is of
+// the form AddFile makes, so that none leads out of the files folder.
+func checkFile(ideaID, name string) error {
+	if !validID(ideaID) {
+		return invalidID("idea", ideaID)
+	}
+	id, rest, _ := strings.Cut(name, "-")
+	if !validID(id) || rest == "" || len(rest) > maxFileName || strings.ContainsFunc(rest, func(r rune) bool { return !fileNameChar(r) }) {
+		return invalidID("file", name)
+	}
+	return nil
 }

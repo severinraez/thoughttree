@@ -31,6 +31,13 @@ const refTitleLen = 40
 // memoRefs are the memos that a text may refer to, by ID.
 type memoRefs map[string]memoRef
 
+// textRefs is what a text may refer to that is shown as chips: the idea's
+// memos, and files (filechip.go).
+type textRefs struct {
+	memos memoRefs
+	files fileInfo // nil leaves links to files as they are
+}
+
 // refsOf returns the memos as memoRefs, archived ones included.
 func refsOf(memos []store.Memo) memoRefs {
 	refs := make(memoRefs, len(memos))
@@ -257,13 +264,11 @@ func shortTitle(title string) string {
 	return string(runes[:refTitleLen-1]) + "…"
 }
 
-// renderMarkdownRefs is renderMarkdown, with references to the memos in refs
-// shown as chips.
-func renderMarkdownRefs(src string, refs memoRefs) template.HTML {
-	if len(refs) == 0 {
-		return renderMarkdown(src)
-	}
+// renderMarkdownRefs is renderMarkdown, with references to the memos and files in
+// refs shown as chips.
+func renderMarkdownRefs(src string, refs textRefs) template.HTML {
 	ctx := parser.NewContext()
-	ctx.Set(refsKey, refs)
+	ctx.Set(refsKey, refs.memos)
+	ctx.Set(filesKey, refs.files)
 	return render(src, parser.WithContext(ctx))
 }

@@ -1,5 +1,6 @@
 // The composers: the forms to write a message to an idea or a memo. Each has a
 // Quill editor, whose text is sent as Markdown together with its images.
+import { plainFileChip } from "./copy.js";
 import { toMarkdown } from "./markdown.js";
 import { resetRunner } from "./runner.js";
 // Claude sees nothing more in an image with a longer edge than this.
@@ -648,7 +649,10 @@ function quoteLines(delta) {
         div.append(found.range.cloneContents());
         // The chip of a memo or a chapter is quoted as a link with the memo's ID,
         // for the agents, which is a chip again in the message (memoref.go).
+        // That of a file becomes a link to the file again.
         for (const chip of div.querySelectorAll(".memo-chip")) {
+            if (plainFileChip(chip))
+                continue;
             const ref = chip.querySelector(".memo-ref");
             const id = chip.querySelector("[data-copy-memo]")?.dataset.copyMemo;
             const link = document.createElement("a");

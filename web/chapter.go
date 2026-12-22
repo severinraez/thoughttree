@@ -151,11 +151,12 @@ func (c *memoChapters) name(slug string) (string, bool) {
 // renderMemo renders the content of the memo with the ID and its questions,
 // with references to the memos in refs as chips and links to the content's
 // chapters.
-func renderMemo(id, content, questions string, refs memoRefs) (c, q template.HTML) {
+func renderMemo(id, content, questions string, refs textRefs) (c, q template.HTML) {
 	cs := &chapters{memo: id}
 	part := func(src string) template.HTML {
 		ctx := parser.NewContext()
-		ctx.Set(refsKey, refs)
+		ctx.Set(refsKey, refs.memos)
+		ctx.Set(filesKey, refs.files)
 		ctx.Set(chaptersKey, cs)
 		return render(src, parser.WithContext(ctx))
 	}

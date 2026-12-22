@@ -271,7 +271,7 @@ const (
 	canvasPadding = 40
 )
 
-func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, frames store.Layout, unread store.Unread, agents []store.AgentRecord, budget func(role string) int, now time.Time) ideaPage {
+func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, frames store.Layout, unread store.Unread, files fileInfo, agents []store.AgentRecord, budget func(role string) int, now time.Time) ideaPage {
 	p := ideaPage{
 		Ideas:      ideas,
 		Idea:       idea,
@@ -296,7 +296,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 	for _, m := range memos {
 		byID[m.ID] = m
 	}
-	refs := refsOf(memos)
+	refs := textRefs{refsOf(memos), files}
 
 	working := map[string]bool{}
 	users := map[string][]string{} // agent memo → the agents that list it
@@ -399,7 +399,7 @@ func (p ideaPage) Working() bool {
 	return len(p.Active) > 0 || (p.Control != nil && p.Control.Status == store.StatusRunning)
 }
 
-func inputViews(ins []store.Input, now time.Time, refs memoRefs) []inputView {
+func inputViews(ins []store.Input, now time.Time, refs textRefs) []inputView {
 	var vs []inputView
 	for _, in := range ins {
 		vs = append(vs, inputView{ID: in.ID, Time: fullTime(in.Time), Target: in.Target, Text: renderMarkdownRefs(in.Text, refs), When: ago(now, in.Time)})
@@ -469,28 +469,32 @@ func ago(now, t time.Time) string {
 var (
 	markdown = goldmark.New(
 		goldmark.WithExtensions(extension.GFM),
-		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(chapterTransformer{}, 500), util.Prioritized(refTransformer{}, 1000))),
-		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(refRenderer{}, 1000), util.Prioritized(chapterRenderer{}, 1000), util.Prioritized(codeRenderer{}, 100))),
+		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(chapterTransformer{}, 500), util.Prioritized(fileTransformer{}, 900), util.Prioritized(refTransformer{}, 1000))),
+		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(refRenderer{}, 1000), util.Prioritized(chapterRenderer{}, 1000), util.Prioritized(fileRenderer{}, 1000), util.Prioritized(codeRenderer{}, 100))),
 	)
 	// sanitizer is safe for concurrent use once set up.
 	sanitizer = newSanitizer()
 )
 
 // newSanitizer returns the policy for rendered Markdown: what users may write
-// on the web, the chips of memo references, the marks of chapters and links to
+// on the web, the chips of memo references and files, the marks of chapters and links to
 // them (chapter.go), the language of a code block, which says which code blocks diagram.ts shows as diagrams, and the tokens
 // of highlighted code (highlight.go).
 func newSanitizer() *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
 	// The chips of memo references (memoref.go).
-	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-ref( memo-ref-archived)?( memo-ref-chapter| memo-ref-both)?$`)).OnElements("a")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-ref( memo-ref-archived)?( memo-ref-chapter| memo-ref-both| memo-ref-file)?$|^memo-copy memo-download$`)).OnElements("a")
 	p.AllowAttrs("data-jump", "data-archived-ref").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("a")
-	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-chip( memo-chip-agent)?$|^memo-ref-(title|sep|heading)$`)).OnElements("span")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-chip( memo-chip-agent)?$|^memo-ref-(title|sep|heading|end)$`)).OnElements("span")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-copy$`)).OnElements("button")
 	p.AllowAttrs("type").Matching(regexp.MustCompile(`^button$`)).OnElements("button")
 	p.AllowAttrs("data-copy-memo").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("button")
 	p.AllowAttrs("title").Matching(regexp.MustCompile(`^Copy the memo's ID$`)).OnElements("button")
 	p.AllowAttrs("title").OnElements("a") // a memo's title, which may have any character
+	// The chips of files (filechip.go).
+	p.AllowAttrs("target").Matching(regexp.MustCompile(`^_blank$`)).OnElements("a")
+	p.AllowAttrs("download").Matching(regexp.MustCompile(`^[\w.-]+$`)).OnElements("a")
+	p.AllowAttrs("data-size").Matching(regexp.MustCompile(`^[\d.]+ [KM]?B$`)).OnElements("a")
 	p.AllowAttrs("data-chapter").Matching(chapterSlug).OnElements("h1", "h2", "h3", "h4", "h5", "h6")
 	p.AllowAttrs("data-to-chapter").Matching(chapterSlug).OnElements("a")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^language-[\w+#.-]+$`)).OnElements("code")
