@@ -145,6 +145,11 @@ Styles use Tailwind CSS, built with the standalone `tailwindcss` CLI (a single b
 - Memo content uses the typography plugin's `prose` class.
 - Layout that utilities express poorly, such as canvas transforms or positions set by script, goes in plain CSS in `input.css`.
 - The composers use Quill's own stylesheet (`static/quill/quill.bubble.css`), which is loaded before ours. Quill builds its elements itself, so the rules that fit them to our look are plain CSS in `input.css` too.
+- **Light and dark mode** follow the operating system, or the "Appearance" switch in the settings sidebar:
+  - `theme.ts` sets `data-theme` on `<html>`. It is a plain script in the head, so a dark page doesn't flash up white, and keeps the choice in the browser, for all ideas.
+  - `input.css` gives Tailwind's colour variables dark values, turned around: low numbers get dark, high ones light. So classes need no `dark:` variant as a rule. Exceptions: white text on a hue from 700 up, and text in a 600.
+  - `bg-surface` is the background of cards and panels, `bg-page` the one behind them. White stays white, so `bg-white` is wrong. Text on `bg-stone-900` is `text-surface`.
+  - Code blocks are dark in both modes, so the colours of highlighted code are written out.
 - `@source not "./static"` keeps the CLI from taking words in the generated scripts and in Quill for classes.
 
 ### Script
@@ -153,6 +158,7 @@ The browser scripts are TypeScript (settings and the list of files in `web/tscon
 
 - `markdown.ts`: turns what is in an editor into Markdown.
 - `composer.ts`: the composers, see [Composers](#composers). The new-idea page loads only this one, which imports `markdown.ts`.
+- `theme.ts`: light and dark mode. The only one that is not a module, see [Styling](#styling).
 - `diagram.ts`: draws the Mermaid code blocks in memos as diagrams, see [Diagrams](#diagrams).
 - `copy.ts`: the copy buttons of code blocks, see [Copying code](#copying-code).
 - `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts`, `diagram.ts` and `copy.ts`.
@@ -451,6 +457,9 @@ A fenced code block with the language `mermaid` in a memo's content is shown as 
 
 - `diagram.ts` loads Mermaid when the first such block turns up, draws one diagram at a time (Mermaid measures text in the page) and puts it in the code block's place as an `<img data-diagram>` with the SVG as a `data:` URL. As an image it is enlarged by a click like any other, where it fills the space (`data-fill`), and copied with the memo.
 - Mermaid writes the SVG as HTML (a line break in a label is an unclosed `<br>`), but an SVG image has to be XML. So `diagram.ts` reads it as HTML, writes it as XML and checks that the result parses.
+- Each diagram is drawn twice, with Mermaid's themes `neutral` and `dark`; when the mode changes, `diagram.ts` swaps the images. Copying a memo always takes the light ones.
+- Agents are told to set no colours, but to highlight nodes with the classes `good`, `bad`, `new` and `muted`, which `diagram.ts` colours for both modes. They don't apply to a diagram that defines classes itself.
+- A diagram that sets a fill, text colour or theme itself keeps its light image in dark mode, on a light panel (`data-own-colors`).
 - Drawn diagrams are kept by their source. Before an update compares a fetched memo with the one on the page, the code blocks in it that are drawn already are replaced too, so a memo whose text did not change compares equal and is left alone, and a changed one keeps its diagrams without drawing them again.
 - A diagram that Mermaid cannot parse, or whose SVG is not valid XML even so, stays a code block, with the error in the browser console. Mermaid runs with `securityLevel: "strict"`, and an SVG in an `<img>` runs no scripts.
 - The server lets browsers keep `static/mermaid/` for good; `diagram.ts` asks for it with its version.

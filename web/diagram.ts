@@ -2,7 +2,9 @@
 // server renders it (<pre><code class="language-mermaid">), is shown as the
 // diagram it describes. Mermaid (static/mermaid, see its README) draws it as
 // SVG, which takes the place of the code block as an image: images can be
-// enlarged with a click, kept over updates and copied (see live.ts). Mermaid
+// enlarged with a click, kept over updates and copied (see live.ts). Each is
+// drawn twice, for light and for dark mode, and theme.ts tells when to swap
+// them. Mermaid
 // is large, so it is loaded only once there is a diagram to draw. A diagram
 // that it cannot draw stays as code.
 
@@ -23,9 +25,18 @@ declare global {
 
 const selector = "[data-content] pre > code.language-mermaid";
 
-// The images of the diagrams drawn, by their source; "" for those that could
-// not be drawn.
-const drawn = new Map<string, string>();
+// The images of a diagram, as data: URLs, for light and for dark mode. They
+// are the same for a diagram with colours of its own.
+interface Images {
+  light: string;
+  dark: string;
+}
+
+// The images of the diagrams drawn, by their source; null for those that
+// could not be drawn.
+const drawn = new Map<string, Images | null>();
+// The same images, by either of their URLs.
+const byURL = new Map<string, Images>();
 // Those being drawn.
 const drawing = new Map<string, Promise<void>>();
 
@@ -42,13 +53,47 @@ function load(): Promise<Mermaid> {
         reject(new Error("mermaid: not loaded"));
         return;
       }
-      mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "neutral" });
       resolve(mermaid);
     };
     script.onerror = () => reject(new Error("mermaid: could not load"));
     document.head.append(script);
   });
   return loading;
+}
+
+// ownColors matches the source of a diagram that sets colours itself: they
+// are chosen for a light background, so in dark mode it keeps its light image,
+// on a light panel (data-own-colors in input.css). Matching too much does no
+// harm. Outlines (stroke) alone go with both.
+const ownColors = /\b(fill|color)\s*:|\btheme(Variables|CSS)?["']?\s*:|^\s*(rect\s+rgb|box\b)|\bUpdate\w*Style\b/im;
+
+// The classes that agents may highlight nodes with (see SubagentSystemPrompt
+// in app/prompts.go): their fill and outline, light and dark.
+const highlights = {
+  good: { light: ["#dcfce7", "#15803d"], dark: ["#14432a", "#4ade80"] },
+  bad: { light: ["#fee2e2", "#b91c1c"], dark: ["#4c1519", "#f87171"] },
+  new: { light: ["#dbeafe", "#1d4ed8"], dark: ["#172f5c", "#60a5fa"] },
+  muted: { light: ["#fafaf9", "#a8a29e"], dark: ["#1c1917", "#57534e"] },
+} as const;
+
+// Mermaid's dark theme gives shapes a white glow and the labels of lines a
+// grey box; the box gets the colour of a card (--color-surface in dark mode).
+const darkCSS =
+  "*{filter:none!important}" +
+  ".edgeLabel,.edgeLabel p,.edgeLabel span,.labelBkg{background-color:#1c1917!important}.edgeLabel rect{fill:#1c1917!important;opacity:1!important}";
+
+function highlightCSS(theme: keyof Images): string {
+  return Object.entries(highlights)
+    .map(([name, colors]) => {
+      const [fill, stroke] = colors[theme];
+      const shapes = ["rect", "circle", "ellipse", "polygon", "path"].flatMap((s) => [
+        `.node.${name} > ${s}`,
+        `.node.${name} > .label-container ${s}`,
+        `.node.${name} > .basic ${s}`,
+      ]);
+      return `${shapes.join(",")}{fill:${fill}!important;stroke:${stroke}!important}`;
+    })
+    .join("");
 }
 
 let count = 0;
@@ -62,20 +107,41 @@ function draw(source: string): Promise<void> {
   p = (queue = queue.then(async () => {
     try {
       const mermaid = await load();
-      const { svg } = await mermaid.render(`diagram-${++count}`, source);
-      drawn.set(source, image(svg));
+      const light = await render(mermaid, source, "light");
+      const images = { light, dark: ownColors.test(source) ? light : await render(mermaid, source, "dark") };
+      drawn.set(source, images);
+      byURL.set(images.light, images);
+      byURL.set(images.dark, images);
     } catch (err) {
       console.warn("diagram:", err);
-      drawn.set(source, "");
+      drawn.set(source, null);
     } finally {
-      // Mermaid draws in an element of its own, "d" and the ID, and leaves it
-      // in the page when it fails.
-      document.getElementById(`ddiagram-${count}`)?.remove();
       drawing.delete(source);
     }
   }));
   drawing.set(source, p);
   return p;
+}
+
+// render draws the diagram of source for a theme and returns its image.
+async function render(mermaid: Mermaid, source: string, theme: keyof Images): Promise<string> {
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: "strict",
+    theme: theme === "dark" ? "dark" : "neutral",
+    // The outlines in the dark theme fade into the background otherwise.
+    themeVariables: theme === "dark" ? { useGradient: false } : {},
+    // A diagram that defines classes means its own, also by these names.
+    themeCSS: (theme === "dark" ? darkCSS : "") + (/\bclassDef\b/.test(source) ? "" : highlightCSS(theme)),
+  });
+  const id = `diagram-${++count}`;
+  try {
+    return image((await mermaid.render(id, source)).svg);
+  } finally {
+    // Mermaid draws in an element of its own, "d" and the ID, and leaves it
+    // in the page when it fails.
+    document.getElementById(`d${id}`)?.remove();
+  }
 }
 
 // image returns the SVG as a data: URL, with its own size: Mermaid makes it as
@@ -105,16 +171,36 @@ function image(svg: string): string {
 export function showDiagrams(root: ParentNode): void {
   for (const code of root.querySelectorAll<HTMLElement>(selector)) {
     const source = code.textContent ?? "";
-    const src = drawn.get(source);
-    if (src) code.parentElement!.replaceWith(diagram(code.ownerDocument, src));
-    else if (src === undefined) void draw(source).then(() => showDiagrams(document));
+    const images = drawn.get(source);
+    if (images) code.parentElement!.replaceWith(diagram(code.ownerDocument, images));
+    else if (images === undefined) void draw(source).then(() => showDiagrams(document));
   }
 }
 
-function diagram(doc: Document, src: string): HTMLImageElement {
+function diagram(doc: Document, images: Images): HTMLImageElement {
   const img = doc.createElement("img");
-  img.src = src;
+  img.src = images[theme()];
   img.alt = "Diagram";
   img.dataset.diagram = "";
+  img.toggleAttribute("data-own-colors", images.light === images.dark);
   return img;
 }
+
+// theme is the one shown, which theme.ts sets.
+function theme(): keyof Images {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+// lightImage returns the light image of the diagram whose image is at url,
+// and other URLs as they are: what is copied goes onto light pages.
+export function lightImage(url: string): string {
+  return byURL.get(url)?.light ?? url;
+}
+
+// Swap the diagrams, also one that is enlarged.
+document.addEventListener("themechange", () => {
+  for (const img of document.querySelectorAll<HTMLImageElement>("img[src^='data:']")) {
+    const images = byURL.get(img.src);
+    if (images) img.src = images[theme()];
+  }
+});

@@ -4,7 +4,7 @@
      the page leave the composer and the tooltip alone; live.ts fills the
      tooltip from the agent's transcript stream. Data: ideaPage. */}}
 {{define "sessions"}}
-<footer class="relative z-10 flex h-14 shrink-0 items-center border-t border-stone-200 bg-white">
+<footer class="relative z-10 flex h-14 shrink-0 items-center border-t border-stone-200 bg-surface">
   {{template "runners" .}}
   <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex h-full min-w-0 flex-1 items-center gap-3 overflow-x-auto px-4">
     {{with .Control}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
@@ -36,14 +36,14 @@
   </div>
   {{/* The form stands on the bar's bottom and grows upwards over the canvas. */}}
   <div class="relative h-full w-88 max-w-1/2 shrink-0">
-    <form id="idea-composer" method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" class="absolute inset-x-2 bottom-1.5 rounded-lg bg-white p-1">
+    <form id="idea-composer" method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" class="absolute inset-x-2 bottom-1.5 rounded-lg bg-surface p-1">
       {{template "editor" "Write to the idea…"}}
     </form>
   </div>
 </footer>
 
 <section id="session-tip" hidden aria-label="Session transcript"
-         class="fixed z-50 flex max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-xl border border-stone-200 bg-white shadow-xl data-pinned:border-emerald-400 [&[hidden]]:hidden">
+         class="fixed z-50 flex max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-xl border border-stone-200 bg-surface shadow-xl data-pinned:border-emerald-400 [&[hidden]]:hidden">
   <div data-tip-head class="shrink-0 border-b border-stone-200 px-4 py-3"></div>
   <div data-tip-body class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 text-sm">
     <div data-tip-entries class="space-y-2.5"></div>
@@ -76,7 +76,7 @@
       <span aria-hidden="true">{{.Initial}}</span>
     {{end}}
   </span>
-  {{if .Blocked}}<span data-blocked aria-hidden="true" class="absolute top-0 right-0 flex size-4 items-center justify-center rounded-full border-2 border-white bg-amber-500 text-[10px] leading-none font-bold text-white">!</span>{{end}}
+  {{if .Blocked}}<span data-blocked aria-hidden="true" class="absolute top-0 right-0 flex size-4 items-center justify-center rounded-full border-2 border-surface bg-amber-500 text-[10px] leading-none font-bold text-white">!</span>{{end}}
 </button>
 {{end}}
 {{end}}
@@ -129,17 +129,17 @@
   {{end}}
   {{if .Cancellable}}
     <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/cancel">
-      <button type="submit" class="cursor-pointer text-stone-400 hover:text-red-600">Cancel</button>
+      <button type="submit" class="cursor-pointer text-stone-400 hover:text-red-600 dark:hover:text-red-400">Cancel</button>
     </form>
   {{else if .ForceCancellable}}
     <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/force-cancel"
           data-confirm="End this agent now? What it is doing is lost, and the control agent is not told.">
-      <button type="submit" title="Ends it now, so that the reset need not wait for it. Its work is lost." class="cursor-pointer font-medium text-red-600 hover:text-red-800">Force cancel</button>
+      <button type="submit" title="Ends it now, so that the reset need not wait for it. Its work is lost." class="cursor-pointer font-medium text-red-600 dark:text-red-400 hover:text-red-800">Force cancel</button>
     </form>
   {{else if .Prunable}}
     <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/prune"
           data-confirm="Remove this agent from the bar? It can't be continued afterwards, and the control agent is told. Its memos stay.">
-      <button type="submit" title="Remove this agent, which has nothing to do" class="cursor-pointer text-stone-400 hover:text-red-600">Prune</button>
+      <button type="submit" title="Remove this agent, which has nothing to do" class="cursor-pointer text-stone-400 hover:text-red-600 dark:hover:text-red-400">Prune</button>
     </form>
   {{end}}
   </div>
@@ -303,7 +303,7 @@
       {{/* pb-2 bridges the gap to the entry, so that the pointer can reach
            the button in it. */}}
       <div id="runner-tip-{{.Name}}" role="tooltip" class="invisible absolute bottom-full left-0 z-30 pb-2 group-focus-within/runner:visible group-hover/runner:visible">
-        <div class="w-72 rounded-lg border border-stone-200 bg-white p-3 text-xs text-stone-600 shadow-xl">
+        <div class="w-72 rounded-lg border border-stone-200 bg-surface p-3 text-xs text-stone-600 shadow-xl">
           <div class="flex items-center justify-between gap-2">
             <p class="flex items-center gap-1.5 text-sm font-medium {{.Col.Text}}">{{.Name}}{{if .Default}} <span class="text-xs font-normal text-stone-400">default</span>{{end}}</p>
             {{template "legend-state" .}}

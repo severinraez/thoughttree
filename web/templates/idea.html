@@ -44,20 +44,20 @@
   <div id="canvas-tools" data-live class="absolute right-5 bottom-5 z-20 flex items-center gap-2">
     {{if .Memos}}
       {{/* live.ts handles these and fills in the level. */}}
-      <div role="group" aria-label="Zoom" class="flex items-center rounded-md border border-stone-200 bg-white text-sm text-stone-600 shadow-sm">
+      <div role="group" aria-label="Zoom" class="flex items-center rounded-md border border-stone-200 bg-surface text-sm text-stone-600 shadow-sm">
         <button type="button" id="zoom-out" aria-label="Zoom out" class="cursor-pointer rounded-l-md px-3 py-1.5 hover:bg-stone-50 hover:text-stone-900">−</button>
         <output id="zoom-level" class="w-11 text-center text-xs tabular-nums">100%</output>
         <button type="button" id="zoom-in" aria-label="Zoom in" class="cursor-pointer px-3 py-1.5 hover:bg-stone-50 hover:text-stone-900">+</button>
         <button type="button" id="zoom-reset" class="cursor-pointer rounded-r-md border-l border-stone-200 px-3 py-1.5 hover:bg-stone-50 hover:text-stone-900">Reset zoom</button>
       </div>
       <form method="post" action="/ideas/{{.Idea.ID}}/layout/reset" data-confirm="Arrange all memos automatically? Where you put them and the sizes you gave them are lost.">
-        <button type="submit" class="cursor-pointer rounded-md border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-600 shadow-sm hover:bg-stone-50 hover:text-stone-900">Reset layout</button>
+        <button type="submit" class="cursor-pointer rounded-md border border-stone-200 bg-surface px-3 py-1.5 text-sm text-stone-600 shadow-sm hover:bg-stone-50 hover:text-stone-900">Reset layout</button>
       </form>
     {{end}}
   </div>
   {{/* The minimap: live.ts draws it from the canvas and keeps it up to date,
        so updates leave it alone. It shows only while there are memos. */}}
-  <div id="minimap" hidden class="group/minimap absolute top-5 right-5 z-20 rounded-md p-1 data-closed:p-0 border border-stone-200 bg-stone-100/90 shadow-sm backdrop-blur-sm data-closed:bg-white"></div>
+  <div id="minimap" hidden class="group/minimap absolute top-5 right-5 z-20 rounded-md p-1 data-closed:p-0 border border-stone-200 bg-page/90 shadow-sm backdrop-blur-sm data-closed:bg-surface"></div>
   </div>
   {{template "updates" .}}
   {{template "archive" .Archive}}
@@ -68,7 +68,7 @@
 
   {{/* Shown next to text selected in a memo, to quote it in the memo's
        composer; see composer.ts. */}}
-  <button type="button" id="quote-selection" hidden title="Quote this in the input of the memo" class="fixed z-50 flex cursor-pointer items-center gap-1.5 rounded-md bg-stone-900 px-2.5 py-1 text-xs font-medium text-white shadow-lg hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-emerald-500">
+  <button type="button" id="quote-selection" hidden title="Quote this in the input of the memo" class="fixed z-50 flex cursor-pointer items-center gap-1.5 rounded-md bg-stone-900 px-2.5 py-1 text-xs font-medium text-surface shadow-lg hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-emerald-500">
     <svg viewBox="0 0 16 16" class="size-3.5 fill-current" aria-hidden="true"><path d="M3 4h4v4c0 2.2-1.3 3.6-3.4 4l-.4-1.2C4.4 10.4 5 9.6 5 8.5H3zM9 4h4v4c0 2.2-1.3 3.6-3.4 4l-.4-1.2c1.2-.4 1.8-1.2 1.8-2.3H9z"/></svg>
     Quote
   </button>
