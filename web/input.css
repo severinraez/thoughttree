@@ -329,8 +329,7 @@
 /* A memo's composer lies over the bottom of the text, so that showing it neither
    resizes the card nor moves the text. It shows on the memo focused last
    (data-focused), on one with an unsent draft (data-draft on the composer), on
-   one a file is dragged over (data-file-over), and on a hovered one, after a
-   moment, so that it doesn't flash on every memo the pointer crosses. A
+   one a file is dragged over (data-file-over), and on a hovered one. A
    maximised memo has it below the text, always.
 
    live.ts measures the --bar properties: the space the composer leaves to the
@@ -374,9 +373,6 @@
     &::after {
       content: none !important;
     }
-  }
-  &:hover:not([data-focused], [data-file-over], :has(> [data-draft])) > [data-composer] {
-    transition: visibility 0s 0.15s;
   }
 }
 /* Room for the header, a line of text and the composer, whether it shows or not. */
