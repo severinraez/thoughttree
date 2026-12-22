@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/severinraez/thoughttree/agents"
@@ -308,7 +309,7 @@ func TestSubagentTools(t *testing.T) {
 	call(t, control, "spawn_agent", map[string]any{"task": "t", "note": "p"}, nil)
 
 	sub := connect(t, h, f.token(t, 1))
-	if got := toolNames(t, sub); !slices.Equal(got, []string{"add_file", "add_image", "create_memo", "edit_memo", "get_file", "get_idea", "get_image", "get_memo", "link_memos", "search_memos", "update_memo"}) {
+	if got := toolNames(t, sub); !slices.Equal(got, []string{"add_file", "add_image", "create_memo", "edit_memo", "get_file", "get_idea", "get_image", "get_memo", "link_memos", "list_helper_changes", "search_memos", "update_memo"}) {
 		t.Errorf("subagent tools = %v", got)
 	}
 	if res := call(t, sub, "get_idea", nil, nil); res.IsError {
@@ -628,5 +629,22 @@ func TestMemoChangeFields(t *testing.T) {
 	}
 	if !slices.Equal(acts[0].Inputs, []string{idea.Inputs[0].ID}) || !slices.Equal(acts[0].Notes, []store.ChangeNote{{Chapter: "oak", Note: "Dearer"}}) {
 		t.Errorf("activity = %+v", acts[0])
+	}
+}
+
+// claude names its tool call in the request, by which the app tells the calls
+// of helpers from those of their agent.
+func TestCallerToolUse(t *testing.T) {
+	req := &mcp.CallToolRequest{
+		Params: &mcp.CallToolParamsRaw{Meta: mcp.Meta{"claudecode/toolUseId": "toolu_1"}},
+		Extra:  &mcp.RequestExtra{TokenInfo: &auth.TokenInfo{Extra: map[string]any{callerKey: app.Caller{AgentID: "a1"}}}},
+	}
+	c, err := caller(req)
+	if err != nil || c.AgentID != "a1" || c.ToolUse != "toolu_1" {
+		t.Errorf("caller = %+v, %v", c, err)
+	}
+	req.Params.Meta = nil
+	if c, err = caller(req); err != nil || c.ToolUse != "" {
+		t.Errorf("without the ID: caller = %+v, %v", c, err)
 	}
 }

@@ -25,6 +25,8 @@ const (
 	ToolAddFile     = "add_file"
 	ToolGetFile     = "get_file"
 	ToolLinkMemos   = "link_memos"
+
+	ToolListHelperChanges = "list_helper_changes" // subagents only
 )
 
 // ErrNotControl is returned when a subagent calls a control agent's tool.
@@ -106,6 +108,7 @@ func (a *App) CreateMemoOfKind(c Caller, title, content, kind string, linkTo []s
 	if err := a.checkWriter(c); err != nil {
 		return store.Memo{}, err
 	}
+	c = a.asHelper(c)
 	if strings.TrimSpace(title) == "" {
 		return store.Memo{}, errors.New("title is empty")
 	}
@@ -123,6 +126,7 @@ func (a *App) CreateMemoOfKind(c Caller, title, content, kind string, linkTo []s
 	}
 	if m.AgentMemo() {
 		a.addAgentMemo(c, m.ID)
+		a.recordChange(c, m, true, linkTo, r)
 		a.events.publish(c.IdeaID)
 		return m, nil
 	}
@@ -257,6 +261,7 @@ func (a *App) writeMemo(c Caller, memoID string, version int, r MemoReport, chan
 	if err := a.checkWriter(c); err != nil {
 		return store.Memo{}, err
 	}
+	c = a.asHelper(c)
 	for try := 1; ; try++ {
 		m, err := a.st.Memo(c.IdeaID, memoID)
 		if err != nil {
@@ -291,6 +296,7 @@ func (a *App) writeMemo(c Caller, memoID string, version int, r MemoReport, chan
 		}
 		if m.AgentMemo() {
 			// Agents' working notes: no unread mark, no update, no report.
+			a.recordChange(c, m, false, nil, r)
 			a.events.publish(c.IdeaID)
 			return m, nil
 		}

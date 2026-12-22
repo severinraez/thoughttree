@@ -11,7 +11,7 @@ import (
 )
 
 // The user can prune an idea's idle agents: those that have nothing left to
-// do. Their records and transcripts move to <idea>/dropped/<time>, as in a
+// do. Their records, helpers and transcripts move to <idea>/dropped/<time>, as in a
 // reset, and they leave the session bar. The control agent is told with its
 // next message, as they can no longer be continued. Unlike a reset, it takes
 // effect at once and the agents that are working stay.

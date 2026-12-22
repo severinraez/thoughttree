@@ -54,6 +54,9 @@ func (d *doing) event(e agents.Event, now time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.last = now
+	if e.Helper != "" {
+		return // the agent's own call of the Agent tool is listed
+	}
 	switch e.Kind {
 	case agents.EventToolUse:
 		if !e.Partial && d.calls != nil {

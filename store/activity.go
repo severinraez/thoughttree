@@ -26,14 +26,17 @@ const (
 // is when the agent's turn began in which it made the change, which tells
 // apart the notes of different turns.
 type Activity struct {
-	Time      time.Time `json:"time"`
-	MemoID    string    `json:"memo_id"`
-	Version   int       `json:"version"` // of the memo after the change
-	Kind      string    `json:"kind"`
-	AgentID   string    `json:"agent_id"`
-	Role      string    `json:"role"` // RoleControl or RoleSubagent
-	Status    string    `json:"status,omitempty"`
-	Questions bool      `json:"questions,omitempty"`
+	Time    time.Time `json:"time"`
+	MemoID  string    `json:"memo_id"`
+	Version int       `json:"version"` // of the memo after the change
+	Kind    string    `json:"kind"`
+	AgentID string    `json:"agent_id"`
+	Role    string    `json:"role"`             // RoleControl or RoleSubagent
+	Helper  string    `json:"helper,omitempty"` // the ID of the agent's helper that did it, if it was one
+	// HelperTask is what that helper does, in a few words.
+	HelperTask string `json:"helper_task,omitempty"`
+	Status     string `json:"status,omitempty"`
+	Questions  bool   `json:"questions,omitempty"`
 
 	Inputs []string     `json:"inputs,omitempty"`
 	Notes  []ChangeNote `json:"notes,omitempty"`

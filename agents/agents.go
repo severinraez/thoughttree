@@ -41,6 +41,18 @@ type Config struct {
 	// tools at all; []string{"default"} means claude's default set.
 	Tools []string
 
+	// ReportHelpers makes claude pass on what helpers do (see Helper). Set it
+	// if Tools has the Agent tool, or the Skill tool, as skills can start
+	// helpers too.
+	ReportHelpers bool
+
+	// MaxHelpers is how many helpers may run at once, and MaxHelperDepth how
+	// deep they may nest: with 1, helpers can't start helpers. They take
+	// effect with ReportHelpers; zero means claude's default. To have no
+	// helpers, leave the Agent tool out of Tools.
+	MaxHelpers     int
+	MaxHelperDepth int
+
 	// MCPConfig is the MCP server configuration as JSON text or a file path
 	// (--mcp-config). When set, --strict-mcp-config is passed too, so only
 	// these servers are loaded.
@@ -319,8 +331,7 @@ func (cfg Config) args(schema json.RawMessage, extra ...string) []string {
 	args := []string{
 		// claude refuses stream-json without --verbose.
 		"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-		// Without this setting, thinking blocks come without their text.
-		"--settings", `{"showThinkingSummaries":true}`,
+		"--settings", cfg.settings(),
 		"--tools", strings.Join(cfg.Tools, ","),
 	}
 	if cfg.OnInput != nil {

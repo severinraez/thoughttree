@@ -211,6 +211,8 @@ func Main(mode string) int {
 //	            the answer; claude then answers once more
 //	background  answers while a background command runs, until it is stopped;
 //	            it answers further messages meanwhile
+//	helper      waits for a helper until it is moved to the background or
+//	            stopped, and answers. In the background, it is as for command
 //
 // An answer is "read: " and the messages read since the last one, joined by
 // "|". It exits when stdin ends.
@@ -262,8 +264,10 @@ func live(interrupt <-chan os.Signal) int {
 	}
 	const (
 		foreground = `{"type":"system","subtype":"task_started","task_id":"t1","task_type":"local_bash","is_backgrounded":false}`
-		started    = `{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"t1"}]}`
-		none       = `{"type":"system","subtype":"background_tasks_changed","tasks":[]}`
+		helper     = `{"type":"system","subtype":"task_started","task_id":"t1","tool_use_id":"tool1","task_type":"local_agent","is_backgrounded":false,"description":"Look","prompt":"Look."}
+{"type":"system","subtype":"task_started","task_id":"t2","task_type":"local_bash","is_backgrounded":false,"parent_task_id":"t1"}`
+		started = `{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"t1"}]}`
+		none    = `{"type":"system","subtype":"background_tasks_changed","tasks":[]}`
 	)
 	print(`{"type":"system","subtype":"init","session_id":"sess-new"}`)
 	var state string
@@ -293,17 +297,19 @@ func live(interrupt <-chan os.Signal) int {
 					answer(false)
 				case "command":
 					print(foreground)
+				case "helper":
+					print(helper)
 				case "background":
 					print(started)
 					answer(false)
 				}
 			case l.Type == "user":
 				queued = append(queued, l)
-				if state != "command" {
+				if state != "command" && state != "helper" {
 					readAll()
 					answer(false)
 				}
-			case l.Request.Subtype == "background_tasks" && state == "command":
+			case l.Request.Subtype == "background_tasks" && (state == "command" || state == "helper"):
 				print(`{"type":"system","subtype":"task_updated","task_id":"t1","patch":{"is_backgrounded":true}}`)
 				print(started)
 				readAll()
@@ -312,6 +318,11 @@ func live(interrupt <-chan os.Signal) int {
 				ended = time.After(100 * time.Millisecond)
 			case l.Request.Subtype == "interrupt" && state != "background":
 				answer(true)
+				state = "quick"
+			case l.Request.Subtype == "stop_task" && l.Request.TaskID == "t1" && state == "helper":
+				print(`{"type":"system","subtype":"task_notification","task_id":"t1","status":"stopped"}`)
+				readAll()
+				answer(false)
 				state = "quick"
 			case l.Request.Subtype == "stop_task" && l.Request.TaskID == "t1":
 				print(none)

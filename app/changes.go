@@ -84,7 +84,9 @@ func (a *App) checkWriter(c Caller) error {
 }
 
 // recordChange notes that subagent c changed memo m, to tell the control agent
-// when c's turn ends. Changes by the control agent are not noted.
+// when c's turn ends, and if a helper of c did it, for list_helper_changes.
+// Only the latter learns of agent memos. Changes by the control agent are not
+// noted.
 func (a *App) recordChange(c Caller, m store.Memo, created bool, linkTo []string, r MemoReport) {
 	if c.Role != store.RoleSubagent {
 		return
@@ -105,13 +107,23 @@ func (a *App) recordChange(c Caller, m store.Memo, created bool, linkTo []string
 		Summary:          strings.TrimSpace(r.Summary),
 		QuestionsForUser: m.Questions != "",
 	}
-	changes := ag.rec.Changes
-	if i := slices.IndexFunc(changes, func(old store.MemoChange) bool { return old.MemoID == m.ID }); i >= 0 {
-		ch.Created, ch.LinkTo = changes[i].Created, changes[i].LinkTo
-		changes = slices.Delete(slices.Clone(changes), i, i+1)
+	a.recordHelperChangeLocked(ag, c.Helper, ch)
+	if m.AgentMemo() {
+		return
 	}
-	ag.rec.Changes = append(changes, ch)
+	ag.rec.Changes = addChange(ag.rec.Changes, ch)
 	a.saveLocked(ag)
+}
+
+// addChange returns changes with ch, which replaces an earlier change to the
+// same memo.
+func addChange(changes []store.MemoChange, ch store.MemoChange) []store.MemoChange {
+	changes = slices.Clone(changes)
+	if i := slices.IndexFunc(changes, func(old store.MemoChange) bool { return old.MemoID == ch.MemoID }); i >= 0 {
+		ch.Created, ch.LinkTo = changes[i].Created, changes[i].LinkTo
+		changes = slices.Delete(changes, i, i+1)
+	}
+	return append(changes, ch)
 }
 
 // takeChangesLocked returns the memo changes ag has not reported yet and

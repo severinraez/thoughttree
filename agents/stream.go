@@ -24,7 +24,8 @@ const (
 	EventModel      EventKind = "model"       // the model that answers, at the start of each API call
 	EventLimits     EventKind = "limits"      // the account's usage limits, after an API call's response headers
 	EventRead       EventKind = "read"        // claude has read a message sent with Input.Send
-	EventTasks      EventKind = "tasks"       // the commands running in the background have changed
+	EventTasks      EventKind = "tasks"       // the commands and helpers running in the background have changed
+	EventHelper     EventKind = "helper"      // a helper has started or ended
 )
 
 // Event is something that happened in a session during a call.
@@ -46,10 +47,12 @@ type Event struct {
 	Model   string          // EventModel: the model's ID, for example "claude-opus-5-6"
 	Limits  *Limits         // EventLimits: the five-hour and seven-day limits
 	Message string          // EventRead: the message's ID
-	Tasks   []Task          // EventTasks: all commands running in the background now
+	Tasks   []Task          // EventTasks: all commands and helpers running in the background now
+	Helper  string          // the ID of the helper the event is from; empty for the agent itself
+	About   *Helper         // EventHelper: the helper
 }
 
-// Task is a command that runs in the background.
+// Task is a command or a helper that runs in the background.
 type Task struct {
 	Description string    // what the agent says it does
 	Start       time.Time // zero if claude does not say
@@ -86,10 +89,10 @@ type streamParser struct {
 	// at once, but lists the refused calls with their input in the result.
 	reasons map[string]string
 
-	// calls holds the API calls under way. claude's own subagents make theirs
-	// at the same time, so the key is the parent tool use ID ("" for the
-	// session itself).
-	calls map[string]*callUnderWay
+	call *callUnderWay // the agent's API call under way, if any
+
+	helpers  map[string]*helperState // the helpers running, by ID
+	helperOf map[string]string       // tool use ID → the helper that the call started, also after it ended
 }
 
 // callUnderWay is an API call whose answer is still arriving.
@@ -156,6 +159,9 @@ func (p *streamParser) flush() {
 		if head.Subtype == "background_tasks_changed" {
 			p.tasks(line)
 		}
+		if head.Subtype == "task_started" || head.Subtype == "task_notification" {
+			p.helperTask(head.Subtype, line)
+		}
 	case "result":
 		var r result
 		if json.Unmarshal(line, &r) == nil {
@@ -208,7 +214,11 @@ func (p *streamParser) tasks(line []byte) {
 // block.
 func (p *streamParser) message(line []byte, fromAssistant bool) {
 	var msg struct {
+		from
 		Message struct {
+			ID      string          `json:"id"`
+			Model   string          `json:"model"`
+			Usage   rawUsage        `json:"usage"`
 			Content json.RawMessage `json:"content"`
 		} `json:"message"`
 	}
@@ -229,20 +239,33 @@ func (p *streamParser) message(line []byte, fromAssistant bool) {
 	if json.Unmarshal(msg.Message.Content, &blocks) != nil {
 		return // a plain string: text put in by claude itself, not a block
 	}
+	emit := p.emit
+	if h, id, ok := p.sender(msg.from); ok {
+		if h != nil {
+			p.helperMessage(h, fromAssistant, msg.Message.ID, msg.Message.Model, msg.Message.Usage)
+		}
+		emit = func(e Event) {
+			e.Helper = id
+			if h != nil && fromAssistant {
+				h.wrote(e)
+			}
+			p.emit(e)
+		}
+	}
 	for _, b := range blocks {
 		switch EventKind(b.Type) {
 		case EventText:
 			// In user messages, claude puts in text of its own, such as
 			// "[Request interrupted by user]".
 			if fromAssistant {
-				p.emit(Event{Kind: EventText, Text: b.Text})
+				emit(Event{Kind: EventText, Text: b.Text})
 			}
 		case EventThinking:
-			p.emit(Event{Kind: EventThinking, Text: b.Thinking})
+			emit(Event{Kind: EventThinking, Text: b.Thinking})
 		case EventToolUse:
-			p.emit(Event{Kind: EventToolUse, Tool: b.Name, ToolID: b.ID, Input: b.Input})
+			emit(Event{Kind: EventToolUse, Tool: b.Name, ToolID: b.ID, Input: b.Input})
 		case EventToolResult:
-			p.emit(Event{Kind: EventToolResult, ToolID: b.ToolUseID, Text: resultText(b.Content), IsError: b.IsError})
+			emit(Event{Kind: EventToolResult, ToolID: b.ToolUseID, Text: resultText(b.Content), IsError: b.IsError})
 		}
 	}
 }
@@ -251,8 +274,8 @@ func (p *streamParser) message(line []byte, fromAssistant bool) {
 // that is still being written.
 func (p *streamParser) delta(line []byte) {
 	var msg struct {
-		// Set for messages of claude's own subagents, which have a context
-		// of their own.
+		// Set for messages of helpers. claude prints no pieces of those; if
+		// it did, message would still handle them once they are complete.
 		ParentToolUseID string `json:"parent_tool_use_id"`
 		Event           struct {
 			Type    string `json:"type"`
@@ -276,28 +299,28 @@ func (p *streamParser) delta(line []byte) {
 	if json.Unmarshal(line, &msg) != nil {
 		return
 	}
+	if msg.ParentToolUseID != "" {
+		return
+	}
 	switch msg.Event.Type {
 	case "message_start":
-		if p.calls == nil {
-			p.calls = make(map[string]*callUnderWay)
-		}
-		p.calls[msg.ParentToolUseID] = &callUnderWay{start: time.Now(), usage: msg.Event.Message.Usage}
-		if m := msg.Event.Message.Model; m != "" && msg.ParentToolUseID == "" {
+		p.call = &callUnderWay{start: time.Now(), usage: msg.Event.Message.Usage}
+		if m := msg.Event.Message.Model; m != "" {
 			p.emit(Event{Kind: EventModel, Model: m})
 		}
-		if n := msg.Event.Message.Usage.context(); n > 0 && msg.ParentToolUseID == "" {
+		if n := msg.Event.Message.Usage.context(); n > 0 {
 			p.emit(Event{Kind: EventContext, Context: n})
 		}
 	case "message_delta":
 		// The output count in message_start is only the beginning. The counts
 		// here are cumulative, so they replace the earlier ones; what is left
 		// out stays as it was.
-		if c := p.calls[msg.ParentToolUseID]; c != nil && msg.Event.Usage != nil {
+		if c := p.call; c != nil && msg.Event.Usage != nil {
 			_ = json.Unmarshal(msg.Event.Usage, &c.usage)
 		}
 	case "message_stop":
-		if c := p.calls[msg.ParentToolUseID]; c != nil {
-			delete(p.calls, msg.ParentToolUseID)
+		if c := p.call; c != nil {
+			p.call = nil
 			call := &Call{Start: c.start, End: time.Now()}
 			call.Usage.add(c.usage)
 			p.emit(Event{Kind: EventCall, Call: call})

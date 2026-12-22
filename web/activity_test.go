@@ -39,6 +39,12 @@ func TestGroupActivities(t *testing.T) {
 	if runs := group(acts, false); !runs[0].last.Equal(at(4)) || !runs[2].questions {
 		t.Errorf("runs = %+v; want the latest time and the latest status's questions", runs)
 	}
+	// A helper's are apart from its agent's.
+	byHelper := slices.Clone(acts)
+	byHelper[4].Helper, byHelper[4].HelperTask = "h1", "Prices"
+	if runs := group(byHelper, false); len(runs) != 4 || runs[0].helperTask != "Prices" || runs[1].helper != "" {
+		t.Errorf("runs with a helper = %+v", runs)
+	}
 	// For one agent, all of a memo's.
 	got = rows(group(acts, true))
 	want = []row{{"m1", "created, updated 3×", "answer"}, {"m2", "updated", ""}}

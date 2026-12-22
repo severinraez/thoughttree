@@ -203,3 +203,55 @@ func TestNewMessageID(t *testing.T) {
 		t.Errorf("args = %q", args)
 	}
 }
+
+// A message that waits for a helper gets it moved to the background, like a
+// command. The commands of helpers don't count.
+func TestInputMovesHelper(t *testing.T) {
+	short(t, &moveAfter, 50*time.Millisecond)
+	short(t, &settle, 50*time.Millisecond)
+	c := startLive(t, context.Background(), "helper")
+	id := NewMessageID()
+	c.in.Send(id, "hello")
+	c.waitRead(t, id)
+	c.wait(t)
+	want := "read: helper|hello|" + movedNote + "\n\nread: the command's end"
+	if c.err != nil || c.answer != want {
+		t.Errorf("answer %q, err %v, want %q", c.answer, c.err, want)
+	}
+}
+
+// Stopping a helper tells claude, which goes on.
+func TestInputStopHelper(t *testing.T) {
+	c := startLive(t, context.Background(), "helper")
+	if !c.in.StopHelper("t1", "It was stopped.") {
+		t.Fatal("StopHelper returned false")
+	}
+	c.wait(t)
+	if want := "read: helper|It was stopped."; c.err != nil || c.answer != want {
+		t.Errorf("answer %q, err %v, want %q", c.answer, c.err, want)
+	}
+	if len(c.read) > 0 {
+		t.Errorf("read %q: the note was reported too", <-c.read)
+	}
+	if c.in.StopHelper("t1", "again") {
+		t.Error("StopHelper after the call returned true")
+	}
+}
+
+// Only claude itself waits for its commands, not for those of helpers.
+func TestInputHelpersCommand(t *testing.T) {
+	in := newInput("hi")
+	defer in.close()
+	in.observe("system", "task_started", []byte(`{"task_id":"t2","task_type":"local_bash","parent_task_id":"t1"}`))
+	in.observe("system", "task_started", []byte(`{"task_id":"t1","task_type":"local_agent"}`))
+	if len(in.foreground) != 1 {
+		t.Errorf("foreground = %v", in.foreground)
+	}
+	// While claude waits, a helper's messages do not make it busy.
+	in.observe("system", "background_tasks_changed", []byte(`{"tasks":[{"task_id":"t1"}]}`))
+	in.observe("result", "", []byte(`{}`))
+	in.observe("assistant", "", []byte(`{"parent_tool_use_id":"a1"}`))
+	if !in.idle {
+		t.Error("busy after a helper's message")
+	}
+}

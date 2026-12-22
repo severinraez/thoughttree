@@ -303,7 +303,7 @@ func resumePrompt(text string, known bool) string {
 	} else {
 		b.WriteString("The app was stopped right after you had started on the message below, and that conversation was not saved. The user now wants you to do the work.")
 	}
-	b.WriteString(" Commands that were running have ended. Some of the work may be done already, or half done: check what is there before you repeat anything, then finish it.")
+	b.WriteString(" Commands and helpers that were running have ended. Some of the work may be done already, or half done: check what is there before you repeat anything, then finish it.")
 	if text != "" {
 		b.WriteString(" This is the message you were working on:\n\n" + text)
 	}

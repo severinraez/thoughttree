@@ -58,6 +58,11 @@ func Handler(a *app.App) http.Handler {
 	return mux
 }
 
+// toolUseKey is where claude puts its ID of a tool call into the request's
+// _meta. claude's docs don't mention it; without it, a helper's changes to
+// memos count as its agent's.
+const toolUseKey = "claudecode/toolUseId"
+
 func callerFrom(ti *auth.TokenInfo) (app.Caller, bool) {
 	if ti == nil {
 		return app.Caller{}, false
@@ -70,6 +75,9 @@ func callerFrom(ti *auth.TokenInfo) (app.Caller, bool) {
 func caller(req *mcp.CallToolRequest) (app.Caller, error) {
 	if req.Extra != nil {
 		if c, ok := callerFrom(req.Extra.TokenInfo); ok {
+			if req.Params != nil {
+				c.ToolUse, _ = req.Params.Meta[toolUseKey].(string)
+			}
 			return c, nil
 		}
 	}
@@ -78,7 +86,7 @@ func caller(req *mcp.CallToolRequest) (app.Caller, error) {
 
 // newServer returns an MCP server with the tools of the role.
 func newServer(a *app.App, role string) *mcp.Server {
-	instructions := "thoughttree holds the idea you work on: a graph of linked memos. Use these tools to read it and to write your results into memos."
+	instructions := "thoughttree holds the idea you work on: a graph of linked memos. Use these tools to read and change it."
 	if role == store.RoleControl {
 		instructions = "thoughttree holds the idea you coordinate: a graph of linked memos. Use these tools to read and change it, and to delegate work to subagents."
 	}

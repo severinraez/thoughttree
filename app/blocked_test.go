@@ -78,7 +78,7 @@ func TestSpawnOnHostRunners(t *testing.T) {
 	if !slices.Equal(auto.Command, []string{"claude", "--permission-mode", "auto"}) || auto.Exec != nil {
 		t.Errorf("auto command = %q, exec %v", auto.Command, auto.Exec)
 	}
-	if !slices.Equal(auto.Tools, []string{"Bash", "Write"}) || !slices.Equal(auto.AllowedTools, subagentMCPTools) {
+	if !slices.Equal(auto.Tools, []string{"Bash", "Write", "Agent", "Skill"}) || !slices.Equal(auto.AllowedTools, subagentMCPTools) {
 		t.Errorf("auto: tools %q, allowed %q; want the tools, but only the app's own approved", auto.Tools, auto.AllowedTools)
 	}
 	// Auto mode does not check writes to --add-dir directories.

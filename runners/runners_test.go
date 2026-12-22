@@ -60,6 +60,7 @@ func TestParseExample(t *testing.T) {
 		Start:        []string{"/home/u/.config/thoughttree/runners/devvm-start"},
 		Stop:         []string{"/home/u/dev/melt/dev-vm/bin/sandbox", "stop"},
 		ApproveTools: true,
+		MaxHelpers:   4, MaxHelperDepth: 1, Skills: true,
 		Connect: []string{"ssh", "-T", "-a", "-o", "ControlPath=none", "-o", "SendEnv=CLAUDE_CODE_OAUTH_TOKEN",
 			"-o", "UserKnownHostsFile=/home/u/.local/share/melt-sandbox/dev-vm/known_hosts", "dev@192.168.100.2"},
 	}
@@ -377,6 +378,36 @@ func TestHostRunners(t *testing.T) {
 		h, _ = parse(in).Get("host")
 		if h.HostCommand("/work") != nil || !h.ApproveTools || h.Description != "the user's machine, in its sandbox" {
 			t.Errorf("%s: host = %+v", in, h)
+		}
+	}
+}
+
+func TestHelperSettings(t *testing.T) {
+	c, err := Parse([]byte(`{"runners": {
+		"host": {"type": "host", "max_helpers": 0},
+		"auto": {"type": "host", "claude": ["claude"], "max_helper_depth": 2, "skills": false},
+		"vm": {"type": "ssh", "start": ["a"], "connect": ["b"]}
+	}}`), home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name           string
+		max, depth     int
+		skills, starts bool
+	}{{"host", 0, 1, true, false}, {"auto", 4, 2, false, true}, {"vm", 4, 1, true, true}} {
+		r, _ := c.Get(tt.name)
+		if r.MaxHelpers != tt.max || r.MaxHelperDepth != tt.depth || r.Skills != tt.skills || r.Helpers() != tt.starts {
+			t.Errorf("%s = %+v", tt.name, r)
+		}
+	}
+	if h, _ := Default().Get(HostName); !h.Helpers() || !h.Skills {
+		t.Errorf("host without a file = %+v", h)
+	}
+	for _, field := range []string{"max_helpers", "max_helper_depth"} {
+		_, err := Parse([]byte(`{"runners": {"host": {"type": "host", "`+field+`": -1}}}`), home)
+		if err == nil || !strings.Contains(err.Error(), field) {
+			t.Errorf("%s -1: %v", field, err)
 		}
 	}
 }

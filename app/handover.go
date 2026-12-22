@@ -230,7 +230,7 @@ func (a *App) restartLocked(ag *agent) {
 	ag.rec.Instructions = ""
 	ag.rec.Context = 0
 	ag.rec.Handovers++
-	a.transcripts.add(ag.rec.IdeaID, ag.rec.ID, store.TranscriptEntry{
+	a.transcripts.add(source{ag.rec.IdeaID, ag.rec.ID, ""}, store.TranscriptEntry{
 		Kind: store.EntrySession,
 		Text: fmt.Sprintf("Session %d, after a handover", ag.rec.Handovers+1),
 	})

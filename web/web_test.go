@@ -61,6 +61,10 @@ type fakeBackend struct {
 	partial          *store.TranscriptEntry
 	transcriptEvents chan struct{}
 
+	helpers          map[string][]store.HelperRecord // by agent
+	helperTranscript []store.TranscriptEntry         // of every helper
+	stoppedHelpers   []string                        // "idea/agent/helper"
+
 	legend  map[string][]runners.IdeaRunner // idea → its legend
 	stopped []string                        // runner names
 	stopErr error                           // what StopRunner returns, if set
@@ -343,6 +347,25 @@ func (f *fakeBackend) Transcript(ideaID, agentID string, offset int64) ([]store.
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.transcript[offset:], f.partial, int64(len(f.transcript)), nil
+}
+
+func (f *fakeBackend) Helpers(ideaID, agentID string) ([]store.HelperRecord, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.helpers[agentID]), nil
+}
+
+func (f *fakeBackend) HelperTranscript(ideaID, agentID, helperID string, offset int64) ([]store.TranscriptEntry, int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.helperTranscript[offset:], int64(len(f.helperTranscript)), nil
+}
+
+func (f *fakeBackend) StopHelper(ideaID, agentID, helperID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stoppedHelpers = append(f.stoppedHelpers, ideaID+"/"+agentID+"/"+helperID)
+	return nil
 }
 
 func (f *fakeBackend) SubscribeTranscript(ideaID, agentID string) (<-chan struct{}, func()) {

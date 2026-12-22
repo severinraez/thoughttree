@@ -65,11 +65,16 @@ type agentChip struct {
 	Control bool
 	Running bool
 	Known   bool // it has a circle in the session bar, so its transcript can be shown
+
+	// Helper is what the agent's helper does that made the change, and
+	// HelperURL is where its transcript is; empty if it was the agent itself.
+	Helper, HelperURL string
 }
 
 // run is activities by one agent on one memo that are put together.
 type run struct {
 	memoID, agentID, role string
+	helper, helperTask    string // the agent's helper that did it, if any
 	created, archived     bool
 	updates               int
 	last                  time.Time // of the latest activity
@@ -97,7 +102,7 @@ func (r run) label() string {
 }
 
 // group puts activities (the oldest first) together into runs, the latest
-// first. Activities by the same agent on the same memo are put together if
+// first. Activities by the same agent, or helper, on the same memo are put together if
 // they follow each other, or with byMemo always.
 func group(acts []store.Activity, byMemo bool) []run {
 	var runs []run
@@ -109,11 +114,11 @@ func group(acts []store.Activity, byMemo bool) []run {
 			if j, ok := index[a.MemoID]; ok {
 				k = j
 			}
-		} else if n := len(runs); n > 0 && runs[n-1].memoID == a.MemoID && runs[n-1].agentID == a.AgentID && slices.Equal(runs[n-1].acts[0].Inputs, a.Inputs) {
+		} else if n := len(runs); n > 0 && runs[n-1].memoID == a.MemoID && runs[n-1].agentID == a.AgentID && runs[n-1].helper == a.Helper && slices.Equal(runs[n-1].acts[0].Inputs, a.Inputs) {
 			k = n - 1
 		}
 		if k < 0 {
-			runs = append(runs, run{memoID: a.MemoID, agentID: a.AgentID, role: a.Role, last: a.Time})
+			runs = append(runs, run{memoID: a.MemoID, agentID: a.AgentID, role: a.Role, helper: a.Helper, helperTask: a.HelperTask, last: a.Time})
 			k = len(runs) - 1
 			index[a.MemoID] = k
 		}
@@ -205,6 +210,12 @@ func chipOf(r run, agents map[string]store.AgentRecord) agentChip {
 		c.Label = "Former agent"
 	}
 	c.Known, c.Running = ok, ok && a.Status == store.StatusRunning
+	if r.helper != "" {
+		c.Helper, c.Running = r.helperTask, false
+		if c.Known {
+			c.HelperURL = transcriptURL(a.IdeaID, a.ID, r.helper)
+		}
+	}
 	return c
 }
 

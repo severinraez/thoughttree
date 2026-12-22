@@ -35,7 +35,7 @@ func actionLine(input json.RawMessage) string {
 	const limit = 500
 	var args map[string]any
 	if json.Unmarshal(input, &args) == nil {
-		for _, name := range []string{"command", "file_path", "url", "query", "path", "pattern"} {
+		for _, name := range []string{"command", "file_path", "url", "query", "path", "pattern", "description", "skill"} {
 			if s, ok := args[name].(string); ok && s != "" {
 				return cut(oneLine(s), limit)
 			}

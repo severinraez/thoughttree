@@ -23,7 +23,7 @@ func (s *Store) SetResetting(ideaID string, on bool) error {
 	return writeJSON(s.ideaFile(ideaID), idea)
 }
 
-// ArchiveAgents moves all agent records and transcripts of an idea to a new
+// ArchiveAgents moves all agent records, helpers and transcripts of an idea to a new
 // folder <idea>/dropped/<time>, where Agents and Transcript do not see them,
 // and returns that folder.
 func (s *Store) ArchiveAgents(ideaID string) (string, error) {
@@ -36,7 +36,7 @@ func (s *Store) ArchiveAgents(ideaID string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("archive agents: %w", err)
 	}
-	for _, sub := range []string{"agents", "transcripts"} {
+	for _, sub := range []string{"agents", "transcripts", "helpers"} {
 		err := os.Rename(filepath.Join(s.ideaDir(ideaID), sub), filepath.Join(dir, sub))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return dir, fmt.Errorf("archive agents: %w", err)
@@ -48,7 +48,7 @@ func (s *Store) ArchiveAgents(ideaID string) (string, error) {
 	return dir, nil
 }
 
-// PruneAgents moves the records and transcripts of some of an idea's agents
+// PruneAgents moves the records, helpers and transcripts of some of an idea's agents
 // to a new folder <idea>/dropped/<time>, laid out like the one of
 // ArchiveAgents, and returns that folder. An agent without a transcript is
 // fine; one without a record is an error, and those after it stay.
@@ -67,7 +67,7 @@ func (s *Store) PruneAgents(ideaID string, agentIDs []string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("prune agents: %w", err)
 	}
-	for _, sub := range []string{"agents", "transcripts"} {
+	for _, sub := range []string{"agents", "transcripts", "helpers"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
 			return dir, fmt.Errorf("prune agents: %w", err)
 		}
@@ -79,6 +79,10 @@ func (s *Store) PruneAgents(ideaID string, agentIDs []string) (string, error) {
 		}
 		tr := s.transcriptFile(ideaID, id)
 		err := os.Rename(tr, filepath.Join(dir, "transcripts", filepath.Base(tr)))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return dir, fmt.Errorf("prune agent %s: %w", id, err)
+		}
+		err = os.Rename(s.helpersDir(ideaID, id), filepath.Join(dir, "helpers", id))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return dir, fmt.Errorf("prune agent %s: %w", id, err)
 		}

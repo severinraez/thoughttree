@@ -28,6 +28,10 @@ type Input interface {
 	// stops its background commands. claude then goes on with the messages
 	// sent after Stop; there should be one, or the call ends with an error.
 	Stop()
+
+	// StopHelper stops the helper with the given ID, and passes note to
+	// claude, which goes on. It returns false if the call has ended.
+	StopHelper(id, note string) bool
 }
 
 // Variables, so that tests can shorten them.
@@ -50,7 +54,7 @@ var (
 // movedNote is sent along when running commands are moved to the background:
 // without it, claude tends to go on as if they were done.
 const movedNote = `[note from the app]
-So that you could read a new message, the app moved the command you were running to the background, if it had not ended by then. It was not stopped and is still running. Wait for its result before you do anything that depends on it.`
+So that you could read a new message, the app moved the command or the helpers you were waiting for to the background, if they had not ended by then. They were not stopped and are still running. Wait for their results before you do anything that depends on them.`
 
 // input is the Input of a call to claude with streamed JSON input. It follows
 // claude's output to know when a message was read, which commands run, and
@@ -63,7 +67,7 @@ type input struct {
 	requests   int                  // control requests sent
 	unread     map[string]time.Time // messages sent and not read, by ID → when sent
 	notes      map[string]bool      // unread movedNotes, by ID
-	foreground map[string]bool      // tasks claude waits for → whether they were asked to move
+	foreground map[string]bool      // commands and helpers claude waits for → whether they were asked to move
 	background []string             // tasks in the background
 
 	idle    bool // claude has answered and does nothing by itself
@@ -135,7 +139,26 @@ func (in *input) Stop() {
 	}
 }
 
-// moveCommands moves the running commands to the background if a message has
+// StopHelper implements Input. The note goes first, so that claude reads it
+// together with the news that the helper was stopped: claude's own words for
+// that sound as if the user wanted all work to stop.
+func (in *input) StopHelper(id, note string) bool {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if in.closed {
+		return false
+	}
+	noteID := NewMessageID()
+	in.notes[noteID] = true
+	in.message(noteID, note)
+	in.request(map[string]any{"subtype": "stop_task", "task_id": id})
+	if in.idle {
+		in.waitLocked(unreadLimit)
+	}
+	return true
+}
+
+// moveCommands moves the running commands and helpers to the background if a message has
 // been waiting for them long enough. It runs again as long as messages wait.
 func (in *input) moveCommands() {
 	in.mu.Lock()
@@ -217,6 +240,18 @@ func (in *input) observe(kind, subtype string, line []byte) string {
 	if in.closed && kind != "user" {
 		return ""
 	}
+	if kind == "assistant" || kind == "user" {
+		var m struct {
+			ParentToolUseID string `json:"parent_tool_use_id"`
+		}
+		if json.Unmarshal(line, &m) == nil && m.ParentToolUseID != "" {
+			// A helper works, which says nothing about claude itself.
+			if in.idle && len(in.unread)+len(in.notes) == 0 {
+				in.waitLocked(backgroundLimit)
+			}
+			return ""
+		}
+	}
 	switch kind {
 	case "assistant", "stream_event":
 		in.busyLocked()
@@ -260,13 +295,16 @@ func (in *input) answeredLocked() {
 	}
 }
 
-// taskLocked follows claude's reports on commands. claude reports the start
-// of a foreground command only once it has run for about 3 s.
+// taskLocked follows claude's reports on commands and helpers. claude reports
+// the start of a foreground command only once it has run for about 3 s.
 func (in *input) taskLocked(subtype string, line []byte) {
 	var m struct {
 		TaskID       string `json:"task_id"`
 		TaskType     string `json:"task_type"`
 		Backgrounded bool   `json:"is_backgrounded"`
+		// ParentTaskID is the helper that started the task; claude itself does
+		// not wait for it.
+		ParentTaskID string `json:"parent_task_id"`
 		Patch        struct {
 			Backgrounded bool `json:"is_backgrounded"`
 		} `json:"patch"`
@@ -281,7 +319,7 @@ func (in *input) taskLocked(subtype string, line []byte) {
 	case "init": // claude begins an answer
 		in.busyLocked()
 	case "task_started":
-		if !m.Backgrounded && m.TaskType == "local_bash" {
+		if !m.Backgrounded && m.ParentTaskID == "" && (m.TaskType == "local_bash" || m.TaskType == "local_agent") {
 			in.foreground[m.TaskID] = false
 		}
 	case "task_updated":
