@@ -362,6 +362,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	replies := newReplies(acts, progress, memos, agents, unread, s.b.FileInfo, now)
 	p.setReplies(replies)
 	p.setStarters(idea, memos, acts, replies)
+	p.hideEarlier()
 	p.Updates = newUpdatesView(idea, acts, memos, replies)
 	p.Archive = newArchiveView(id, memos, agents, now)
 	limits, read := s.b.Limits()

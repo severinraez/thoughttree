@@ -217,6 +217,39 @@ func (p *ideaPage) setReplies(r replies) {
 	}
 }
 
+// A memo with more than maxInputs inputs, those that started it included, shows
+// only the latestInputs last ones at first. The gap between the two is there so
+// that never just one is hidden.
+const (
+	maxInputs    = 4
+	latestInputs = 3
+)
+
+// hideEarlier marks the earlier inputs of memos that have many, except those
+// that an agent is working on. The ones that started the memo come first. It
+// needs the starters and the replies.
+func (p *ideaPage) hideEarlier() {
+	for i := range p.Memos {
+		m := &p.Memos[i]
+		var all []*inputView
+		for j := range m.Starters {
+			all = append(all, &m.Starters[j].inputView)
+		}
+		for j := range m.Inputs {
+			all = append(all, &m.Inputs[j])
+		}
+		if len(all) <= maxInputs {
+			continue
+		}
+		for _, in := range all[:len(all)-latestInputs] {
+			if len(in.Reply.Working) == 0 {
+				in.Earlier = true
+				m.Earlier++
+			}
+		}
+	}
+}
+
 // setStarters adds to the memos the inputs they were created for, which the
 // agent named when it created them. Memos from before that was recorded have
 // none.
