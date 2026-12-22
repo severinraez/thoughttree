@@ -13,17 +13,18 @@
 <p data-notice role="status" hidden class="px-2.5 pt-1 text-xs break-words text-red-700"></p>
 {{end}}
 
-{{/* runner: the runner select of a composer, for one message; see runner.ts.
+{{/* runner: the runner select of a composer; see runner.ts. Under a memo it
+     keeps the user's choice, in the session bar it is for one message.
      The row is live, so that a change of the idea's runners reaches it; it
      stays empty when there is nothing to choose. Data: runnerSelect. */}}
 {{define "runner"}}
 <div id="{{.ID}}" data-live data-runner-row class="contents">
   {{- if .Options}}
-  <label title="The runner for the work on this message: the control agent is told when it differs from {{if .Form}}the idea's default{{else}}the memo's runner{{end}}" class="flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-stone-500">
+  <label title="The runner for the work on this message: the control agent is told when it differs from {{if .Form}}the idea's default{{else}}the memo's runner. Your choice stays for your next messages on this memo{{end}}" class="flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-stone-500">
     Runner
     <span class="relative flex items-center">
       <span data-runner-dot class="pointer-events-none absolute left-1.5 size-2 rounded-full {{.Dot}}"></span>
-      <select id="{{.ID}}-select" name="runner" {{with .Form}}form="{{.}}"{{end}} data-runner data-once
+      <select id="{{.ID}}-select" name="runner" {{with .Form}}form="{{.}}"{{end}} data-runner {{if .Form}}data-once {{end -}}
               class="cursor-pointer rounded border border-stone-200 bg-surface py-px pr-1 pl-4 text-xs text-stone-900 hover:border-stone-300 focus-visible:outline-2 focus-visible:outline-emerald-500">
         {{- range .Options}}
         <option value="{{.Name}}" {{with .Dot}}data-dot="{{.}}"{{end}} {{if eq .Name $.Preset}}selected{{end}}>{{.Name}}</option>
