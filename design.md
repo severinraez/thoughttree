@@ -188,7 +188,8 @@ The browser scripts are TypeScript (settings and the list of files in `web/tscon
 - `diagram.ts`: draws the Mermaid code blocks in memos as diagrams, see [Diagrams](#diagrams).
 - `copy.ts`: the copy buttons of code blocks, see [Copying code](#copying-code).
 - `chapter.ts`: highlights the chapter that a link in a memo leads to, see Chapter links under [Memo activity](#memo-activity).
-- `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts`, `diagram.ts`, `chapter.ts` and `copy.ts`.
+- `table.ts`: the width of wide tables in a maximised memo, see [Memo layout](#memo-layout).
+- `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts`, `diagram.ts`, `chapter.ts`, `copy.ts` and `table.ts`.
 - `quill.d.ts`: types for the parts of Quill in use, written by hand.
 
 How they are built and loaded:
@@ -433,6 +434,8 @@ Dragging the grip in a memo's bottom right corner resizes it. This is the same g
 A memo's header is always two lines high. The title takes up to both; the marks ("new", "updated 3 min ago", "working") stand at the right of the second. The buttons (contents, columns, copy, archive, maximise) lie over the end of the first line, only while the memo is hovered, one of them has the keyboard's focus or the copy menu is open (`.memo-actions` in `input.css`), so they take no room from the title and never cover the marks. Without a mouse (`hover: none`) they stand beside the title all the time.
 
 A button in a memo's header maximises it over the canvas, but for a margin of 4 px; the button or Escape shrinks it again, but not Escape in an editor. Text keeps a readable width, while images may grow to the width of the memo. This is only in the browser and is gone after a reload. Each memo is a stacking context of its own (`isolation` in `input.css`), so the pills and buttons of one never show through a memo in front of it.
+
+In a maximised memo, a table that cannot be made as narrow as the text (`table.ts`) stands in the middle and grows on both sides, as wide as it would be without wrapping, up to the width of the memo. A ruler at its right edge changes that between the width of the text and that of the memo, by dragging or with the arrow keys; a double click resets it. Its handle stays in view along a high table. A table still wider than its box scrolls sideways in it, with a scrollbar that stays at the bottom of the memo. The width is kept in `localStorage`, for each memo by the table's head. Such a memo has one column by default; with columns turned on, its tables stay within their column and scroll there. Only tables at the top level of the text take part, not those in quotes or lists.
 
 Dragging an empty part of the canvas pans it, as far as it scrolls.
 

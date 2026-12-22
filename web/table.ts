@@ -1,0 +1,276 @@
+// Wide tables: in a maximised memo, a table that cannot be made as narrow as
+// the text is put in a box of its own (data-table), in the middle of the memo
+// like the text, but wider: as wide as the table would like to be, up to the
+// width of the memo. The user can change the width with the ruler at the right
+// edge of the box. It is kept in the browser, for each memo, by the table's
+// head. A table that is still wider than its box scrolls sideways in it, with
+// a scrollbar that stays in view at the bottom of the memo (data-table-bar).
+//
+// live.ts lays the tables out with the rest of the memo, and puts those of a
+// fetched page in the same boxes, so that the text compares equal. In a memo
+// that is not maximised, and in columns, tables have no box.
+
+const margin = 16; // on either side of the widest box; the ruler is in it
+const keyStep = 40; // by how much an arrow key changes the width
+const whole = 1e6; // stored for a table as wide as the memo, whatever its size
+
+const boxSelector = ":scope > [data-table]";
+
+interface Table {
+  table: HTMLTableElement;
+  key: string; // its head, and how many tables with the same come before it
+  most: number; // how wide it is without wrapping
+}
+
+// The widths chosen, by storage key, then by the table's key.
+const chosen = new Map<string, Map<string, number>>();
+
+const storageKey = (memoID: string) => `tables:${location.pathname}:${memoID}`;
+
+function widthsOf(memoID: string): Map<string, number> {
+  const k = storageKey(memoID);
+  let widths = chosen.get(k);
+  if (!widths) {
+    widths = new Map();
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem(k) ?? "{}");
+      for (const [key, w] of Object.entries(stored ?? {})) if (typeof w === "number") widths.set(key, w);
+    } catch {
+      // Storage is off, or holds something else: no width is chosen.
+    }
+    chosen.set(k, widths);
+  }
+  return widths;
+}
+
+function save(memoID: string): void {
+  const widths = widthsOf(memoID);
+  try {
+    if (widths.size) localStorage.setItem(storageKey(memoID), JSON.stringify(Object.fromEntries(widths)));
+    else localStorage.removeItem(storageKey(memoID));
+  } catch {
+    // Storage is off or full: the widths last until the page is left.
+  }
+}
+
+// tablesOf returns the tables at the top level of the text, in a box or not.
+const tablesOf = (content: Element) =>
+  [...content.querySelectorAll<HTMLTableElement>(":scope > table, :scope > [data-table] > [data-table-scroll] > table")];
+const boxOf = (table: Element) => table.closest<HTMLElement>("[data-table]");
+const part = (box: Element, name: string) => box.querySelector<HTMLElement>(`:scope > [${name}]`)!;
+
+// wideTables returns the tables of the text that cannot be as narrow as it.
+// The text must be in a single column.
+export function wideTables(content: HTMLElement): Table[] {
+  const text = textWidth(content);
+  const seen = new Map<string, number>();
+  const wide: Table[] = [];
+  for (const table of tablesOf(content)) {
+    const head = table.rows[0]?.textContent?.trim().replace(/\s+/g, " ") ?? "";
+    const n = seen.get(head) ?? 0;
+    seen.set(head, n + 1);
+    // One under a collapsed heading (fold.ts) counts too, so that collapsing it
+    // does not put the memo in columns. It has a size only while it is shown.
+    const top = boxOf(table) ?? table;
+    const hidden = top.hidden;
+    top.hidden = false;
+    if (measure(table, "min-content") > text + 1) {
+      wide.push({ table, key: `${head} ${n}`, most: measure(table, "max-content") });
+    }
+    top.hidden = hidden;
+  }
+  return wide;
+}
+
+function measure(table: HTMLElement, width: string): number {
+  table.style.width = width;
+  const w = table.offsetWidth;
+  table.removeAttribute("style"); // the sanitizer lets none through
+  return w;
+}
+
+function textWidth(content: HTMLElement): number {
+  const style = getComputedStyle(content);
+  return content.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+}
+
+// placeTables puts these tables of the memo's text in boxes, and takes all
+// others out of theirs. body is what the text scrolls in.
+export function placeTables(memo: HTMLElement, content: HTMLElement, body: HTMLElement, wide: Table[]): void {
+  for (const table of tablesOf(content)) {
+    const box = boxOf(table);
+    if (!box || wide.some((w) => w.table === table)) continue;
+    swap(box, table);
+  }
+  if (wide.length === 0) return;
+  const text = Math.round(textWidth(content));
+  const full = Math.max(text, body.clientWidth - 2 * margin);
+  for (const { table, key, most } of wide) {
+    let box = boxOf(table);
+    if (!box) {
+      box = newBox();
+      swap(table, box);
+      part(box, "data-table-scroll").append(table);
+    }
+    box.dataset.table = key;
+    const ruler = part(box, "data-table-ruler");
+    ruler.setAttribute("aria-valuemin", String(text));
+    ruler.setAttribute("aria-valuemax", String(full));
+    setWidth(box, widthsOf(memo.id).get(key) ?? most);
+  }
+}
+
+// swap puts next in the place of el, hidden if el was: fold.ts hides what is at
+// the top level of the text.
+function swap(el: HTMLElement, next: HTMLElement): void {
+  const hidden = el.hidden;
+  el.replaceWith(next);
+  el.hidden = false;
+  next.hidden = hidden;
+}
+
+// setWidth makes the box as wide as given, within its limits.
+function setWidth(box: HTMLElement, width: number): void {
+  const ruler = part(box, "data-table-ruler");
+  const [min, max] = [Number(ruler.ariaValueMin), Number(ruler.ariaValueMax)];
+  const w = Math.round(Math.min(max, Math.max(min, width)));
+  box.style.setProperty("--table-w", `${w}px`);
+  ruler.setAttribute("aria-valuenow", String(w));
+  // The scrollbar is that of an element as wide as the box, with one in it as
+  // wide as the table.
+  const scroll = part(box, "data-table-scroll");
+  const bar = part(box, "data-table-bar");
+  bar.hidden = scroll.scrollWidth <= scroll.clientWidth;
+  (bar.firstElementChild as HTMLElement).style.width = `${scroll.scrollWidth}px`;
+  bar.scrollLeft = scroll.scrollLeft;
+}
+
+function newBox(): HTMLElement {
+  const box = document.createElement("div");
+  box.dataset.table = "";
+  box.innerHTML = `<div data-table-scroll></div><div data-table-bar hidden><div></div></div><div data-table-ruler role="separator" aria-orientation="vertical" aria-label="Width of the table" tabindex="0" title="Drag to resize the table, double-click to reset"><span></span></div>`;
+  return box;
+}
+
+// prepareTables puts the tables of a fetched page in boxes like those that the
+// same tables have in this one.
+export function prepareTables(doc: Document): void {
+  for (const box of document.querySelectorAll<HTMLElement>("[data-memo] [data-table]")) {
+    const content = box.closest("[data-content]");
+    const table = box.querySelector("table");
+    const next = content && doc.getElementById(content.id);
+    if (!next || !table) continue;
+    const other = tablesOf(next)[tablesOf(content).indexOf(table)];
+    if (!other) continue;
+    const copy = doc.importNode(box, true);
+    swap(other, copy);
+    copy.querySelector("table")!.replaceWith(other);
+  }
+}
+
+// keepTableScroll returns a function that scrolls the tables in the memo's
+// text, which may have been replaced since, sideways to where they are now.
+export function keepTableScroll(root: Element): (root: Element) => void {
+  const scrolls = (el: Element) => [...el.querySelectorAll("[data-table-scroll]")];
+  const lefts = scrolls(root).map((s) => s.scrollLeft);
+  return (next) => scrolls(next).forEach((s, i) => (s.scrollLeft = lefts[i] ?? 0));
+}
+
+// tablesReach returns how far left of the text its widest table goes.
+export function tablesReach(content: HTMLElement): number {
+  const text = textWidth(content);
+  return Math.max(0, ...[...content.querySelectorAll<HTMLElement>(boxSelector)].map((b) => (b.offsetWidth - text) / 2));
+}
+
+// stripTables takes the tables out of their boxes in a copy of a memo's text.
+export function stripTables(copy: ParentNode): void {
+  for (const box of copy.querySelectorAll("[data-table]")) box.replaceWith(...box.querySelectorAll("table"));
+}
+
+// choose keeps the width that the box has now, or forgets the one chosen, and
+// has live.ts lay the memo out again.
+function choose(box: HTMLElement, keep: boolean): void {
+  const memo = box.closest<HTMLElement>("[data-memo]");
+  if (!memo) return;
+  const ruler = part(box, "data-table-ruler");
+  const now = Number(ruler.ariaValueNow);
+  const widths = widthsOf(memo.id);
+  if (keep) widths.set(box.dataset.table!, now >= Number(ruler.ariaValueMax) ? whole : now);
+  else widths.delete(box.dataset.table!);
+  save(memo.id);
+  memo.dispatchEvent(new Event("table:resized", { bubbles: true }));
+}
+
+const rulerAt = (target: EventTarget | null) =>
+  target instanceof Element ? target.closest<HTMLElement>("[data-table-ruler]") : null;
+
+// The box is centred, so it grows on both sides: twice as much as the ruler
+// moves, which stays under the pointer.
+document.addEventListener("pointerdown", (e) => {
+  const ruler = rulerAt(e.target);
+  const box = ruler && boxOf(ruler);
+  if (!ruler || !box || !e.isPrimary || e.button !== 0) return;
+  e.preventDefault(); // selects no text
+  ruler.focus({ preventScroll: true });
+  ruler.setPointerCapture(e.pointerId);
+  const from = box.offsetWidth;
+  let moved = false;
+  const stop = new AbortController();
+  const { signal } = stop;
+  const move = (m: PointerEvent) => {
+    if (!moved && Math.abs(m.clientX - e.clientX) < 3) return; // a click
+    moved = true;
+    ruler.toggleAttribute("data-dragging", true);
+    setWidth(box, from + 2 * (m.clientX - e.clientX));
+  };
+  const end = (keep: boolean) => {
+    if (signal.aborted) return;
+    stop.abort();
+    ruler.removeAttribute("data-dragging");
+    if (!moved) return;
+    if (keep) choose(box, true);
+    else setWidth(box, from);
+  };
+  ruler.addEventListener("pointermove", move, { signal });
+  ruler.addEventListener("pointerup", () => end(true), { signal });
+  ruler.addEventListener("lostpointercapture", () => end(false), { signal });
+  // Escape cancels, and does not shrink the memo.
+  window.addEventListener(
+    "keydown",
+    (k) => {
+      if (k.key !== "Escape") return;
+      k.stopPropagation();
+      end(false);
+    },
+    { capture: true, signal },
+  );
+});
+
+document.addEventListener("dblclick", (e) => {
+  const ruler = rulerAt(e.target);
+  if (ruler) choose(boxOf(ruler)!, false);
+});
+
+document.addEventListener("keydown", (e) => {
+  const ruler = rulerAt(e.target);
+  if (!ruler || e.ctrlKey || e.metaKey || e.altKey) return;
+  const now = Number(ruler.ariaValueNow);
+  const to = { ArrowLeft: now - keyStep, ArrowRight: now + keyStep, Home: 0, End: whole }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  const box = boxOf(ruler)!;
+  setWidth(box, to);
+  choose(box, true);
+});
+
+// The table and its scrollbar scroll together. Scroll events do not bubble.
+document.addEventListener(
+  "scroll",
+  (e) => {
+    if (!(e.target instanceof HTMLElement) || !e.target.matches("[data-table-scroll], [data-table-bar]")) return;
+    const box = boxOf(e.target)!;
+    const other = part(box, e.target.matches("[data-table-bar]") ? "data-table-scroll" : "data-table-bar");
+    if (other.scrollLeft !== e.target.scrollLeft) other.scrollLeft = e.target.scrollLeft;
+  },
+  { capture: true, passive: true },
+);

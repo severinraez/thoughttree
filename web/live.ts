@@ -5,6 +5,7 @@ import { composeAll, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
 import { prepareFolds, stripFolds, unfold, unfoldTo } from "./fold.js";
+import { keepTableScroll, placeTables, prepareTables, stripTables, tablesReach, wideTables } from "./table.js";
 
 // Live updates: on each "change" event from the server, fetch the page again
 // and take over what changed. Elements marked data-live are replaced as a
@@ -84,12 +85,14 @@ const live = (() => {
     if (before !== held) return; // held since: the page may be out of date
     const nextCanvas = doc.getElementById("canvas");
     if (!nextCanvas) return;
-    // Diagrams already drawn, headings folded, the chapter highlighted and code
-    // blocks with their copy buttons, so that the memos with them compare equal.
+    // Diagrams already drawn, headings folded, the chapter highlighted, code
+    // blocks with their copy buttons and wide tables in their boxes, so that the
+    // memos with them compare equal.
     showDiagrams(doc);
     prepareFolds(doc);
     prepareChapters(doc);
     prepareCopyButtons(doc);
+    prepareTables(doc);
 
     const focusID = document.activeElement?.id;
 
@@ -137,7 +140,9 @@ const live = (() => {
       const i = images.findIndex((old) => old.isEqualNode(img));
       if (i >= 0) img.replaceWith(...images.splice(i, 1));
     }
+    const scrollTables = keepTableScroll(el);
     el.replaceWith(copy);
+    scrollTables(copy);
     for (const { id, ...position } of scrolled) {
       Object.assign(document.getElementById(id) ?? {}, position);
     }
@@ -154,6 +159,7 @@ const live = (() => {
     "data-cols",
     "data-cols-room",
     "data-cols-flow",
+    "data-wide",
     "data-has-toc",
     "data-toc-open",
     "data-flash",
@@ -1171,11 +1177,15 @@ document.addEventListener("click", async (e) => {
 // the right (data-cols-flow), which scroll sideways. data-cols-room marks
 // a memo with room for two, where the button to turn columns off and on shows.
 //
+// Wide tables: a maximised memo with a table wider than its text (data-wide) has
+// one column unless the user turns columns on, and table.ts makes room for the
+// table.
+//
 // Contents: a memo with headings (data-has-toc) can show a list of them
 // (data-toc-open), left of the text where there is room, else floating over
 // its top left corner.
 //
-// Both choices are kept in the browser. The attributes are on the memo rather
+// The choices are kept in the browser. The attributes are on the memo rather
 // than its text, which updates replace when it changes; they are kept (see
 // copyAttributes), and worked out again when the memo's size or text changes.
 (() => {
@@ -1218,6 +1228,7 @@ document.addEventListener("click", async (e) => {
     return { get, set };
   }
   const columnsOff = choice("columns-off");
+  const columnsOn = choice("columns-on"); // for a memo with a wide table
   const tocOpen = choice("toc-open");
 
   const fixed = (memo: HTMLElement) =>
@@ -1255,16 +1266,20 @@ document.addEventListener("click", async (e) => {
   }
 
   function columns(memo: HTMLElement, content: HTMLElement, body: HTMLElement): void {
-    memo.toggleAttribute("data-columns-off", columnsOff.get(memo));
     memo.toggleAttribute("data-cols-flow", false);
     memo.setAttribute("data-cols", "1");
+    const wide = memo.hasAttribute("data-maximised") ? wideTables(content) : [];
+    memo.toggleAttribute("data-wide", wide.length > 0);
+    memo.toggleAttribute("data-columns-off", wide.length > 0 ? !columnsOn.get(memo) : columnsOff.get(memo));
 
     const style = getComputedStyle(content);
     const gap = px(style, "--col-gap");
     const width = body.clientWidth - 2 * px(style, "--col-pad");
     const room = Math.min(most, Math.max(1, Math.floor((width + gap) / (px(style, "--col-w") + gap))));
     memo.toggleAttribute("data-cols-room", room > 1);
-    if (room < 2 || memo.hasAttribute("data-columns-off")) return;
+    const single = room < 2 || memo.hasAttribute("data-columns-off");
+    placeTables(memo, content, body, single ? wide : []);
+    if (single) return;
 
     // The height the body can have. A memo without a set height grows with
     // its content up to its max-height.
@@ -1323,10 +1338,12 @@ document.addEventListener("click", async (e) => {
     toc.hidden = !open;
     if (!open) return;
     const text = content.offsetLeft + Number.parseFloat(getComputedStyle(content).paddingLeft);
+    // A wide table would run into them there.
+    const reach = tablesReach(content);
     // Where the contents end if they are left of the text: also left of the
     // triangle beside flowing columns.
     const end = flowing(memo) ? content.offsetLeft - moreWidth : text - tocMargin;
-    const side = end - tocMargin >= tocLeast;
+    const side = end - tocMargin >= tocLeast && end <= text - reach;
     const width = side ? Math.min(tocWidth, end - tocMargin) : Math.min(tocWidth, body.clientWidth - 2 * tocMargin);
     toc.toggleAttribute("data-float", !side);
     Object.assign(toc.style, {
@@ -1469,7 +1486,9 @@ document.addEventListener("click", async (e) => {
     if (arrow) {
       more(memo, arrow);
     } else if (e.target.closest("[data-columns-toggle]")) {
-      columnsOff.set(memo, !columnsOff.get(memo));
+      const off = memo.hasAttribute("data-columns-off");
+      if (memo.hasAttribute("data-wide")) columnsOn.set(memo, off);
+      else columnsOff.set(memo, !off);
       layout(memo);
     } else if (e.target.closest("[data-toc-toggle]")) {
       tocOpen.set(memo, !tocOpen.get(memo));
@@ -1519,6 +1538,10 @@ document.addEventListener("click", async (e) => {
   document.addEventListener("live:refreshed", () => update());
   // A heading was collapsed or expanded: the text is shorter or longer.
   document.addEventListener("fold:toggled", (e) => {
+    if (e.target instanceof HTMLElement) layout(e.target);
+  });
+  // The user changed the width of a table, and so the height of the text.
+  document.addEventListener("table:resized", (e) => {
     if (e.target instanceof HTMLElement) layout(e.target);
   });
   // Fonts change the height of the text.
@@ -2260,6 +2283,7 @@ document.addEventListener("change", async (e) => {
       content.querySelector("[data-chapter-boxes]")?.remove();
       stripFolds(content); // all of it, also what is collapsed
       stripCopyButtons(content);
+      stripTables(content);
       stripDiagramButtons(content);
       doc.append(title, ...content.childNodes);
       // Full URLs, which hold wherever the text is pasted.
