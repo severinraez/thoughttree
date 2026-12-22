@@ -3,7 +3,7 @@
      "message" sends on Enter, "idea" on Ctrl+Enter. With ButtonsBelow its
      buttons are left out, for a place below the field. Data: editorView. */}}
 {{define "editor"}}
-<div class="composer flex items-end rounded-md bg-stone-50 text-sm focus-within:bg-surface focus-within:ring-2 focus-within:ring-emerald-200">
+<div class="composer flex items-end rounded-md bg-stone-50 text-sm has-[.ql-container_:focus]:bg-surface has-[.ql-container_:focus]:outline-2 has-[.ql-container_:focus]:outline-emerald-500">
   <div data-editor data-placeholder="{{.Placeholder}}" class="min-w-0 flex-1"></div>
   {{if not .ButtonsBelow}}<div class="m-1">{{template "composer-buttons" .}}</div>{{end}}
 </div>
