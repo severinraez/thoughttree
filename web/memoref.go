@@ -232,8 +232,7 @@ func memoChipCopy(ref memoRef) template.HTML {
 }
 
 // memoChipTitle returns what a chip shows on hover: the memo's whole title,
-// and its ID, which tells apart memos with similar titles. In an agent's
-// tooltip, the memo the agent was started for says so.
+// and its ID, which tells apart memos with similar titles.
 func memoChipTitle(ref memoRef) string {
 	title := ref.Title + " (" + ref.ID
 	if ref.Archived {
@@ -242,9 +241,6 @@ func memoChipTitle(ref memoRef) string {
 	title += ")"
 	if name, ok := ref.chapters.name(ref.Chapter); ok {
 		title += " › " + name
-	}
-	if ref.Started {
-		title = "Started for: " + title
 	}
 	return title
 }

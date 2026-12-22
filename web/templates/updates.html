@@ -116,15 +116,15 @@
 {{end}}
 
 {{/* agent-memos: in an agent's tooltip, its memos, each with what it is to
-     the agent and what the agent did to it. The memo it was started for has a
-     chip in another colour, which says so on hover (memoChipTitle). live.ts maximises an agent memo
+     the agent and what the agent did to it. A line across the tooltip sets
+     them apart from what is above. live.ts maximises an agent memo
      on a click and keeps the list's scroll position when the head is
      replaced. Data: []updateView. */}}
 {{define "agent-memos"}}
 {{with .}}
-<ul data-tip-memos aria-label="Memos" class="mt-2 max-h-56 space-y-1 overflow-y-auto overscroll-contain text-xs">
+<ul data-tip-memos aria-label="Memos" class="-mx-4 mt-2.5 max-h-56 space-y-1 overflow-y-auto overscroll-contain border-t border-stone-200 px-4 pt-2.5 text-xs">
   {{range .}}
-    {{$role := .Memo.Kind}}
+    {{$role := .Memo.Kind}}{{if .Memo.Started}}{{$role = "started for"}}{{end}}
     <li class="flex items-center gap-2">
       <span class="flex min-w-0 text-sm">{{memoChip .Memo}}</span>
       {{if .Unread}}<span title="Not seen yet" class="size-2 shrink-0 rounded-full bg-violet-500"></span>{{end}}
