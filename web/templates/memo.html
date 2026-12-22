@@ -120,7 +120,8 @@
     </ul>
   {{end}}
 
-  {{if .Links}}
+  {{/* The linked memos, then the files that the text links to. */}}
+  {{if or .Links .Files}}
     <div class="memo-text sticky left-0 flex flex-wrap gap-1 px-4 pb-2.5 text-sm">
       {{range .Links}}
         {{if .Archived}}
@@ -141,6 +142,7 @@
           </span>
         {{end}}
       {{end}}
+      {{range .Files}}{{.}}{{end}}
     </div>
   {{end}}
 
@@ -320,9 +322,10 @@
   {{/* The content, shown only while the card is maximised. */}}
   <div id="body-{{.ID}}" data-live data-scroll class="hidden min-h-0 flex-1 overflow-auto bg-surface group-data-maximised/memo:block">
     <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 py-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">{{.Content}}</div>
-    {{if .Links}}
+    {{if or .Links .Files}}
       <div class="memo-text sticky left-0 flex flex-wrap gap-1 px-4 pb-2.5 text-sm">
         {{range .Links}}{{if not .Archived}}{{memoChip .}}{{end}}{{end}}
+        {{range .Files}}{{.}}{{end}}
       </div>
     {{end}}
   </div>

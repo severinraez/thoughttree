@@ -150,17 +150,23 @@ func (c *memoChapters) name(slug string) (string, bool) {
 
 // renderMemo renders the content of the memo with the ID and its questions,
 // with references to the memos in refs as chips and links to the content's
-// chapters.
-func renderMemo(id, content, questions string, refs textRefs) (c, q template.HTML) {
+// chapters. files are the chips of the files that they link to, each once.
+func renderMemo(id, content, questions string, refs textRefs) (c, q template.HTML, files []template.HTML) {
+	var linked []*fileNode
 	cs := &chapters{memo: id}
 	part := func(src string) template.HTML {
 		ctx := parser.NewContext()
 		ctx.Set(refsKey, refs.memos)
 		ctx.Set(filesKey, refs.files)
+		ctx.Set(linkedKey, &linked)
 		ctx.Set(chaptersKey, cs)
 		return render(src, parser.WithContext(ctx))
 	}
 	c = part(content)
 	cs.filled = true // also if there is no content
-	return c, part(questions)
+	q = part(questions)
+	for _, f := range linked {
+		files = append(files, fileChip(f.URL, f.Name, f.Info))
+	}
+	return c, q, files
 }

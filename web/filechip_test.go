@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -37,9 +38,29 @@ func TestFileChips(t *testing.T) {
 		if got := string(renderMarkdownRefs(tt.markdown, refs)); got != "<p>"+tt.html+"</p>\n" {
 			t.Errorf("%s:\n got %q\nwant %q", tt.name, got, "<p>"+tt.html+"</p>\n")
 		}
-		if c, q := renderMemo("be42a04b", tt.markdown, tt.markdown, refs); string(c) != "<p>"+tt.html+"</p>\n" || q != c {
+		if c, q, _ := renderMemo("be42a04b", tt.markdown, tt.markdown, refs); string(c) != "<p>"+tt.html+"</p>\n" || q != c {
 			t.Errorf("%s: in a memo: %q, questions %q", tt.name, c, q)
 		}
+	}
+}
+
+// The files that a memo or its questions link to are listed once each, those
+// that don't exist not at all.
+func TestMemoFiles(t *testing.T) {
+	refs := textRefs{files: func(_, name string) (store.FileInfo, error) {
+		if strings.HasPrefix(name, "00000000") {
+			return store.FileInfo{}, store.ErrNotFound
+		}
+		return store.FileInfo{}, nil
+	}}
+	link := func(name string) string { return "[x](/ideas/ab12cd34/files/" + name + ") " }
+	_, _, files := renderMemo("be42a04b", link("aaaaaaaa-a.log")+link("bbbbbbbb-a.log")+link("aaaaaaaa-a.log")+link("00000000-gone.log"), link("bbbbbbbb-a.log")+link("cccccccc-c.log"), refs)
+	var got []string
+	for _, f := range files {
+		got = append(got, fileURL.FindStringSubmatch(strings.Split(string(f), `"`)[3])[2])
+	}
+	if want := []string{"aaaaaaaa-a.log", "bbbbbbbb-a.log", "cccccccc-c.log"}; !slices.Equal(got, want) {
+		t.Errorf("files %v, want %v", got, want)
 	}
 }
 
