@@ -1127,33 +1127,108 @@ document.addEventListener("click", async (e) => {
 // on the enlarged image or around it, or Escape closes it again. Escape
 // closes it before it shrinks a maximised memo. Images in the composer and
 // in links are left alone. A diagram fills the space it gets (data-fill).
+//
+// A table is enlarged in the same way, with a button in its top right corner that
+// shows while the table is hovered. It scrolls if it is larger than the card, and
+// can be selected: a click on it does not close it.
 (() => {
   const close = (zoom: HTMLElement) => {
     zoom.hidden = true;
-    zoom.querySelector("img")?.removeAttribute("src");
+    zoom.querySelector("[data-zoom-img]")?.removeAttribute("src");
+    zoom.querySelector("[data-zoom-table]")?.replaceChildren();
   };
+
+  // open shows the memo's data-zoom, with either the image or the table in it.
+  function open(memo: HTMLElement, zoom: HTMLElement, table: boolean): void {
+    const head = memo.querySelector<HTMLElement>(":scope > [data-drag]");
+    zoom.style.top = `${head ? head.offsetTop + head.offsetHeight : 0}px`;
+    zoom.querySelector<HTMLElement>("[data-zoom-img]")!.hidden = table;
+    zoom.querySelector<HTMLElement>("[data-zoom-table]")!.hidden = !table;
+    zoom.hidden = false;
+    zoom.focus({ preventScroll: true }); // for Escape, without a ring on the x
+  }
+  const zoomOf = (memo: Element | null) => memo?.querySelector<HTMLElement>(":scope > [data-zoom]") ?? null;
 
   document.addEventListener("click", (e) => {
     if (!(e.target instanceof Element)) return;
-    const open = e.target.closest<HTMLElement>("[data-zoom]");
-    if (open) {
-      close(open);
+    const shown = e.target.closest<HTMLElement>("[data-zoom]");
+    if (shown) {
+      // In a table, only a link to a memo or chapter closes it, which shows that.
+      if (!e.target.closest("[data-zoom-table] table") || e.target.closest('a[href^="#"]')) close(shown);
       return;
     }
     if (!(e.target instanceof HTMLImageElement) || e.target.closest("a, [data-editor]") || !e.target.closest("[data-scroll]")) return;
     const memo = e.target.closest<HTMLElement>("[data-memo]");
-    const zoom = memo?.querySelector<HTMLElement>(":scope > [data-zoom]");
+    const zoom = zoomOf(memo);
     const img = zoom?.querySelector<HTMLImageElement>("[data-zoom-img]");
     if (!memo || !zoom || !img) return;
-    const head = memo.querySelector<HTMLElement>(":scope > [data-drag]");
-    zoom.style.top = `${head ? head.offsetTop + head.offsetHeight : 0}px`;
     img.src = e.target.currentSrc || e.target.src;
     img.alt = e.target.alt;
     // A diagram is drawn in lines, which stay sharp however large it gets.
     img.toggleAttribute("data-fill", e.target.hasAttribute("data-diagram"));
     img.toggleAttribute("data-light-panel", e.target.hasAttribute("data-light-panel"));
-    zoom.hidden = false;
-    zoom.focus({ preventScroll: true }); // for Escape, without a ring on the x
+    open(memo, zoom, false);
+  });
+
+  // The button is a single one, put in the memo whose table is hovered, outside its
+  // text, so that updates need not know of it.
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.enlargeTable = "";
+  button.title = "Enlarge table";
+  button.setAttribute("aria-label", "Enlarge table");
+  button.innerHTML =
+    '<svg viewBox="0 0 16 16" class="fill-none stroke-current" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2H14v4.5M14 2 9.5 6.5M6.5 14H2V9.5M2 14l4.5-4.5"/></svg>';
+  let hovered: HTMLElement | null = null;
+
+  // hover shows the button at the table, or hides it: in the corner of what is in
+  // view of the table, which may be scrolled in the memo, its columns or its box.
+  function hover(table: HTMLElement | null): void {
+    hovered = table;
+    const memo = table?.closest<HTMLElement>("[data-memo]");
+    if (!table?.isConnected || !memo || !zoomOf(memo)) {
+      hovered = null;
+      button.remove();
+      return;
+    }
+    let { top, right, bottom, left } = table.getBoundingClientRect();
+    for (let el: HTMLElement | null = table; el && el !== memo; el = el.parentElement) {
+      if (getComputedStyle(el).overflowX === "visible") continue;
+      const view = el.getBoundingClientRect();
+      const scale = view.width / el.offsetWidth || 1;
+      top = Math.max(top, view.top);
+      left = Math.max(left, view.left);
+      right = Math.min(right, view.left + (el.clientLeft + el.clientWidth) * scale); // without the scrollbar
+      bottom = Math.min(bottom, view.bottom);
+    }
+    if (button.parentElement !== memo) memo.append(button);
+    button.hidden = bottom - top < 10 || right - left < 10;
+    const card = memo.getBoundingClientRect();
+    const scale = card.width / memo.offsetWidth || 1; // the canvas may be zoomed
+    button.style.top = `${(top - card.top) / scale - memo.clientTop + 2}px`;
+    button.style.right = `${(card.right - right) / scale - memo.clientLeft + 2}px`;
+  }
+  document.addEventListener("pointerover", (e) => {
+    if (!(e.target instanceof Element) || button.contains(e.target) || e.buttons > 0) return;
+    const table = e.target.closest<HTMLElement>("[data-content] table");
+    if (table !== hovered) hover(table);
+  });
+  document.documentElement.addEventListener("pointerleave", (e) => {
+    if (e.pointerType !== "touch") hover(null);
+  });
+  // Scroll events do not bubble.
+  document.addEventListener("scroll", () => hovered && hover(hovered), { capture: true, passive: true });
+  for (const change of ["live:refreshed", "table:resized", "fold:toggled"]) {
+    document.addEventListener(change, () => hovered && hover(hovered));
+  }
+  button.addEventListener("click", () => {
+    const memo = hovered?.closest<HTMLElement>("[data-memo]");
+    const zoom = zoomOf(memo ?? null);
+    if (!hovered || !memo || !zoom) return;
+    zoom.querySelector("[data-zoom-table]")!.replaceChildren(hovered.cloneNode(true));
+    open(memo, zoom, true);
+    // Once the click has reached the memo, which it marks as seen.
+    setTimeout(() => hover(null));
   });
   // Before the other listeners for Escape, which would shrink the memo.
   window.addEventListener(

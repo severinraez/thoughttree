@@ -437,6 +437,8 @@ A button in a memo's header maximises it over the canvas, but for a margin of 4 
 
 In a maximised memo, a table that cannot be made as narrow as the text (`table.ts`) stands in the middle and grows on both sides, as wide as it would be without wrapping, up to the width of the memo. A ruler at its right edge changes that between the width of the text and that of the memo, by dragging or with the arrow keys; a double click resets it. Its handle stays in view along a high table. A table still wider than its box scrolls sideways in it, with a scrollbar that stays at the bottom of the memo. The width is kept in `localStorage`, for each memo by the table's head. Such a memo has one column by default; with columns turned on, its tables stay within their column and scroll there. Only tables at the top level of the text take part, not those in quotes or lists.
 
+While a table in a memo's text is hovered, a button in the corner of its visible part enlarges it like an image: a copy of it covers the card below the header (`data-zoom`) until the x, a click beside the table or Escape closes it. It scrolls both ways if it needs to, and its text can be selected.
+
 Dragging an empty part of the canvas pans it, as far as it scrolls.
 
 The canvas zooms from 25% to 200%, with the buttons next to "Reset layout" or with Ctrl and the wheel (or a pinch on a touchpad) around the pointer; "Reset zoom" goes back to 100%. Only the canvas zooms, with the CSS property `zoom`, not the bars. Stored positions do not depend on it. The level is a matter of the browser: `live.ts` keeps it in `localStorage` for each idea.

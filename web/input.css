@@ -973,6 +973,32 @@ form[data-paused] .composer [data-pick] {
   cursor: zoom-in;
 }
 
+/* A table has a button for that, as clicks on it are for its text. live.ts puts
+   it in the corner of the table that is hovered. */
+[data-enlarge-table] {
+  position: absolute;
+  z-index: 10; /* below data-zoom */
+  border-radius: 0.25rem;
+  padding: 0.25rem;
+  background: var(--color-stone-200);
+  color: var(--color-stone-700);
+  cursor: pointer;
+  svg {
+    width: 1rem;
+    height: 1rem;
+  }
+  &:hover {
+    background: var(--color-stone-300);
+    color: var(--color-stone-900);
+  }
+}
+/* The enlarged table is as wide as it is without wrapping, if there is room. */
+[data-zoom-table] table {
+  width: auto;
+  min-width: min(100%, 42rem);
+  margin: 0 auto;
+}
+
 /* The chip that links to a memo, in texts and everywhere else (memoChip in
    memoref.go), in two parts: the start of the memo's title, which shows the
    memo, and a button that copies its ID. The chip that links to a chapter of the
