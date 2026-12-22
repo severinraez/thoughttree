@@ -66,6 +66,7 @@ type fakeBackend struct {
 
 	helpers          map[string][]store.HelperRecord // by agent
 	helperTranscript []store.TranscriptEntry         // of every helper
+	background       map[string][]agents.Task        // by agent
 	stoppedHelpers   []string                        // "idea/agent/helper"
 
 	legend  map[string][]runners.IdeaRunner // idea → its legend
@@ -365,6 +366,12 @@ func (f *fakeBackend) Helpers(ideaID, agentID string) ([]store.HelperRecord, err
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.helpers[agentID]), nil
+}
+
+func (f *fakeBackend) BackgroundCommands(ideaID, agentID string) ([]agents.Task, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.background[agentID]), nil
 }
 
 func (f *fakeBackend) HelperTranscript(ideaID, agentID, helperID string, offset int64) ([]store.TranscriptEntry, int64, error) {

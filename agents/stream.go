@@ -56,6 +56,7 @@ type Event struct {
 type Task struct {
 	Description string    // what the agent says it does
 	Start       time.Time // zero if claude does not say
+	Helper      bool      // it is a helper, not a command
 }
 
 // Call is one finished API call: a request to the model and its whole answer.
@@ -192,6 +193,7 @@ func (p *streamParser) emit(e Event) {
 func (p *streamParser) tasks(line []byte) {
 	var m struct {
 		Tasks []struct {
+			Type        string `json:"task_type"`
 			Description string `json:"description"`
 			StartTime   int64  `json:"start_time"` // in ms
 		} `json:"tasks"`
@@ -201,7 +203,7 @@ func (p *streamParser) tasks(line []byte) {
 	}
 	e := Event{Kind: EventTasks}
 	for _, t := range m.Tasks {
-		task := Task{Description: t.Description}
+		task := Task{Description: t.Description, Helper: t.Type == "local_agent"}
 		if t.StartTime > 0 {
 			task.Start = time.UnixMilli(t.StartTime)
 		}

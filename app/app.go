@@ -661,7 +661,8 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 			a.addBlocked(ag, e)
 		case agents.EventRead:
 			a.messageRead(ag, e.Message)
-		case agents.EventTasks: // only for ag.doing
+		case agents.EventTasks: // ag.doing has them
+			a.transcripts.events.publish(source{rec.IdeaID, rec.ID, ""}.topic())
 		default:
 			a.transcripts.event(source{rec.IdeaID, rec.ID, ""}, e)
 		}

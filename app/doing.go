@@ -31,6 +31,7 @@ type RunningCall struct {
 	Action     string // the command, the file or the like in one line; of a background command its description
 	Since      time.Time
 	Background bool
+	Helper     bool // a helper in the background, not a command
 }
 
 // doing follows the events of an agent's running turn. It has a lock of its
@@ -71,7 +72,7 @@ func (d *doing) event(e agents.Event, now time.Time) {
 			if since.IsZero() {
 				since = now
 			}
-			d.background = append(d.background, RunningCall{Action: cut(oneLine(t.Description), 500), Since: since, Background: true})
+			d.background = append(d.background, RunningCall{Action: cut(oneLine(t.Description), 500), Since: since, Background: true, Helper: t.Helper})
 		}
 	}
 }
@@ -103,4 +104,26 @@ func (a *App) Doing(c Caller) map[string]Doing {
 		m[ag.rec.ID] = Doing{TurnStarted: ag.turn, LastActivity: last, Running: running}
 	}
 	return m
+}
+
+// BackgroundCommands returns the commands that an agent has running in the
+// background, the oldest first. Its helpers are left out: Helpers has them.
+func (a *App) BackgroundCommands(ideaID, agentID string) ([]agents.Task, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	ag, err := a.lookupLocked(ideaID, agentID)
+	if err != nil {
+		return nil, err
+	}
+	if ag.rec.Current == nil || ag.rec.Status != store.StatusRunning {
+		return nil, nil
+	}
+	_, running := ag.doing.snapshot()
+	var tasks []agents.Task
+	for _, c := range running {
+		if c.Background && !c.Helper {
+			tasks = append(tasks, agents.Task{Description: c.Action, Start: c.Since})
+		}
+	}
+	return tasks, nil
 }

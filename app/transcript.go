@@ -173,7 +173,8 @@ func (a *App) HelperTranscript(ideaID, agentID, helperID string, offset int64) (
 }
 
 // SubscribeTranscript returns a channel that receives a value whenever the
-// agent's transcript changes, or one of its helpers or their transcripts, and a function that ends the subscription.
+// agent's transcript changes, or one of its helpers or their transcripts, or its
+// commands in the background, and a function that ends the subscription.
 func (a *App) SubscribeTranscript(ideaID, agentID string) (<-chan struct{}, func()) {
 	return a.transcripts.events.subscribe(key(ideaID, agentID))
 }

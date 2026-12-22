@@ -1660,8 +1660,9 @@ document.addEventListener("click", async (e) => {
   const entries = tip?.querySelector<HTMLElement>("[data-tip-entries]");
   const partial = tip?.querySelector<HTMLElement>("[data-tip-partial]");
   const none = tip?.querySelector<HTMLElement>("[data-tip-none]");
+  const background = tip?.querySelector<HTMLElement>("[data-tip-background]");
   const bar = tip?.querySelector<HTMLElement>("[data-tip-bar]");
-  if (!tip || !head || !body || !entries || !partial || !none || !bar) return;
+  if (!tip || !head || !body || !entries || !partial || !none || !background || !bar) return;
 
   let shown = ""; // ID of the circle whose transcript is shown
   let url = ""; // of the transcript shown: the agent's, or one of its helpers'
@@ -1697,7 +1698,7 @@ document.addEventListener("click", async (e) => {
     stream = new EventSource(from);
     stream.addEventListener("head", (e: MessageEvent<string>) => {
       if (fresh) {
-        for (const el of [entries!, partial!]) el.replaceChildren();
+        for (const el of [entries!, partial!, background!]) el.replaceChildren();
         none!.hidden = true;
         fresh = false;
       }
@@ -1735,6 +1736,17 @@ document.addEventListener("click", async (e) => {
       }
       update(placeCards);
     });
+    stream.addEventListener("background", (e: MessageEvent<string>) => {
+      const focused = background!.contains(document.activeElement);
+      const top = background!.querySelector("ul")?.scrollTop ?? 0;
+      update(() => {
+        background!.innerHTML = e.data;
+        tellTimes();
+      });
+      const list = background!.querySelector("ul");
+      if (list) list.scrollTop = top;
+      if (focused) background!.querySelector("button")?.focus({ preventScroll: true });
+    });
     stream.addEventListener("partial", (e: MessageEvent<string>) =>
       update(() => (partial!.innerHTML = e.data)),
     );
@@ -1749,9 +1761,19 @@ document.addEventListener("click", async (e) => {
     cards = [];
     pin(false);
     tip!.hidden = true;
-    for (const el of [head!, entries!, partial!, bar!]) el.replaceChildren();
+    for (const el of [head!, entries!, partial!, background!, bar!]) el.replaceChildren();
     none!.hidden = true;
   }
+
+  // tellTimes writes how long the commands in the background have been running.
+  function tellTimes(): void {
+    for (const el of background!.querySelectorAll<HTMLElement>("[data-since]")) {
+      const minutes = Math.floor((Date.now() - Number(el.dataset.since)) / 60_000);
+      const hours = Math.floor(minutes / 60);
+      el.textContent = minutes < 1 ? "< 1 min" : hours < 1 ? `${minutes} min` : `${hours} h ${minutes % 60} min`;
+    }
+  }
+  window.setInterval(tellTimes, 5_000);
 
   function pin(on: boolean): void {
     pinned = on;

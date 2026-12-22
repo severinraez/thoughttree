@@ -50,6 +50,9 @@
     <div data-tip-partial class="mt-2.5 empty:hidden"></div>
     <p data-tip-none hidden class="text-xs text-stone-400">Nothing recorded for this session.</p>
   </div>
+  {{/* The group for the list in "background". It stays while its content is
+       replaced, so the list stays open. */}}
+  <div data-tip-background class="group/background relative shrink-0 border-t border-stone-200 bg-sky-50 text-xs text-sky-900 empty:hidden"></div>
   <div data-tip-bar class="shrink-0 border-t border-stone-200 bg-stone-50 empty:hidden"></div>
 </section>
 {{end}}
@@ -159,6 +162,24 @@
 {{end}}
 {{end}}
 {{template "agent-memos" .Memos}}
+{{end}}
+
+{{/* background: the bar at the bottom of the tooltip while the agent has
+     commands running in the background. Pointing at it for a moment lists them
+     above it, over the transcript; the delay keeps the list closed when the
+     pointer only passes on its way up from the circle. live.ts writes how long
+     ago each data-since (in ms) was. Data: []agents.Task, the oldest first. */}}
+{{define "background"}}
+<button type="button" aria-describedby="background-list" class="flex w-full cursor-default items-center gap-2 px-4 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">
+  <span class="size-1.5 shrink-0 animate-pulse rounded-full bg-sky-500 motion-reduce:animate-none" aria-hidden="true"></span>
+  <span class="font-medium">{{len .}} {{if eq (len .) 1}}command{{else}}commands{{end}} running in the background</span>
+  <span class="ml-auto shrink-0 text-stone-500 tabular-nums">{{if gt (len .) 1}}longest {{end}}<span data-since="{{(index . 0).Start.UnixMilli}}"></span></span>
+</button>
+<ul id="background-list" class="invisible absolute inset-x-0 bottom-full max-h-40 space-y-1.5 overflow-y-auto overscroll-contain border-y border-stone-200 bg-surface px-4 py-2.5 text-stone-700 shadow-[0_-8px_16px_-8px_rgb(0_0_0/0.2)] transition-[visibility] duration-0 group-hover/background:visible group-hover/background:delay-200 group-has-focus-visible/background:visible">
+  {{range .}}
+    <li class="flex items-baseline gap-3"><span class="min-w-0 flex-1 break-words">{{or .Description "Command without a description"}}</span><span data-since="{{.Start.UnixMilli}}" class="shrink-0 text-stone-500 tabular-nums"></span></li>
+  {{end}}
+</ul>
 {{end}}
 
 {{/* effort-menu: the agent's effort level, a button that opens the menu to

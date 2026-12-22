@@ -123,8 +123,11 @@ type Backend interface {
 	// the entry being written (nil if none) and the offset to continue from.
 	Transcript(ideaID, agentID string, offset int64) (entries []store.TranscriptEntry, partial *store.TranscriptEntry, next int64, err error)
 	// SubscribeTranscript tells of changes to the agent's transcript, its
-	// helpers and their transcripts.
+	// helpers and their transcripts, and its commands in the background.
 	SubscribeTranscript(ideaID, agentID string) (events <-chan struct{}, cancel func())
+	// BackgroundCommands returns the commands an agent has running in the
+	// background, the oldest first, without its helpers.
+	BackgroundCommands(ideaID, agentID string) ([]agents.Task, error)
 	// Helpers returns the helpers of an agent, which it started inside its
 	// session, the oldest first.
 	Helpers(ideaID, agentID string) ([]store.HelperRecord, error)
