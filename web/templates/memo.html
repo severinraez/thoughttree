@@ -124,7 +124,6 @@
 
   {{if or .Starters .Inputs}}
     <ul class="memo-text sticky left-0 space-y-2 border-t border-stone-100 px-4 py-2.5">
-      {{range .Starters}}{{template "starter" .}}{{end}}
       {{/* live.ts sets data-all-inputs on the memo, which shows the earlier
            inputs and the other button. */}}
       {{if .Earlier}}
@@ -133,6 +132,7 @@
           <button type="button" id="inputs-fewer-{{.ID}}" data-inputs-toggle class="hidden group-data-all-inputs/memo:inline cursor-pointer text-xs font-medium text-stone-500 underline-offset-2 hover:text-stone-900 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-500">Hide earlier</button>
         </li>
       {{end}}
+      {{range .Starters}}{{template "starter" .}}{{end}}
       {{range .Inputs}}{{template "input" .}}{{end}}
     </ul>
   {{end}}
@@ -238,7 +238,7 @@
      data-open. It has no data-input, which marks the inputs written on the
      memo. Data: starterView. */}}
 {{define "starter"}}
-<li data-starter="{{.ID}}" class="group/starter text-xs">
+<li data-starter="{{.ID}}" class="group/starter {{if .Earlier}}hidden group-data-all-inputs/memo:list-item {{end}}text-xs">
   <div class="mb-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-stone-500">
     <span class="shrink-0 font-medium text-stone-700">Started by your input</span>
     {{if .On}}<span class="flex min-w-0 items-center gap-1.5"><span class="shrink-0">on</span><span class="flex min-w-0">{{memoChip .On}}</span></span>{{else}}<span>on the idea</span>{{end}}

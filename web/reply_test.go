@@ -188,18 +188,26 @@ func TestHideEarlier(t *testing.T) {
 		return ins
 	}
 	for _, tt := range []struct {
-		name   string
-		inputs []inputView
-		want   string // the hidden ones
+		name     string
+		starters []starterView
+		inputs   []inputView
+		want     string // the hidden ones
 	}{
-		{"none", nil, ""},
-		{"few", inputs("", "a", "b", "c", "d"), ""},
-		{"many", inputs("", "a", "b", "c", "d", "e"), "ab"},
-		{"one in progress", inputs("a", "a", "b", "c", "d", "e", "f"), "bc"},
+		{"none", nil, nil, ""},
+		{"few", nil, inputs("", "a", "b", "c", "d"), ""},
+		{"many", nil, inputs("", "a", "b", "c", "d", "e"), "ab"},
+		{"one in progress", nil, inputs("a", "a", "b", "c", "d", "e", "f"), "bc"},
+		{"few with a starter", []starterView{{inputView: inputView{ID: "s"}}}, inputs("", "a", "b", "c"), ""},
+		{"many with a starter", []starterView{{inputView: inputView{ID: "s"}}}, inputs("", "a", "b", "c", "d"), "sa"},
 	} {
-		p := ideaPage{Memos: []memoView{{Inputs: tt.inputs}}}
+		p := ideaPage{Memos: []memoView{{Starters: tt.starters, Inputs: tt.inputs}}}
 		p.hideEarlier()
 		got := ""
+		for _, s := range p.Memos[0].Starters {
+			if s.Earlier {
+				got += s.ID
+			}
+		}
 		for _, in := range p.Memos[0].Inputs {
 			if in.Earlier {
 				got += in.ID

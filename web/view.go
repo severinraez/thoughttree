@@ -95,7 +95,7 @@ type memoView struct {
 	// the user wrote on it.
 	Starters   []starterView
 	Inputs     []inputView
-	Earlier    int         // how many of Inputs are hidden behind "Show all"
+	Earlier    int         // how many of Starters and Inputs are hidden behind "Show all"
 	Working    bool        // an agent is running on this memo
 	Unread     *unreadView // nil if the user has seen the memo
 	Links      []memoRef
