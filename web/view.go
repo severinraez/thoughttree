@@ -86,11 +86,14 @@ type memoView struct {
 	// Status is the memo's status, one of store.MemoStatuses, and Questions
 	// its questions for the user; both are shown above the content, and are
 	// empty if there are none.
-	Status     string
-	Questions  template.HTML
-	X, Y       int // position on the canvas, in pixels
-	W          int // width in pixels
-	H          int // height in pixels; 0 if it follows from the content
+	Status    string
+	Questions template.HTML
+	X, Y      int // position on the canvas, in pixels
+	W         int // width in pixels
+	H         int // height in pixels; 0 if it follows from the content
+	// Starters are the inputs that made an agent create it, and Inputs those
+	// the user wrote on it.
+	Starters   []starterView
 	Inputs     []inputView
 	Working    bool        // an agent is running on this memo
 	Unread     *unreadView // nil if the user has seen the memo
@@ -166,6 +169,12 @@ type inputView struct {
 	When   string // relative time, for example "2 min ago"
 	Time   string // the same, in full
 	Reply  replyView
+}
+
+// starterView is an input that a memo was created for.
+type starterView struct {
+	inputView          // without a reply: that is shown where the input is
+	On        *memoRef // the memo it was written on; nil for the idea
 }
 
 type agentView struct {

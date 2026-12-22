@@ -122,8 +122,9 @@
     {{end -}}
     {{.Content}}</div>
 
-  {{if .Inputs}}
+  {{if or .Starters .Inputs}}
     <ul class="memo-text sticky left-0 space-y-2 border-t border-stone-100 px-4 py-2.5">
+      {{range .Starters}}{{template "starter" .}}{{end}}
       {{range .Inputs}}{{template "input" .}}{{end}}
     </ul>
   {{end}}
@@ -222,6 +223,25 @@
   </div>
 </article>
 {{end}}
+{{end}}
+
+{{/* starter: an input that the memo was created for, written elsewhere. A long
+     one is cut; starter.ts then shows the button and sets data-long and
+     data-open. It has no data-input, which marks the inputs written on the
+     memo. Data: starterView. */}}
+{{define "starter"}}
+<li data-starter="{{.ID}}" class="group/starter text-xs">
+  <div class="mb-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-stone-500">
+    <span class="shrink-0 font-medium text-stone-700">Started by your input</span>
+    {{if .On}}<span class="flex min-w-0 items-center gap-1.5"><span class="shrink-0">on</span><span class="flex min-w-0">{{memoChip .On}}</span></span>{{else}}<span>on the idea</span>{{end}}
+  </div>
+  <div class="rounded-md bg-amber-50 px-2 py-1.5 text-amber-900">
+    {{if .Target}}<p class="font-medium">{{.Target}}:</p>{{end}}
+    <div data-starter-text class="input-text prose prose-stone line-clamp-4 max-w-none text-xs leading-5 break-words text-amber-900 group-data-open/starter:line-clamp-none group-data-open/starter:overflow-x-auto">{{.Text}}</div>
+    <button type="button" data-starter-toggle aria-expanded="false" class="mt-1 hidden cursor-pointer font-medium text-amber-800 underline-offset-2 group-data-long/starter:block hover:underline focus-visible:outline-2 focus-visible:outline-emerald-500">Show all</button>
+  </div>
+  <p class="mt-0.5 text-stone-400"><time title="{{.Time}}">asked {{.When}}</time></p>
+</li>
 {{end}}
 
 {{/* input: one user input. Data: inputView. */}}

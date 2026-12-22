@@ -1208,7 +1208,8 @@ th[data-sort] {
   display: none;
 }
 /* An image in a clamped input must not fill it. */
-[data-row="input"] .input-text img {
+[data-row="input"] .input-text img,
+[data-starter]:not([data-open]) .input-text img {
   max-height: 3.75rem;
 }
 /* Around a chip at the bottom of a memo (memo.html): it continues the chip
