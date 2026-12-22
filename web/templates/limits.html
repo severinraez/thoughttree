@@ -13,7 +13,7 @@
       </g>
     </svg>
     <span class="flex flex-col items-center leading-none">
-      <span class="text-xs font-semibold tabular-nums {{if .Reached}}text-red-600{{else if .Near}}text-amber-700{{else}}text-stone-700{{end}}">{{.Used}}<span class="text-[9px]">%</span></span>
+      <span class="text-xs font-semibold tabular-nums {{if .Reached}}text-red-600 dark:text-red-400{{else if .Near}}text-amber-700{{else}}text-stone-700{{end}}">{{.Used}}<span class="text-[9px]">%</span></span>
       <span class="mt-0.5 text-[9px] text-stone-500">{{.Short}}</span>
     </span>
   </span>
@@ -23,17 +23,17 @@
     <span class="mt-0.5 text-[9px]">ago</span>
   </span>{{end}}
   <div class="invisible absolute right-2 bottom-full z-50 pb-2 group-hover:visible group-focus:visible">
-    <div class="w-72 space-y-3.5 rounded-xl border border-stone-200 bg-white p-4 text-xs shadow-xl">
+    <div class="w-72 space-y-3.5 rounded-xl border border-stone-200 bg-surface p-4 text-xs shadow-xl">
       {{if .Stale}}<p class="rounded-lg bg-amber-50 px-2.5 py-2 text-amber-800">Outdated: read {{.Age}} ago, {{.Read}}. No newer reading could be had since; claude's usage service often refuses.</p>{{end}}
       {{range .All}}
       <div>
         <div class="mb-2 flex justify-between">
           <span class="font-medium text-stone-900">{{.Name}}</span>
-          <span class="tabular-nums {{if .Reached}}text-red-600{{else if .Near}}text-amber-700{{else}}text-stone-600{{end}}">{{.Used}}% used</span>
+          <span class="tabular-nums {{if .Reached}}text-red-600 dark:text-red-400{{else if .Near}}text-amber-700{{else}}text-stone-600{{end}}">{{.Used}}% used</span>
         </div>
         <div class="relative h-1.5 rounded-full bg-stone-200">
           <div class="absolute inset-y-0 left-0 max-w-full rounded-full {{if .Reached}}bg-red-500{{else if .Near}}bg-amber-500{{else}}bg-stone-500{{end}}" style="width: {{.Used}}%"></div>
-          {{if .Resets}}<div class="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-stone-900 ring-1 ring-white" style="left: {{.Elapsed}}%"></div>{{end}}
+          {{if .Resets}}<div class="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-stone-900 ring-1 ring-surface" style="left: {{.Elapsed}}%"></div>{{end}}
         </div>
         {{with .Resets}}<p class="mt-2 text-stone-500 tabular-nums">Resets {{.}}</p>{{end}}
       </div>

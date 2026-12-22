@@ -2,7 +2,7 @@
 // with its transcripts.
 import { composeAll, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
-import { showDiagrams } from "./diagram.js";
+import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
 import { prepareFolds, stripFolds, unfoldTo } from "./fold.js";
 // Live updates: on each "change" event from the server, fetch the page again
 // and take over what changed. Elements marked data-live are replaced as a
@@ -673,7 +673,7 @@ const links = (() => {
     toast.setAttribute("role", "status");
     toast.hidden = true;
     toast.className =
-        "absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-4 rounded-lg bg-stone-800 px-4 py-2.5 text-sm text-white shadow-lg";
+        "absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-4 rounded-lg bg-stone-800 px-4 py-2.5 text-sm text-surface shadow-lg";
     toast.innerHTML = `<div><p data-text></p><p class="text-xs text-stone-400">The control agent hears of it with its next message.</p></div>
     <button type="button" data-undo class="cursor-pointer rounded-md px-2 py-1 font-semibold text-emerald-300 hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-emerald-500">Undo</button>`;
     document.getElementById("canvas-tools")?.parentElement?.append(toast);
@@ -791,6 +791,7 @@ const links = (() => {
         label.textContent = refused ? "Already linked" : `Link to “${links.titleOf(under ?? d.source)}”`;
         label.classList.toggle("bg-emerald-600", !refused);
         label.classList.toggle("bg-stone-600", refused);
+        label.classList.toggle("dark:bg-stone-300", refused);
         label.style.left = `${x + 16}px`;
         label.style.top = `${y + 16}px`;
     }
@@ -888,7 +889,7 @@ const links = (() => {
     button.hidden = true;
     button.title = "Unlink";
     button.className =
-        "absolute z-[100001] flex size-6 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-rose-600 bg-white text-rose-600 shadow-md hover:bg-rose-600 hover:text-white focus-visible:outline-2 focus-visible:outline-emerald-500";
+        "absolute z-[100001] flex size-6 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-rose-600 bg-surface text-rose-600 dark:text-rose-400 shadow-md hover:bg-rose-600 hover:text-white focus-visible:outline-2 focus-visible:outline-emerald-500";
     button.innerHTML = `<span class="sr-only">Unlink</span><svg viewBox="0 0 16 16" class="size-3 fill-none stroke-current stroke-2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>`;
     canvas.append(button);
     let link;
@@ -1114,6 +1115,7 @@ document.addEventListener("click", async (e) => {
         img.alt = e.target.alt;
         // A diagram is drawn in lines, which stay sharp however large it gets.
         img.toggleAttribute("data-fill", e.target.hasAttribute("data-diagram"));
+        img.toggleAttribute("data-light-panel", e.target.hasAttribute("data-light-panel"));
         zoom.hidden = false;
         zoom.focus({ preventScroll: true }); // for Escape, without a ring on the x
     });
@@ -1816,7 +1818,7 @@ document.addEventListener("change", async (e) => {
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className =
-        "absolute top-1 right-1 flex cursor-pointer items-center justify-center rounded p-1 text-stone-500 bg-white/80 opacity-0 group-hover/minimap:opacity-100 hover:bg-stone-100 hover:text-stone-900 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-emerald-500 in-data-closed:static in-data-closed:p-1.5 in-data-closed:opacity-100";
+        "absolute top-1 right-1 flex cursor-pointer items-center justify-center rounded p-1 text-stone-500 bg-surface/80 opacity-0 group-hover/minimap:opacity-100 hover:bg-stone-100 hover:text-stone-900 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-emerald-500 in-data-closed:static in-data-closed:p-1.5 in-data-closed:opacity-100";
     box.append(svg, toggle);
     let closed = false;
     try {
@@ -1883,10 +1885,10 @@ document.addEventListener("change", async (e) => {
             const b = boxOf(canvas, memo);
             // The colours of the card's border (memo.html), where unread wins.
             const state = memo.hasAttribute("data-unread")
-                ? "fill-white stroke-violet-400"
+                ? "fill-surface stroke-violet-400"
                 : memo.hasAttribute("data-working")
-                    ? "fill-white stroke-sky-300"
-                    : "fill-white stroke-stone-200";
+                    ? "fill-surface stroke-sky-300"
+                    : "fill-surface stroke-stone-200 dark:stroke-stone-300";
             // Slightly rounded, like the cards, whatever the scale.
             const rect = el("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 2 / scale }, state);
             const title = document.createElementNS(ns, "title");
@@ -2086,12 +2088,13 @@ document.addEventListener("change", async (e) => {
             content.querySelector("[data-asked]")?.remove(); // not part of the content
             stripFolds(content); // all of it, also what is collapsed
             stripCopyButtons(content);
+            stripDiagramButtons(content);
             doc.append(title, ...content.childNodes);
             // Full URLs, which hold wherever the text is pasted.
             for (const a of doc.querySelectorAll("a[href]"))
                 a.setAttribute("href", a.href);
             for (const img of doc.querySelectorAll("img[src]")) {
-                img.setAttribute("src", embed ? await dataURL(img.src) : img.src);
+                img.setAttribute("src", embed ? await dataURL(lightImage(img.src)) : lightImage(img.src));
                 img.removeAttribute("srcset");
             }
             return new Blob([`<meta charset="utf-8">${doc.innerHTML}`], { type: "text/html" });

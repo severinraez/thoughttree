@@ -7,7 +7,7 @@
      leave alone, saved with its button. Data: settingsView. */}}
 {{define "settings"}}
 <aside id="settings" hidden aria-label="Idea settings"
-       class="absolute inset-y-0 right-0 z-30 flex w-96 max-w-[85vw] flex-col border-l border-stone-200 bg-white shadow-xl lg:static lg:shadow-none [&[hidden]]:hidden">
+       class="absolute inset-y-0 right-0 z-30 flex w-96 max-w-[85vw] flex-col border-l border-stone-200 bg-surface shadow-xl lg:static lg:shadow-none [&[hidden]]:hidden">
   <div class="flex h-10 shrink-0 items-center justify-between border-b border-stone-200 pr-2 pl-4">
     <h2 class="text-sm font-medium">Settings</h2>
     <button type="button" data-sidebar-toggle="settings" aria-label="Hide the settings" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
@@ -28,18 +28,36 @@
       <p class="mt-1 text-xs text-stone-500">Guidance for the control agent on this idea, such as how to choose runners. It gets them with its next message.</p>
       <form id="settings-instructions" method="post" action="/ideas/{{.IdeaID}}/settings/instructions" enctype="multipart/form-data" data-composer="instructions" class="mt-2">
         <template data-initial>{{.Instructions}}</template>
-        <div class="composer rounded-md border border-stone-200 bg-stone-50 text-sm focus-within:border-emerald-300 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-200">
+        <div class="composer rounded-md border border-stone-200 bg-stone-50 text-sm focus-within:border-emerald-300 focus-within:bg-surface focus-within:ring-2 focus-within:ring-emerald-200">
           <div data-editor data-placeholder="For example: put tasks that change code on devvm, research on host." class="min-h-24"></div>
         </div>
         <div class="mt-2 flex items-center justify-end gap-3">
           <p data-notice role="status" hidden class="mr-auto text-xs break-words text-red-700 data-saved:text-emerald-700"></p>
           <span class="text-xs text-stone-400">Ctrl+Enter</span>
-          <button type="submit" disabled class="cursor-pointer rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-default disabled:bg-stone-300">Save</button>
+          <button type="submit" disabled class="cursor-pointer rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 dark:hover:bg-emerald-500 disabled:cursor-default disabled:bg-stone-300">Save</button>
         </div>
       </form>
     </section>
+    {{/* theme.ts ticks the one chosen and keeps the choice in the browser. */}}
+    <section class="border-t border-stone-200 px-4 py-3" aria-labelledby="settings-theme-head">
+      <h3 id="settings-theme-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Appearance</h3>
+      <p class="mt-1 text-xs text-stone-500">For all ideas, in this browser. System follows your operating system.</p>
+      <div role="radiogroup" aria-labelledby="settings-theme-head" class="mt-2 flex rounded-md border border-stone-200 bg-stone-50 p-0.5 text-sm">
+        {{template "theme-option" "System"}}
+        {{template "theme-option" "Light"}}
+        {{template "theme-option" "Dark"}}
+      </div>
+    </section>
   </div>
 </aside>
+{{end}}
+
+{{/* theme-option: one choice of the switch between light and dark. Data: its
+     label; theme.ts reads the value. */}}
+{{define "theme-option"}}
+<label class="flex-1 cursor-pointer rounded px-3 py-1 text-center text-stone-500 hover:text-stone-900 has-checked:bg-emerald-50 has-checked:font-medium has-checked:text-emerald-800 has-focus-visible:outline-2 has-focus-visible:outline-emerald-500">
+  <input type="radio" name="theme" value="{{.}}" data-theme-option autocomplete="off" class="sr-only">{{.}}
+</label>
 {{end}}
 
 {{/* settings-runners: the form of the runners, one row each: allowed,
@@ -127,7 +145,7 @@
     </label>
   {{end}}
   <label class="ml-auto flex items-center gap-1.5 text-stone-500">default
-    <select name="default" class="rounded border border-stone-200 bg-white px-1 py-0.5 text-xs text-stone-700">
+    <select name="default" class="rounded border border-stone-200 bg-surface px-1 py-0.5 text-xs text-stone-700">
       {{range .}}<option value="{{.Name}}" {{if .Default}}selected{{end}}>{{.Name}}</option>{{end}}
     </select>
   </label>

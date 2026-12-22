@@ -114,7 +114,7 @@ func TestAgentBarByRunner(t *testing.T) {
 		"control": {"stroke-sky-500", "animate-breathe text-white motion-reduce:animate-none bg-sky-500"},
 		"hostrun": {"stroke-sky-500", "animate-breathe text-white motion-reduce:animate-none bg-sky-500"},
 		"vmrun":   {"stroke-pink-500", "animate-breathe text-white motion-reduce:animate-none bg-pink-500"},
-		"waiting": {"stroke-pink-500", "border-2 border-dashed bg-white border-pink-500 text-pink-700"},
+		"waiting": {"stroke-pink-500", "border-2 border-dashed bg-surface border-pink-500 text-pink-700"},
 		"vmdone":  {"stroke-emerald-500", "bg-pink-200 text-pink-900"},
 		"vmfail":  {"stroke-red-400", "bg-pink-200 text-pink-900"},
 		"vmidle":  {"stroke-stone-400", "bg-pink-200 text-pink-900"},

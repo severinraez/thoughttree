@@ -24,7 +24,7 @@ type runnerView struct {
 // unconfigured is the colour of a runner that runners.json no longer lists.
 // The class names are written out so that Tailwind finds them.
 var unconfigured = runners.Color{
-	Hue: "stone", Active: "bg-stone-500", Inactive: "bg-stone-200", InactiveText: "text-stone-700",
+	Hue: "stone", Active: "bg-stone-500 dark:bg-stone-400", Inactive: "bg-stone-200", InactiveText: "text-stone-700",
 	Text: "text-stone-500", Stroke: "stroke-stone-500", Border: "border-stone-400",
 }
 
@@ -140,7 +140,7 @@ func (a agentView) Circle() string {
 	c := a.RunnerColor
 	switch {
 	case a.Waiting:
-		return "border-2 border-dashed bg-white " + c.Border + " " + c.Text
+		return "border-2 border-dashed bg-surface " + c.Border + " " + c.Text
 	case a.Status == store.StatusRunning:
 		return "animate-breathe text-white motion-reduce:animate-none " + c.Active
 	}
