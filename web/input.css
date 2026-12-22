@@ -744,10 +744,16 @@
   color: var(--color-amber-900);
 }
 
-/* The questions may break across columns: kept whole, a box taller than a
-   column would be pushed into the next one and leave the first empty. Each part gets its own border and padding, and the heading stays
-   with what follows it. */
-.memo-content > [data-asked] [data-questions] {
+/* The questions are a coloured band. Their text is in line with the content's,
+   so the band reaches out of it on both sides: to the edges of a single
+   column's text, or halfway into the gaps between columns, where the lines
+   are. It may break across columns: kept whole, one taller than a column would
+   be pushed into the next one and leave the first empty. Each part gets its
+   own padding, and the heading stays with what follows it. */
+.memo-content > [data-asked] {
+  --bleed: 1rem; /* half of --col-gap, and px-4 */
+  margin-inline: calc(-1 * var(--bleed));
+  padding: 0.75rem var(--bleed);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
