@@ -183,6 +183,12 @@
 [data-theme="dark"] .prose {
   @apply prose-invert;
 }
+/* The prose styles write backticks around inline code, which look like Markdown
+   that wasn't rendered. */
+.prose code::before,
+.prose code::after {
+  content: none;
+}
 [data-theme="dark"] .composer .ql-editor code {
   background-color: var(--color-stone-200);
 }
