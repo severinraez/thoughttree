@@ -1,0 +1,266 @@
+package web
+
+import (
+	"html/template"
+	"slices"
+	"time"
+
+	"github.com/severinraez/thoughttree/store"
+)
+
+// Replies: what became of a user's input. The agents name the inputs a change
+// to a memo is for and say what changed (store.Activity); the app records when
+// the work on an input ended (store.InputProgress). The reply is shown in the
+// input's box, in its memo and in the updates sidebar.
+
+// replyView is the reply to an input.
+type replyView struct {
+	Lines   []replyLine
+	None    bool        // the agents finished without changing a memo
+	Stopped bool        // the agent was cancelled or failed
+	Working []agentChip // the agents that have the input now
+	Agents  []agentChip // those that worked on it, and those that do now
+
+	// When says how the work ended and when, for example "answered 5 min
+	// ago", and Time is that in full; both empty while it goes on.
+	Done, When, Time string
+}
+
+// Any reports whether there is anything to show.
+func (r replyView) Any() bool {
+	return len(r.Lines) > 0 || r.None || r.Stopped || len(r.Working) > 0
+}
+
+// replyLine is a change to a memo: what the agent says about it, empty for a
+// minor one, and where it is.
+type replyLine struct {
+	Note   string
+	Memo   memoRef // with the chapter, if it is still there
+	Here   bool    // the line is shown in the memo itself, or below its chip
+	Jump   bool    // it is not in the memo's card, so a click has to go there first
+	Unread bool    // the user has not seen the memo since; set in the sidebar only
+}
+
+// replies makes the replies to an idea's inputs.
+type replies struct {
+	acts   map[string][]store.Activity // by input, the oldest first
+	ends   map[string]store.InputProgress
+	latest map[string]time.Time // when a memo last changed
+	refs   memoRefs
+	agents []store.AgentRecord
+	byID   map[string]store.AgentRecord
+	unread store.Unread
+	now    time.Time
+}
+
+func newReplies(acts []store.Activity, progress []store.InputProgress, memos []store.Memo, agents []store.AgentRecord, unread store.Unread, now time.Time) replies {
+	r := replies{
+		acts: map[string][]store.Activity{}, ends: map[string]store.InputProgress{}, latest: map[string]time.Time{},
+		refs: refsOf(memos), agents: agents, byID: map[string]store.AgentRecord{}, unread: unread, now: now,
+	}
+	for _, a := range agents {
+		r.byID[a.ID] = a
+	}
+	for _, a := range acts {
+		if _, ok := r.refs[a.MemoID]; !ok {
+			continue
+		}
+		r.latest[a.MemoID] = a.Time
+		for _, id := range a.Inputs {
+			r.acts[id] = append(r.acts[id], a)
+		}
+	}
+	for _, p := range progress {
+		if p.Kind != store.InputSent {
+			r.ends[p.InputID] = p
+		}
+	}
+	return r
+}
+
+// to returns the reply to an input, as shown in the memo here ("" for the
+// sidebar), and when something last happened for it, zero if nothing did.
+func (r replies) to(inputID, here string) (v replyView, last time.Time) {
+	acts := r.acts[inputID]
+	for _, n := range notesOf(acts) {
+		l := replyLine{Note: n.note, Memo: r.refs[n.memoID], Here: n.memoID == here}
+		if _, ok := l.Memo.chapters.name(n.chapter); ok {
+			l.Memo.Chapter = n.chapter
+		}
+		v.Lines = append(v.Lines, l)
+	}
+	if here == "" {
+		r.markUnread(acts, v.Lines)
+	}
+
+	add := func(id, role string, running bool) {
+		if slices.ContainsFunc(v.Agents, func(c agentChip) bool { return c.ID == id }) {
+			return
+		}
+		c := chipOf(run{agentID: id, role: role}, r.byID)
+		c.Running = running
+		v.Agents = append(v.Agents, c)
+		if running {
+			v.Working = append(v.Working, c)
+		}
+	}
+	working := r.working(inputID)
+	pending := slices.ContainsFunc(r.agents, func(a store.AgentRecord) bool { return a.Has(inputID) }) // also with a suspended agent
+	for _, a := range working {
+		add(a.ID, a.Role, true)
+	}
+	for _, a := range acts {
+		add(a.AgentID, a.Role, false)
+		last = a.Time
+	}
+	end, ended := r.ends[inputID]
+	if ended && len(acts) == 0 {
+		add(end.AgentID, end.Role, false)
+	}
+	if ended && end.Time.After(last) {
+		last = end.Time
+	}
+	if pending || last.IsZero() {
+		return v, last
+	}
+	switch {
+	case end.Kind == store.InputStopped:
+		v.Stopped, v.Done = true, "stopped"
+	case len(v.Lines) == 0:
+		v.None, v.Done = true, "finished"
+	default:
+		v.Done = "answered"
+	}
+	v.When, v.Time = ago(r.now, last), fullTime(last)
+	return v, last
+}
+
+// working returns the agents that have the input and are at work. Once the
+// control agent has passed it on, it is no longer named.
+func (r replies) working(inputID string) []store.AgentRecord {
+	var subs, control []store.AgentRecord
+	for _, a := range r.agents {
+		switch {
+		case a.Status != store.StatusRunning || !a.Has(inputID):
+		case a.Role == store.RoleControl:
+			control = append(control, a)
+		default:
+			subs = append(subs, a)
+		}
+	}
+	if len(subs) > 0 {
+		return subs
+	}
+	return control
+}
+
+// markUnread marks the last line of each memo that the user has not seen, if
+// its latest change is among acts.
+func (r replies) markUnread(acts []store.Activity, lines []replyLine) {
+	marked := map[string]bool{}
+	for i := len(lines) - 1; i >= 0; i-- {
+		m := lines[i].Memo
+		if _, ok := r.unread[m.ID]; !ok || m.Archived || marked[m.ID] {
+			continue
+		}
+		marked[m.ID] = true
+		lines[i].Unread = slices.ContainsFunc(acts, func(a store.Activity) bool { return a.MemoID == m.ID && a.Time.Equal(r.latest[m.ID]) })
+	}
+}
+
+// memoNote is a note on a memo, or on the chapter with the slug.
+type memoNote struct {
+	memoID, chapter, note string
+	turn                  time.Time
+	agentID               string
+}
+
+// notesOf returns what the agents said about the changes in acts, which are
+// the oldest first. A later note on the same chapter in the same turn replaces
+// the earlier one. A memo with only minor changes has one empty note, so that
+// no change goes unseen.
+func notesOf(acts []store.Activity) []memoNote {
+	var out []memoNote
+	put := func(n memoNote) {
+		i := slices.IndexFunc(out, func(o memoNote) bool {
+			return o.memoID == n.memoID && (o.note == "" || n.note == "" || o.chapter == n.chapter && o.agentID == n.agentID && o.turn.Equal(n.turn))
+		})
+		switch {
+		case i < 0:
+			out = append(out, n)
+		case n.note != "":
+			out[i] = n
+		}
+	}
+	for _, a := range acts {
+		notes := a.Notes
+		if a.Kind == store.ActivityArchived {
+			notes = []store.ChangeNote{{Note: "Archived"}}
+		}
+		if len(notes) == 0 {
+			notes = []store.ChangeNote{{}}
+		}
+		for _, n := range notes {
+			put(memoNote{memoID: a.MemoID, chapter: n.Chapter, note: n.Note, turn: a.Turn, agentID: a.AgentID})
+		}
+	}
+	return out
+}
+
+// setReplies adds the replies to the inputs of the memos.
+func (p *ideaPage) setReplies(r replies) {
+	for i := range p.Memos {
+		m := &p.Memos[i]
+		for j := range m.Inputs {
+			m.Inputs[j].Reply, _ = r.to(m.Inputs[j].ID, m.ID)
+		}
+	}
+}
+
+// inputRow is an input in the updates sidebar.
+type inputRow struct {
+	On         *memoRef // nil for the idea
+	Target     string
+	Text       template.HTML
+	When, Time string
+	Reply      replyView
+}
+
+// inputRows returns the idea's inputs on it and on its memos as rows of the
+// sidebar, those for which something happened last first, at most limit.
+func inputRows(idea store.Idea, memos []store.Memo, r replies, limit int) []updatesRow {
+	type placed struct {
+		in    store.Input
+		on    string
+		reply replyView
+		at    time.Time
+	}
+	var all []placed
+	add := func(ins []store.Input, on string) {
+		for _, in := range ins {
+			v, at := r.to(in.ID, "")
+			if in.Time.After(at) {
+				at = in.Time
+			}
+			all = append(all, placed{in, on, v, at})
+		}
+	}
+	add(idea.Inputs, "")
+	for _, m := range memos {
+		add(m.Inputs, m.ID)
+	}
+	slices.SortStableFunc(all, func(a, b placed) int { return b.at.Compare(a.at) })
+	var rows []updatesRow
+	for _, p := range all[:min(limit, len(all))] {
+		row := inputRow{Target: p.in.Target, Text: renderMarkdownRefs(p.in.Text, r.refs), When: ago(r.now, p.in.Time), Time: fullTime(p.in.Time), Reply: p.reply}
+		if p.on != "" {
+			ref := r.refs[p.on]
+			row.On = &ref
+		}
+		rows = append(rows, updatesRow{Kind: rowInput, Input: &row, at: p.at})
+	}
+	return rows
+}
+
+// fullTime formats a time for a tooltip.
+func fullTime(t time.Time) string { return t.Local().Format("Mon Jan 2, 2006 15:04:05") }

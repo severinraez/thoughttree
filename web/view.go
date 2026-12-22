@@ -150,9 +150,12 @@ type memoRef struct {
 }
 
 type inputView struct {
+	ID     string
 	Target string // what the input is about, empty for the whole memo
 	Text   template.HTML
 	When   string // relative time, for example "2 min ago"
+	Time   string // the same, in full
+	Reply  replyView
 }
 
 type agentView struct {
@@ -399,7 +402,7 @@ func (p ideaPage) Working() bool {
 func inputViews(ins []store.Input, now time.Time, refs memoRefs) []inputView {
 	var vs []inputView
 	for _, in := range ins {
-		vs = append(vs, inputView{Target: in.Target, Text: renderMarkdownRefs(in.Text, refs), When: ago(now, in.Time)})
+		vs = append(vs, inputView{ID: in.ID, Time: fullTime(in.Time), Target: in.Target, Text: renderMarkdownRefs(in.Text, refs), When: ago(now, in.Time)})
 	}
 	return vs
 }
@@ -531,6 +534,7 @@ var funcs = template.FuncMap{
 		return navData{Ideas: p.Ideas, Current: p.Idea.ID, Updates: &p.Updates}
 	},
 	"memoChip":      memoChip,
+	"chapterChip":   chapterChip,
 	"memoChipLabel": memoChipLabel,
 	"memoChipCopy":  memoChipCopy,
 	"memoChipTitle": memoChipTitle,

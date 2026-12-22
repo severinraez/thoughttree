@@ -82,32 +82,34 @@ func (a *App) findInputs(ideaID string, ids []string) ([]placedInput, error) {
 		out = append(out, in)
 	}
 	if len(unknown) > 0 {
-		return nil, fmt.Errorf("unknown input IDs: %s. Nothing was sent. Input IDs are in the headers of the user's inputs, for example [input 3f9a0c12 on memo …], and in the inputs that get_memo and get_idea return",
+		return nil, fmt.Errorf("unknown input IDs: %s. Nothing was done. Input IDs are in the headers of the user's inputs, for example [input 3f9a0c12 on memo …], and in the inputs that get_memo and get_idea return",
 			strings.Join(unknown, ", "))
 	}
 	return out, nil
 }
 
 // delegation writes a subagent's prompt from the user inputs with the given
-// IDs, each verbatim under its header, and the control agent's note.
-func (a *App) delegation(ideaID string, inputIDs []string, note string) (string, error) {
+// IDs, each verbatim under its header, and the control agent's note. The
+// message names the inputs.
+func (a *App) delegation(ideaID string, inputIDs []string, note string) (store.Message, error) {
 	note = strings.TrimSpace(note)
 	ins, err := a.findInputs(ideaID, inputIDs)
 	if err != nil {
-		return "", err
+		return store.Message{}, err
 	}
 	if len(ins) == 0 {
 		if note == "" {
-			return "", errors.New("give inputs, a note, or both")
+			return store.Message{}, errors.New("give inputs, a note, or both")
 		}
-		return note, nil
+		return store.Message{Text: note}, nil
 	}
-	var parts []string
+	var parts, given []string
 	for _, in := range ins {
+		given = append(given, in.ID)
 		parts = append(parts, inputHeader(in.Input, in.Memo)+"\n"+in.Text)
 	}
 	if note != "" {
 		parts = append(parts, noteHeader+"\n"+note)
 	}
-	return strings.Join(parts, "\n\n"), nil
+	return store.Message{Text: strings.Join(parts, "\n\n"), Inputs: given}, nil
 }

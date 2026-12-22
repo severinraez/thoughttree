@@ -88,6 +88,7 @@ func (a *App) messageRead(ag *agent, id string) {
 	m := ag.rec.Queue[i]
 	ag.rec.Queue = slices.Delete(slices.Clone(ag.rec.Queue), i, i+1)
 	ag.rec.Read = append(ag.rec.Read, m)
+	gaveInputs(ag, m)
 	a.transcripts.add(ag.rec.IdeaID, ag.rec.ID, store.TranscriptEntry{Kind: store.EntryPrompt, Text: midTurnHeader + "\n" + m.Text})
 	a.saveLocked(ag)
 }

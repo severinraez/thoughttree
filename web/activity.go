@@ -10,12 +10,35 @@ import (
 	"github.com/severinraez/thoughttree/store"
 )
 
-// maxUpdates is how many rows the updates sidebar shows at most.
+// maxUpdates is how many inputs, and how many changes, the updates sidebar
+// shows at most.
 const maxUpdates = 100
 
-// updatesView is the sidebar of the latest changes by agents.
+// updatesView is the sidebar of the user's inputs, with the replies, and the
+// latest changes by agents.
 type updatesView struct {
-	Rows []updateView // the latest first
+	Rows []updatesRow // the latest first
+}
+
+// Kinds of updatesRow. Which ones are shown follows from the sidebar's
+// checkboxes, see input.css.
+const (
+	rowInput  = "input"
+	rowOwn    = "own"    // a change that belongs to no input
+	rowLinked = "linked" // a change that is also in the reply to an input
+)
+
+// updatesRow is a row of the sidebar: an input or a change.
+type updatesRow struct {
+	Kind   string
+	Input  *inputRow
+	Change *updateView
+	at     time.Time
+}
+
+// Changes reports whether there are changes by agents.
+func (v updatesView) Changes() bool {
+	return slices.ContainsFunc(v.Rows, func(r updatesRow) bool { return r.Change != nil })
 }
 
 // updateView is what an agent did to a memo in a row of activities: one row
@@ -29,6 +52,10 @@ type updateView struct {
 	Questions bool    // the subagent said the memo has questions for the user
 	Unread    bool    // the user has not seen the memo since; set on its latest row only
 	Agent     agentChip
+	Notes     []replyLine // what the agent said about it; sidebar only
+
+	inputs []string // the inputs it is for
+	at     time.Time
 }
 
 // agentChip names the agent that changed a memo.
@@ -48,6 +75,7 @@ type run struct {
 	last                  time.Time // of the latest activity
 	status                string    // of the latest activity that has one
 	questions             bool
+	acts                  []store.Activity // the latest first
 }
 
 // label says what the agent did in the run.
@@ -81,7 +109,7 @@ func group(acts []store.Activity, byMemo bool) []run {
 			if j, ok := index[a.MemoID]; ok {
 				k = j
 			}
-		} else if n := len(runs); n > 0 && runs[n-1].memoID == a.MemoID && runs[n-1].agentID == a.AgentID {
+		} else if n := len(runs); n > 0 && runs[n-1].memoID == a.MemoID && runs[n-1].agentID == a.AgentID && slices.Equal(runs[n-1].acts[0].Inputs, a.Inputs) {
 			k = n - 1
 		}
 		if k < 0 {
@@ -90,6 +118,7 @@ func group(acts []store.Activity, byMemo bool) []run {
 			index[a.MemoID] = k
 		}
 		r := &runs[k]
+		r.acts = append(r.acts, a)
 		switch a.Kind {
 		case store.ActivityCreated:
 			r.created = true
@@ -126,9 +155,10 @@ func updateViews(runs []run, memos map[string]store.Memo, agents []store.AgentRe
 			Memo:   refTo(m),
 			Label:  r.label(),
 			When:   ago(now, r.last),
-			Time:   r.last.Local().Format("Mon Jan 2, 2006 15:04:05"),
+			Time:   fullTime(r.last),
 			Status: r.status, Questions: r.questions,
 			Agent: chipOf(r, byID),
+			Notes: runNotes(r, m), inputs: r.acts[0].Inputs, at: r.last,
 		}
 		if _, ok := unread[m.ID]; ok && !m.Archived() && !marked[m.ID] {
 			v.Unread, marked[m.ID] = true, true
@@ -136,6 +166,27 @@ func updateViews(runs []run, memos map[string]store.Memo, agents []store.AgentRe
 		vs = append(vs, v)
 	}
 	return vs
+}
+
+// runNotes returns what the agent said about the changes in r, all to m.
+func runNotes(r run, m store.Memo) []replyLine {
+	acts := slices.Clone(r.acts)
+	slices.Reverse(acts)
+	acts = slices.DeleteFunc(acts, func(a store.Activity) bool { return len(a.Notes) == 0 })
+	if len(acts) == 0 {
+		return nil
+	}
+	ref := refTo(m)
+	ref.chapters = &memoChapters{content: m.Content}
+	var lines []replyLine
+	for _, n := range notesOf(acts) {
+		l := replyLine{Note: n.note, Memo: ref, Here: true, Jump: true}
+		if _, ok := ref.chapters.name(n.chapter); ok {
+			l.Memo.Chapter = n.chapter
+		}
+		lines = append(lines, l)
+	}
+	return lines
 }
 
 // chipOf names the agent of a run. Its record may be gone, after a reset of
@@ -157,13 +208,35 @@ func chipOf(r run, agents map[string]store.AgentRecord) agentChip {
 	return c
 }
 
-// newUpdatesView returns the sidebar of an idea's latest changes.
-func newUpdatesView(acts []store.Activity, memos []store.Memo, agents []store.AgentRecord, unread store.Unread, now time.Time) updatesView {
+// newUpdatesView returns the sidebar of an idea's inputs and latest changes.
+func newUpdatesView(idea store.Idea, acts []store.Activity, memos []store.Memo, r replies) updatesView {
 	byID := make(map[string]store.Memo, len(memos))
 	for _, m := range memos {
 		byID[m.ID] = m
 	}
-	return updatesView{Rows: updateViews(group(acts, false), byID, agents, unread, now, maxUpdates)}
+	rows := inputRows(idea, memos, r, maxUpdates)
+	known := map[string]bool{}
+	for _, in := range idea.Inputs {
+		known[in.ID] = true
+	}
+	for _, m := range memos {
+		for _, in := range m.Inputs {
+			known[in.ID] = true
+		}
+	}
+	for _, c := range updateViews(group(acts, false), byID, r.agents, r.unread, r.now, maxUpdates) {
+		kind := rowOwn
+		if slices.ContainsFunc(c.inputs, func(id string) bool { return known[id] }) {
+			kind = rowLinked
+		}
+		if len(c.Notes) == 1 { // the chip leads to the chapter itself
+			c.Memo = c.Notes[0].Memo
+			c.Notes[0].Memo.Chapter = ""
+		}
+		rows = append(rows, updatesRow{Kind: kind, Change: &c, at: c.at})
+	}
+	slices.SortStableFunc(rows, func(a, b updatesRow) int { return b.at.Compare(a.at) })
+	return updatesView{Rows: rows}
 }
 
 // newAgentMemos returns the memos an agent has to do with, for its tooltip,

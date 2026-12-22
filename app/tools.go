@@ -109,11 +109,15 @@ func (a *App) CreateMemoOfKind(c Caller, title, content, kind string, linkTo []s
 	if strings.TrimSpace(title) == "" {
 		return store.Memo{}, errors.New("title is empty")
 	}
+	note, err := a.checkChange(c, r, kind != "", content)
+	if err != nil {
+		return store.Memo{}, err
+	}
 	m := store.Memo{Title: title, Content: content, Status: r.Status, Kind: kind, Runner: a.callerRunner(c)}
 	if r.Questions != nil {
 		m.Questions = strings.TrimSpace(*r.Questions)
 	}
-	m, err := a.createMemo(c.IdeaID, m, linkTo)
+	m, err = a.createMemo(c.IdeaID, m, linkTo)
 	if err != nil {
 		return m, err
 	}
@@ -123,7 +127,7 @@ func (a *App) CreateMemoOfKind(c Caller, title, content, kind string, linkTo []s
 		return m, nil
 	}
 	a.markUnread(c.IdeaID, m, true)
-	a.noteActivity(c, m, store.ActivityCreated)
+	a.noteActivity(c, m, store.ActivityCreated, note)
 	a.events.publish(c.IdeaID)
 	a.recordChange(c, m, true, linkTo, r)
 	return m, nil
@@ -268,6 +272,10 @@ func (a *App) writeMemo(c Caller, memoID string, version int, r MemoReport, chan
 		if err := change(&m); err != nil {
 			return store.Memo{}, err
 		}
+		note, err := a.checkChange(c, r, m.AgentMemo(), m.Content)
+		if err != nil {
+			return store.Memo{}, err
+		}
 		if r.Status != "" {
 			m.Status = r.Status
 		}
@@ -288,7 +296,7 @@ func (a *App) writeMemo(c Caller, memoID string, version int, r MemoReport, chan
 		}
 		if m.ContentVersion != old.ContentVersion {
 			a.markUnread(c.IdeaID, m, false)
-			a.noteActivity(c, m, store.ActivityUpdated)
+			a.noteActivity(c, m, store.ActivityUpdated, note)
 		}
 		a.events.publish(c.IdeaID)
 		a.recordChange(c, m, false, nil, r)
@@ -414,7 +422,7 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	prompt, err := a.delegation(c.IdeaID, s.Inputs, s.Note)
+	msg, err := a.delegation(c.IdeaID, s.Inputs, s.Note)
 	if err != nil {
 		return "", err
 	}
@@ -426,7 +434,7 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 		if m.Archived() {
 			return "", fmt.Errorf("memo_id: %w", errArchived(m.ID))
 		}
-		prompt += fmt.Sprintf("\n\n(This task concerns memo %s %q; read it with get_memo if you need it.)", m.ID, m.DisplayTitle())
+		msg.Text += fmt.Sprintf("\n\n(This task concerns memo %s %q; read it with get_memo if you need it.)", m.ID, m.DisplayTitle())
 	}
 	var agentMemos []string
 	if s.FromHandover != "" {
@@ -464,7 +472,7 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 		MemoID:      s.MemoID,
 		Tools:       tools,
 		AgentMemos:  agentMemos,
-		FirstPrompt: prompt,
+		FirstPrompt: msg.Text,
 	})
 	if err != nil {
 		return "", err
@@ -481,7 +489,7 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 			}
 		}
 	}
-	a.enqueueLocked(ag, store.Message{Text: prompt})
+	a.enqueueLocked(ag, msg)
 	return ag.rec.ID, nil
 }
 
@@ -533,7 +541,7 @@ func (a *App) sendToAgent(c Caller, agentID string, inputs []string, note string
 	if err := requireControl(c); err != nil {
 		return err
 	}
-	text, err := a.delegation(c.IdeaID, inputs, note)
+	msg, err := a.delegation(c.IdeaID, inputs, note)
 	if err != nil {
 		return err
 	}
@@ -573,9 +581,10 @@ func (a *App) sendToAgent(c Caller, agentID string, inputs []string, note string
 		return fmt.Errorf("agent %s is handing over, or will before it gets further messages, so it cannot be stopped for this one: nothing was sent. Send it without stop_running, or cancel the agent with cancel_agent if the user wants that", agentID)
 	}
 	if handover && (ag.rec.SessionID != "" || ag.sess != nil) {
-		a.enqueueLocked(ag, store.Message{Handover: true, HandoverFor: text})
+		a.enqueueLocked(ag, store.Message{Handover: true, HandoverFor: msg.Text})
 	}
-	a.enqueueLocked(ag, store.Message{Text: text, Stop: stop})
+	msg.Stop = stop
+	a.enqueueLocked(ag, msg)
 	return nil
 }
 

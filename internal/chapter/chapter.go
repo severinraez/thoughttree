@@ -138,6 +138,24 @@ func parse(src string) ast.Node { return markdown.Parser().Parse(text.NewReader(
 // Of returns the headings of a memo's content.
 func Of(content string) []Heading { return Headings(parse(content), []byte(content)) }
 
+// Find returns the slug of the heading that an agent names: by its text, with
+// or without markup, or by its slug.
+func Find(headings []Heading, name string) (string, bool) {
+	name = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(name), "#"))
+	for _, h := range headings { // the slug first: it tells headings with the same text apart
+		if h.Slug == name {
+			return h.Slug, true
+		}
+	}
+	named := Of("# " + name)
+	for _, h := range headings {
+		if strings.EqualFold(h.Text, name) || len(named) > 0 && h.Slug == named[0].Slug {
+			return h.Slug, true
+		}
+	}
+	return "", false
+}
+
 // Check returns a message for the agent that wrote a memo if links in its
 // content or questions lead nowhere, or else "". contentOf returns the
 // content of another memo of the idea and whether there is one with the ID.

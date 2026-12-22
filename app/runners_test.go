@@ -259,7 +259,7 @@ func TestSendRefusedWhenRunnerNoLongerAllowed(t *testing.T) {
 func TestMemoRunner(t *testing.T) {
 	a, f, ideaID, ctl := runnerApp(t, nil, &fakeExecutor{})
 	c := ctl.caller(t, a)
-	cm, err := a.CreateMemo(c, "by control", "x", nil, MemoReport{})
+	cm, err := a.CreateMemo(c, "by control", "x", nil, MemoReport{Minor: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestMemoRunner(t *testing.T) {
 	}
 	ctl.answer("ok")
 	sub := f.next(t)
-	m, err := a.CreateMemo(sub.caller(t, a), "by devvm", "y", nil, MemoReport{Status: "answer", Summary: "s"})
+	m, err := a.CreateMemo(sub.caller(t, a), "by devvm", "y", nil, MemoReport{Minor: true, Status: "answer", Summary: "s"})
 	if err != nil {
 		t.Fatal(err)
 	}

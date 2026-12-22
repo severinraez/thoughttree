@@ -1,6 +1,7 @@
 package app
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/severinraez/thoughttree/store"
@@ -14,28 +15,28 @@ func TestActivities(t *testing.T) {
 	c, sub, sc := startSubagent(t, a, f)
 	defer sub.answer("done")
 
-	root, err := a.CreateMemo(c, "Root", "question", nil, MemoReport{})
+	root, err := a.CreateMemo(c, "Root", "question", nil, MemoReport{Minor: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	answer, err := a.CreateMemo(sc, "Answer", "draft", []string{root.ID}, MemoReport{Status: store.MemoOptions, Summary: "s"})
+	answer, err := a.CreateMemo(sc, "Answer", "draft", []string{root.ID}, MemoReport{Minor: true, Status: store.MemoOptions, Summary: "s"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	createdAt := answer.Version // raised by the link
 	same, text, q := "draft", "final", "Which one?"
-	answer, err = a.UpdateMemo(sc, answer.ID, answer.Version, nil, &same, MemoReport{Status: store.MemoOptions, Summary: "s"})
+	answer, err = a.UpdateMemo(sc, answer.ID, answer.Version, nil, &same, MemoReport{Minor: true, Status: store.MemoOptions, Summary: "s"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	answer, err = a.UpdateMemo(sc, answer.ID, answer.Version, nil, &text, MemoReport{Status: store.MemoWaitingForUser, Summary: "s", Questions: &q})
+	answer, err = a.UpdateMemo(sc, answer.ID, answer.Version, nil, &text, MemoReport{Minor: true, Status: store.MemoWaitingForUser, Summary: "s", Questions: &q})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := a.ArchiveMemos(c, []string{root.ID}); err != nil {
 		t.Fatal(err)
 	}
-	mine, _ := a.CreateMemo(c, "Mine", "", nil, MemoReport{})
+	mine, _ := a.CreateMemo(c, "Mine", "", nil, MemoReport{Minor: true})
 	if err := a.ArchiveMemo(c.IdeaID, mine.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -56,8 +57,8 @@ func TestActivities(t *testing.T) {
 		t.Fatalf("got %d activities, want %d: %+v", len(got), len(want), got)
 	}
 	for i := range want {
-		got[i].Time = want[i].Time
-		if got[i] != want[i] {
+		got[i].Time, got[i].Turn = want[i].Time, want[i].Turn
+		if !reflect.DeepEqual(got[i], want[i]) {
 			t.Errorf("activity %d = %+v, want %+v", i, got[i], want[i])
 		}
 	}

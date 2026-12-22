@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"os"
+	"reflect"
 	"testing"
 )
 
@@ -49,7 +50,7 @@ func TestActivities(t *testing.T) {
 			t.Errorf("activity %d has no time", i)
 		}
 		got[i].Time = want[i].Time
-		if got[i] != want[i] {
+		if !reflect.DeepEqual(got[i], want[i]) {
 			t.Errorf("activity %d = %+v, want %+v", i, got[i], want[i])
 		}
 	}

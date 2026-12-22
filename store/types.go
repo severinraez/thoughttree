@@ -306,6 +306,8 @@ type Message struct {
 	ID string `json:"id,omitempty"`
 	// Stop asks to stop what the agent is running when it gets the message.
 	Stop bool `json:"stop,omitempty"`
+	// Inputs are the IDs of the user inputs the message passes on.
+	Inputs []string `json:"inputs,omitempty"`
 }
 
 // Memo statuses a subagent reports when it writes a memo.
@@ -383,6 +385,9 @@ type AgentRecord struct {
 	// FirstPrompt is a subagent's first message, its task, which a fresh
 	// session after a handover starts with.
 	FirstPrompt string `json:"first_prompt,omitempty"`
+	// Inputs are the IDs of all user inputs the agent was given, the oldest
+	// first. The changes it makes to memos name the ones they are for.
+	Inputs []string `json:"inputs,omitempty"`
 	// Waiting is set while the agent waits for its runner to start before a
 	// turn. The app fills it in; it is never stored.
 	Waiting bool      `json:"-"`
@@ -393,6 +398,13 @@ type AgentRecord struct {
 // Cancellable reports whether there is anything to cancel: only a running
 // agent has a turn or queued messages.
 func (r AgentRecord) Cancellable() bool { return r.Status == StatusRunning }
+
+// Has reports whether the agent has the user input with the given ID and is
+// not done with it: it works on it, or will once it gets to it.
+func (r AgentRecord) Has(inputID string) bool {
+	has := func(m Message) bool { return slices.Contains(m.Inputs, inputID) }
+	return r.Current != nil && has(*r.Current) || slices.ContainsFunc(r.Read, has) || slices.ContainsFunc(r.Queue, has)
+}
 
 // Unfinished says what a suspended agent still had to do: whether it was cut
 // off while working, and how many messages were waiting besides.

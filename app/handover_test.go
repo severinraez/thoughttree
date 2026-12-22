@@ -30,7 +30,7 @@ func handoverMemoOf(t *testing.T, a *App, ideaID, agentID string) store.Memo {
 func TestSubagentHandoverOnRequest(t *testing.T) {
 	w := startWork(t, Options{})
 	c := w.ctl.caller(t, w.a)
-	task, err := w.a.CreateMemo(c, "Doors", "", nil, MemoReport{})
+	task, err := w.a.CreateMemo(c, "Doors", "", nil, MemoReport{Minor: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestSubagentHandoverOnRequest(t *testing.T) {
 	if m.Title != "Doors" || m.DisplayTitle() != "Handover: Doors" || len(m.LinkIDs(false)) != 1 || m.LinkIDs(false)[0] != task.ID {
 		t.Errorf("handover memo = %+v", m)
 	}
-	if _, err := w.a.EditMemo(sc, m.ID, nil, []Replacement{{Old: "## Goal\n", New: "## Goal\n\nList the windows.\n"}}, MemoReport{}); err != nil {
+	if _, err := w.a.EditMemo(sc, m.ID, nil, []Replacement{{Old: "## Goal\n", New: "## Goal\n\nList the windows.\n"}}, MemoReport{Minor: true}); err != nil {
 		t.Fatal(err)
 	}
 	ho.answer("handed over")
@@ -176,24 +176,24 @@ func TestSpawnFromHandover(t *testing.T) {
 func TestNotesMemo(t *testing.T) {
 	w := startWork(t, Options{})
 	sc := w.job.caller(t, w.a)
-	task, err := w.a.CreateMemo(w.ctl.caller(t, w.a), "Doors", "", nil, MemoReport{})
+	task, err := w.a.CreateMemo(w.ctl.caller(t, w.a), "Doors", "", nil, MemoReport{Minor: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.a.CreateMemoOfKind(sc, "Raw", "x", store.KindNotes, nil, MemoReport{Status: store.MemoAnswer}); err == nil {
+	if _, err := w.a.CreateMemoOfKind(sc, "Raw", "x", store.KindNotes, nil, MemoReport{Minor: true, Status: store.MemoAnswer}); err == nil {
 		t.Error("a notes memo took a status")
 	}
-	if _, err := w.a.CreateMemoOfKind(sc, "Raw", "x", store.KindHandover, nil, MemoReport{}); err == nil {
+	if _, err := w.a.CreateMemoOfKind(sc, "Raw", "x", store.KindHandover, nil, MemoReport{Minor: true}); err == nil {
 		t.Error("a subagent created a handover memo")
 	}
-	n, err := w.a.CreateMemoOfKind(sc, "Raw", "x", store.KindNotes, []string{task.ID}, MemoReport{})
+	n, err := w.a.CreateMemoOfKind(sc, "Raw", "x", store.KindNotes, []string{task.ID}, MemoReport{Minor: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.a.EditMemo(sc, n.ID, nil, []Replacement{{New: "y"}}, MemoReport{}); err != nil {
+	if _, err := w.a.EditMemo(sc, n.ID, nil, []Replacement{{New: "y"}}, MemoReport{Minor: true}); err != nil {
 		t.Errorf("edit notes memo without a report: %v", err)
 	}
-	other, _ := w.a.CreateMemo(w.ctl.caller(t, w.a), "Windows", "", nil, MemoReport{})
+	other, _ := w.a.CreateMemo(w.ctl.caller(t, w.a), "Windows", "", nil, MemoReport{Minor: true})
 	if err := w.a.LinkMemos(sc, n.ID, other.ID); err != nil {
 		t.Errorf("link own notes memo: %v", err)
 	}
@@ -232,7 +232,7 @@ func TestControlHandoverMemo(t *testing.T) {
 		t.Fatal("no control handover memo")
 	}
 	wantContains(t, "handover prompt", ctl.prompt, "[hand over]", got.ControlHandover, "finish_work", "too large")
-	if _, err := a.EditMemo(old, got.ControlHandover, nil, []Replacement{{Old: "## Goal\n", New: "## Goal\n\nBuild a house.\n"}}, MemoReport{}); err != nil {
+	if _, err := a.EditMemo(old, got.ControlHandover, nil, []Replacement{{Old: "## Goal\n", New: "## Goal\n\nBuild a house.\n"}}, MemoReport{Minor: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.FinishWork(old, "SUMMARY-LINE"); err != nil {

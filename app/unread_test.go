@@ -31,7 +31,7 @@ func TestUnread(t *testing.T) {
 		}
 	}
 
-	root, err := a.CreateMemo(c, "root", "text", nil, MemoReport{})
+	root, err := a.CreateMemo(c, "root", "text", nil, MemoReport{Minor: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestUnread(t *testing.T) {
 	}
 
 	// Creating a linked memo stores the link on the root too.
-	child, err := a.CreateMemo(c, "child", "", []string{root.ID}, MemoReport{})
+	child, err := a.CreateMemo(c, "child", "", []string{root.ID}, MemoReport{Minor: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,19 +62,19 @@ func TestUnread(t *testing.T) {
 		t.Fatal(err)
 	}
 	same := "text"
-	root, err = a.UpdateMemo(c, root.ID, 3, nil, &same, MemoReport{})
+	root, err = a.UpdateMemo(c, root.ID, 3, nil, &same, MemoReport{Minor: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	check("linked, written on and updated with the same text", store.Unread{})
 
 	content := "more text"
-	root, err = a.UpdateMemo(c, root.ID, root.Version, nil, &content, MemoReport{})
+	root, err = a.UpdateMemo(c, root.ID, root.Version, nil, &content, MemoReport{Minor: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	check("updated", store.Unread{root.ID: {Version: root.Version, Time: root.Updated}})
-	if _, err := a.UpdateMemo(c, child.ID, 99, nil, &content, MemoReport{}); !errors.Is(err, store.ErrConflict) {
+	if _, err := a.UpdateMemo(c, child.ID, 99, nil, &content, MemoReport{Minor: true}); !errors.Is(err, store.ErrConflict) {
 		t.Errorf("update of an old version: %v", err)
 	}
 	see(root, root.Version-1)

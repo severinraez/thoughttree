@@ -215,12 +215,49 @@
 {{/* input: one user input. Data: inputView. */}}
 {{define "input"}}
 <li data-input class="text-xs">
-  <div class="rounded bg-amber-50 px-2 py-1 text-amber-900">
-    {{if .Target}}<p class="font-medium">{{.Target}}:</p>{{end}}
-    <div class="input-text prose prose-stone max-w-none overflow-x-auto text-xs leading-5 break-words text-amber-900">{{.Text}}</div>
+  <div class="overflow-hidden rounded-md">
+    <div class="bg-amber-50 px-2 py-1.5 text-amber-900">
+      {{if .Target}}<p class="font-medium">{{.Target}}:</p>{{end}}
+      <div class="input-text prose prose-stone max-w-none overflow-x-auto text-xs leading-5 break-words text-amber-900">{{.Text}}</div>
+    </div>
+    {{with .Reply}}{{if .Any}}
+    <div data-reply class="space-y-1.5 bg-emerald-50 px-2 py-1.5 leading-5">
+      {{template "reply" .}}
+      {{if .Working}}<div class="flex min-w-0 flex-wrap gap-1">{{range .Working}}{{template "agent-chip" .}}{{end}}</div>{{end}}
+    </div>
+    {{end}}{{end}}
   </div>
-  <p class="mt-0.5 text-stone-400">{{.When}}</p>
+  <p class="mt-0.5 text-stone-400">
+    {{- if .Reply.When}}<time title="{{.Time}}">asked {{.When}}</time> · <time title="{{.Reply.Time}}">{{.Reply.Done}} {{.Reply.When}}</time>
+    {{- else}}<time title="{{.Time}}">{{.When}}</time>{{end -}}
+  </p>
 </li>
+{{end}}
+
+{{/* reply: what became of an input, without the agents. Data: replyView. */}}
+{{define "reply"}}
+{{if .Lines}}<ul class="space-y-1.5">{{range .Lines}}{{template "reply-line" .}}{{end}}</ul>{{end}}
+{{if .None}}<p class="text-stone-500">Finished, no memo changed</p>{{end}}
+{{if .Stopped}}<p class="text-stone-500">Stopped before it finished</p>{{end}}
+{{end}}
+
+{{/* reply-line: one change. The chip leaves out the memo where that is clear
+     already. Data: replyLine. */}}
+{{define "reply-line"}}
+{{if .Here}}
+<li class="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+  {{if .Note}}<p class="text-stone-800">{{.Note}}</p>{{else}}<p class="text-stone-500">Small edits to this memo</p>{{end}}
+  {{if .Memo.Chapter}}<span class="flex min-w-0">{{chapterChip .}}</span>{{end}}
+</li>
+{{else}}
+<li>
+  {{if .Note}}<p class="text-stone-800">{{.Note}}</p>{{end}}
+  <div class="{{if .Note}}mt-0.5 {{end}}flex min-w-0 items-center gap-1.5">
+    <span class="flex min-w-0">{{memoChip .Memo}}</span>
+    {{if .Unread}}<span title="Not seen yet" class="size-2 shrink-0 rounded-full bg-violet-500"></span>{{end}}
+  </div>
+</li>
+{{end}}
 {{end}}
 
 {{/* agent-memo: an agent memo, the agents' working notes, as a compact card

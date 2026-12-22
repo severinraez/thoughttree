@@ -39,6 +39,7 @@ type Backend interface {
 	Layout(ideaID string) (store.Layout, error)
 	Unread(ideaID string) (store.Unread, error)         // the agents' changes the user has not seen
 	Activities(ideaID string) ([]store.Activity, error) // what agents did to memos, the oldest first
+	InputProgress(ideaID string) ([]store.InputProgress, error)
 	Agents(ideaID string) ([]store.AgentRecord, error)
 	ContextBudget(role string) int      // in tokens
 	Limits() (agents.Limits, time.Time) // of the user's account, empty if there are none, and when they were read; zero if never
@@ -310,9 +311,16 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	progress, err := s.b.InputProgress(id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	now := s.now()
 	p := buildIdeaPage(ideas, idea, memos, frames, unread, agents, s.b.ContextBudget, now)
-	p.Updates = newUpdatesView(acts, memos, agents, unread, now)
+	replies := newReplies(acts, progress, memos, agents, unread, now)
+	p.setReplies(replies)
+	p.Updates = newUpdatesView(idea, acts, memos, replies)
 	p.Archive = newArchiveView(id, memos, agents, now)
 	limits, read := s.b.Limits()
 	p.Limits = newLimitsView(limits, read, now)

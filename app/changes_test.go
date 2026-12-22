@@ -30,25 +30,25 @@ func startSubagent(t *testing.T, a *App, f *fakeStarter) (Caller, turn, Caller) 
 func TestSubagentMemoChangesReachControlAgentAtEndOfTurn(t *testing.T) {
 	a, f := newApp(t, Options{})
 	c, sub, sc := startSubagent(t, a, f)
-	root, err := a.CreateMemo(c, "Root", "question", nil, MemoReport{})
+	root, err := a.CreateMemo(c, "Root", "question", nil, MemoReport{Minor: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// A report is required, with a known status.
-	if _, err := a.CreateMemo(sc, "x", "y", nil, MemoReport{Status: "done", Summary: "s"}); err == nil {
+	if _, err := a.CreateMemo(sc, "x", "y", nil, MemoReport{Minor: true, Status: "done", Summary: "s"}); err == nil {
 		t.Error("unknown status accepted")
 	}
-	if _, err := a.CreateMemo(sc, "x", "y", nil, MemoReport{Status: store.MemoAnswer, Summary: " "}); err == nil {
+	if _, err := a.CreateMemo(sc, "x", "y", nil, MemoReport{Minor: true, Status: store.MemoAnswer, Summary: " "}); err == nil {
 		t.Error("empty summary accepted")
 	}
 
-	created, err := a.CreateMemo(sc, "Answer", "draft", []string{root.ID}, MemoReport{Status: store.MemoOptions, Summary: "first"})
+	created, err := a.CreateMemo(sc, "Answer", "draft", []string{root.ID}, MemoReport{Minor: true, Status: store.MemoOptions, Summary: "first"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	text, questions := "final", " 1. Which one?\n"
-	if _, err := a.UpdateMemo(sc, created.ID, created.Version, nil, &text, MemoReport{Status: store.MemoWaitingForUser, Summary: "Two options.\nPick one.", Questions: &questions}); err != nil {
+	if _, err := a.UpdateMemo(sc, created.ID, created.Version, nil, &text, MemoReport{Minor: true, Status: store.MemoWaitingForUser, Summary: "Two options.\nPick one.", Questions: &questions}); err != nil {
 		t.Fatal(err)
 	}
 	// The status and the questions are stored on the memo.
@@ -56,7 +56,7 @@ func TestSubagentMemoChangesReachControlAgentAtEndOfTurn(t *testing.T) {
 		t.Errorf("memo status %q, questions %q", m.Status, m.Questions)
 	}
 	r := mustMemo(t, a, root.ID)
-	if _, err := a.UpdateMemo(sc, root.ID, r.Version, nil, &text, MemoReport{Status: store.MemoAnswer, Summary: "Answered."}); err != nil {
+	if _, err := a.UpdateMemo(sc, root.ID, r.Version, nil, &text, MemoReport{Minor: true, Status: store.MemoAnswer, Summary: "Answered."}); err != nil {
 		t.Fatal(err)
 	}
 	sub.answer("Nothing else.")
@@ -77,7 +77,7 @@ Nothing else.`, sc.AgentID, created.ID, root.ID, root.ID)
 	}
 
 	// After its turn it may not write.
-	if _, err := a.CreateMemo(sc, "late", "", nil, MemoReport{Status: store.MemoAnswer, Summary: "s"}); !errors.Is(err, errNotWorking) {
+	if _, err := a.CreateMemo(sc, "late", "", nil, MemoReport{Minor: true, Status: store.MemoAnswer, Summary: "s"}); !errors.Is(err, errNotWorking) {
 		t.Errorf("write after the turn: %v", err)
 	}
 
@@ -109,7 +109,7 @@ func mustMemo(t *testing.T, a *App, id string) store.Memo {
 func TestFailedSubagentReportsMemoChanges(t *testing.T) {
 	a, f := newApp(t, Options{})
 	_, sub, sc := startSubagent(t, a, f)
-	m, err := a.CreateMemo(sc, "Half", "", nil, MemoReport{Status: store.MemoAnswer, Summary: "Half done."})
+	m, err := a.CreateMemo(sc, "Half", "", nil, MemoReport{Minor: true, Status: store.MemoAnswer, Summary: "Half done."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestFailedSubagentReportsMemoChanges(t *testing.T) {
 func TestUserCancelReportsMemoChanges(t *testing.T) {
 	a, f := newApp(t, Options{})
 	_, _, sc := startSubagent(t, a, f)
-	m, err := a.CreateMemo(sc, "Half", "", nil, MemoReport{Status: store.MemoAnswer, Summary: "Half done."})
+	m, err := a.CreateMemo(sc, "Half", "", nil, MemoReport{Minor: true, Status: store.MemoAnswer, Summary: "Half done."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestUserCancelReportsMemoChanges(t *testing.T) {
 		t.Errorf("cancel report:\n%s\nwant:\n%s", ctl.prompt, want)
 	}
 	ctl.answer("ok")
-	if _, err := a.CreateMemo(sc, "late", "", nil, MemoReport{Status: store.MemoAnswer, Summary: "s"}); !errors.Is(err, errNotWorking) {
+	if _, err := a.CreateMemo(sc, "late", "", nil, MemoReport{Minor: true, Status: store.MemoAnswer, Summary: "s"}); !errors.Is(err, errNotWorking) {
 		t.Errorf("write after cancel: %v", err)
 	}
 	waitFor(t, "subagent to stop", func() bool {
@@ -150,7 +150,7 @@ func TestUserCancelReportsMemoChanges(t *testing.T) {
 func TestCancelSubagentReturnsMemoChanges(t *testing.T) {
 	a, f := newApp(t, Options{})
 	c, _, sc := startSubagent(t, a, f)
-	m, err := a.CreateMemo(sc, "Half", "", nil, MemoReport{Status: store.MemoAnswer, Summary: "Half done."})
+	m, err := a.CreateMemo(sc, "Half", "", nil, MemoReport{Minor: true, Status: store.MemoAnswer, Summary: "Half done."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestMemoChangesSurviveRestart(t *testing.T) {
 	}
 	a, f := newApp(t, Options{Store: st})
 	_, _, sc := startSubagent(t, a, f)
-	m, err := a.CreateMemo(sc, "Half", "", nil, MemoReport{Status: store.MemoAnswer, Summary: "Half done."})
+	m, err := a.CreateMemo(sc, "Half", "", nil, MemoReport{Minor: true, Status: store.MemoAnswer, Summary: "Half done."})
 	if err != nil {
 		t.Fatal(err)
 	}

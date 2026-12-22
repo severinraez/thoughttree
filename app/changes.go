@@ -20,6 +20,18 @@ type MemoReport struct {
 	Status    string  // one of store.MemoStatuses; empty keeps the memo's status
 	Summary   string  // two or three sentences
 	Questions *string // Markdown questions for the user; nil keeps them, "" clears them
+
+	// What the change is for and about, which the user sees with their inputs.
+	// Both roles give it, except for agent memos, where it is ignored.
+	Inputs  []string // IDs of the user inputs the change is for
+	Changes []Change // what changed; needed unless Minor
+	Minor   bool     // a change that needs no note, such as fixing a typo
+}
+
+// Change is what an agent says about a change to a memo: which chapter it is
+// about, by its heading (empty for the whole memo), and a few words.
+type Change struct {
+	Heading, Note string
 }
 
 // errNotWorking refuses a memo change from a subagent that is not in a turn,

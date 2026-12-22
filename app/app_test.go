@@ -215,7 +215,7 @@ func TestStartIdeaSendsInputToControlAgent(t *testing.T) {
 	}
 
 	// Input on a memo reaches the same session.
-	m, err := a.CreateMemo(c, "List", "- balcony", nil, MemoReport{})
+	m, err := a.CreateMemo(c, "List", "- balcony", nil, MemoReport{Minor: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +263,7 @@ func TestSpawnResultReachesControlAgent(t *testing.T) {
 	if sub.cfg.AutoCompact != 400_000 || ctl.cfg.AutoCompact != 0 {
 		t.Errorf("auto-compact: subagent %d, control agent %d", sub.cfg.AutoCompact, ctl.cfg.AutoCompact)
 	}
-	if _, err := a.CreateMemo(sc, "x", "y", nil, MemoReport{}); err == nil {
+	if _, err := a.CreateMemo(sc, "x", "y", nil, MemoReport{Minor: true}); err == nil {
 		t.Error("subagent CreateMemo without a report succeeded")
 	}
 	if _, _, err := a.ArchiveMemos(sc, []string{"00000000"}); !errors.Is(err, ErrNotControl) {
@@ -464,7 +464,7 @@ func TestEventsPublished(t *testing.T) {
 	case <-events:
 	default:
 	}
-	if _, err := a.CreateMemo(ctl.caller(t, a), "m", "c", nil, MemoReport{}); err != nil {
+	if _, err := a.CreateMemo(ctl.caller(t, a), "m", "c", nil, MemoReport{Minor: true}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -484,7 +484,7 @@ func TestMemoLayout(t *testing.T) {
 	c := ctl.caller(t, a)
 	create := func(title string, links ...string) store.Memo {
 		t.Helper()
-		m, err := a.CreateMemo(c, title, "", links, MemoReport{})
+		m, err := a.CreateMemo(c, title, "", links, MemoReport{Minor: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -514,7 +514,7 @@ func TestMemoLayout(t *testing.T) {
 	if !slices.Contains(a1.LinkIDs(false), root.ID) {
 		t.Errorf("a1 links = %v", a1.Links)
 	}
-	if _, err := a.CreateMemo(c, "bad", "", []string{"nope0000"}, MemoReport{}); !errors.Is(err, store.ErrNotFound) {
+	if _, err := a.CreateMemo(c, "bad", "", []string{"nope0000"}, MemoReport{Minor: true}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("link to missing memo: %v", err)
 	}
 }

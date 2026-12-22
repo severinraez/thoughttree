@@ -1,21 +1,55 @@
-{{/* updates: the sidebar of the latest changes by agents. live.ts shows or
+{{/* updates: the sidebar of the user's inputs with the replies, and the latest
+     changes by agents. live.ts shows or
      hides it (the user's choice, kept in the browser; at most one sidebar is
      open) and handles the rows:
      the memo chip (memoChip) shows the memo on the canvas, data-open-session the agent's
-     transcript. Only the list is live, so that the sidebar stays open or
+     transcript. The checkboxes set data-inputs and data-changes on the sidebar,
+     also kept in the browser, and input.css shows the rows that go with
+     them. Only the list is live, so that the sidebar stays open or
      closed across updates. Data: ideaPage. */}}
 {{define "updates"}}
-<aside id="updates" hidden aria-label="Latest updates"
+<aside id="updates" hidden data-changes aria-label="Latest updates"
        class="absolute inset-y-0 right-0 z-30 flex w-80 max-w-[85vw] flex-col border-l border-stone-200 bg-surface shadow-xl lg:static lg:shadow-none [&[hidden]]:hidden">
   <div class="flex h-10 shrink-0 items-center justify-between border-b border-stone-200 pr-2 pl-4">
     <h2 class="text-sm font-medium">Latest updates</h2>
     <button type="button" data-sidebar-toggle="updates" aria-label="Hide the updates" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
   </div>
+  <div class="flex shrink-0 items-center gap-4 border-b border-stone-200 px-4 py-2 text-xs text-stone-600">
+    <label class="flex cursor-pointer items-center gap-1.5 hover:text-stone-900"><input type="checkbox" data-updates-show="inputs" autocomplete="off" class="size-3.5 accent-emerald-600">Your inputs</label>
+    <label class="flex cursor-pointer items-center gap-1.5 hover:text-stone-900"><input type="checkbox" data-updates-show="changes" checked autocomplete="off" class="size-3.5 accent-emerald-600">Agent changes</label>
+  </div>
   <ol id="updates-list" data-live class="min-h-0 flex-1 divide-y divide-stone-100 overflow-y-auto overscroll-contain">
-    {{range .Updates.Rows}}<li>{{template "update-row" .}}</li>{{end}}
-    {{if not .Updates.Rows}}<li class="px-4 py-3 text-xs text-stone-400">No updates yet. Changes agents make to memos appear here.</li>{{end}}
+    {{range .Updates.Rows}}<li data-row="{{.Kind}}">{{with .Input}}{{template "input-row" .}}{{end}}{{with .Change}}{{template "update-row" .}}{{end}}</li>{{end}}
+    {{if not .Updates.Changes}}<li data-row="linked" class="px-4 py-3 text-xs text-stone-400">No updates yet. Changes agents make to memos appear here.</li>{{end}}
+    <li data-row="nothing" class="px-4 py-3 text-xs text-stone-400">Tick a box above to see your inputs or what the agents changed.</li>
   </ol>
 </aside>
+{{end}}
+
+{{/* input-row: an input with the reply to it. Data: inputRow. */}}
+{{define "input-row"}}
+<div class="px-4 py-3 text-xs">
+  <div class="mb-1 flex min-w-0 items-center gap-1.5 text-stone-500">
+    <span class="shrink-0 font-medium text-stone-700">You</span>
+    {{if .On}}<span class="shrink-0">on</span><span class="flex min-w-0">{{memoChip .On}}</span>{{else}}<span>on the idea</span>{{end}}
+    <time title="{{.Time}}" class="ml-auto shrink-0 text-stone-400">{{.When}}</time>
+  </div>
+  <div class="overflow-hidden rounded-md">
+    <div class="bg-amber-50 px-2 py-1.5 text-amber-900">
+      {{if .Target}}<p class="truncate font-medium">{{.Target}}:</p>{{end}}
+      <div class="input-text prose prose-stone line-clamp-4 max-w-none text-xs leading-5 break-words text-amber-900">{{.Text}}</div>
+    </div>
+    {{with .Reply}}{{if .Any}}
+    <div data-reply class="space-y-1.5 bg-emerald-50 px-2 py-1.5 leading-5">
+      {{template "reply" .}}
+      <div class="flex min-w-0 items-end gap-2">
+        <div class="flex min-w-0 flex-wrap gap-1">{{range .Agents}}{{template "agent-chip" .}}{{end}}</div>
+        {{if .When}}<time title="{{.Time}}" class="ml-auto shrink-0 text-stone-400">{{.When}}</time>{{end}}
+      </div>
+    </div>
+    {{end}}{{end}}
+  </div>
+</div>
 {{end}}
 
 {{/* updates-toggle: the button in the header that shows or hides the
@@ -23,7 +57,7 @@
      updatesView. */}}
 {{define "updates-toggle"}}
 <div id="updates-toggle" class="shrink-0">
-  <button type="button" data-sidebar-toggle="updates" aria-controls="updates" title="Latest updates by the agents"
+  <button type="button" data-sidebar-toggle="updates" aria-controls="updates" title="Your inputs and the latest updates by the agents"
           class="cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
     Updates
   </button>
@@ -38,10 +72,10 @@
     <div class="flex min-w-0 flex-1 text-sm">{{memoChip .Memo}}</div>
     {{if .Unread}}<span title="Not seen yet" class="mt-1.5 size-2 shrink-0 rounded-full bg-violet-500"></span>{{end}}
   </div>
+  {{with .Notes}}<ul class="mt-1 space-y-1 leading-5">{{range .}}{{template "reply-line" .}}{{end}}</ul>{{end}}
   <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-stone-500">
     <span>{{.Label}}</span>
     <time title="{{.Time}}" class="text-stone-400">{{.When}}</time>
-    {{template "memo-status" .}}
   </div>
   <div class="mt-1.5">{{template "agent-chip" .Agent}}</div>
 </div>

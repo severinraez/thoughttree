@@ -59,11 +59,32 @@ func (chapterRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(kindChapterLink, func(w util.BufWriter, _ []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if entering {
 			c := n.(*chapterNode)
-			memo, slug, text := template.HTMLEscapeString(c.Memo), template.HTMLEscapeString(c.Slug), template.HTMLEscapeString(c.Name)
-			_, _ = w.WriteString(`<span class="memo-chip"><a href="#` + memo + `/` + slug + `" data-to-chapter="` + slug + `" class="memo-ref memo-ref-chapter" title="` + text + `">` + text + `</a></span>`)
+			_, _ = w.WriteString(chapterLink(c.Memo, c.Slug, c.Name, ""))
 		}
 		return ast.WalkSkipChildren, nil
 	})
+}
+
+// chapterLink returns the chip of a chapter; attrs are further attributes of
+// its link.
+func chapterLink(memo, slug, name, attrs string) string {
+	memo, slug, name = template.HTMLEscapeString(memo), template.HTMLEscapeString(slug), template.HTMLEscapeString(name)
+	return `<span class="memo-chip"><a href="#` + memo + `/` + slug + `" ` + attrs + `data-to-chapter="` + slug + `" class="memo-ref memo-ref-chapter" title="` + name + `">` + name + `</a></span>`
+}
+
+// chapterChip returns the chip of the chapter that l names, without the
+// memo's title, as l stands in the memo or below the memo's chip.
+func chapterChip(l replyLine) template.HTML {
+	ref := l.Memo
+	name, ok := ref.chapters.name(ref.Chapter)
+	if !ok || ref.Archived { // an archived memo has no card to go to
+		return ""
+	}
+	attrs := ""
+	if l.Jump {
+		attrs = `data-jump="` + template.HTMLEscapeString(ref.ID) + `" `
+	}
+	return template.HTML(chapterLink(ref.ID, ref.Chapter, name, attrs))
 }
 
 // chapterTransformer marks the headings, puts chapterNodes in the place of the

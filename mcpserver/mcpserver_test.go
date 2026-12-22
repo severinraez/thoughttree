@@ -170,19 +170,19 @@ func TestControlTools(t *testing.T) {
 	var created struct {
 		MemoID string `json:"memo_id"`
 	}
-	if res := call(t, cs, "create_memo", map[string]any{"title": "Parts", "content": "- door\n- balcony"}, &created); res.IsError || created.MemoID == "" {
+	if res := call(t, cs, "create_memo", map[string]any{"input_ids": []string{}, "minor": true, "title": "Parts", "content": "- door\n- balcony"}, &created); res.IsError || created.MemoID == "" {
 		t.Fatalf("create_memo: %s", text(res))
 	}
 	var child struct {
 		MemoID string `json:"memo_id"`
 	}
-	call(t, cs, "create_memo", map[string]any{"title": "Balcony", "content": "x", "link_to": []string{created.MemoID}}, &child)
+	call(t, cs, "create_memo", map[string]any{"input_ids": []string{}, "minor": true, "title": "Balcony", "content": "x", "link_to": []string{created.MemoID}}, &child)
 
 	var parent struct {
 		Version int `json:"version"`
 	}
 	call(t, cs, "get_memo", map[string]any{"memo_id": created.MemoID}, &parent)
-	if res := call(t, cs, "update_memo", map[string]any{"memo_id": created.MemoID, "version": parent.Version, "content": "- door\n- window\n- balcony"}, nil); res.IsError {
+	if res := call(t, cs, "update_memo", map[string]any{"input_ids": []string{}, "minor": true, "memo_id": created.MemoID, "version": parent.Version, "content": "- door\n- window\n- balcony"}, nil); res.IsError {
 		t.Fatalf("update_memo: %s", text(res))
 	}
 	var memo struct {
@@ -262,7 +262,7 @@ func TestUpdateMemoConflict(t *testing.T) {
 		Version int    `json:"version"`
 	}
 	var created memoVersion
-	call(t, cs, "create_memo", map[string]any{"title": "Parts", "content": "old"}, &created)
+	call(t, cs, "create_memo", map[string]any{"input_ids": []string{}, "minor": true, "title": "Parts", "content": "old"}, &created)
 	if created.Version != 1 {
 		t.Fatalf("create_memo version = %d; want 1", created.Version)
 	}
@@ -271,7 +271,7 @@ func TestUpdateMemoConflict(t *testing.T) {
 	}
 
 	update := func(version int, content string, out any) *mcp.CallToolResult {
-		return call(t, cs, "update_memo", map[string]any{"memo_id": created.MemoID, "version": version, "content": content}, out)
+		return call(t, cs, "update_memo", map[string]any{"input_ids": []string{}, "minor": true, "memo_id": created.MemoID, "version": version, "content": content}, out)
 	}
 	res := update(created.Version, "clobbered", nil)
 	if !res.IsError || !strings.Contains(text(res), "get_memo") {
@@ -332,14 +332,14 @@ func TestSubagentTools(t *testing.T) {
 		if err := json.Unmarshal(raw, &schema); err != nil {
 			t.Fatal(err)
 		}
-		for _, field := range []string{"status", "summary"} {
+		for _, field := range []string{"status", "summary", "input_ids"} {
 			if !slices.Contains(schema.Required, field) {
 				t.Errorf("%s: %s is not required; required = %v", tool.Name, field, schema.Required)
 			}
 		}
 	}
 	// Its turn is over (the fake answers at once), so it may not write.
-	args := map[string]any{"title": "x", "content": "y", "link_to": []string{}, "status": "answer", "summary": "s"}
+	args := map[string]any{"title": "x", "content": "y", "link_to": []string{}, "input_ids": []string{}, "minor": true, "status": "answer", "summary": "s"}
 	res, err := sub.CallTool(context.Background(), &mcp.CallToolParams{Name: "create_memo", Arguments: args})
 	if err == nil && (!res.IsError || !strings.Contains(text(res), "not working")) {
 		t.Errorf("create_memo after the turn: IsError %v, %q", res.IsError, text(res))
@@ -412,8 +412,8 @@ func TestArchivedMemos(t *testing.T) {
 	var root, gone struct {
 		MemoID string `json:"memo_id"`
 	}
-	call(t, cs, "create_memo", map[string]any{"title": "Root", "content": "house"}, &root)
-	call(t, cs, "create_memo", map[string]any{"title": "Gone", "content": "house", "link_to": []string{root.MemoID}}, &gone)
+	call(t, cs, "create_memo", map[string]any{"input_ids": []string{}, "minor": true, "title": "Root", "content": "house"}, &root)
+	call(t, cs, "create_memo", map[string]any{"input_ids": []string{}, "minor": true, "title": "Gone", "content": "house", "link_to": []string{root.MemoID}}, &gone)
 	if err := a.ArchiveMemo(idea.ID, gone.MemoID); err != nil {
 		t.Fatal(err)
 	}
@@ -461,7 +461,7 @@ func TestArchivedMemos(t *testing.T) {
 		t.Errorf("get_memo(archived) links = %+v", memo.Links)
 	}
 
-	res := call(t, cs, "update_memo", map[string]any{"memo_id": gone.MemoID, "version": memo.Version, "content": "x"}, nil)
+	res := call(t, cs, "update_memo", map[string]any{"input_ids": []string{}, "minor": true, "memo_id": gone.MemoID, "version": memo.Version, "content": "x"}, nil)
 	if !res.IsError || !strings.Contains(text(res), "archived") {
 		t.Errorf("update_memo of an archived memo: %s", text(res))
 	}
@@ -476,9 +476,9 @@ func TestArchiveMemosTool(t *testing.T) {
 	var root, gone, old struct {
 		MemoID string `json:"memo_id"`
 	}
-	call(t, cs, "create_memo", map[string]any{"title": "Root", "content": "x"}, &root)
-	call(t, cs, "create_memo", map[string]any{"title": "Gone", "content": "x", "link_to": []string{root.MemoID}}, &gone)
-	call(t, cs, "create_memo", map[string]any{"title": "Old", "content": "x"}, &old)
+	call(t, cs, "create_memo", map[string]any{"input_ids": []string{}, "minor": true, "title": "Root", "content": "x"}, &root)
+	call(t, cs, "create_memo", map[string]any{"input_ids": []string{}, "minor": true, "title": "Gone", "content": "x", "link_to": []string{root.MemoID}}, &gone)
+	call(t, cs, "create_memo", map[string]any{"input_ids": []string{}, "minor": true, "title": "Old", "content": "x"}, &old)
 	if err := a.ArchiveMemo(idea.ID, old.MemoID); err != nil {
 		t.Fatal(err)
 	}
@@ -524,7 +524,7 @@ func TestGetMemoSinceVersion(t *testing.T) {
 		MemoID  string `json:"memo_id"`
 		Version int    `json:"version"`
 	}
-	call(t, cs, "create_memo", map[string]any{"title": "Parts", "content": "door", "status": "answer"}, &created)
+	call(t, cs, "create_memo", map[string]any{"input_ids": []string{}, "minor": true, "title": "Parts", "content": "door", "status": "answer"}, &created)
 	if err := a.Input(idea.ID, created.MemoID, "", "older", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -565,7 +565,7 @@ func TestGetMemoSinceVersion(t *testing.T) {
 	var updated struct {
 		Version int `json:"version"`
 	}
-	call(t, cs, "update_memo", map[string]any{"memo_id": created.MemoID, "version": full.Version + 1, "content": "door, window"}, &updated)
+	call(t, cs, "update_memo", map[string]any{"input_ids": []string{}, "minor": true, "memo_id": created.MemoID, "version": full.Version + 1, "content": "door, window"}, &updated)
 	if m := get(full.Version); m.Unchanged || m.Content != "door, window" || m.Title != "Parts" || m.Status != "answer" {
 		t.Errorf("after an update: %+v", m)
 	}
@@ -583,14 +583,14 @@ func TestChapterLinkWarning(t *testing.T) {
 		Version int    `json:"version"`
 		Warning string `json:"warning"`
 	}
-	call(t, cs, "create_memo", map[string]any{"title": "T", "content": "see [B](#b)\n\n## A"}, &out)
+	call(t, cs, "create_memo", map[string]any{"input_ids": []string{}, "minor": true, "title": "T", "content": "see [B](#b)\n\n## A"}, &out)
 	if out.MemoID == "" || !strings.Contains(out.Warning, "#b") || !strings.Contains(out.Warning, "#a") {
 		t.Fatalf("create_memo: %+v", out)
 	}
 	edit := func(old, new string) string {
 		t.Helper()
 		out.Warning = ""
-		call(t, cs, "edit_memo", map[string]any{"memo_id": out.MemoID, "edits": []map[string]string{{"old": old, "new": new}}}, &out)
+		call(t, cs, "edit_memo", map[string]any{"input_ids": []string{}, "minor": true, "memo_id": out.MemoID, "edits": []map[string]string{{"old": old, "new": new}}}, &out)
 		return out.Warning
 	}
 	if w := edit("## A", "## B"); w != "" {
@@ -598,5 +598,35 @@ func TestChapterLinkWarning(t *testing.T) {
 	}
 	if w := edit("## B", "## C"); !strings.Contains(w, "#b") {
 		t.Errorf("heading renamed, got warning %q", w)
+	}
+}
+
+// A change names the user input it is for and what changed; without that, or
+// with a heading that is not there, it is refused.
+func TestMemoChangeFields(t *testing.T) {
+	a, f, h, idea := setup(t)
+	cs := connect(t, h, f.token(t, 0))
+	args := func(extra map[string]any) map[string]any {
+		m := map[string]any{"title": "Doors", "content": "## Oak\n\nx", "input_ids": []string{idea.Inputs[0].ID}}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	if res := call(t, cs, "create_memo", args(nil), nil); !res.IsError || !strings.Contains(text(res), "minor") {
+		t.Errorf("without changes: %q", text(res))
+	}
+	if res := call(t, cs, "create_memo", args(map[string]any{"changes": []map[string]string{{"heading": "Steel", "note": "n"}}}), nil); !res.IsError || !strings.Contains(text(res), `"Oak"`) {
+		t.Errorf("with an unknown heading: %q", text(res))
+	}
+	if res := call(t, cs, "create_memo", args(map[string]any{"changes": []map[string]string{{"heading": "Oak", "note": "Dearer"}}}), nil); res.IsError {
+		t.Fatalf("create_memo: %s", text(res))
+	}
+	acts, err := a.Activities(idea.ID)
+	if err != nil || len(acts) != 1 {
+		t.Fatalf("activities = %+v, %v", acts, err)
+	}
+	if !slices.Equal(acts[0].Inputs, []string{idea.Inputs[0].ID}) || !slices.Equal(acts[0].Notes, []store.ChangeNote{{Chapter: "oak", Note: "Dearer"}}) {
+		t.Errorf("activity = %+v", acts[0])
 	}
 }
