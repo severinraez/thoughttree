@@ -1,7 +1,6 @@
 package web
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -314,22 +313,14 @@ func newAgentMemos(agent store.AgentRecord, acts []store.Activity, read []string
 	return slices.Concat(notes, started, others, onlyRead)
 }
 
-// readMemos returns the IDs of the memos the entries show an agent read with
-// get_memo, which it had not read before going by seen, and adds them to seen.
-func readMemos(entries []store.TranscriptEntry, seen map[string]bool) []string {
+// readMemos returns the IDs of the memos an agent opened, or its helper if
+// that is not empty, in the order it first did.
+func readMemos(reads []store.MemoRead, agentID, helperID string) []string {
 	var ids []string
-	for _, e := range entries {
-		if e.Kind != store.EntryToolUse || strings.TrimPrefix(e.Tool, "mcp__thoughttree__") != "get_memo" {
-			continue
+	for _, r := range reads {
+		if r.AgentID == agentID && r.Helper == helperID {
+			ids = append(ids, r.MemoID)
 		}
-		var in struct {
-			MemoID string `json:"memo_id"`
-		}
-		if json.Unmarshal(e.Input, &in) != nil || in.MemoID == "" || seen[in.MemoID] {
-			continue
-		}
-		seen[in.MemoID] = true
-		ids = append(ids, in.MemoID)
 	}
 	return ids
 }

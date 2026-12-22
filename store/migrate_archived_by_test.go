@@ -101,7 +101,7 @@ func TestOpenV1FolderLoadsArchivedBy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantSchema(t, dir, map[string]int{"version": 2})
+	wantSchema(t, dir, map[string]int{"version": latest()})
 	m, err := s.Memo(v0Idea, v0MemoA)
 	if err != nil || m.ArchivedBy != ArchivedByUser {
 		t.Errorf("Memo = %+v, %v; want archived by the user", m, err)

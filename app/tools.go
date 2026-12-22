@@ -60,7 +60,8 @@ func (a *App) GetIdea(c Caller, archived bool) (store.Idea, []store.Memo, error)
 	return idea, withoutArchived(memos, archived), nil
 }
 
-// GetMemo returns a memo of the caller's idea, archived or not.
+// GetMemo returns a memo of the caller's idea, archived or not. It does not
+// count as read by the caller, see OpenMemo.
 func (a *App) GetMemo(c Caller, memoID string) (store.Memo, error) {
 	return a.st.Memo(c.IdeaID, memoID)
 }

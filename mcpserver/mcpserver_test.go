@@ -656,3 +656,28 @@ func TestCallerToolUse(t *testing.T) {
 		t.Errorf("without the ID: caller = %+v, %v", c, err)
 	}
 }
+
+// get_memo counts as reading the memo; the look at linked memos when a memo is
+// saved, and search, do not.
+func TestGetMemoRecordsRead(t *testing.T) {
+	a, f, h, idea := setup(t)
+	cs := connect(t, h, f.token(t, 0))
+	create := func(title, content string) string {
+		t.Helper()
+		var out struct {
+			MemoID string `json:"memo_id"`
+		}
+		call(t, cs, "create_memo", map[string]any{"input_ids": []string{}, "minor": true, "title": title, "content": content}, &out)
+		return out.MemoID
+	}
+	doors := create("Doors", "## Oak")
+	windows := create("Windows", "see [Oak](#"+doors+"/oak)")
+	call(t, cs, "search_memos", map[string]any{"query": "Oak"}, nil)
+	for range 2 {
+		call(t, cs, "get_memo", map[string]any{"memo_id": windows}, nil)
+	}
+	reads, err := a.Reads(idea.ID)
+	if err != nil || len(reads) != 1 || reads[0].MemoID != windows || reads[0].AgentID == "" {
+		t.Errorf("reads = %+v, %v; want one, of %s", reads, err, windows)
+	}
+}

@@ -416,7 +416,7 @@ func addQueryTools(s *mcp.Server, a *app.App) {
 			"It returns archived memos too, with archived_at set; they cannot be changed. Archived links are left out unless you pass archived: true.",
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, in memoInput) (memoOutput, error) {
-		m, err := a.GetMemo(c, in.MemoID)
+		m, err := a.OpenMemo(c, in.MemoID)
 		if err != nil {
 			return memoOutput{}, err
 		}
