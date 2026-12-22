@@ -142,6 +142,9 @@ type memoRef struct {
 	Archived  bool
 	Kind      string // of an agent memo, for example store.KindHandover; "" for a normal one
 	Started   bool   // it is the memo that the agent whose tooltip shows it was started for
+	Chapter   string // slug of the chapter that is linked to; empty for the whole memo
+
+	chapters *memoChapters // nil if unknown
 }
 
 type inputView struct {
@@ -316,7 +319,6 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		f, size := at(m.ID), layout.Size(frames[m.ID])
 		v := memoView{
 			ID: m.ID, IdeaID: idea.ID, Title: m.DisplayTitle(), X: f.X, Y: f.Y, W: size.W, H: f.H,
-			Content: renderMarkdownRefs(m.Content, refs),
 			Status:  m.Status,
 			Inputs:  inputViews(m.Inputs, now, refs),
 			Working: working[m.ID] && !m.AgentMemo(),
@@ -326,9 +328,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 			v.Kind, v.Version, v.UsedBy, v.Editing = m.Kind, m.Version, users[m.ID], editing[m.ID]
 			v.Updated = strings.TrimSuffix(ago(now, m.Updated), " ago")
 		}
-		if m.Questions != "" {
-			v.Questions = renderMarkdownRefs(m.Questions, refs)
-		}
+		v.Content, v.Questions = renderMemo(m.ID, m.Content, m.Questions, refs)
 		if c, ok := unread[m.ID]; ok {
 			v.Unread = newUnreadView(c, now)
 		}
@@ -464,28 +464,30 @@ func ago(now, t time.Time) string {
 var (
 	markdown = goldmark.New(
 		goldmark.WithExtensions(extension.GFM),
-		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(refTransformer{}, 1000))),
-		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(refRenderer{}, 1000), util.Prioritized(codeRenderer{}, 100))),
+		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(chapterTransformer{}, 500), util.Prioritized(refTransformer{}, 1000))),
+		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(refRenderer{}, 1000), util.Prioritized(chapterRenderer{}, 1000), util.Prioritized(codeRenderer{}, 100))),
 	)
 	// sanitizer is safe for concurrent use once set up.
 	sanitizer = newSanitizer()
 )
 
 // newSanitizer returns the policy for rendered Markdown: what users may write
-// on the web, the chips of memo references, the language of a code block,
-// which says which code blocks diagram.ts shows as diagrams, and the tokens
+// on the web, the chips of memo references, the marks of chapters and links to
+// them (chapter.go), the language of a code block, which says which code blocks diagram.ts shows as diagrams, and the tokens
 // of highlighted code (highlight.go).
 func newSanitizer() *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
 	// The chips of memo references (memoref.go).
-	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-ref( memo-ref-archived)?$`)).OnElements("a")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-ref( memo-ref-archived)?( memo-ref-chapter| memo-ref-both)?$`)).OnElements("a")
 	p.AllowAttrs("data-jump", "data-archived-ref").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("a")
-	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-chip( memo-chip-agent)?$`)).OnElements("span")
+	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-chip( memo-chip-agent)?$|^memo-ref-(title|sep|heading)$`)).OnElements("span")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-copy$`)).OnElements("button")
 	p.AllowAttrs("type").Matching(regexp.MustCompile(`^button$`)).OnElements("button")
 	p.AllowAttrs("data-copy-memo").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("button")
 	p.AllowAttrs("title").Matching(regexp.MustCompile(`^Copy the memo's ID$`)).OnElements("button")
 	p.AllowAttrs("title").OnElements("a") // a memo's title, which may have any character
+	p.AllowAttrs("data-chapter").Matching(chapterSlug).OnElements("h1", "h2", "h3", "h4", "h5", "h6")
+	p.AllowAttrs("data-to-chapter").Matching(chapterSlug).OnElements("a")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^language-[\w+#.-]+$`)).OnElements("code")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^hl-[a-z]$`)).OnElements("span")
 	return p
@@ -529,6 +531,7 @@ var funcs = template.FuncMap{
 	"memoChip":      memoChip,
 	"memoChipLabel": memoChipLabel,
 	"memoChipCopy":  memoChipCopy,
+	"memoChipTitle": memoChipTitle,
 	"memoChipStart": chipStart,
 	"tokens":        formatTokens,
 	"rate":          formatRate,

@@ -646,6 +646,17 @@ function quoteLines(delta) {
         }
         const div = document.createElement("div");
         div.append(found.range.cloneContents());
+        // The chip of a memo or a chapter is quoted as a link with the memo's ID,
+        // for the agents, which is a chip again in the message (memoref.go).
+        for (const chip of div.querySelectorAll(".memo-chip")) {
+            const ref = chip.querySelector(".memo-ref");
+            const id = chip.querySelector("[data-copy-memo]")?.dataset.copyMemo;
+            const link = document.createElement("a");
+            link.setAttribute("href", ref?.dataset.toChapter ? ref.getAttribute("href") : `#${id ?? ""}`);
+            link.textContent = ref?.textContent?.trim() || (id ?? "");
+            if (ref?.dataset.toChapter || id)
+                chip.replaceWith(link);
+        }
         target = { form: found.form, html: div.innerHTML };
         button.hidden = false;
         // Below the end of the selection, or above its start if there is no room.

@@ -123,7 +123,7 @@
         {{if .Archived}}
           {{/* A link to an archived memo: live.ts posts it, and the update
                draws the memo back on the canvas and shows it. */}}
-          {{memoChipStart .}}<button type="button" data-unarchive="/ideas/{{$.IdeaID}}/memos/{{.ID}}/unarchive" data-restore="{{.ID}}" title="{{.Title}} (archived). Click to restore it to the canvas." class="memo-ref memo-ref-archived cursor-pointer">
+          {{memoChipStart .}}<button type="button" data-unarchive="/ideas/{{$.IdeaID}}/memos/{{.ID}}/unarchive" data-restore="{{.ID}}" title="{{memoChipTitle .}}. Click to restore it to the canvas." class="memo-ref memo-ref-archived cursor-pointer">
             <span class="sr-only">Archived memo, click to restore:</span>{{memoChipLabel .}}
           </button>{{memoChipCopy .}}</span>
         {{else}}

@@ -90,7 +90,7 @@ function apply(content) {
     // any of them is collapsed.
     const open = [];
     for (const el of content.children) {
-        if (el.matches("[data-asked]"))
+        if (el.matches("[data-asked], [data-chapter-boxes]"))
             continue;
         const isHeading = el instanceof HTMLElement && el.hasAttribute("data-fold") && el.parentElement === content;
         if (isHeading) {
@@ -121,6 +121,10 @@ function toggleFold(heading) {
     save(memo.id, set);
     apply(content);
     return true;
+}
+// unfold expands the heading, if it is collapsed, and reports whether it was.
+export function unfold(heading) {
+    return heading.hasAttribute("data-folded") && toggleFold(heading);
 }
 // unfoldTo expands the headings that hide el, and reports whether there were
 // any.

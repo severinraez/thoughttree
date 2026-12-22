@@ -1,9 +1,10 @@
 // The idea page: live updates, the canvas with its memos, and the session bar
 // with its transcripts.
+import { flashChapter, headingOf, prepareChapters } from "./chapter.js";
 import { composeAll, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
-import { prepareFolds, stripFolds, unfoldTo } from "./fold.js";
+import { prepareFolds, stripFolds, unfold, unfoldTo } from "./fold.js";
 
 // Live updates: on each "change" event from the server, fetch the page again
 // and take over what changed. Elements marked data-live are replaced as a
@@ -83,10 +84,11 @@ const live = (() => {
     if (before !== held) return; // held since: the page may be out of date
     const nextCanvas = doc.getElementById("canvas");
     if (!nextCanvas) return;
-    // Diagrams already drawn, headings folded and code blocks with their
-    // copy buttons, so that the memos with them compare equal.
+    // Diagrams already drawn, headings folded, the chapter highlighted and code
+    // blocks with their copy buttons, so that the memos with them compare equal.
     showDiagrams(doc);
     prepareFolds(doc);
+    prepareChapters(doc);
     prepareCopyButtons(doc);
 
     const focusID = document.activeElement?.id;
@@ -1246,6 +1248,7 @@ document.addEventListener("click", async (e) => {
     if (changed) fill(memo, p.content, p.toc);
     place(memo, p.content, p.body, p.toc);
     showMore(memo);
+    prepareChapters(memo);
     // The height of the columns, and so their number, also changes without a
     // new layout, for example when the composer grows.
     contents.observe(p.content);
@@ -1301,6 +1304,7 @@ document.addEventListener("click", async (e) => {
         const button = document.createElement("button");
         button.type = "button";
         button.dataset.tocEntry = String(i);
+        button.dataset.tocChapter = h.dataset.chapter ?? "";
         button.textContent = h.textContent;
         button.title = h.textContent ?? "";
         button.style.setProperty("--level", String(Number(h.tagName[1]) - top));
@@ -1412,6 +1416,22 @@ document.addEventListener("click", async (e) => {
     body.scrollTo({ top: body.scrollTop + (at.top - view.top) / scale - tocMargin, behavior: "smooth" });
   }
 
+  // reach goes to a chapter of the memo, expanded, and highlights it for a
+  // moment. Agent memos have chapters too, though no contents.
+  function reach(memo: HTMLElement, slug: string): void {
+    const heading = headingOf(memo, slug);
+    const content = heading?.closest<HTMLElement>("[data-content]");
+    const body = content?.parentElement?.closest<HTMLElement>("[data-scroll]");
+    if (!heading || !content || !body) return;
+    // It may just have been maximised.
+    if (unfold(heading) || done.get(memo)?.size !== sizeOf(memo)) layout(memo);
+    go(memo, heading, content, body);
+    flashChapter(memo.id, slug);
+  }
+  document.addEventListener("chapter:reach", (e) => {
+    if (e.target instanceof HTMLElement && e instanceof CustomEvent) reach(e.target, String(e.detail));
+  });
+
   // update lays out the memos whose text or size changed, or all of them.
   function update(all = false): void {
     for (const memo of document.querySelectorAll<HTMLElement>("[data-memo]")) {
@@ -1436,6 +1456,15 @@ document.addEventListener("click", async (e) => {
     if (!(e.target instanceof Element)) return;
     const memo = e.target.closest<HTMLElement>("[data-memo]");
     if (!memo) return;
+    // A link to a chapter of the memo (chapter.ts). One to a chapter of another
+    // memo has data-jump and is handled with the other memo chips below.
+    const link = e.target.closest<HTMLElement>("a[data-to-chapter]:not([data-jump])");
+    if (link) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      reach(memo, link.dataset.toChapter!);
+      return;
+    }
     const arrow = e.target.closest<HTMLElement>("[data-cols-more]");
     if (arrow) {
       more(memo, arrow);
@@ -1666,7 +1695,8 @@ document.addEventListener("click", async (e) => {
 // one just restored from the archive: the canvas scrolls until the memo is in
 // the middle of the view (its top, if it is higher than the view), brings it
 // to the front and lets it flash. While a memo is maximised, a chip maximises
-// the other one instead. A click with a modifier key is left to the browser.
+// the other one instead. If the chip is of a chapter, the memo then goes to it.
+// A click with a modifier key is left to the browser.
 const showMemo = (() => {
   const view = document.querySelector<HTMLElement>("main");
   let flashing: number | undefined;
@@ -1697,17 +1727,33 @@ const showMemo = (() => {
     e.preventDefault();
     // While a memo is maximised, a memo chip (memoChip in memoref.go)
     // maximises the memo it links to in its place. In an agent's tooltip, the
-    // chip of an agent memo always does, as its card shows only the title.
+    // chip of an agent memo always does, and that of a chapter of one anywhere,
+    // as its card shows only the title.
     const open = document.querySelector("[data-maximised]");
-    const agentMemo = memo.matches("[data-agent-memo]") && link.closest("#session-tip");
+    const slug = link.dataset.toChapter;
+    const agentMemo = memo.matches("[data-agent-memo]") && (slug || link.closest("#session-tip"));
     if (link.matches(".memo-ref") && (open || agentMemo) && open !== memo) {
       open?.toggleAttribute("data-maximised", false);
       memo.scrollIntoView();
       memo.toggleAttribute("data-maximised", true);
-      return;
+    } else {
+      show(memo);
     }
-    show(memo);
+    if (slug) memo.dispatchEvent(new CustomEvent("chapter:reach", { bubbles: true, detail: slug }));
   });
+
+  // The page was opened with a link to a chapter, for example in a new tab. The
+  // browser itself only knows those to a memo.
+  const [, id, slug] = /^#([0-9a-f]{8})\/(.+)$/.exec(location.hash) ?? [];
+  const memo = id && document.getElementById(id);
+  if (memo && slug) {
+    // Once the fonts are there, which change the height of the text.
+    void document.fonts.ready.then(() => {
+      if (memo.matches("[data-agent-memo]")) memo.toggleAttribute("data-maximised", true);
+      else show(memo);
+      memo.dispatchEvent(new CustomEvent("chapter:reach", { bubbles: true, detail: decodeURIComponent(slug) }));
+    });
+  }
   return show;
 })();
 
@@ -2115,6 +2161,9 @@ document.addEventListener("change", async (e) => {
       title.textContent = memo.querySelector("h2")?.textContent ?? "";
       const content = memo.querySelector<HTMLElement>("[data-content]")!.cloneNode(true) as HTMLElement;
       content.querySelector("[data-asked]")?.remove(); // not part of the content
+      // Links to the memo's own chapters are of no use outside of it.
+      for (const a of content.querySelectorAll("a[data-to-chapter]:not([data-jump])")) (a.closest(".memo-chip") ?? a).replaceWith(...a.childNodes);
+      content.querySelector("[data-chapter-boxes]")?.remove();
       stripFolds(content); // all of it, also what is collapsed
       stripCopyButtons(content);
       stripDiagramButtons(content);

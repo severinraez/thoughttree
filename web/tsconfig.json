@@ -11,5 +11,5 @@
     "rootDir": ".",
     "outDir": "static"
   },
-  "files": ["quill.d.ts", "theme.ts", "markdown.ts", "runner.ts", "composer.ts", "diagram.ts", "fold.ts", "copy.ts", "live.ts"]
+  "files": ["quill.d.ts", "theme.ts", "markdown.ts", "runner.ts", "composer.ts", "diagram.ts", "fold.ts", "chapter.ts", "copy.ts", "live.ts"]
 }

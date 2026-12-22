@@ -17,21 +17,22 @@ func TestMemoRefs(t *testing.T) {
 		"28efd907": {ID: "28efd907", Title: "Old", Archived: true},
 		"7acc57cd": {ID: "7acc57cd", Title: "Handover: x", Kind: store.KindHandover},
 	}
-	chip := `<span class="memo-chip"><a href="#be42a04b" data-jump="be42a04b" class="memo-ref" title="Target design: handovers as agent memos (compact cards)" rel="nofollow"><code>be42a04b</code>Target design: handovers as a…</a><button type="button" data-copy-memo="be42a04b" class="memo-copy" title="Copy the memo&#39;s ID"></button></span>`
+	chip := `<span class="memo-chip"><a href="#be42a04b" data-jump="be42a04b" class="memo-ref" title="Target design: handovers as agent memos (compact cards) (be42a04b)" rel="nofollow">Target design: handovers as agent memos…</a><button type="button" data-copy-memo="be42a04b" class="memo-copy" title="Copy the memo&#39;s ID"></button></span>`
 	for _, tt := range []struct{ name, markdown, html string }{
 		{"in text", "see be42a04b, then", "<p>see " + chip + ", then</p>"},
 		{"code span", "see `be42a04b`.", "<p>see " + chip + ".</p>"},
 		{"in emphasis", "**be42a04b**", "<p><strong>" + chip + "</strong></p>"},
 		{"title escaped", "c49122e3",
-			`<p><span class="memo-chip"><a href="#c49122e3" data-jump="c49122e3" class="memo-ref" title="UX &lt;b&gt;" rel="nofollow"><code>c49122e3</code>UX &lt;b&gt;</a><button type="button" data-copy-memo="c49122e3" class="memo-copy" title="Copy the memo&#39;s ID"></button></span></p>`},
+			`<p><span class="memo-chip"><a href="#c49122e3" data-jump="c49122e3" class="memo-ref" title="UX &lt;b&gt; (c49122e3)" rel="nofollow">UX &lt;b&gt;</a><button type="button" data-copy-memo="c49122e3" class="memo-copy" title="Copy the memo&#39;s ID"></button></span></p>`},
 		{"archived", "28efd907",
-			`<p><span class="memo-chip"><a href="#archive" data-archived-ref="28efd907" class="memo-ref memo-ref-archived" title="Old (archived)" rel="nofollow"><code>28efd907</code>Old</a><button type="button" data-copy-memo="28efd907" class="memo-copy" title="Copy the memo&#39;s ID"></button></span></p>`},
+			`<p><span class="memo-chip"><a href="#archive" data-archived-ref="28efd907" class="memo-ref memo-ref-archived" title="Old (28efd907, archived)" rel="nofollow">Old</a><button type="button" data-copy-memo="28efd907" class="memo-copy" title="Copy the memo&#39;s ID"></button></span></p>`},
 		{"agent memo", "7acc57cd",
-			`<p><span class="memo-chip memo-chip-agent"><a href="#7acc57cd" data-jump="7acc57cd" class="memo-ref" title="Handover: x" rel="nofollow"><code>7acc57cd</code>Handover: x</a><button type="button" data-copy-memo="7acc57cd" class="memo-copy" title="Copy the memo&#39;s ID"></button></span></p>`},
+			`<p><span class="memo-chip memo-chip-agent"><a href="#7acc57cd" data-jump="7acc57cd" class="memo-ref" title="Handover: x (7acc57cd)" rel="nofollow">Handover: x</a><button type="button" data-copy-memo="7acc57cd" class="memo-copy" title="Copy the memo&#39;s ID"></button></span></p>`},
 		{"two and a line break", "be42a04b\nc49122e3x", "<p>" + chip + "\nc49122e3x</p>"},
 		{"unknown ID", "commit 80b72de1", "<p>commit 80b72de1</p>"},
 		{"part of a longer hash", "abe42a04b be42a04b0 be42a04b_", "<p>abe42a04b be42a04b0 be42a04b_</p>"},
 		{"in a link", "[be42a04b](https://example.com)", `<p><a href="https://example.com" rel="nofollow">be42a04b</a></p>`},
+		{"link to a memo", "[x](#be42a04b)", "<p>" + chip + "</p>"},
 		{"code span with more", "`x be42a04b`", "<p><code>x be42a04b</code></p>"},
 		{"code block", "```\nbe42a04b\n```", "<pre><code>be42a04b\n</code></pre>"},
 	} {
