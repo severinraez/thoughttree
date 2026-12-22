@@ -90,7 +90,7 @@ function apply(content) {
     // any of them is collapsed.
     const open = [];
     for (const el of content.children) {
-        if (el.matches("[data-asked]"))
+        if (el.matches("[data-asked], [data-chapter-boxes]"))
             continue;
         const isHeading = el instanceof HTMLElement && el.hasAttribute("data-fold") && el.parentElement === content;
         if (isHeading) {

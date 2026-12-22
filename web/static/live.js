@@ -1216,6 +1216,7 @@ document.addEventListener("click", async (e) => {
             fill(memo, p.content, p.toc);
         place(memo, p.content, p.body, p.toc);
         showMore(memo);
+        prepareChapters(memo);
         // The height of the columns, and so their number, also changes without a
         // new layout, for example when the composer grows.
         contents.observe(p.content);
@@ -1274,7 +1275,6 @@ document.addEventListener("click", async (e) => {
             item.append(button);
             return item;
         }));
-        prepareChapters(memo);
     }
     // place shows or hides the contents and puts them left of the text, if
     // there is room for them there, or else over its top left corner. They are
@@ -2112,6 +2112,7 @@ document.addEventListener("change", async (e) => {
             // Links to chapters lead nowhere outside of the memo.
             for (const a of content.querySelectorAll("a[data-to-chapter]"))
                 (a.closest(".memo-chip") ?? a).replaceWith(...a.childNodes);
+            content.querySelector("[data-chapter-boxes]")?.remove();
             stripFolds(content); // all of it, also what is collapsed
             stripCopyButtons(content);
             stripDiagramButtons(content);

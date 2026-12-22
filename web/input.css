@@ -676,23 +676,37 @@
   }
 }
 
-/* The chapter that a hovered link leads to (chapter.ts). The shadows fill
-   the gaps between its parts, which are larger above headings. Code blocks keep
-   their own background. */
-.memo-content [data-chapter-lit] {
-  --lit-up: 0rem;
-  box-shadow:
-    0 0 0 0.5rem var(--color-emerald-50),
-    0 calc(-1 * var(--lit-up)) 0 0.5rem var(--color-emerald-50);
+/* The border around the chapter that a hovered link leads to: chapter.ts puts a
+   box for each column it is in over the text. The element with them is the last
+   in the text, and must not move it. */
+.memo-content:has(> [data-chapter-boxes]) {
+  position: relative;
 }
-.memo-content [data-chapter-lit] + [data-chapter-lit] {
-  --lit-up: 0.5rem;
+.memo-content:has(> [data-chapter-boxes]) > :nth-last-child(2) {
+  margin-bottom: 0; /* as the prose styles have it for the last one */
 }
-.memo-content [data-chapter-lit] + [data-chapter][data-chapter-lit] {
-  --lit-up: 1rem;
+[data-chapter-boxes] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
 }
-.memo-content [data-chapter-lit]:not(pre) {
-  background-color: var(--color-emerald-50);
+[data-chapter-boxes] > div {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--color-emerald-500);
+  border-radius: 0.5rem;
+}
+/* The chapter goes on in the next column, or comes from the one before. */
+[data-chapter-boxes] > [data-goes-on] {
+  border-bottom: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+[data-chapter-boxes] > [data-continued] {
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 /* Copy buttons of code blocks (copy.ts): in the top right corner of the
@@ -770,7 +784,7 @@ pre:hover > [data-copy-code] {
 }
 
 [data-toc-list] button[data-chapter-lit] {
-  background: var(--color-emerald-50);
+  box-shadow: inset 0 0 0 1.5px var(--color-emerald-500);
   color: var(--color-stone-900);
 }
 
