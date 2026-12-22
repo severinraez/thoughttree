@@ -643,6 +643,11 @@ function quoteLines(delta: QuillDelta): QuillDelta["ops"][] {
     const div = document.createElement("div");
     div.append(found.range.cloneContents());
     stripTables(div);
+    // A link to source code is quoted as the memo has it, with the file's path
+    // (sourcelink.go).
+    for (const link of div.querySelectorAll('a[href^="zed://file/"]')) {
+      link.setAttribute("href", link.getAttribute("href")!.slice("zed://file".length));
+    }
     // The chip of a memo or a chapter is quoted as a link with the memo's ID,
     // for the agents, which is a chip again in the message (memoref.go).
     // That of a file becomes a link to the file again.

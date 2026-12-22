@@ -730,7 +730,6 @@ func (a *App) config(rec store.AgentRecord, token string) (agents.Config, error)
 		cfg.AppendSystemPrompt += "\n" + checkedPrompt
 	}
 	if remote != nil {
-		cfg.AppendSystemPrompt += "\n" + remoteLinksPrompt(a.opts.WorkDir)
 		cfg.Command = slices.Clone(remote.Claude)
 		if ex := a.opts.Executors[remote.Name]; ex != nil {
 			cfg.Exec = ex
