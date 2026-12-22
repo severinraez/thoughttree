@@ -185,10 +185,8 @@ func TestPassedInputs(t *testing.T) {
 func TestTranscriptHeadListsReadMemos(t *testing.T) {
 	b := houseBackend()
 	b.transcriptEvents = make(chan struct{})
-	getMemo := func(id string) store.TranscriptEntry {
-		return store.TranscriptEntry{Kind: store.EntryToolUse, Tool: "mcp__thoughttree__get_memo", ToolID: id, Input: json.RawMessage(`{"memo_id":"` + id + `"}`)}
-	}
-	b.transcript = []store.TranscriptEntry{getMemo("m1")}
+	b.transcript = []store.TranscriptEntry{{Kind: store.EntryPrompt, Text: "Look"}}
+	b.reads = []store.MemoRead{{AgentID: "a3", MemoID: "m1"}}
 	signal := func() {
 		t.Helper()
 		select {
@@ -200,7 +198,7 @@ func TestTranscriptHeadListsReadMemos(t *testing.T) {
 	body := stream(t, b, "/ideas/i1/agents/a3/transcript", "", func() {
 		signal() // received only once the first head and entries are sent
 		b.mu.Lock()
-		b.transcript = append(b.transcript, getMemo("m3"))
+		b.reads = append(b.reads, store.MemoRead{AgentID: "a3", MemoID: "m3"})
 		b.mu.Unlock()
 		signal()
 	})
@@ -212,7 +210,7 @@ func TestTranscriptHeadListsReadMemos(t *testing.T) {
 		t.Error("the first head comes after the entries")
 	}
 
-	body = stream(t, b, "/ideas/i1/agents/a3/transcript", "2", func() {})
+	body = stream(t, b, "/ideas/i1/agents/a3/transcript", "1", func() {})
 	if !hasChip(body, "m1") || !hasChip(body, "m3") {
 		t.Errorf("reconnected at the end: head lacks the memos read before; got:\n%s", body)
 	}

@@ -60,17 +60,16 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 
 	es := newEventStream(w)
 	head := ""
-	// The memos the agent read, in the order it first read them. A client
-	// that reconnects gets only the entries it missed, so the head goes by
-	// the whole transcript.
+	// The memos the agent opened, in the order it first did, as of the last
+	// call of loadRead.
 	var read []string
-	seenRead := map[string]bool{}
-	if offset > 0 {
-		before, _, _, err := transcriptFrom(0)
+	loadRead := func() bool {
+		reads, err := s.b.Reads(ideaID)
 		if err != nil {
-			return
+			return false
 		}
-		read = readMemos(before, seenRead)
+		read = readMemos(reads, agentID, helperID)
+		return true
 	}
 	// sendHead sends the head if it changed.
 	sendHead := func() bool {
@@ -121,9 +120,11 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return false
 		}
-		more := readMemos(entries, seenRead)
-		read = append(read, more...)
-		if (head == "" || len(more) > 0 || helperID != "") && !sendHead() {
+		before := len(read)
+		if !loadRead() {
+			return false
+		}
+		if (head == "" || len(read) > before || helperID != "") && !sendHead() {
 			return false
 		}
 		if !sendHelpers() {

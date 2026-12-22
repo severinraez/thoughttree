@@ -39,6 +39,7 @@ type Backend interface {
 	Layout(ideaID string) (store.Layout, error)
 	Unread(ideaID string) (store.Unread, error)         // the agents' changes the user has not seen
 	Activities(ideaID string) ([]store.Activity, error) // what agents did to memos, the oldest first
+	Reads(ideaID string) ([]store.MemoRead, error)      // which agents opened which memos, the oldest first
 	InputProgress(ideaID string) ([]store.InputProgress, error)
 	Agents(ideaID string) ([]store.AgentRecord, error)
 	ContextBudget(role string) int      // in tokens

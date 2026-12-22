@@ -47,6 +47,7 @@ type fakeBackend struct {
 	bookmarks    []string
 	bookmarked   []string // calls of BookmarkMemo
 	activities   []store.Activity
+	reads        []store.MemoRead
 	progress     []store.InputProgress
 	seen         []string // "idea/memo/version"
 	reset        []string // idea
@@ -327,6 +328,12 @@ func (f *fakeBackend) InputProgress(ideaID string) ([]store.InputProgress, error
 }
 
 func (f *fakeBackend) Activities(ideaID string) ([]store.Activity, error) { return f.activities, nil }
+
+func (f *fakeBackend) Reads(ideaID string) ([]store.MemoRead, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.reads), nil
+}
 
 func (f *fakeBackend) SeeMemo(ideaID, memoID string, version int) error {
 	f.mu.Lock()

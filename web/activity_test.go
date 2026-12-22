@@ -1,7 +1,6 @@
 package web
 
 import (
-	"encoding/json"
 	"html/template"
 	"slices"
 	"strings"
@@ -95,24 +94,17 @@ func flag(on bool, name string) string {
 }
 
 func TestReadMemos(t *testing.T) {
-	call := func(tool, memo string) store.TranscriptEntry {
-		in, _ := json.Marshal(map[string]string{"memo_id": memo})
-		return store.TranscriptEntry{Kind: store.EntryToolUse, Tool: tool, Input: in}
+	reads := []store.MemoRead{
+		{AgentID: "a1", MemoID: "m1"},
+		{AgentID: "a2", MemoID: "m2"},
+		{AgentID: "a1", Helper: "h1", MemoID: "m3"},
+		{AgentID: "a1", MemoID: "m4"},
 	}
-	seen := map[string]bool{"m0": true}
-	entries := []store.TranscriptEntry{
-		call("mcp__thoughttree__get_memo", "m1"),
-		call("mcp__thoughttree__update_memo", "m2"),
-		{Kind: store.EntryText, Text: "get_memo m3"},
-		call("mcp__thoughttree__get_memo", "m0"),
-		call("mcp__thoughttree__get_memo", "m4"),
-		call("mcp__thoughttree__get_memo", "m1"),
+	if got := readMemos(reads, "a1", ""); !slices.Equal(got, []string{"m1", "m4"}) {
+		t.Errorf("the agent's = %v, want [m1 m4]", got)
 	}
-	if got := readMemos(entries, seen); !slices.Equal(got, []string{"m1", "m4"}) {
-		t.Errorf("readMemos = %v, want [m1 m4]", got)
-	}
-	if !seen["m1"] || !seen["m4"] {
-		t.Errorf("seen = %v, want m1 and m4 added", seen)
+	if got := readMemos(reads, "a1", "h1"); !slices.Equal(got, []string{"m3"}) {
+		t.Errorf("the helper's = %v, want [m3]", got)
 	}
 }
 
