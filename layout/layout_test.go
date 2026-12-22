@@ -128,7 +128,7 @@ func TestRings(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Rings(tt.memos); !maps.Equal(got, tt.want) {
+			if got := Rings(tt.memos, nil); !maps.Equal(got, tt.want) {
 				t.Errorf("Rings = %v; want %v", got, tt.want)
 			}
 		})
@@ -144,7 +144,7 @@ func TestRingsHub(t *testing.T) {
 		memos[0].Links = append(memos[0].Links, store.Link{ID: id})
 		memos = append(memos, store.Memo{ID: id, Links: link("p")})
 	}
-	l := Rings(memos)
+	l := Rings(memos, nil)
 	taken := map[store.Frame]bool{}
 	for id, f := range l {
 		if taken[f] {
@@ -162,6 +162,36 @@ func TestRingsHub(t *testing.T) {
 				t.Errorf("%v next to the hub at %v is empty", f, p)
 			}
 		}
+	}
+}
+
+func TestRingsBookmarks(t *testing.T) {
+	at := func(x, y int) store.Frame { return store.Frame{X: x * column, Y: y * row} }
+	hub := []store.Memo{{ID: "x"}, {ID: "p", Links: link("a", "b")}, {ID: "a", Links: link("p")}, {ID: "b", Links: link("p")}}
+	many := []store.Memo{{ID: "0"}, {ID: "1"}, {ID: "2"}, {ID: "3"}, {ID: "4"}, {ID: "x"}, {ID: "y"}}
+	tests := []struct {
+		name      string
+		memos     []store.Memo
+		bookmarks []string
+		want      store.Layout
+	}{
+		{"before older memos, those linked to it next", hub, []string{"p"},
+			store.Layout{"p": at(0, 0), "a": at(1, 0), "b": at(2, 0), "x": at(3, 0)}},
+		{"in the order bookmarked, taken out of their group", hub, []string{"b", "x"},
+			store.Layout{"b": at(0, 0), "x": at(1, 0), "a": at(2, 0), "p": at(3, 0)}},
+		{"wrap, others beside them", many, []string{"0", "1", "2", "3", "4"},
+			store.Layout{"0": at(0, 0), "1": at(1, 0), "2": at(2, 0), "3": at(3, 0), "4": at(0, 1), "x": at(4, 0), "y": at(5, 0)}},
+		{"archived, agent and missing memos ignored", []store.Memo{
+			{ID: "gone", ArchivedAt: time.Now(), ArchivedBy: "user"}, {ID: "a"}, {ID: "b"}, {ID: "n", Kind: store.KindNotes, Links: link("b")}},
+			[]string{"gone", "n", "nope", "b"},
+			store.Layout{"b": at(0, 0), "a": at(1, 0), "n": {Y: CardHeight + AgentGap, W: CardWidth, H: AgentCardHeight}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Rings(tt.memos, tt.bookmarks); !maps.Equal(got, tt.want) {
+				t.Errorf("Rings = %v; want %v", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -194,7 +224,7 @@ func TestRingsPutsAgentMemosUnderTheirMemo(t *testing.T) {
 		{ID: "m1", Links: []store.Link{{ID: "n1"}}},
 		{ID: "n1", Kind: store.KindNotes, Links: []store.Link{{ID: "m1"}}},
 	}
-	l := Rings(memos)
+	l := Rings(memos, nil)
 	if l["n1"].H != AgentCardHeight || l["n1"].X != l["m1"].X || l["n1"].Y <= l["m1"].Y {
 		t.Errorf("layout = %+v", l)
 	}

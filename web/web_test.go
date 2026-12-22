@@ -44,6 +44,8 @@ type fakeBackend struct {
 	links        []string            // "link idea/a/b" or "unlink idea/a/b"
 	resized      []string            // "idea/memo/w,h"
 	unread       store.Unread
+	bookmarks    []string
+	bookmarked   []string // calls of BookmarkMemo
 	activities   []store.Activity
 	progress     []store.InputProgress
 	seen         []string // "idea/memo/version"
@@ -330,6 +332,15 @@ func (f *fakeBackend) SeeMemo(ideaID, memoID string, version int) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.seen = append(f.seen, fmt.Sprintf("%s/%s/%d", ideaID, memoID, version))
+	return nil
+}
+
+func (f *fakeBackend) Bookmarks(ideaID string) ([]string, error) { return f.bookmarks, nil }
+
+func (f *fakeBackend) BookmarkMemo(ideaID, memoID string, on bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.bookmarked = append(f.bookmarked, fmt.Sprintf("%s/%s/%v", ideaID, memoID, on))
 	return nil
 }
 
@@ -710,6 +721,37 @@ func TestResetLayout(t *testing.T) {
 	}
 	if !slices.Equal(b.reset, []string{"i1"}) {
 		t.Errorf("reset %q", b.reset)
+	}
+}
+
+func TestBookmark(t *testing.T) {
+	b := houseBackend()
+	b.bookmarks = []string{"m2"}
+	h := Handler(b)
+	r := httptest.NewRecorder()
+	h.ServeHTTP(r, httptest.NewRequest("GET", "/ideas/i1", nil))
+	body := r.Body.String()
+	if n := strings.Count(body, "data-bookmark-mark"); n != 1 {
+		t.Errorf("%d memos are marked as bookmarked; want 1", n)
+	}
+	for _, want := range []string{
+		`data-bookmark="/ideas/i1/memos/m1/bookmark" aria-pressed="false"`,
+		`data-bookmark="/ideas/i1/memos/m2/bookmark" aria-pressed="true"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page does not contain %q", want)
+		}
+	}
+	for _, tt := range []struct {
+		on   string
+		code int
+	}{{"true", http.StatusNoContent}, {"false", http.StatusNoContent}, {"", http.StatusBadRequest}} {
+		if w := post(t, h, "/ideas/i1/memos/m1/bookmark", url.Values{"on": {tt.on}}); w.Code != tt.code {
+			t.Errorf("on=%q: got %d; want %d", tt.on, w.Code, tt.code)
+		}
+	}
+	if want := []string{"i1/m1/true", "i1/m1/false"}; !slices.Equal(b.bookmarked, want) {
+		t.Errorf("bookmarked %q; want %q", b.bookmarked, want)
 	}
 }
 

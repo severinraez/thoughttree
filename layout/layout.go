@@ -38,6 +38,10 @@ const (
 	row    = CardHeight + RowGap
 )
 
+// BookmarkColumns is how many bookmarked memos Rings puts side by side. Four
+// cards fit a window 1920 pixels wide at 100% zoom, so that they are in view.
+const BookmarkColumns = 4
+
 // The least size of a memo card, in pixels: room for its header, its input
 // field and a line of text.
 const (
@@ -221,17 +225,43 @@ func PlaceMissing(l store.Layout, memos []store.Memo) {
 // each where its top is highest and of those leftmost, so that there are no
 // large empty areas.
 //
+// The memos in bookmarks go first, in that order, in rows of BookmarkColumns
+// from the top left. They are not part of the groups, so memos linked to each
+// other only through a bookmarked one are groups of their own. The groups fill
+// the room beside and below the bookmarked memos, those linked to one of them
+// first. IDs in bookmarks that are not in memos, or of archived or agent memos,
+// are ignored.
+//
 // Agent memos are left out of the rings: each then gets its compact card
 // under the memo it links to, with PlaceMissing.
-func Rings(memos []store.Memo) store.Layout {
+func Rings(memos []store.Memo, bookmarks []string) store.Layout {
 	normal := slices.DeleteFunc(slices.Clone(memos), store.Memo.AgentMemo)
-	ids, adj := graph(normal)
+	ids, links := graph(normal)
+	var top []string // the bookmarked memos on the canvas
+	for _, id := range bookmarks {
+		if slices.Contains(ids, id) && !slices.Contains(top, id) {
+			top = append(top, id)
+		}
+	}
+	ids, adj := graph(slices.DeleteFunc(normal, func(m store.Memo) bool { return slices.Contains(top, m.ID) }))
+	rest := groups(ids, adj)
+	// rank is the place in top of the first memo that group links to.
+	rank := func(group []string) int {
+		i := slices.IndexFunc(top, func(b string) bool {
+			return slices.ContainsFunc(group, func(id string) bool { return slices.Contains(links[id], b) })
+		})
+		if i < 0 {
+			return len(top)
+		}
+		return i
+	}
+	slices.SortStableFunc(rest, func(a, b []string) int { return rank(a) - rank(b) })
 	var blocks []block
-	for _, group := range groups(ids, adj) {
+	for _, group := range rest {
 		blocks = append(blocks, ring(group, adj))
 	}
 	l := store.Layout{}
-	for id, c := range pack(blocks).cells {
+	for id, c := range pack(top, blocks).cells {
 		l[id] = store.Frame{X: c.x * column, Y: c.y * row}
 	}
 	// Under the first linked memo that has a place.
@@ -404,11 +434,18 @@ type block struct {
 	cells map[string]cell
 }
 
-// pack puts blocks below each other and side by side, in order, each where
-// its top is highest and of those leftmost, within Columns columns.
-func pack(blocks []block) block {
+// pack puts the memos in top in rows of BookmarkColumns from the top left, then
+// blocks below each other and side by side, in order, each where its top is
+// highest and of those leftmost, within Columns columns.
+func pack(top []string, blocks []block) block {
 	var sky [Columns]int // the first free row of each column
 	out := block{cells: map[string]cell{}}
+	for i, id := range top {
+		c := cell{i % BookmarkColumns, i / BookmarkColumns}
+		out.cells[id] = c
+		sky[c.x] = c.y + 1
+		out.w, out.h = max(out.w, c.x+1), max(out.h, c.y+1)
+	}
 	for _, b := range blocks {
 		bestX, bestY := 0, -1
 		for x := 0; x+b.w <= Columns; x++ {
