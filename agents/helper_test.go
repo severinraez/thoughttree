@@ -3,6 +3,7 @@ package agents
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -112,11 +113,14 @@ func TestSettings(t *testing.T) {
 		want string
 	}{
 		{Config{}, `{"showThinkingSummaries":true}`},
-		{Config{ReportHelpers: true}, `{"env":{"CLAUDE_CODE_FORWARD_SUBAGENT_TEXT":"1"},"showThinkingSummaries":true}`},
-		{Config{ReportHelpers: true, MaxHelpers: 4, MaxHelperDepth: 1}, `{"env":{"CLAUDE_CODE_FORWARD_SUBAGENT_TEXT":"1","CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS":"4","CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH":"1"},"showThinkingSummaries":true}`},
+		{Config{ReportHelpers: true}, `{"showThinkingSummaries":true}`},
+		{Config{ReportHelpers: true, MaxHelpers: 4, MaxHelperDepth: 1}, `{"env":{"CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS":"4","CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH":"1"},"showThinkingSummaries":true}`},
 	} {
 		if got := value(t, tt.cfg.args(nil), "--settings"); got != tt.want {
 			t.Errorf("settings %s, want %s", got, tt.want)
+		}
+		if got := slices.Contains(tt.cfg.args(nil), "--forward-subagent-text"); got != tt.cfg.ReportHelpers {
+			t.Errorf("%+v: --forward-subagent-text passed: %v", tt.cfg, got)
 		}
 	}
 }

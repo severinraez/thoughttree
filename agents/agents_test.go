@@ -195,7 +195,7 @@ func TestErrors(t *testing.T) {
 		mode, want string
 	}{
 		{"error", "boom"},
-		{"exit", "unknown option '--bogus'"},
+		{"exit", "claude does not support the option --bogus. The Claude Code version where this agent runs might be too old. Tell the user"},
 		{"garbage", "no result"},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {

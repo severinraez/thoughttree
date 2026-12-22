@@ -191,18 +191,16 @@ func (cfg Config) settings() string {
 		"showThinkingSummaries": true,
 	}
 	if cfg.ReportHelpers {
-		env := map[string]string{
-			// The same as --forward-subagent-text, but a claude that doesn't
-			// know it yet ignores it.
-			"CLAUDE_CODE_FORWARD_SUBAGENT_TEXT": "1",
-		}
+		env := make(map[string]string)
 		if cfg.MaxHelpers > 0 {
 			env["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"] = strconv.Itoa(cfg.MaxHelpers)
 		}
 		if cfg.MaxHelperDepth > 0 {
 			env["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = strconv.Itoa(cfg.MaxHelperDepth)
 		}
-		s["env"] = env
+		if len(env) > 0 {
+			s["env"] = env
+		}
 	}
 	b, err := json.Marshal(s)
 	if err != nil {

@@ -165,7 +165,7 @@ func TestResultNotLast(t *testing.T) {
 func TestErrors(t *testing.T) {
 	for mode, want := range map[string]string{
 		"error":   "boom",
-		"exit":    "unknown option '--bogus'",
+		"exit":    "does not support the option --bogus",
 		"garbage": "no result",
 	} {
 		t.Run(mode, func(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -334,6 +335,9 @@ func (cfg Config) args(schema json.RawMessage, extra ...string) []string {
 		"--settings", cfg.settings(),
 		"--tools", strings.Join(cfg.Tools, ","),
 	}
+	if cfg.ReportHelpers {
+		args = append(args, "--forward-subagent-text")
+	}
 	if cfg.OnInput != nil {
 		// claude repeats each message when it reads it.
 		args = append(args, "--input-format", "stream-json", "--replay-user-messages")
@@ -417,6 +421,10 @@ func run(ctx context.Context, cfg Config, prompt string, schema json.RawMessage,
 		return res, fmt.Errorf("agents: claude failed: %w", runErr)
 	}
 	if res == nil {
+		if m := unknownOption.FindStringSubmatch(stderr.String()); m != nil {
+			// Written for the control agent, which gets the error.
+			return nil, fmt.Errorf("agents: claude does not support the option %s. The Claude Code version where this agent runs might be too old. Tell the user, so that they can update it; trying again does not help until then.", m[1])
+		}
 		if runErr != nil {
 			return nil, fmt.Errorf("agents: claude failed: %w: %s", runErr, tail(stderr.String(), out.other.String()))
 		}
@@ -437,6 +445,10 @@ func run(ctx context.Context, cfg Config, prompt string, schema json.RawMessage,
 	}
 	return res, nil
 }
+
+// unknownOption matches what claude prints, before it does anything, if it
+// does not know an option.
+var unknownOption = regexp.MustCompile(`(?m)^error: unknown option '([^']+)'`)
 
 // tail returns the end of stderr, or of stdout if stderr is empty.
 func tail(stderr, stdout string) string {
