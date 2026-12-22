@@ -1810,21 +1810,23 @@ document.addEventListener("click", (e) => {
     show();
 })();
 // The checkboxes of the updates sidebar: which rows it shows (input.css). The
-// choice is kept in the browser, for each idea.
+// choice is kept in the browser, for each idea; until there is one, the boxes
+// are as in updates.html.
 (() => {
     const sidebar = document.getElementById("updates");
     if (!sidebar)
         return;
-    const key = `updates-hidden:${location.pathname}`;
+    const key = `updates-shown:${location.pathname}`;
     const boxes = [...sidebar.querySelectorAll("[data-updates-show]")];
     const apply = () => {
         for (const box of boxes)
             sidebar.toggleAttribute(`data-${box.dataset.updatesShow}`, box.checked);
     };
     try {
-        const off = (localStorage.getItem(key) ?? "").split(" ");
-        for (const box of boxes)
-            box.checked = !off.includes(box.dataset.updatesShow);
+        const shown = localStorage.getItem(key)?.split(" ");
+        if (shown)
+            for (const box of boxes)
+                box.checked = shown.includes(box.dataset.updatesShow);
     }
     catch {
         // Storage is off.
@@ -1833,12 +1835,9 @@ document.addEventListener("click", (e) => {
         if (!(e.target instanceof HTMLInputElement) || !boxes.includes(e.target))
             return;
         apply();
-        const off = boxes.filter((box) => !box.checked).map((box) => box.dataset.updatesShow);
+        const shown = boxes.filter((box) => box.checked).map((box) => box.dataset.updatesShow);
         try {
-            if (off.length > 0)
-                localStorage.setItem(key, off.join(" "));
-            else
-                localStorage.removeItem(key);
+            localStorage.setItem(key, shown.join(" ")); // also if none is ticked
         }
         catch {
             // Storage is off or full: the choice lasts until the page is left.
