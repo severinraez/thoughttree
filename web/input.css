@@ -734,22 +734,12 @@
   }
 }
 
-/* The questions at the top of a memo's text (data-asked) are not
-   part of its content, so the prose styles must not reach their heading. */
-.memo-content > [data-asked] h3 {
-  margin: 0;
-  font-size: var(--text-xs);
-  line-height: var(--text-xs--line-height);
-  font-weight: 600;
-  color: var(--color-amber-900);
-}
-
 /* The questions are a coloured band. Their text is in line with the content's,
    so the band reaches out of it on both sides: to the edges of a single
    column's text, or halfway into the gaps between columns, where the lines
    are. It may break across columns: kept whole, one taller than a column would
    be pushed into the next one and leave the first empty. Each part gets its
-   own padding, and the heading stays with what follows it. */
+   own padding. */
 .memo-content > [data-asked] {
   --bleed: 1rem; /* half of --col-gap, and px-4 */
   margin-inline: calc(-1 * var(--bleed));
@@ -757,8 +747,9 @@
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
-.memo-content > [data-asked] h3 {
-  break-after: avoid;
+/* Their heading looks like the content's: most memos start theirs at level 2. */
+.memo-content > [data-asked] > h2 {
+  margin-top: 0;
 }
 
 /* The content after them starts as at the top of the text. */
