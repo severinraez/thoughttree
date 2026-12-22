@@ -19,6 +19,10 @@ import (
 	"time"
 )
 
+// EffortLevels are the values for Config.Effort, from the least effort to the
+// most.
+var EffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
+
 // Config holds the settings fixed when a session is created. They are passed
 // to claude on every call of the session.
 type Config struct {
@@ -30,6 +34,11 @@ type Config struct {
 	// Model selects the model (--model), for example "sonnet". Empty means
 	// claude's default.
 	Model string
+
+	// Effort is how thoroughly the model thinks (--effort), one of
+	// EffortLevels. Empty means claude's default. Changing it between two
+	// calls of a session keeps the session's prompt cache.
+	Effort string
 
 	// AutoCompact is the context size, in tokens, near which claude
 	// summarizes the conversation to free up context (--autocompact). claude
@@ -344,6 +353,9 @@ func (cfg Config) args(schema json.RawMessage, extra ...string) []string {
 	}
 	if cfg.Model != "" {
 		args = append(args, "--model", cfg.Model)
+	}
+	if cfg.Effort != "" {
+		args = append(args, "--effort", cfg.Effort)
 	}
 	if cfg.AutoCompact > 0 {
 		args = append(args, "--autocompact", strconv.Itoa(cfg.AutoCompact))

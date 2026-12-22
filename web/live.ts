@@ -198,7 +198,9 @@ document.addEventListener("submit", async (e) => {
   let problem = "";
   try {
     // The answer is a redirect to this page, which need not be fetched.
-    const res = await fetch(form.action, { method: "POST", redirect: "manual" });
+    // The button that was pressed may carry a value (the effort menu).
+    const body = new URLSearchParams(new FormData(form, e.submitter) as unknown as Record<string, string>);
+    const res = await fetch(form.action, { method: "POST", redirect: "manual", body });
     if (!res.ok && res.type !== "opaqueredirect") problem = (await res.text()).trim() || res.statusText;
   } catch {
     problem = "Could not reach the app.";
@@ -1687,11 +1689,18 @@ document.addEventListener("click", async (e) => {
       }
       // The list of the agent's memos stays scrolled as it is.
       const top = head!.querySelector("[data-tip-memos]")?.scrollTop ?? 0;
+      const menu = openMenu();
+      const focused = menu?.contains(document.activeElement) ? (document.activeElement as HTMLButtonElement).value : undefined;
       head!.innerHTML = e.data;
       tip!.hidden = false;
       const memos = head!.querySelector("[data-tip-memos]");
       if (memos) memos.scrollTop = top;
       place();
+      if (menu) {
+        const again = head!.querySelector<HTMLElement>("[data-effort-menu]");
+        again?.showPopover();
+        if (focused !== undefined) again?.querySelector<HTMLElement>(`button[value="${CSS.escape(focused)}"]`)?.focus();
+      }
     });
     stream.addEventListener("entries", (e: MessageEvent<string>) => update(() => append(e.data)));
     let first = true;
@@ -1743,7 +1752,24 @@ document.addEventListener("click", async (e) => {
     const left = at.left + at.width / 2 - tip!.offsetWidth / 2;
     tip!.style.left = `${Math.max(8, Math.min(left, window.innerWidth - tip!.offsetWidth - 8))}px`;
     tip!.style.bottom = `${window.innerHeight - at.top + 10}px`;
+    placeMenu();
   }
+
+  // openMenu returns the menu of the effort levels if it is open.
+  const openMenu = () => head!.querySelector<HTMLElement>("[data-effort-menu]:popover-open");
+
+  // placeMenu puts the open menu below its button, inside the window.
+  function placeMenu(): void {
+    const menu = openMenu();
+    const at = head!.querySelector("[data-effort-button]")?.getBoundingClientRect();
+    if (!menu || !at) return;
+    menu.style.left = `${Math.max(8, Math.min(at.left, window.innerWidth - menu.offsetWidth - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(at.bottom + 4, window.innerHeight - menu.offsetHeight - 8))}px`;
+  }
+  // toggle comes after the menu is shown, but before it is painted. It doesn't
+  // bubble, so this listens on the way down.
+  tip.addEventListener("toggle", placeMenu, true);
+  tip.addEventListener("submit", () => openMenu()?.hidePopover());
 
   // update changes the transcript and keeps its end in view, unless the user
   // has scrolled up.
@@ -1752,6 +1778,7 @@ document.addEventListener("click", async (e) => {
     change();
     none!.hidden = entries!.childElementCount > 0 || partial!.childElementCount > 0;
     if (atEnd) body!.scrollTop = body!.scrollHeight;
+    placeMenu(); // the tooltip may have grown
   }
 
   // append adds entries and puts results below their calls, which may have
@@ -1836,7 +1863,8 @@ document.addEventListener("click", async (e) => {
   });
   document.addEventListener("keydown", (e) => {
     tabbed = e.key === "Tab";
-    if (e.key === "Escape" && shown) hide();
+    // With the menu open, Escape closes only that, which the browser does.
+    if (e.key === "Escape" && shown && !openMenu()) hide();
   });
   window.addEventListener("resize", place);
   // A hidden page gives up the transcript stream, for the same reason as the
@@ -2070,6 +2098,27 @@ document.addEventListener("change", async (e) => {
     say("Could not reach the app. The change was not saved.");
   }
   form.reset();
+});
+
+// The effort levels in the settings sidebar, saved like the runners. Only the
+// one that changed is sent, so that the other keeps following the app's default
+// until the user chooses it.
+document.addEventListener("change", async (e) => {
+  const input = e.target instanceof HTMLInputElement ? e.target : null;
+  const form = input?.closest<HTMLFormElement>("form[data-settings-effort]");
+  if (!input || !form) return;
+  const notice = document.getElementById("settings-effort-notice");
+  let problem = "";
+  try {
+    const res = await fetch(form.action, { method: "POST", body: new URLSearchParams({ role: input.name, effort: input.value }) });
+    if (!res.ok) problem = (await res.text()).trim() || `Not saved: ${res.statusText}`;
+  } catch {
+    problem = "Could not reach the app. The change was not saved.";
+  }
+  if (problem) form.reset();
+  if (!notice) return;
+  notice.textContent = problem;
+  notice.hidden = problem === "";
 });
 
 // The minimap, at the top right of the canvas: the whole canvas in small, with

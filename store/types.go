@@ -3,6 +3,7 @@
 package store
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -71,6 +72,8 @@ type Idea struct {
 	// Instructions is the user's guidance for the idea's control agent, in
 	// Markdown; empty if there is none.
 	Instructions string `json:"instructions,omitempty"`
+	// Effort is how thoroughly the idea's agents think.
+	Effort IdeaEffort `json:"effort,omitzero"`
 	// SettingsChanged says which settings the user changed that the control
 	// agent has not been told about yet: SettingRunners, SettingInstructions.
 	SettingsChanged []string `json:"settings_changed,omitempty"`
@@ -114,6 +117,13 @@ func (r IdeaRunners) AllowedOrHost() []string {
 
 // DefaultOrHost returns the default runner, or HostRunner if none is stored.
 func (r IdeaRunners) DefaultOrHost() string { return RunnerOrHost(r.Default) }
+
+// IdeaEffort is the effort level of an idea's control agent, and of its
+// subagents for which none was chosen. Empty means the app's default.
+type IdeaEffort struct {
+	Control  string `json:"control,omitempty"`
+	Subagent string `json:"subagent,omitempty"`
+}
 
 // PrunedAgent is an agent the user pruned: its ID and task.
 type PrunedAgent struct {
@@ -352,6 +362,8 @@ type BlockedAction struct {
 // empty means the default, which App.Agents fills in.
 // UsedModel is the ID of the model that answered its latest API call, as
 // claude reported it; empty until the first one.
+// Effort is the effort level chosen for a subagent; empty means DefaultEffort,
+// also for control agents. EffortLevel returns the one that counts.
 type AgentRecord struct {
 	ID        string       `json:"id"`
 	IdeaID    string       `json:"idea_id"`
@@ -359,6 +371,7 @@ type AgentRecord struct {
 	Runner    string       `json:"runner,omitempty"`
 	Model     string       `json:"model,omitempty"`
 	UsedModel string       `json:"used_model,omitempty"`
+	Effort    string       `json:"effort,omitempty"`
 	SessionID string       `json:"session_id,omitempty"`
 	Task      string       `json:"task"`
 	Status    string       `json:"status"`
@@ -395,12 +408,19 @@ type AgentRecord struct {
 	// Waiting is set while the agent waits for its runner to start before a
 	// turn. The app fills it in; it is never stored.
 	Waiting bool `json:"-"`
+	// DefaultEffort is the effort level of the agent if none is chosen for it.
+	// App.Agents fills it in; it is never stored.
+	DefaultEffort string `json:"-"`
 	// Helpers is how many of its helpers are running. The app fills it in; it
 	// is never stored.
 	Helpers int       `json:"-"`
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
 }
+
+// EffortLevel returns the effort level of the agent's next turn, given that
+// DefaultEffort is filled in.
+func (r AgentRecord) EffortLevel() string { return cmp.Or(r.Effort, r.DefaultEffort) }
 
 // Cancellable reports whether there is anything to cancel: only a running
 // agent has a turn or queued messages.

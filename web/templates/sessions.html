@@ -120,6 +120,7 @@
 <div class="mt-1 flex items-center gap-3 text-xs text-stone-500">
   {{if .ByRunner}}<span title="The runner it runs on" class="shrink-0 font-medium {{.RunnerColor.Text}}">{{.Runner}}</span>{{end}}
   {{if .UsedModel}}<span title="The model that answered last{{with .Model}} (set to use {{.}}){{end}}" class="shrink-0">{{.UsedModel}}</span>{{else if .Model}}<span title="The model it is set to use. The exact version shows once it has answered" class="shrink-0">{{.Model}}</span>{{end}}
+  {{if .EffortMenu}}{{template "effort-menu" $}}{{else if .Effort.Level}}<span title="Its effort: how thoroughly it thinks" class="shrink-0">{{.Effort.Level}}</span>{{end}}
   <span class="shrink-0 tabular-nums">{{tokens .Context.Used}} of {{tokens .Context.Budget}} context</span>
   {{if gt .Sessions 1}}<span title="It handed over and continued in a fresh session" class="shrink-0 tabular-nums">Sessions {{.Sessions}}</span>{{end}}
   <div class="ml-auto flex shrink-0 items-center gap-3">
@@ -158,6 +159,32 @@
 {{end}}
 {{end}}
 {{template "agent-memos" .Memos}}
+{{end}}
+
+{{/* effort-menu: the agent's effort level, a button that opens the menu to
+     change it. The menu is a popover, so that the tooltip does not cut it off;
+     live.ts puts it below the button and keeps it open while the tooltip's
+     head is replaced. A control agent has the idea's level. Data: sessionHead. */}}
+{{define "effort-menu"}}
+{{with .Agent}}
+<button type="button" data-effort-button popovertarget="effort-menu" aria-label="Effort: {{.Effort.Level}}" title="Its effort: how thoroughly it thinks. {{if .Control}}The idea's setting for the control agent{{else if .OwnEffort}}Chosen for this agent{{else}}The idea's setting{{end}}" class="shrink-0 cursor-pointer rounded border border-stone-200 px-1.5 py-px whitespace-nowrap text-stone-600 hover:border-stone-300 hover:text-stone-900">{{.Effort.Level}} <span aria-hidden="true" class="text-stone-400">▾</span></button>
+<form id="effort-menu" popover data-effort-menu data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/effort" aria-label="Effort"
+      class="fixed inset-auto m-0 w-80 rounded-lg border border-stone-200 bg-surface p-1.5 text-xs text-stone-700 shadow-xl">
+  <p class="px-2 pt-1 pb-1.5 text-stone-500">Effort of {{if .Control}}the control agent in this idea{{else}}this agent{{end}}, from its next turn</p>
+  {{$own := or .OwnEffort .Control}}{{$level := .Effort.Level}}
+  {{range .Effort.Levels}}
+    <button type="submit" name="effort" value="{{.Name}}" aria-pressed="{{and $own (eq .Name $level)}}" class="group/level flex w-full cursor-pointer items-baseline gap-2 rounded px-2 py-1 text-left hover:bg-stone-50 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
+      <span aria-hidden="true" class="w-3 shrink-0"><span class="hidden group-aria-pressed/level:inline">✓</span></span><span class="w-14 shrink-0 font-medium">{{.Name}}</span><span class="text-stone-400 group-aria-pressed/level:text-emerald-700">{{.Hint}}</span>
+    </button>
+  {{end}}
+  {{if not .Control}}
+    <div class="my-1 h-px bg-stone-200"></div>
+    <button type="submit" name="effort" value="" aria-pressed="{{not .OwnEffort}}" class="group/level flex w-full cursor-pointer items-baseline gap-2 rounded px-2 py-1 text-left hover:bg-stone-50 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
+      <span aria-hidden="true" class="w-3 shrink-0"><span class="hidden group-aria-pressed/level:inline">✓</span></span><span>Use the idea's setting <span class="text-stone-400 group-aria-pressed/level:text-emerald-700">({{.DefaultEffort}})</span></span>
+    </button>
+  {{end}}
+</form>
+{{end}}
 {{end}}
 
 {{/* status: a pill for an agent status. Data: the status string.

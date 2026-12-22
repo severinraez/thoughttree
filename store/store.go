@@ -439,6 +439,17 @@ func (s *Store) SetIdeaInstructions(ideaID, instructions string) (bool, error) {
 	})
 }
 
+// SetIdeaEffort lets change set the effort levels of an idea's agents, and
+// stores them. Checking them is up to the caller. It reports whether they
+// changed.
+func (s *Store) SetIdeaEffort(ideaID string, change func(*IdeaEffort)) (bool, error) {
+	return s.changeIdea(ideaID, func(idea *Idea) bool {
+		before := idea.Effort
+		change(&idea.Effort)
+		return idea.Effort != before
+	})
+}
+
 // NoteSettingChange notes that the user changed one of the idea's settings
 // (SettingRunners or SettingInstructions), so that the control agent can be
 // told with TakeSettingChanges. Noting a setting twice keeps it once.

@@ -11,6 +11,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/severinraez/thoughttree/agents"
 	"github.com/severinraez/thoughttree/app"
 	"github.com/severinraez/thoughttree/internal/chapter"
 	"github.com/severinraez/thoughttree/store"
@@ -243,6 +244,7 @@ type spawnInput struct {
 	AgentMemos   []string `json:"agent_memos,omitempty" jsonschema:"IDs of further agent memos it should work with, such as another agent's notes"`
 	Runner       string   `json:"runner,omitempty" jsonschema:"the runner it runs on, which it keeps; see Runners in your prompt"`
 	Model        string   `json:"model,omitempty" jsonschema:"the model it uses, which it keeps: the latest version of the one named"`
+	Effort       string   `json:"effort,omitempty" jsonschema:"how thoroughly it thinks, from low to max; more takes longer and costs more. Only if the user or the idea's instructions ask for it; without it, the idea's setting applies"`
 }
 
 type spawnOutput struct {
@@ -255,6 +257,7 @@ type sendInput struct {
 	Note     string   `json:"note,omitempty" jsonschema:"your text for the subagent, after the inputs: context it cannot find itself and what to return. It does not see your conversation. Without inputs, this is the whole prompt"`
 	Handover bool     `json:"handover,omitempty" jsonschema:"when the user asks for a handover with the request: the subagent first writes its handover for the message, then gets the message in a fresh session"`
 	Stop     bool     `json:"stop_running,omitempty" jsonschema:"only when the user asked for it: stop what the agent is running, also in the background, for this message. It can cut off a merge or a release halfway"`
+	Effort   string   `json:"effort,omitempty" jsonschema:"how thoroughly the agent thinks from its next turn on, from low to max; more takes longer and costs more. Only if the user or the idea's instructions ask for it; without it, the agent keeps its level. If the agent is working, it may still read this message at its old level"`
 }
 
 type agentInput struct {
@@ -272,6 +275,7 @@ type agentInfo struct {
 	Runner    string `json:"runner,omitempty" jsonschema:"the runner it runs on; missing if only host is configured"`
 	Model     string `json:"model" jsonschema:"the model it uses; opus, sonnet and haiku stand for the latest version of each"`
 	UsedModel string `json:"used_model,omitempty" jsonschema:"the exact model that answered its latest step, for example claude-opus-5-6; missing until its first one"`
+	Effort    string `json:"effort" jsonschema:"how thoroughly it thinks, from its next turn on: low, medium, high, xhigh or max"`
 	Waiting   bool   `json:"waiting,omitempty" jsonschema:"it is running but waits for its runner to start"`
 
 	// Only while it is running.
@@ -670,7 +674,8 @@ func addControlTools(s *mcp.Server, a *app.App) {
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name: "send_to_agent",
+		Name:        "send_to_agent",
+		InputSchema: sendSchema,
 		Description: "Continue an existing subagent's session with a new message, for a follow-up that needs the context it already has. " +
 			"The message is the user's inputs you name in inputs, verbatim, followed by your note. Give at least one of the two. " +
 			"Returns at once; the answer arrives later as a separate message. " +
@@ -682,11 +687,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		if in.Stop && in.Handover {
 			return "", errors.New("give either handover or stop_running, not both")
 		}
-		send := func() error { return a.SendToAgent(c, in.AgentID, in.Inputs, in.Note, in.Handover) }
-		if in.Stop {
-			send = func() error { return a.StopAndSend(c, in.AgentID, in.Inputs, in.Note) }
-		}
-		if err := send(); err != nil {
+		if err := a.Send(c, in.AgentID, app.Send{Inputs: in.Inputs, Note: in.Note, Handover: in.Handover, Stop: in.Stop, Effort: in.Effort}); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("passed on to agent %s; its answer will reach you as a message", in.AgentID), nil
@@ -705,7 +706,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		doing, now := a.Doing(c), time.Now()
 		out := listAgentsOutput{Agents: make([]agentInfo, 0, len(recs))}
 		for _, r := range recs {
-			info := agentInfo{ID: r.ID, Role: r.Role, Task: r.Task, Status: r.Status, MemoID: r.MemoID, Context: r.Context, Error: r.Error, Waiting: r.Waiting, Model: r.Model, UsedModel: r.UsedModel}
+			info := agentInfo{ID: r.ID, Role: r.Role, Task: r.Task, Status: r.Status, MemoID: r.MemoID, Context: r.Context, Error: r.Error, Waiting: r.Waiting, Model: r.Model, UsedModel: r.UsedModel, Effort: r.EffortLevel()}
 			if a.MultiRunner() {
 				info.Runner = store.RunnerOrHost(r.Runner)
 			}
@@ -751,8 +752,28 @@ var spawnSchema = func() *jsonschema.Schema {
 	for _, m := range app.SubagentModels {
 		s.Properties["model"].Enum = append(s.Properties["model"].Enum, m)
 	}
+	addEffortLevels(s)
 	return s
 }()
+
+// sendSchema is send_to_agent's input schema, inferred from sendInput.
+var sendSchema = func() *jsonschema.Schema {
+	s, err := jsonschema.For[sendInput](nil)
+	if err != nil {
+		panic(err)
+	}
+	addEffortLevels(s)
+	return s
+}()
+
+// addEffortLevels makes the property effort of s an enum of the levels. The
+// idea's own level is not named: a control agent whose tools differ from
+// those it started with hands over, which a changed setting should not cause.
+func addEffortLevels(s *jsonschema.Schema) {
+	for _, l := range agents.EffortLevels {
+		s.Properties["effort"].Enum = append(s.Properties["effort"].Enum, l)
+	}
+}
 
 // addSpawnTool adds spawn_agent to a control agent's server, or replaces it.
 // Its runner parameter is an enum of the allowed runners, with the default;
@@ -789,7 +810,7 @@ func addSpawnTool(s *mcp.Server, a *app.App, allowed []string, def string) {
 			"Returns the agent ID at once; the subagent's result arrives later as a separate message, with the memos it changed, so end your turn instead of waiting. " +
 			"Refused when too many subagents are running: then wait for results or reuse an agent with send_to_agent." + runnerDoc,
 	}, tool(func(c app.Caller, in spawnInput) (spawnOutput, error) {
-		id, err := a.SpawnAgent(c, app.Spawn{Task: in.Task, Inputs: in.Inputs, Note: in.Note, Tools: in.Tools, MemoID: in.MemoID, FromHandover: in.FromHandover, AgentMemos: in.AgentMemos, Runner: in.Runner, Model: in.Model})
+		id, err := a.SpawnAgent(c, app.Spawn{Task: in.Task, Inputs: in.Inputs, Note: in.Note, Tools: in.Tools, MemoID: in.MemoID, FromHandover: in.FromHandover, AgentMemos: in.AgentMemos, Runner: in.Runner, Model: in.Model, Effort: in.Effort})
 		if err != nil {
 			return spawnOutput{}, err
 		}

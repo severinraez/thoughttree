@@ -65,6 +65,15 @@ type Backend interface {
 	// SetIdeaInstructions sets the user's instructions for the idea's
 	// control agent, Markdown; empty removes them.
 	SetIdeaInstructions(ideaID, md string) error
+	// IdeaEffort returns the effort levels of the idea's control agent and of
+	// its subagents for which none was chosen.
+	IdeaEffort(ideaID string) (store.IdeaEffort, error)
+	// SetIdeaEffort sets one of them, by the agents' role. It applies from
+	// each agent's next turn.
+	SetIdeaEffort(ideaID, role, level string) error
+	// SetAgentEffort sets the level of one agent; empty means the idea's. For
+	// a control agent, it sets the idea's.
+	SetAgentEffort(ideaID, agentID, level string) error
 	// InputWith sends a message on a memo, or on the idea if memoID is "",
 	// with the user's choices: "Hand over first" (on the idea, the control
 	// agent hands over to a new one for it first; on a memo, it is asked to
@@ -175,9 +184,11 @@ func WithLabel(label string) Option {
 //	POST /ideas/{id}/memos/{memo}/unlink   remove the link to another memo (form field "to")
 //	POST /ideas/{id}/settings/runners      set the allowed runners (form fields "allowed", one each, and "default")
 //	POST /ideas/{id}/settings/instructions set the instructions (form field "text", Markdown)
+//	POST /ideas/{id}/settings/effort       set the effort of the control agent or the subagents (form fields "role", "effort")
 //	POST /ideas/{id}/layout/reset          drop all sizes and place all memos automatically
 //	POST /ideas/{id}/agents/{agent}/cancel cancel an agent
 //	POST /ideas/{id}/agents/{agent}/force-cancel end an agent at once during a reset
+//	POST /ideas/{id}/agents/{agent}/effort set an agent's effort (form field "effort", empty for the idea's)
 //	POST /ideas/{id}/agents/reset          reset the idea's agents
 //	POST /ideas/{id}/agents/{agent}/resume let a suspended agent continue
 //	POST /ideas/{id}/agents/{agent}/leave  leave a suspended agent stopped
@@ -227,10 +238,12 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/unlink", s.link(b.Unlink))
 	mux.HandleFunc("POST /ideas/{id}/settings/runners", s.setRunners)
 	mux.HandleFunc("POST /ideas/{id}/settings/instructions", s.setInstructions)
+	mux.HandleFunc("POST /ideas/{id}/settings/effort", s.setEffort)
 	mux.HandleFunc("POST /ideas/{id}/layout/reset", s.resetLayout)
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.onAgent(b.CancelAgent))
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/force-cancel", s.onAgent(b.ForceCancelAgent))
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/handover", s.onAgent(b.HandOver))
+	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/effort", s.setAgentEffort)
 	mux.HandleFunc("POST /ideas/{id}/agents/reset", s.onAgent(func(ideaID, _ string) error { return b.ResetAgents(ideaID) }))
 	mux.HandleFunc("POST /ideas/{id}/agents/prune", s.onAgent(func(ideaID, _ string) error { return b.PruneAgents(ideaID) }))
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/prune", s.onAgent(b.PruneAgent))
@@ -348,7 +361,12 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.setRunners(newRunnerChoices(s.b.RunnerConfig(), allowed, def))
-	p.Settings = newSettingsView(idea, s.b.RunnerConfig(), s.b.RunnerStatus)
+	effort, err := s.b.IdeaEffort(id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	p.Settings = newSettingsView(idea, effort, s.b.RunnerConfig(), s.b.RunnerStatus)
 	if rs, err := s.b.IdeaRunnerStates(id); err != nil {
 		log.Printf("web: runners of idea %s: %v", id, err)
 	} else {
