@@ -719,6 +719,9 @@ func TestSubagentReadDirs(t *testing.T) {
 	if !strings.HasPrefix(sub.cfg.AppendSystemPrompt, SubagentSystemPrompt) || !strings.Contains(sub.cfg.AppendSystemPrompt, "read these directories, but not write them: /lib/a, /lib/b.") {
 		t.Errorf("subagent prompt ends %q", sub.cfg.AppendSystemPrompt[len(SubagentSystemPrompt):])
 	}
+	if strings.Contains(sub.cfg.AppendSystemPrompt, remoteLinksPrompt("/work")) {
+		t.Error("an agent on this machine is told that it runs on another one")
+	}
 	sub.answer("done")
 }
 
