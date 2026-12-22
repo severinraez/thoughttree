@@ -973,34 +973,39 @@ form[data-paused] .composer [data-pick] {
   cursor: zoom-in;
 }
 
-/* The headers of tables sort them (sort.ts). The arrow stands in the padding after
-   the header's text and takes no room, so that sorting moves nothing; the last
-   column has no such padding otherwise. */
+/* The headers of tables sort them (sort.ts). The marker, a triangle in the colour of
+   the header, is a shape rather than a character, which would be thin in some fonts.
+   It stands in the padding after the header's text and takes no room, so that
+   sorting moves nothing. */
 th[data-sort] {
   cursor: pointer;
-  &:last-child {
-    padding-right: 1em;
-  }
-  &::after {
+  padding-right: 1.4em;
+  &:hover::after,
+  &:not([aria-sort="none"])::after {
     content: "";
-    position: relative;
-    left: 0.15em;
     display: inline-block;
-    width: 0;
-    white-space: nowrap;
-    font-weight: 400;
+    width: 0.85em;
+    height: 0.7em;
+    margin-inline: 0.3em -1.15em;
+    background: currentColor;
   }
+  /* What a click could do: both directions, faint. */
   &:hover::after {
-    content: "↕";
-    color: var(--color-stone-400);
+    height: 0.9em;
+    vertical-align: -0.1em;
+    clip-path: polygon(50% 0, 90% 42%, 10% 42%, 10% 58%, 90% 58%, 50% 100%, 10% 58%, 10% 42%);
+    opacity: 0.6;
+  }
+  &:not([aria-sort="none"])::after {
+    height: 0.7em;
+    vertical-align: baseline;
+    opacity: 1;
   }
   &[aria-sort="ascending"]::after {
-    content: "↑";
-    color: var(--color-emerald-600);
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
   }
   &[aria-sort="descending"]::after {
-    content: "↓";
-    color: var(--color-emerald-600);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
   }
   &:focus-visible {
     outline: 2px solid var(--color-emerald-500);
