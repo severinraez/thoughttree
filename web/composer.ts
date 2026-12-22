@@ -503,7 +503,7 @@ function compose(form: HTMLFormElement): void {
       quill.setContents(new Delta());
       quill.history.clear();
       // Options for this one message, such as "Hand over first" and the
-      // runner. They may stand outside the form, tied to it by their form
+      // idea composer's runner (a memo's stays as chosen). They may stand outside the form, tied to it by their form
       // attribute.
       for (const el of form.elements) {
         if (!el.hasAttribute("data-once")) continue;

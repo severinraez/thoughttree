@@ -62,7 +62,8 @@ func TestRunnerSelects(t *testing.T) {
 	if got := selected(m1); got != "host" {
 		t.Errorf("m1 preset = %q, want host", got)
 	}
-	if !strings.Contains(m1, `name="runner"`) || !strings.Contains(m1, "data-once") || strings.Contains(m1, "form=") {
+	// Not data-once: the choice stays after sending.
+	if !strings.Contains(m1, `name="runner"`) || strings.Contains(m1, "data-once") || strings.Contains(m1, "form=") {
 		t.Errorf("m1 select = %s", m1)
 	}
 	// Only the allowed runners, in the configuration's order, with their dots.
@@ -81,7 +82,7 @@ func TestRunnerSelects(t *testing.T) {
 	if got := selected(idea); got != "devvm" {
 		t.Errorf("idea preset = %q, want the default devvm", got)
 	}
-	if !strings.Contains(idea, `form="idea-composer"`) {
+	if !strings.Contains(idea, `form="idea-composer"`) || !strings.Contains(idea, "data-once") {
 		t.Errorf("idea select = %s", idea)
 	}
 }

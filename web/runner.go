@@ -8,8 +8,9 @@ import (
 )
 
 // runnerSelect is the runner select under a composer: the runner the user
-// chooses for one message (form field "runner"). composer.ts sets it back to
-// Preset once the message is sent.
+// chooses for a message (form field "runner"). Under a memo, runner.ts keeps
+// the choice for the next messages; in the session bar, composer.ts sets it
+// back to Preset once the message is sent.
 type runnerSelect struct {
 	// ID is the row's, which is live, so that a change of the idea's
 	// runners reaches it: "runner-<memo>", or "runner-idea".
