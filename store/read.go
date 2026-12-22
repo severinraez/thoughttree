@@ -45,7 +45,7 @@ func (s *Store) AddRead(ideaID string, r MemoRead) (bool, error) {
 }
 
 // Reads returns which agents opened which of the idea's memos, the oldest
-// first. An idea from before reads were recorded has none.
+// first.
 func (s *Store) Reads(ideaID string) ([]MemoRead, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

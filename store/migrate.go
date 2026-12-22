@@ -29,8 +29,9 @@ type migration struct {
 // ideas folder from version i to i+1. A new migration is appended; existing
 // ones never change. It is a variable so that tests can swap it.
 var migrations = []migration{
-	linksAsRecords, // 0 -> 1, in migrate_links.go
-	archivedBy,     // 1 -> 2, in migrate_archived_by.go
+	linksAsRecords,       // 0 -> 1, in migrate_links.go
+	archivedBy,           // 1 -> 2, in migrate_archived_by.go
+	readsFromTranscripts, // 2 -> 3, in migrate_reads.go
 }
 
 // latest returns the latest schema version this build knows.
