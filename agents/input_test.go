@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -284,4 +285,37 @@ func TestInputHelpersCommand(t *testing.T) {
 	if !in.idle {
 		t.Error("busy after a helper's message")
 	}
+}
+
+// The parser tells when claude starts and stops waiting for the background.
+func TestWaitingEvents(t *testing.T) {
+	var got []bool
+	in := newInput("go")
+	defer in.close()
+	p := &streamParser{input: in, onEvent: func(e Event) {
+		if e.Kind == EventWaiting {
+			got = append(got, e.Waiting)
+		}
+	}}
+	check := func(when string, want ...bool) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: events %v, want %v", when, got, want)
+		}
+		got = nil
+	}
+	line := func(s string) { p.Write([]byte(s + "\n")) }
+	line(`{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"t1"},{"task_id":"t2"}]}`)
+	check("while claude works")
+	line(`{"type":"result","subtype":"success"}`)
+	check("after the answer", true)
+	line(`{"type":"assistant","parent_tool_use_id":"a1","message":{"content":[]}}`)
+	check("a helper works")
+	line(`{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"t2"}]}`)
+	line(`{"type":"system","subtype":"init"}`)
+	check("one has ended, claude goes on", false)
+	line(`{"type":"result","subtype":"success"}`)
+	check("answered again", true)
+	line(`{"type":"system","subtype":"background_tasks_changed","tasks":[]}`)
+	check("the last one has ended", false)
 }

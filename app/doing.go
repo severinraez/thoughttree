@@ -41,13 +41,14 @@ type doing struct {
 	last       time.Time
 	calls      map[string]RunningCall // by tool use ID
 	background []RunningCall
+	waiting    bool // it has answered and only waits for the background
 }
 
 // start begins a turn.
 func (d *doing) start(now time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.last, d.calls, d.background = now, make(map[string]RunningCall), nil
+	d.last, d.calls, d.background, d.waiting = now, make(map[string]RunningCall), nil, false
 }
 
 // event notes an event of the turn.
@@ -65,6 +66,8 @@ func (d *doing) event(e agents.Event, now time.Time) {
 		}
 	case agents.EventToolResult:
 		delete(d.calls, e.ToolID)
+	case agents.EventWaiting:
+		d.waiting = e.Waiting
 	case agents.EventTasks:
 		d.background = nil
 		for _, t := range e.Tasks {
@@ -75,6 +78,14 @@ func (d *doing) event(e agents.Event, now time.Time) {
 			d.background = append(d.background, RunningCall{Action: cut(oneLine(t.Description), 500), Since: since, Background: true, Helper: t.Helper})
 		}
 	}
+}
+
+// waits reports whether the agent has answered and only waits for what it has
+// running in the background.
+func (d *doing) waits() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.waiting
 }
 
 func (d *doing) snapshot() (last time.Time, running []RunningCall) {

@@ -200,11 +200,13 @@ type agentView struct {
 	// Runner is the runner it runs on, and Waiting is set while its turn
 	// waits for the runner to start. RunnerColor is the runner's colour
 	// once the bar is colour-coded by runner (byRunner, see setLegend).
-	Runner      string
-	Waiting     bool
-	Blocked     []store.BlockedAction // in its last turn
-	RunnerColor runners.Color
-	byRunner    bool
+	Runner  string
+	Waiting bool
+	// WaitsForBackground: it is running, but only waits for the background.
+	WaitsForBackground bool
+	Blocked            []store.BlockedAction // in its last turn
+	RunnerColor        runners.Color
+	byRunner           bool
 }
 
 // gauge shows how much of an agent's context budget is used, in tokens.
@@ -228,6 +230,14 @@ func (g gauge) Fill() int {
 // Near reports whether at least 80% of the budget is used.
 func (g gauge) Near() bool { return g.Budget > 0 && g.Used*5 >= g.Budget*4 }
 
+// StatusLabel is the status as the page names it.
+func (v agentView) StatusLabel() string {
+	if v.WaitsForBackground {
+		return "waiting for background"
+	}
+	return v.Status
+}
+
 // newAgentView returns the view of an agent that concerns memo (nil if none)
 // and has a context budget of so many tokens.
 func newAgentView(a store.AgentRecord, budget int) agentView {
@@ -250,6 +260,8 @@ func newAgentView(a store.AgentRecord, budget int) agentView {
 		EffortMenu: a.Role != store.RoleControl || a.Status != store.StatusFinished,
 
 		Helpers: a.Helpers,
+
+		WaitsForBackground: a.WaitsForBackground,
 	}
 	if v.Control {
 		v.Runner = store.HostRunner // control agents always run on host

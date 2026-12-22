@@ -390,6 +390,7 @@ func (a *App) Agents(ideaID string) ([]store.AgentRecord, error) {
 			recs[i].Context = ag.rec.Context
 			recs[i].Waiting = ag.waiting
 			recs[i].Helpers = ag.runningHelpers()
+			recs[i].WaitsForBackground = rec.Status == store.StatusRunning && ag.doing.waits()
 		}
 	}
 	return recs, nil
@@ -661,6 +662,8 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 			a.addBlocked(ag, e)
 		case agents.EventRead:
 			a.messageRead(ag, e.Message)
+		case agents.EventWaiting: // ag.doing has it
+			a.events.publish(rec.IdeaID)
 		case agents.EventTasks: // ag.doing has them
 			a.transcripts.events.publish(source{rec.IdeaID, rec.ID, ""}.topic())
 		default:

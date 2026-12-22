@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -219,6 +220,28 @@ func TestDoing(t *testing.T) {
 		t.Errorf("commands in the background = %+v, want none", ts)
 	}
 	emit(agents.Event{Kind: agents.EventTasks, Tasks: []agents.Task{{Description: "Left over", Start: start}}})
+	waits := func() bool {
+		t.Helper()
+		recs, err := w.a.Agents(w.idea)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(recs, func(r store.AgentRecord) bool { return r.ID == w.sub && r.WaitsForBackground })
+	}
+	if waits() {
+		t.Error("a working agent waits for the background")
+	}
+	ideaChanged, cancelIdea := w.a.Subscribe(w.idea)
+	defer cancelIdea()
+	emit(agents.Event{Kind: agents.EventWaiting, Waiting: true})
+	select {
+	case <-ideaChanged:
+	case <-time.After(5 * time.Second):
+		t.Error("no change published for an agent that waits for the background")
+	}
+	if !waits() {
+		t.Error("the agent does not wait for the background")
+	}
 	if d := w.a.Doing(c)[w.sub]; len(d.Running) != 2 {
 		t.Errorf("running = %+v", d.Running)
 	}
@@ -226,6 +249,9 @@ func TestDoing(t *testing.T) {
 	waitStatus(t, w.a, w.idea, w.sub, store.StatusFinished)
 	if _, ok := w.a.Doing(c)[w.sub]; ok {
 		t.Error("a finished agent is doing something")
+	}
+	if waits() {
+		t.Error("a finished agent waits for the background")
 	}
 	if ts := commands(); len(ts) != 0 {
 		t.Errorf("commands of a finished agent = %+v, want none", ts)
