@@ -206,7 +206,7 @@ type spawnInput struct {
 	FromHandover string   `json:"from_handover,omitempty" jsonschema:"ID of a handover memo to branch off from: the subagent shares it with the agents working with it, gets a State section in it, and starts with it"`
 	AgentMemos   []string `json:"agent_memos,omitempty" jsonschema:"IDs of further agent memos it should work with, such as another agent's notes"`
 	Runner       string   `json:"runner,omitempty" jsonschema:"the runner it runs on, which it keeps; see Runners in your prompt"`
-	Model        string   `json:"model,omitempty" jsonschema:"the model it uses, which it keeps: the latest version of the one named. Leave it out for the user's default"`
+	Model        string   `json:"model,omitempty" jsonschema:"the model it uses, which it keeps: the latest version of the one named"`
 }
 
 type spawnOutput struct {
@@ -234,7 +234,7 @@ type agentInfo struct {
 	Context int    `json:"context" jsonschema:"context size in tokens after its last turn"`
 	Error   string `json:"error,omitempty"`
 	Runner  string `json:"runner,omitempty" jsonschema:"the runner it runs on; missing if only host is configured"`
-	Model   string `json:"model,omitempty" jsonschema:"the model chosen when it was spawned; missing if it uses the default"`
+	Model   string `json:"model" jsonschema:"the model it uses; opus, sonnet and haiku stand for the latest version of each"`
 	Waiting bool   `json:"waiting,omitempty" jsonschema:"it is running but waits for its runner to start"`
 }
 
@@ -640,6 +640,7 @@ var spawnSchema = func() *jsonschema.Schema {
 // without allowed runners (only host configured), it has none.
 func addSpawnTool(s *mcp.Server, a *app.App, allowed []string, def string) {
 	schema := spawnSchema.CloneSchemas()
+	schema.Properties["model"].Description += "; default " + a.DefaultModel()
 	runnerDoc := ""
 	if len(allowed) == 0 {
 		delete(schema.Properties, "runner")

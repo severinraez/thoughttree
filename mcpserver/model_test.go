@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/severinraez/thoughttree/app"
@@ -14,6 +15,9 @@ func TestSpawnModel(t *testing.T) {
 	if got := enum(spawnParam(t, cs, "model")); !slices.Equal(got, app.SubagentModels) {
 		t.Errorf("model enum = %v", got)
 	}
+	if d, _ := spawnParam(t, cs, "model")["description"].(string); !strings.HasSuffix(d, "default opus") {
+		t.Errorf("model description = %q", d)
+	}
 	if res := call(t, cs, "spawn_agent", map[string]any{"task": "t", "note": "p", "model": "nope"}, nil); !res.IsError {
 		t.Error("spawn_agent with a model outside the enum succeeded")
 	}
@@ -25,7 +29,7 @@ func TestSpawnModel(t *testing.T) {
 	for _, ag := range listed.Agents {
 		models[ag.Role] = ag.Model
 	}
-	if out.AgentID == "" || models["subagent"] != "sonnet" || models["control"] != "" {
+	if out.AgentID == "" || models["subagent"] != "sonnet" || models["control"] != "opus" {
 		t.Errorf("agent %q, models %v", out.AgentID, models)
 	}
 }

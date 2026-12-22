@@ -165,7 +165,7 @@ type agentView struct {
 	Sessions int       // how many sessions it had: one more than its handovers
 	Notes    []memoRef // the agent memos it works with, only in the tooltip
 
-	Model string // the model chosen for it; empty for the default
+	Model string // the model it uses
 
 	// Runner is the runner it runs on, and Waiting is set while its turn
 	// waits for the runner to start. RunnerColor is the runner's colour

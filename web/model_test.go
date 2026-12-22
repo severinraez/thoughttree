@@ -8,7 +8,7 @@ import (
 	"github.com/severinraez/thoughttree/store"
 )
 
-// The tooltip names the model chosen for an agent, and nothing without one.
+// The tooltip names the model an agent uses.
 func TestSessionHeadModel(t *testing.T) {
 	tmpl := template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))
 	for _, model := range []string{"", "haiku"} {

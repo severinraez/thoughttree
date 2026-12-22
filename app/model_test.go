@@ -66,10 +66,19 @@ func TestSpawnModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	a3, f3 := newApp(t, Options{Store: st})
+	recs, err := a3.Agents(idea.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range recs {
+		if r.ID != id && r.Model != "opus" {
+			t.Errorf("model of %s agent %s = %q, want the default opus", r.Role, r.ID, r.Model)
+		}
+	}
 	if err := a3.ResumeAgents(idea.ID, id); err != nil {
 		t.Fatal(err)
 	}
-	if got := f3.next(t); got.cfg.Model != "" {
+	if got := f3.next(t); got.cfg.Model != "opus" {
 		t.Errorf("unknown model restored as %q", got.cfg.Model)
 	}
 }
