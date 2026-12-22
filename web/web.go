@@ -74,6 +74,7 @@ type Backend interface {
 	InputWith(ideaID, memoID, target, text string, images map[string][]byte, o store.InputOptions) error
 	Image(ideaID, name string) (store.Image, error)
 	File(ideaID, name string) ([]byte, error)
+	FileInfo(ideaID, name string) (store.FileInfo, error)
 	CancelAgent(ideaID, agentID string) error
 	// HandOver asks an agent to write its handover memo: an idle one at
 	// once, a running one after its current turn. A subagent then continues
@@ -317,8 +318,8 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now()
-	p := buildIdeaPage(ideas, idea, memos, frames, unread, agents, s.b.ContextBudget, now)
-	replies := newReplies(acts, progress, memos, agents, unread, now)
+	p := buildIdeaPage(ideas, idea, memos, frames, unread, s.b.FileInfo, agents, s.b.ContextBudget, now)
+	replies := newReplies(acts, progress, memos, agents, unread, s.b.FileInfo, now)
 	p.setReplies(replies)
 	p.Updates = newUpdatesView(idea, acts, memos, replies)
 	p.Archive = newArchiveView(id, memos, agents, now)

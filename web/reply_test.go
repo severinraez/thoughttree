@@ -40,7 +40,7 @@ func TestReplies(t *testing.T) {
 		end("done", store.InputSent, 61), end("done", store.InputFinished, 28), end("none", store.InputFinished, 20),
 		end("stopped", store.InputStopped, 10), end("new", store.InputSent, 1),
 	}
-	r := newReplies(acts, progress, memos, agents, store.Unread{"m1": {Version: 1}}, now)
+	r := newReplies(acts, progress, memos, agents, store.Unread{"m1": {Version: 1}}, nil, now)
 
 	describe := func(id, here string) string {
 		v, _ := r.to(id, here)
@@ -87,7 +87,7 @@ func TestUpdatesRows(t *testing.T) {
 		act(9, []string{"i1"}, store.ChangeNote{Chapter: "steel", Note: "Cheaper"}),
 		act(8, []string{"unknown"}, store.ChangeNote{Chapter: "steel", Note: "Again"}),
 	}
-	v := newUpdatesView(idea, acts, memos, newReplies(acts, nil, memos, nil, nil, now))
+	v := newUpdatesView(idea, acts, memos, newReplies(acts, nil, memos, nil, nil, nil, now))
 	var got []string
 	for _, r := range v.Rows {
 		s := r.Kind

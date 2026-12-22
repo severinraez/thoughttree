@@ -18,7 +18,7 @@ func (s *server) file(w http.ResponseWriter, r *http.Request) {
 	}
 	h := w.Header()
 	// Going by the content. HTML and XML have types of their own.
-	if typ := http.DetectContentType(data); strings.HasPrefix(typ, "text/plain") {
+	if typ, ok := shownType(data); ok {
 		h.Set("Content-Type", typ)
 	} else {
 		h.Set("Content-Type", "application/octet-stream")
@@ -30,4 +30,11 @@ func (s *server) file(w http.ResponseWriter, r *http.Request) {
 	// What a name stands for never changes.
 	h.Set("Cache-Control", "private, max-age=31536000, immutable")
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
+}
+
+// shownType returns the content type of a file that begins with start, and
+// whether the browser shows it, rather than downloading it.
+func shownType(start []byte) (string, bool) {
+	typ := http.DetectContentType(start)
+	return typ, strings.HasPrefix(typ, "text/plain")
 }

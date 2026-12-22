@@ -60,7 +60,7 @@ func TestUpdatesView(t *testing.T) {
 		{Time: now.Add(-1 * time.Minute), MemoID: "m2", Kind: store.ActivityUpdated, AgentID: "a3", Role: store.RoleSubagent, Status: store.MemoAnswer},
 	}
 	unread := store.Unread{"m2": {Version: 2}, "m4": {Version: 1}}
-	v := newUpdatesView(store.Idea{}, acts, memos, newReplies(acts, nil, memos, b.agents["i1"], unread, now))
+	v := newUpdatesView(store.Idea{}, acts, memos, newReplies(acts, nil, memos, b.agents["i1"], unread, nil, now))
 	var got []string
 	for _, row := range v.Rows {
 		r := row.Change

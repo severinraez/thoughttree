@@ -189,6 +189,10 @@ func (f *fakeBackend) Image(ideaID, name string) (store.Image, error) {
 
 func (f *fakeBackend) File(ideaID, name string) ([]byte, error) { return f.st.File(ideaID, name) }
 
+func (f *fakeBackend) FileInfo(ideaID, name string) (store.FileInfo, error) {
+	return f.st.FileInfo(ideaID, name)
+}
+
 func (f *fakeBackend) HandOver(ideaID, agentID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

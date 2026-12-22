@@ -9,7 +9,7 @@ import (
 )
 
 func TestRenderMemo(t *testing.T) {
-	refs := memoRefs{"be42a04b": {ID: "be42a04b", Title: "T"}}
+	refs := textRefs{memos: memoRefs{"be42a04b": {ID: "be42a04b", Title: "T"}}}
 	c, q := renderMemo("aaaaaaaa", "see [below](#größe--x), [*gone* be42a04b](#gone)\n\n## Größe & x\n", "[A](#größe--x) [B](#b)\n\n## B", refs)
 	for _, want := range []string{
 		`<p>see <span class="memo-chip"><a href="#aaaaaaaa/gr%C3%B6%C3%9Fe--x" data-to-chapter="größe--x" class="memo-ref memo-ref-chapter" title="Größe &amp; x" rel="nofollow">Größe &amp; x</a></span>, <em>`, `<h2 data-chapter="größe--x">Größe &amp; x</h2>`, `<em>gone</em> <span class="memo-chip">`,
@@ -33,10 +33,10 @@ func TestRenderMemo(t *testing.T) {
 
 // Links to chapters of other memos, or to a memo's own by its ID.
 func TestChapterOfOtherMemo(t *testing.T) {
-	refs := refsOf([]store.Memo{
+	refs := textRefs{memos: refsOf([]store.Memo{
 		{ID: "be42a04b", Title: "Design", Content: "## Größe & x"},
 		{ID: "28efd907", Title: "Old", Content: "# A", ArchivedAt: time.Now()},
-	})
+	})}
 	copyID := func(id string) string {
 		return `<button type="button" data-copy-memo="` + id + `" class="memo-copy" title="Copy the memo&#39;s ID"></button></span>`
 	}

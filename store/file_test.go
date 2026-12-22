@@ -23,6 +23,9 @@ func TestFiles(t *testing.T) {
 		if got, err := s.File(idea.ID, name); err != nil || string(got) != data {
 			t.Errorf("file %s = %q, %v; want %q", name, got, err, data)
 		}
+		if got, err := s.FileInfo(idea.ID, name); err != nil || got.Size != int64(len(data)) || string(got.Start) != data {
+			t.Errorf("info of %s = %+v, %v; want that of %q", name, got, err, data)
+		}
 	}
 	if _, err := s.AddFile(idea.ID, "big", make([]byte, MaxFileSize+1)); !errors.Is(err, ErrFileSize) {
 		t.Errorf("too large: %v", err)
@@ -67,6 +70,9 @@ func TestFileNotFound(t *testing.T) {
 	} {
 		if _, err := s.File(at[0], at[1]); !errors.Is(err, ErrNotFound) {
 			t.Errorf("file %q of idea %q: %v, want ErrNotFound", at[1], at[0], err)
+		}
+		if _, err := s.FileInfo(at[0], at[1]); !errors.Is(err, ErrNotFound) {
+			t.Errorf("info of file %q of idea %q: %v, want ErrNotFound", at[1], at[0], err)
 		}
 	}
 }

@@ -75,14 +75,14 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 	// The idea's memos, for the chips of memo IDs in text (memoref.go). They
 	// are read again after the idea changes. Entries already sent keep the
 	// titles they were rendered with.
-	var refs memoRefs
-	memoRefsNow := func() memoRefs {
-		if refs == nil {
+	var refs textRefs
+	refsNow := func() textRefs {
+		if refs.memos == nil {
 			memos, err := s.b.Memos(ideaID)
 			if err != nil {
-				return nil
+				return textRefs{files: s.b.FileInfo}
 			}
-			refs = refsOf(memos)
+			refs = textRefs{refsOf(memos), s.b.FileInfo}
 		}
 		return refs
 	}
@@ -99,7 +99,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		if len(entries) > 0 {
-			html, err := s.execute("entries", entryViews(entries, s.now(), inputs.find, memoRefsNow(), budget))
+			html, err := s.execute("entries", entryViews(entries, s.now(), inputs.find, refsNow(), budget))
 			if err != nil || !es.send("entries", strconv.FormatInt(next, 10), html) {
 				return false
 			}
@@ -107,7 +107,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		offset = next
 		html := ""
 		if partial != nil {
-			vs := entryViews([]store.TranscriptEntry{*partial}, s.now(), inputs.find, memoRefsNow(), budget)
+			vs := entryViews([]store.TranscriptEntry{*partial}, s.now(), inputs.find, refsNow(), budget)
 			vs[0].Partial = true
 			if html, err = s.execute("entries", vs); err != nil {
 				return false
@@ -141,7 +141,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 			case <-time.After(streamPause):
 			}
 		case <-ideaEvents:
-			refs = nil
+			refs.memos = nil
 			if !sendHead() {
 				return
 			}
@@ -302,7 +302,7 @@ func newEntryTime(t, now time.Time) *entryTime {
 // entryViews renders transcript entries. Memo IDs in text and thinking
 // become chips if they are IDs of memos in refs. budget is the agent's context
 // budget in tokens.
-func entryViews(entries []store.TranscriptEntry, now time.Time, find findInput, refs memoRefs, budget int) []entryView {
+func entryViews(entries []store.TranscriptEntry, now time.Time, find findInput, refs textRefs, budget int) []entryView {
 	vs := make([]entryView, len(entries))
 	for i, e := range entries {
 		vs[i] = entryViewOf(e, now, find, refs)
@@ -313,7 +313,7 @@ func entryViews(entries []store.TranscriptEntry, now time.Time, find findInput, 
 	return vs
 }
 
-func entryViewOf(e store.TranscriptEntry, now time.Time, find findInput, refs memoRefs) entryView {
+func entryViewOf(e store.TranscriptEntry, now time.Time, find findInput, refs textRefs) entryView {
 	v := entryView{Kind: e.Kind, ToolID: e.ToolID, IsError: e.IsError, When: newEntryTime(e.Time, now)}
 	switch e.Kind {
 	case store.EntryText, store.EntryThinking:

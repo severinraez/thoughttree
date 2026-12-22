@@ -1022,6 +1022,39 @@ form[data-paused] .composer [data-pick] {
 .memo-copy[data-copied]::before {
   --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5l3.5 3.5L13 4.5'/%3E%3C/svg%3E");
 }
+/* The chip of a file that a text links to (filechip.go): an icon, the name and
+   the size, and on the right a link that downloads the file. The size is no text,
+   so that it isn't copied. Where space is short, the name is cut before its
+   ending. */
+.memo-ref-file {
+  display: flex;
+  align-items: center;
+}
+.memo-ref-file::before {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 1.75H4a1 1 0 0 0-1 1v10.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5.25zM9.5 1.75v3.5H13M5.5 8.5h5M5.5 11h3.5'/%3E%3C/svg%3E");
+  content: "";
+  flex: none;
+  width: 0.8125rem;
+  height: 0.8125rem;
+  margin-right: 0.3rem;
+  background: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+.memo-ref-file::after {
+  content: attr(data-size);
+  flex: none;
+  margin-left: 0.375rem;
+  opacity: 0.7;
+}
+.memo-ref-end {
+  flex: none;
+}
+.memo-download {
+  color: inherit;
+}
+.memo-download::before {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2.5v7.5M4.75 7 8 10.25 11.25 7M2.75 13.5h10.5'/%3E%3C/svg%3E");
+}
 /* The rows of the updates sidebar that go with its checkboxes. A change that
    is in the reply to an input has a row of its own only without the inputs. */
 #updates:not([data-inputs]) [data-row="input"],
