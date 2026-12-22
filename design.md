@@ -404,7 +404,7 @@ A link's curve is computed in two places: in `view.go` for the page and in `live
 
 ### Unread memos
 
-A memo that an agent created, or whose title or text it changed, has a violet border and says "new" or "updated 3 min ago" in its header until the user has seen it. Seeing means clicking: anywhere on the memo, also on a button or link in it. Dragging or resizing is no click, and a memo that is merely visible or maximised stays unread. Links, the user's inputs and updates that change nothing do not mark a memo.
+A memo that an agent created, or whose title or text it changed, has a violet border and says "new 2 h ago" or "updated 3 min ago" in its header until the user has seen it. A new memo shows when it was created, also if an agent changed it since. Seeing means clicking: anywhere on the memo, also on a button or link in it. Dragging or resizing is no click, and a memo that is merely visible or maximised stays unread. Links, the user's inputs and updates that change nothing do not mark a memo.
 
 - The marks are stored per idea in `unread.json`, apart from the memos, because seeing a memo must not change its version. Memos from before there was this file count as seen.
 - A mark holds the memo's version after the change. The page sends the version it shows with the click, so a change that was not on the page yet stays unread.
