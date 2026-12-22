@@ -4,16 +4,24 @@
 #
 #   scripts/testapp start [PORT] [ARGS...]  start the app from the current
 #                                           directory, on PORT or the first free
-#                                           port in 8080-8089, labelled with the
+#                                           port in 8080-8129, labelled with the
 #                                           directory's name; ARGS go to the app
-#   scripts/testapp list                    list the test apps still running
-#   scripts/testapp stop PORT               stop the test app on PORT
+#   scripts/testapp list                    list the test apps still running, and
+#                                           ports taken by other programs
+#   scripts/testapp stop PORT NAME          stop the test app on PORT, if it was
+#                                           started from a directory called NAME
 #   scripts/testapp prune                   offer to stop every test app; run by
 #                                           nthoughttree outside the sandbox
 #
 # The app is started with -label set to the name of the current directory
 # (the worktree's name), so its pages are marked as a test instance; a -label
 # in ARGS overrides it.
+#
+# start returns once the app it started answers, and prints only its URL to
+# stdout. If anything goes wrong, it stops the app, prints nothing to stdout
+# and fails, so that a caller can't mistake another app on the port for its
+# own. Every start gets a new directory, $TMPDIR/testapp-<name>-<random>, with
+# the program, its log and an empty ideas directory.
 #
 # Each app runs in its own session (setsid), so it outlives the agent's turn,
 # and is recorded in $TMPDIR/testapps/<pid>. The record lets nthoughttree find
@@ -22,6 +30,9 @@
 # permitted" for apps started under an earlier one, and only a process outside
 # the sandbox can stop them.
 set -euo pipefail
+
+first_port=8080
+last_port=8129
 
 dir="${TMPDIR:-/tmp}/testapps"
 mkdir -p "$dir"
@@ -57,8 +68,94 @@ records() {
 	done
 }
 
-port_free() {
-	! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
+# port_states PORT...: print "port state" for each port: free, used, or closed
+# if the sandbox does not let programs listen on it. It tries to listen as the
+# app would; connecting instead would take a closed port for a free one.
+port_states() {
+	python3 -I - "$@" <<'EOF'
+import errno, socket, sys
+
+for port in sys.argv[1:]:
+    with socket.socket() as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("127.0.0.1", int(port)))
+            state = "free"
+        except OSError as e:
+            state = "closed" if e.errno in (errno.EACCES, errno.EPERM) else "used"
+    print(port, state)
+EOF
+}
+
+# others PORT...: list the ports in the pool that something listens on, except
+# the given ones, with the thoughttree that was told to use the port, if any.
+# The kernel doesn't tell who has a port across sandboxes, so this goes by the
+# command lines.
+others() {
+	python3 -I - "$first_port" "$last_port" "$@" <<'EOF'
+import glob, os, sys
+
+first, last, *known = map(int, sys.argv[1:])
+used = set()
+for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+    try:
+        with open(table) as f:
+            rows = [line.split() for line in f][1:]
+    except OSError:
+        continue
+    used |= {int(r[1].rsplit(":", 1)[1], 16) for r in rows if r[3] == "0A"}
+
+apps = {}
+for path in glob.glob("/proc/[0-9]*/cmdline"):
+    try:
+        with open(path, errors="replace") as f:
+            argv = f.read().split("\0")[:-1]
+    except OSError:
+        continue
+    # Skip the programs that wrap the app: go run, nono run, shells.
+    if not argv or not os.path.basename(argv[0]).startswith(("thoughttree", "tt-")):
+        continue
+    addr = "localhost:8080"
+    for i, a in enumerate(argv):
+        name, eq, value = a.partition("=")
+        if name in ("-addr", "--addr"):
+            addr = value if eq else "".join(argv[i + 1:i + 2])
+    apps.setdefault(addr.rpartition(":")[2], []).append(
+        f"pid {path.split('/')[2]}: {' '.join(argv)}")
+
+for port in sorted(used):
+    if first <= port <= last and port not in known:
+        who = "; ".join(apps.get(str(port), ["unknown program"]))
+        print(f"port {port}  not started by testapp, leave it alone  {who}")
+EOF
+}
+
+# launch PORT ARGS...: start $run/thoughttree on PORT and wait until it
+# answers. If it doesn't, stop it, set $why and return 1.
+launch() {
+	local port=$1 log="$run/app.log" url="http://localhost:$1/" pid
+	shift
+	setsid nohup "$run/thoughttree" -ideas "$run/ideas" -addr "localhost:$port" -launcher '' -label "${PWD##*/}" "$@" >"$log" 2>&1 </dev/null &
+	pid=$!
+	echo "$(starttime "$pid") $port $(date +%FT%T) $PWD" >"$dir/$pid"
+	why="it did not answer within 30 seconds"
+	for _ in $(seq 150); do
+		if ! kill -0 "$pid" 2>/dev/null; then
+			why="it exited"
+			break
+		fi
+		# The log line, which main.go prints once it has the port, shows that
+		# it is this app that answers and not another one on the same port.
+		if grep -q 'listening on http://' "$log" && curl -fsS --noproxy '*' -m 5 -o /dev/null "$url" 2>/dev/null; then
+			echo "started the test app ${PWD##*/} on port $port (pid $pid, log $log, ideas in $run/ideas unless given)" >&2
+			echo "$url"
+			return 0
+		fi
+		sleep 0.2
+	done
+	kill -TERM -- "-$pid" 2>/dev/null || true
+	rm -f "$dir/$pid"
+	return 1
 }
 
 # stop PID PORT: signal the app's process group (go run and the thoughttree
@@ -81,42 +178,62 @@ stop() {
 case "${1:-}" in
 start)
 	shift
-	port=
+	ports=
 	if [[ ${1:-} =~ ^[0-9]+$ ]]; then
-		port=$1
+		ports=$1
 		shift
-		port_free "$port" || die "port $port is in use"
+		case "$(port_states "$ports")" in
+		*free) ;;
+		*closed) die "NOT STARTED: port $ports is not open in this sandbox" ;;
+		*) die "NOT STARTED: port $ports is used by another app; see scripts/testapp list" ;;
+		esac
 	else
-		for p in $(seq 8080 8089); do
-			if port_free "$p"; then
-				port=$p
-				break
-			fi
-		done
-		[[ -n $port ]] || die "ports 8080-8089 are all in use; scripts/testapp list shows the test apps among them"
+		states=$(port_states $(seq "$first_port" "$last_port"))
+		ports=$(awk '$2 == "free" { print $1 }' <<<"$states")
+		if [[ -z $ports ]]; then
+			closed=$(grep -c closed <<<"$states" || true)
+			die "NOT STARTED: no free port in $first_port-$last_port ($closed of them are not open in this sandbox); see scripts/testapp list"
+		fi
 	fi
-	ideas="${TMPDIR:-/tmp}/ideas-$port"
-	log="${TMPDIR:-/tmp}/app-$port.log"
-	setsid nohup go run . -ideas "$ideas" -addr "localhost:$port" -launcher '' -label "${PWD##*/}" "$@" >"$log" 2>&1 </dev/null &
-	pid=$!
-	echo "$(starttime "$pid") $port $(date +%FT%T) $PWD" >"$dir/$pid"
-	echo "started the test app on http://localhost:$port/ (pid $pid, log $log, ideas $ideas)"
+	for a in "$@"; do
+		case "$a" in
+		-addr | --addr | -addr=* | --addr=*) die "NOT STARTED: give the port as the first argument, not with -addr" ;;
+		esac
+	done
+	run=$(mktemp -d "${TMPDIR:-/tmp}/testapp-${PWD##*/}-XXXXXX")
+	# Build first, so that the port is taken right after it was found free.
+	go build -buildvcs=false -o "$run/thoughttree" . || die "NOT STARTED: the build failed"
+	for port in $ports; do
+		launch "$port" "$@" && exit 0
+		# Another app was faster: try the next port, if there is one.
+		grep -q 'address already in use' "$run/app.log" || break
+	done
+	tail -n 20 "$run/app.log" >&2
+	die "NOT STARTED on port $port: $why; log $run/app.log"
 	;;
 list)
-	records | while read -r pid port started wd; do
-		echo "port $port  pid $pid  started $started  in $wd"
-	done
+	apps=$(records)
+	ports=()
+	while read -r pid port started wd; do
+		[[ -n $pid ]] || continue
+		ports+=("$port")
+		echo "port $port  name ${wd##*/}  pid $pid  started $started  in $wd"
+	done <<<"$apps"
+	others "${ports[@]}"
 	;;
 stop)
-	[[ ${2:-} =~ ^[0-9]+$ ]] || die "usage: scripts/testapp stop PORT"
-	found=
-	while read -r pid port _; do
-		if [[ $port == "$2" ]]; then
-			found=1
+	[[ ${2:-} =~ ^[0-9]+$ && -n ${3:-} ]] || die "usage: scripts/testapp stop PORT NAME, with the name scripts/testapp list shows"
+	other=
+	while read -r pid port _ wd; do
+		[[ $port == "$2" ]] || continue
+		if [[ ${wd##*/} == "$3" ]]; then
 			stop "$pid" "$port"
+			exit
 		fi
+		other=${wd##*/}
 	done < <(records)
-	[[ -n $found ]] || die "no test app recorded on port $2"
+	[[ -z $other ]] || die "NOT STOPPED: the test app on port $2 is $other, not $3"
+	die "NOT STOPPED: no test app recorded on port $2; see scripts/testapp list"
 	;;
 prune)
 	mapfile -t apps < <(records)
@@ -138,7 +255,7 @@ prune)
 	done
 	;;
 *)
-	sed -n '2,12s/^# \{0,1\}//p' "$0" >&2
+	sed -n '2,14s/^# \{0,1\}//p' "$0" >&2
 	exit 2
 	;;
 esac
