@@ -25,10 +25,11 @@
     {{template "rate" .Rate}}
     {{if .Limits.Rings}}{{template "limits" .Limits}}{{end}}
   </div>
-  {{/* The form stands on the bar's bottom and grows upwards over the canvas.
-       It is as wide as its field, which has a runner select or not. With
+  {{/* This part of the bar grows upwards over the canvas with its form. Its
+       line at the top lies on the bar's while it is as high as the bar. The
+       form is as wide as its field, which has a runner select or not. With
        data-stacks, its text gets that whole width while it is in use. */}}
-  <div class="flex h-full max-w-1/2 shrink-0 items-end border-l border-stone-200 px-2 pb-1.5">
+  <div style="min-height: calc(100% + 1px)" class="relative flex max-w-1/2 shrink-0 items-end self-end border-t border-l border-stone-200 bg-surface px-2 pt-2 pb-1.5">
     <form id="idea-composer" method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" data-stacks class="relative min-w-0 rounded-lg bg-surface p-1">
       {{template "editor" (barEditor "Write to the idea…" "send-idea" "The control agent first writes its handover memo for this message; a new control agent then gets the message." .Runner)}}
     </form>
