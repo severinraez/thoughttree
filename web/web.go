@@ -403,7 +403,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.setCLI(cli, now)
-	replies := newReplies(acts, progress, memos, withCLI(agents, cli), unread, s.b.FileInfo, now)
+	replies := newReplies(acts, progress, memos, withCLI(agents, cli), s.b.RunnerConfig(), unread, s.b.FileInfo, now)
 	p.setReplies(replies)
 	p.setStarters(idea, memos, acts, replies)
 	p.hideEarlier()

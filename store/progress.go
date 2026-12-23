@@ -28,6 +28,8 @@ type InputProgress struct {
 	Kind    string    `json:"kind"`
 	AgentID string    `json:"agent_id,omitempty"`
 	Role    string    `json:"role,omitempty"`
+	Task    string    `json:"task,omitempty"`   // a subagent's, as in Activity
+	Runner  string    `json:"runner,omitempty"` // a subagent's, as in Activity
 }
 
 // AppendInputProgress adds p to the end of an idea's input progress. It sets

@@ -35,8 +35,14 @@ type Activity struct {
 	Helper  string    `json:"helper,omitempty"` // the ID of the agent's helper that did it, if it was one
 	// HelperTask is what that helper does, in a few words.
 	HelperTask string `json:"helper_task,omitempty"`
-	Status     string `json:"status,omitempty"`
-	Questions  bool   `json:"questions,omitempty"`
+	// Task and Runner are a subagent's task and the runner it ran on
+	// (HostRunner for host), kept here for when its record is gone. Empty for
+	// others, and for activities from before they were recorded.
+	Task   string `json:"task,omitempty"`
+	Runner string `json:"runner,omitempty"`
+
+	Status    string `json:"status,omitempty"`
+	Questions bool   `json:"questions,omitempty"`
 
 	Inputs []string     `json:"inputs,omitempty"`
 	Notes  []ChangeNote `json:"notes,omitempty"`

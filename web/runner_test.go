@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
@@ -66,15 +67,15 @@ func TestRunnerSelects(t *testing.T) {
 	if !strings.Contains(m1, `name="runner"`) || strings.Contains(m1, "data-once") || strings.Contains(m1, "form=") {
 		t.Errorf("m1 select = %s", m1)
 	}
-	// Only the allowed runners, in the configuration's order, with their dots.
-	if !strings.Contains(m1, `<option value="host" data-dot="bg-sky-500"`) || !strings.Contains(m1, `<option value="devvm" data-dot="bg-pink-500"`) || strings.Contains(m1, `value="lab"`) {
+	// Only the allowed runners, in the configuration's order, with their colours.
+	if !strings.Contains(m1, `<option value="host" data-color="text-sky-700"`) || !strings.Contains(m1, `<option value="devvm" data-color="text-pink-700"`) || strings.Contains(m1, `value="lab"`) {
 		t.Errorf("m1 options = %s", m1)
 	}
 	if got := selected(selectOf(t, page, "runner-m2")); got != "devvm" {
 		t.Errorf("m2 preset = %q, want devvm", got)
 	}
-	if !regexp.MustCompile(`(?s)id="runner-m2".*?rounded-full bg-pink-500`).MatchString(page) {
-		t.Error("m2: no pink dot")
+	if tag, _, _ := strings.Cut(selectOf(t, page, "runner-m2"), ">"); !strings.Contains(tag, " text-pink-700\"") {
+		t.Errorf("m2 is not pink: %s", tag)
 	}
 
 	// The idea composer's, in the session bar, is for one message.
@@ -172,10 +173,72 @@ func TestRunnerChoices(t *testing.T) {
 	if s := c.forMemo("m", "lab"); s.Preset != "host" {
 		t.Errorf("forMemo(lab) = %+v", s)
 	}
-	if s := c.forMemo("m", ""); s.Preset != "host" || s.Dot() != "bg-sky-500" {
+	if s := c.forMemo("m", ""); s.Preset != "host" || s.Text() != "text-sky-700" {
 		t.Errorf("forMemo(host) = %+v", s)
 	}
 	if c := newRunnerChoices(cfg, []string{"devvm"}, "devvm"); c.forMemo("m", "devvm").Options != nil {
 		t.Error("one runner: there should be nothing to choose")
+	}
+}
+
+// The agent chips name the runner of a subagent, also once its record is
+// gone, and stay in a memo's reply when the agent is done.
+func TestChipRunner(t *testing.T) {
+	cfg := twoRunners(t)
+	agents := map[string]store.AgentRecord{
+		"c":  {ID: "c", Role: store.RoleControl, Status: store.StatusRunning},
+		"s":  {ID: "s", Role: store.RoleSubagent, Task: "Doors", Runner: "devvm", Status: store.StatusRunning},
+		"h":  {ID: "h", Role: store.RoleSubagent, Task: "Windows"},
+		"tt": {ID: "tt", Role: store.RoleCLI, Task: "shop"},
+	}
+	sub := func(id string) run { return run{agentID: id, role: store.RoleSubagent} }
+	pruned, unlisted, helper := sub("gone"), sub("gone"), sub("s")
+	pruned.task, pruned.runner = "Roof", "devvm"
+	unlisted.task, unlisted.runner = "Roof", "old"
+	helper.helper, helper.helperTask = "h1", "Prices"
+	for _, tt := range []struct {
+		name                     string
+		run                      run
+		label, runner, text, dot string
+	}{
+		{"working", sub("s"), "Doors", "devvm", "text-pink-700", "bg-pink-500"},
+		{"on host", sub("h"), "Windows", "host", "text-sky-700", "bg-sky-500"},
+		{"helper", helper, "Doors", "devvm", "text-pink-700", "bg-pink-500"},
+		{"pruned", pruned, "Roof", "devvm", "text-pink-700", "bg-pink-500"},
+		{"runner not configured", unlisted, "Roof", "old", unconfigured.Text, unconfigured.Active},
+		{"from before", sub("gone"), "Former agent", "", "", "bg-sky-500"},
+		{"control agent", run{agentID: "c", role: store.RoleControl}, "Control agent", "", "", "bg-sky-500"},
+		{"CLI session", run{agentID: "tt", role: store.RoleCLI}, "shop", "", "", "bg-sky-500"},
+	} {
+		c := chipOf(tt.run, agents, cfg)
+		var l runnerLabel
+		if c.Runner != nil {
+			l = *c.Runner
+		}
+		if c.Label != tt.label || l.Name != tt.runner || l.Color.Text != tt.text || c.Dot != tt.dot {
+			t.Errorf("%s: %q on %q (%s), dot %s", tt.name, c.Label, l.Name, l.Color.Text, c.Dot)
+		}
+	}
+	if c := chipOf(sub("s"), agents, runners.Default()); c.Runner != nil || c.Dot != "bg-sky-500" {
+		t.Errorf("only host configured: %+v", c)
+	}
+}
+
+func TestChipStaysInMemo(t *testing.T) {
+	b := runnerBackend(t)
+	m := &b.memos["i1"][0]
+	m.Inputs = []store.Input{{ID: "in1", Text: "which doors?", Time: time.Now().Add(-time.Hour)}}
+	b.activities = []store.Activity{{Time: time.Now(), MemoID: m.ID, Kind: store.ActivityUpdated, AgentID: "gone", Role: store.RoleSubagent,
+		Task: "Doors", Runner: "devvm", Inputs: []string{"in1"}, Notes: []store.ChangeNote{{Note: "Oak"}}}}
+	page := get(t, Handler(b), "/ideas/i1").Body.String()
+	_, card, _ := strings.Cut(page, `<article id="`+m.ID+`"`)
+	card, _, _ = strings.Cut(card, "</article>")
+	for _, want := range []string{`<span class="truncate">Doors</span>`, `class="shrink-0 font-medium text-pink-700">devvm</span>`} {
+		if !strings.Contains(card, want) {
+			t.Errorf("the memo has no %s", want)
+		}
+		if n := strings.Count(page, want); n != 3 { // the memo, and the input and the change in the sidebar
+			t.Errorf("%d× %s, want 3", n, want)
+		}
 	}
 }

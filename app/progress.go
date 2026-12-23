@@ -59,6 +59,7 @@ func (a *App) settleLocked(ag *agent, inputs []string, outcome string) {
 		log.Printf("app: read input progress of idea %s: %v", ag.rec.IdeaID, err)
 		return
 	}
+	task, runner := taskAndRunnerOf(ag.rec)
 	last := map[string]string{}
 	for _, p := range ps {
 		last[p.InputID] = p.Kind
@@ -69,7 +70,7 @@ func (a *App) settleLocked(ag *agent, inputs []string, outcome string) {
 			continue
 		}
 		last[id] = outcome
-		a.inputProgressLocked(ag.rec.IdeaID, store.InputProgress{InputID: id, Kind: outcome, AgentID: ag.rec.ID, Role: ag.rec.Role})
+		a.inputProgressLocked(ag.rec.IdeaID, store.InputProgress{InputID: id, Kind: outcome, AgentID: ag.rec.ID, Role: ag.rec.Role, Task: task, Runner: runner})
 	}
 }
 

@@ -127,6 +127,13 @@ func TestInputProgress(t *testing.T) {
 	if got := steps(t, a, c.IdeaID, id); got != "sent finished" {
 		t.Errorf("after its turn: %q", got)
 	}
+	ps, err := a.InputProgress(c.IdeaID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if end := ps[len(ps)-1]; end.Task == "" || end.Runner != store.HostRunner {
+		t.Errorf("the end names no task and runner: %+v", end)
+	}
 	// Passed on again as background, it stays as it was, also if the agent is cancelled.
 	if err := a.SendToAgent(c, sc.AgentID, []string{id}, "", false); err != nil {
 		t.Fatal(err)

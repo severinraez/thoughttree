@@ -115,7 +115,7 @@
 {{with .Agent}}
 <p class="text-sm leading-snug font-medium">{{.Task}}</p>
 <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-stone-500">
-  {{if .ByRunner}}<span title="The runner it runs on" class="shrink-0 font-medium {{.RunnerColor.Text}}">{{.Runner}}</span>{{end}}
+  {{if .ByRunner}}{{template "runner-name" .RunnerLabel}}{{end}}
   {{if .UsedModel}}<span title="The model that answered last{{with .Model}} (set to use {{.}}){{end}}" class="shrink-0">{{.UsedModel}}</span>{{else if .Model}}<span title="The model it is set to use. The exact version shows once it has answered" class="shrink-0">{{.Model}}</span>{{end}}
   {{if and .Effort.Level (not .EffortMenu)}}<span title="Its effort: how thoroughly it thinks" class="shrink-0">{{.Effort.Level}}</span>{{end}}
   <span class="shrink-0 tabular-nums">{{tokens .Context.Used}} of {{tokens .Context.Budget}} context</span>

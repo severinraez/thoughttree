@@ -53,6 +53,15 @@ func TestActivities(t *testing.T) {
 		{MemoID: root.ID, Version: root.Version, Kind: store.ActivityArchived, AgentID: c.AgentID, Role: store.RoleControl},
 		{MemoID: mine.ID, Version: 1, Kind: store.ActivityCreated, AgentID: c.AgentID, Role: store.RoleControl},
 	}
+	rec, err := a.st.Agent(c.IdeaID, sc.AgentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range want {
+		if want[i].Role == store.RoleSubagent { // kept for when its record is gone
+			want[i].Task, want[i].Runner = rec.Task, store.HostRunner
+		}
+	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d activities, want %d: %+v", len(got), len(want), got)
 	}
