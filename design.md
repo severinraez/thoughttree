@@ -292,6 +292,7 @@ Decisions made for the first version. Where they differ from the sections above,
 
 ```
 <ideas>/schema.json
+<ideas>/quick-replies.json                                      (the quick replies of all ideas; missing: the default)
 <ideas>/.migrations/backup-v<from>-to-v<to>-<time>/
 <ideas>/<idea-id>/idea.json
 <ideas>/<idea-id>/layout.json
@@ -348,6 +349,8 @@ func (s *Store) ArchiveMemo(ideaID, memoID, by string) (bool, error)  // by: Arc
 func (s *Store) UnarchiveMemo(ideaID, memoID string) (bool, error)    // clears ArchivedAt/By, sets UnarchivedAt, unmarks its links to memos that are not archived; raises the versions of all memos it writes; false if it was not archived
 func (s *Store) SetArchiveToldAt(ideaID string, t time.Time) error    // up to which archive time the control agent has been told
 func (s *Store) RenameIdea(ideaID, title string) (bool, error)         // false if unchanged; refuses an empty title
+func (s *Store) QuickReplies() ([]string, error)                      // of all ideas; DefaultQuickReplies until they are set
+func (s *Store) SetQuickReplies(replies []string) (bool, error)       // stored as given; false if unchanged
 func (s *Store) SetIdeaRunners(ideaID string, r IdeaRunners) (bool, error) // allowed runners and default, stored unchecked; false if unchanged
 func (s *Store) SetIdeaInstructions(ideaID, instructions string) (bool, error) // the user's Markdown for the control agent; false if unchanged
 func (s *Store) NoteSettingChange(ideaID, setting string) error       // SettingRunners or SettingInstructions, to tell the control agent
@@ -576,6 +579,7 @@ The three places to write a message (the new-idea page, the bottom bar, each mem
 - **Keys:** in the bar and the cards, Enter sends, Alt+Enter hands over first and then sends, and Shift+Enter makes a new line or list item. On the new-idea page, Enter makes a new line and Ctrl+Enter (or Cmd+Enter) sends.
 - **Controls:** the runner select (when there is a choice of runners), the paperclip and the send button are part of the field. In the bar and the cards they stand beside the text, on one line. Where that is too narrow, the select shrinks first, down to its dot and arrow. Once the text has the focus, until the focus leaves the composer, and while there is a draft, the text gets the full width and they stand below it (`stack` in `composer.ts`); the composer, and the part of the bar that holds it, then grows upwards. A press between them goes to the text.
 - **Send button:** in the bar and the cards, a button sends too, and the menu next to it offers "Send" and "Hand over first, then send" (`handover=1`). Both are off while there is nothing to send. The menu is a popover that `composer.ts` places.
+- **Quick replies:** in a memo's composer, that menu starts with texts to send with one click, so its button also works without a draft. Without a draft, a click sends the reply, with the runner chosen in the composer. With one, it only adds the reply on a new line, and so does Alt+click without one. A reply is an ordinary input of plain text; if sending fails, it becomes the draft. When there is no draft, no entry is chosen as the menu opens, so that pressing Enter twice sends nothing. The bar's composer has none, as the replies are about a memo ("archive this"). They are the same for all ideas: `quick-replies.json` in the ideas directory, a list, edited in the settings sidebar one per line (`POST /settings/quick-replies`, `App.SetQuickReplies`). Until they are changed there is one, `store.DefaultQuickReplies`; an empty list stays empty.
 - **Size:** an editor grows with its text, up to 160 pixels in a card. The toolbar stays within the view of the canvas, and the cursor within the editor, at any zoom: Quill's own code for that only works at 100%, so `composer.ts` replaces it.
 - **Markdown:** `markdown.ts` converts the editor's document so that the server's renderer shows what was in the editor. It escapes typed text that would otherwise be Markdown. `markdown_test.go` has typical results.
 - **Images:** can be pasted, dropped or picked. The browser shrinks them to 1568 pixels on the longer edge, as Claude sees nothing more in larger ones. GIFs stay as they are, because they may be animated.
@@ -778,6 +782,8 @@ type Backend interface {
 	Bookmarks(ideaID string) ([]string, error)                // the memos the user bookmarked
 	BookmarkMemo(ideaID, memoID string, on bool) error
 	RenameIdea(ideaID, title string) error                    // refuses an empty title
+	QuickReplies() ([]string, error)                          // of all ideas
+	SetQuickReplies(replies []string) error                   // leaves out empty ones and repetitions
 	ResetLayout(ideaID string, columns int, heights map[string]int) error // drops all sizes and places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	CLISessions(ideaID string) ([]store.CLISession, error)    // see CLI sessions; the oldest first
@@ -793,6 +799,8 @@ func Handler(b Backend) http.Handler
 ```
 
 Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `GET /ideas/{id}/files/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/memos/{memo}/archive`, `POST /ideas/{id}/memos/{memo}/unarchive`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/prune`, `POST /ideas/{id}/agents/{agent}/prune`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/agents/{agent}/helpers/{helper}/transcript`, `POST /ideas/{id}/agents/{agent}/helpers/{helper}/stop`, `GET /ideas/{id}/events`, `GET /static/`.
+
+Quick replies: `POST /settings/quick-replies` (`replies`, one per line).
 
 CLI sessions: `POST /ideas/{id}/settings/cli` (`name`; answers with the command, as text), `POST /ideas/{id}/settings/cli/{key}/rename` (`name`), `POST /ideas/{id}/settings/cli/{key}/revoke`, `GET /ideas/{id}/cli/{session}` (server-sent events with the tooltip), `POST /ideas/{id}/cli/{session}/rename` (`name`), `POST /ideas/{id}/cli/{session}/remove`, `POST /ideas/{id}/cli/remove` (all closed ones).
 

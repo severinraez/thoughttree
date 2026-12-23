@@ -68,6 +68,14 @@ func (p *ideaPage) setRunners(c runnerChoices) {
 	}
 }
 
+// setQuickReplies gives every memo's composer and the settings the quick replies.
+func (p *ideaPage) setQuickReplies(replies []string) {
+	p.Settings.QuickReplies = replies
+	for i := range p.Memos {
+		p.Memos[i].QuickReplies = replies
+	}
+}
+
 // setBookmarks marks the memos with the given IDs as bookmarked.
 func (p *ideaPage) setBookmarks(ids []string) {
 	for i := range p.Memos {
@@ -115,6 +123,7 @@ type memoView struct {
 
 	Runner       string       // of the agent that wrote it, as stored: empty for host
 	RunnerSelect runnerSelect // under its composer
+	QuickReplies []string     // in the menu of its composer
 }
 
 // KindLabel names an agent memo's kind, for example "Handover".
@@ -598,8 +607,12 @@ var funcs = template.FuncMap{
 	"barEditor": func(placeholder, sendMenu, handover string, runner runnerSelect) editorView {
 		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover, Runner: &runner, TextWidth: "16rem"}
 	},
-	"cardEditor": func(placeholder, sendMenu, handover string, runner runnerSelect) editorView {
-		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover, Runner: &runner, TextWidth: "10.5rem"} // the placeholder
+	"cardEditor": func(m memoView, placeholder, handover string) editorView {
+		return editorView{
+			Placeholder: placeholder, SendMenu: "send-" + m.ID, Handover: handover, Runner: &m.RunnerSelect,
+			Replies:   &quickReplies{ID: "replies-" + m.ID, Texts: m.QuickReplies},
+			TextWidth: "10.5rem", // the placeholder
+		}
 	},
 	"sessionIn": func(a agentView, ideaID string) sessionHead { return sessionHead{Agent: a, IdeaID: ideaID} },
 	"nav":       func(ideas []store.Idea, current string) navData { return navData{Ideas: ideas, Current: current} },

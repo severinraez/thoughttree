@@ -2,6 +2,9 @@ package web
 
 import (
 	"html/template"
+	"net/http"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -45,5 +48,30 @@ func TestHandOverButtonHasName(t *testing.T) {
 	}
 	if !strings.Contains(head, `/handover"`) || !strings.Contains(head, `aria-label="Hand over"`) {
 		t.Errorf("no named button to hand over in the head:\n%s", head)
+	}
+}
+
+// The menus of the memos offer the quick replies; that of the idea does not,
+// as they are about a memo.
+func TestQuickReplies(t *testing.T) {
+	b := runnerBackend(t)
+	h := Handler(b)
+	if page := get(t, h, "/ideas/i1").Body.String(); strings.Contains(page, "data-reply=") {
+		t.Error("the page offers quick replies, but there are none")
+	}
+	w := post(t, h, "/settings/quick-replies", url.Values{"replies": {"Merge & archive\nGo on"}})
+	if w.Code != http.StatusNoContent || !slices.Equal(b.quickReplies, []string{"Merge & archive", "Go on"}) {
+		t.Fatalf("status %d, stored %q", w.Code, b.quickReplies)
+	}
+	page := get(t, h, "/ideas/i1").Body.String()
+	memos := strings.Count(page, `data-composer="message"`) - 1
+	if got := strings.Count(page, `data-reply="Merge &amp; archive"`); got != memos || memos == 0 {
+		t.Errorf("the reply is offered %d times, want once for each of %d memos", got, memos)
+	}
+	if strings.Contains(page, `id="replies-idea"`) {
+		t.Error("the idea's composer offers quick replies")
+	}
+	if !strings.Contains(page, ">Merge &amp; archive\nGo on</textarea>") {
+		t.Error("the settings don't list the replies one per line")
 	}
 }

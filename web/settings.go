@@ -33,6 +33,8 @@ type settingsView struct {
 	SubagentEffort, ControlEffort effortView
 	// CLIKeys are the keys for the user's CLI sessions, the latest first.
 	CLIKeys []cliKeyView
+	// QuickReplies are the quick replies, which all ideas share.
+	QuickReplies []string
 }
 
 // runnerSetting is one runner in the settings sidebar.
@@ -163,6 +165,21 @@ func (s *server) setInstructions(w http.ResponseWriter, r *http.Request) {
 	}
 	text := strings.ReplaceAll(r.FormValue("text"), "\r\n", "\n")
 	if err := s.b.SetIdeaInstructions(r.PathValue("id"), text); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// setQuickReplies stores the quick replies of all ideas, one per line in the
+// field "replies"; empty removes them.
+func (s *server) setQuickReplies(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxInstructionsSize)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "The quick replies could not be read: are they too long?", http.StatusBadRequest)
+		return
+	}
+	if err := s.b.SetQuickReplies(strings.Split(r.FormValue("replies"), "\n")); err != nil {
 		s.fail(w, err)
 		return
 	}

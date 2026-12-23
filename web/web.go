@@ -71,6 +71,11 @@ type Backend interface {
 	// SetIdeaInstructions sets the user's instructions for the idea's
 	// control agent, Markdown; empty removes them.
 	SetIdeaInstructions(ideaID, md string) error
+	// QuickReplies returns the texts the user can send on a memo with a
+	// click; they are the same for all ideas. SetQuickReplies sets them, and
+	// leaves out empty ones and repetitions.
+	QuickReplies() ([]string, error)
+	SetQuickReplies(replies []string) error
 	// IdeaEffort returns the effort levels of the idea's control agent and of
 	// its subagents for which none was chosen.
 	IdeaEffort(ideaID string) (store.IdeaEffort, error)
@@ -278,6 +283,7 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/settings/runners", s.setRunners)
 	mux.HandleFunc("POST /ideas/{id}/settings/instructions", s.setInstructions)
 	mux.HandleFunc("POST /ideas/{id}/settings/effort", s.setEffort)
+	mux.HandleFunc("POST /settings/quick-replies", s.setQuickReplies)
 	mux.HandleFunc("POST /ideas/{id}/settings/cli", s.addCLIKey)
 	mux.HandleFunc("POST /ideas/{id}/settings/cli/{key}/rename", s.renameCLIKey)
 	mux.HandleFunc("POST /ideas/{id}/settings/cli/{key}/revoke", s.revokeCLIKey)
@@ -428,6 +434,12 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	}
 	p.Settings = newSettingsView(idea, effort, s.b.RunnerConfig(), s.b.RunnerStatus)
 	p.Settings.CLIKeys = newCLIKeyViews(idea, cli, now)
+	quick, err := s.b.QuickReplies()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	p.setQuickReplies(quick)
 	if rs, err := s.b.IdeaRunnerStates(id); err != nil {
 		log.Printf("web: runners of idea %s: %v", id, err)
 	} else {

@@ -21,6 +21,20 @@ import (
 type settingsFake struct {
 	runnerStatus map[string]runners.Status // by runner
 	startRunners []store.IdeaRunners       // what each StartIdeaWithRunners got
+	quickReplies []string
+}
+
+func (f *fakeBackend) QuickReplies() ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.quickReplies, nil
+}
+
+func (f *fakeBackend) SetQuickReplies(replies []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.quickReplies = replies
+	return nil
 }
 
 func (f *fakeBackend) RunnerStatus(name string) runners.Status { return f.runnerStatus[name] }
