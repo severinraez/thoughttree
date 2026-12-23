@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/severinraez/thoughttree/agents"
+	"github.com/severinraez/thoughttree/layout"
 	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
 )
@@ -136,7 +137,8 @@ type Backend interface {
 	// ResetLayout drops all sizes and places all memos automatically: groups
 	// with bookmarked ones first, then the last updated. heights has the heights
 	// of the cards without a set size, by memo ID, as far as they are known.
-	ResetLayout(ideaID string, heights map[string]int) error
+	// columns is how many columns of cards fit into the window; 0 if unknown.
+	ResetLayout(ideaID string, columns int, heights map[string]int) error
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	// Transcript returns what happened in the agent's session from offset on,
 	// the entry being written (nil if none) and the offset to continue from.
@@ -576,7 +578,8 @@ func (s *server) link(change func(ideaID, a, b string) error) http.HandlerFunc {
 }
 
 // resetLayout lays out the memos anew. The field "heights" has the heights of
-// the cards as a JSON object, by memo ID. live.ts fills it in; it is empty
+// the cards as a JSON object, by memo ID, and "width" how many pixels of the
+// canvas the window shows side by side. live.ts fills them in; they are empty
 // without the script.
 func (s *server) resetLayout(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -587,7 +590,16 @@ func (s *server) resetLayout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.b.ResetLayout(id, heights); err != nil {
+	columns := 0
+	if v := r.FormValue("width"); v != "" {
+		width, err := strconv.Atoi(v)
+		if err != nil {
+			http.Error(w, "width: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		columns = layout.Fit(width - 2*canvasPadding)
+	}
+	if err := s.b.ResetLayout(id, columns, heights); err != nil {
 		s.fail(w, err)
 		return
 	}

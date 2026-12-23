@@ -206,7 +206,8 @@ document.addEventListener("submit", (e) => {
         e.preventDefault();
 });
 // "Reset layout" (data-reset-layout) tells the server how high the cards are,
-// so that it leaves no more room between them than it takes. The sizes the user
+// so that it leaves no more room between them than it takes, and how much of the
+// canvas the window shows side by side, so that it puts nothing further right. The sizes the user
 // gave memos are dropped, so what counts is the height without them.
 document.addEventListener("submit", (e) => {
     const canvas = document.getElementById("canvas");
@@ -229,6 +230,11 @@ document.addEventListener("submit", (e) => {
         card.remove();
     }
     e.target.querySelector("input[name=heights]").value = JSON.stringify(heights);
+    const view = canvas.parentElement;
+    view.style.overflowY = "scroll"; // the canvas may need the scrollbar afterwards
+    const width = Math.floor(view.clientWidth / zoom.level());
+    view.style.overflowY = "";
+    e.target.querySelector("input[name=width]").value = String(width);
 });
 // Forms with data-prompt ask for the value of their hidden field.
 document.addEventListener("submit", (e) => {

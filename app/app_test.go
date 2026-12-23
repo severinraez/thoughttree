@@ -576,7 +576,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 	}
 	check("move a resized memo", store.Layout{
 		ids[0]: {X: 10, Y: 20, W: 500, H: 900}, ids[1]: {X: 0, Y: 50, W: layout.MinWidth, H: layout.MinHeight}})
-	if err := a.ResetLayout(idea.ID, nil); err != nil {
+	if err := a.ResetLayout(idea.ID, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	check("reset", store.Layout{ids[0]: {X: 400, Y: 0}, ids[1]: {X: 0, Y: 0}})
@@ -587,7 +587,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 	if _, err := st.ArchiveMemo(idea.ID, archived.ID, store.ArchivedByUser); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.ResetLayout(idea.ID, nil); err != nil {
+	if err := a.ResetLayout(idea.ID, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	check("reset leaves out archived memos", store.Layout{ids[0]: {X: 400, Y: 0}, ids[1]: {X: 0, Y: 0}})
@@ -596,7 +596,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("a bookmark moves nothing yet", store.Layout{ids[0]: {X: 400, Y: 0}, ids[1]: {X: 0, Y: 0}})
-	if err := a.ResetLayout(idea.ID, nil); err != nil {
+	if err := a.ResetLayout(idea.ID, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	check("reset with a bookmark", store.Layout{ids[0]: {X: 0, Y: 0}, ids[1]: {X: 400, Y: 0}})
@@ -607,7 +607,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 	if err := a.ResizeMemo(idea.ID, "nope0000", store.Size{}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("resize a missing memo: %v", err)
 	}
-	if err := a.ResetLayout("nope0000", nil); !errors.Is(err, store.ErrNotFound) {
+	if err := a.ResetLayout("nope0000", 0, nil); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("reset a missing idea: %v", err)
 	}
 }
@@ -876,5 +876,49 @@ func TestContextBudget(t *testing.T) {
 	a, _ := newApp(t, Options{RotateAt: 100_000})
 	if c, s := a.ContextBudget(store.RoleControl), a.ContextBudget(store.RoleSubagent); c != 100_000 || s != SubagentCompactAt {
 		t.Errorf("budgets: control %d, subagent %d", c, s)
+	}
+}
+
+// New memos go by what the browser told at the last reset: the height of the
+// cards, unless a memo's content changed since, and the columns.
+func TestPlaceAfterReset(t *testing.T) {
+	a, f := newApp(t, Options{})
+	idea, err := a.StartIdea("idea", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	defer ctl.answer("ok")
+	c := ctl.caller(t, a)
+	create := func(title string, links ...string) store.Memo {
+		t.Helper()
+		m, err := a.CreateMemo(c, title, "", links, MemoReport{Minor: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	root, other := create("root"), create("other")
+	heights := map[string]int{root.ID: 200, other.ID: 200}
+	if err := a.ResetLayout(idea.ID, 1, heights); err != nil {
+		t.Fatal(err)
+	}
+	child := create("child", root.ID)
+	l, _ := a.Layout(idea.ID)
+	// The other memo was updated last, so it is above.
+	want := store.Layout{other.ID: {}, root.ID: {Y: 240}, child.ID: {Y: 480}}
+	if !maps.Equal(l, want) {
+		t.Errorf("layout = %v; want %v", l, want)
+	}
+	content := "longer"
+	m, _ := a.st.Memo(idea.ID, other.ID)
+	if _, err := a.UpdateMemo(c, other.ID, m.Version, nil, &content, MemoReport{Minor: true}); err != nil {
+		t.Fatal(err)
+	}
+	below := create("below", other.ID)
+	l, _ = a.Layout(idea.ID)
+	want = store.Layout{other.ID: {}, below.ID: {Y: 480}, root.ID: {Y: 960}, child.ID: {Y: 1200}}
+	if !maps.Equal(l, want) {
+		t.Errorf("after an update: layout = %v; want %v", l, want)
 	}
 }

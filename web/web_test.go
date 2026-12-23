@@ -385,10 +385,10 @@ func (f *fakeBackend) BookmarkMemo(ideaID, memoID string, on bool) error {
 	return nil
 }
 
-func (f *fakeBackend) ResetLayout(ideaID string, heights map[string]int) error {
+func (f *fakeBackend) ResetLayout(ideaID string, columns int, heights map[string]int) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.reset = append(f.reset, fmt.Sprintf("%s %v", ideaID, heights))
+	f.reset = append(f.reset, fmt.Sprintf("%s %d %v", ideaID, columns, heights))
 	return nil
 }
 
@@ -765,7 +765,7 @@ func TestResizedMemo(t *testing.T) {
 func TestResetLayout(t *testing.T) {
 	b := houseBackend()
 	h := Handler(b)
-	for _, form := range []url.Values{nil, {"heights": {`{"m1":170,"m2":440}`}}} {
+	for _, form := range []url.Values{nil, {"heights": {`{"m1":170,"m2":440}`}, "width": {"1905"}}} {
 		w := post(t, h, "/ideas/i1/layout/reset", form)
 		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/ideas/i1" {
 			t.Errorf("%v: got %d to %q", form, w.Code, w.Header().Get("Location"))
@@ -774,7 +774,10 @@ func TestResetLayout(t *testing.T) {
 	if w := post(t, h, "/ideas/i1/layout/reset", url.Values{"heights": {"high"}}); w.Code != http.StatusBadRequest {
 		t.Errorf("bad heights: got %d", w.Code)
 	}
-	if want := []string{"i1 map[]", "i1 map[m1:170 m2:440]"}; !slices.Equal(b.reset, want) {
+	if w := post(t, h, "/ideas/i1/layout/reset", url.Values{"width": {"wide"}}); w.Code != http.StatusBadRequest {
+		t.Errorf("bad width: got %d", w.Code)
+	}
+	if want := []string{"i1 0 map[]", "i1 4 map[m1:170 m2:440]"}; !slices.Equal(b.reset, want) {
 		t.Errorf("reset %q; want %q", b.reset, want)
 	}
 }

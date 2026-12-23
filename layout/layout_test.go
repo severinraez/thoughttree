@@ -12,60 +12,32 @@ import (
 )
 
 func TestPlace(t *testing.T) {
-	last := (Columns - 1) * column
 	tests := []struct {
-		name   string
-		layout store.Layout
-		links  []string
-		want   store.Position
+		name    string
+		layout  store.Layout
+		columns int
+		want    store.Position
 	}{
-		{"first memo", nil, nil, store.Position{X: 0, Y: 0}},
-		{"no link goes right", store.Layout{"a": {}}, nil, store.Position{X: column, Y: 0}},
-		{"no link fills a hole at the top", store.Layout{"a": {}, "c": {X: 2 * column}}, nil, store.Position{X: column, Y: 0}},
-		{"no link wraps", row9(), nil, store.Position{X: 0, Y: row}},
-		{"beside the linked memo", store.Layout{"a": {X: 70, Y: 90}}, []string{"a"}, store.Position{X: 70 + column, Y: 90}},
-		{"left if right is taken", store.Layout{"a": {X: column}, "b": {X: 2 * column}}, []string{"a"}, store.Position{X: 0, Y: 0}},
-		{"below if both sides are taken", store.Layout{"a": {X: column}, "b": {}, "c": {X: 2 * column}}, []string{"a"}, store.Position{X: column, Y: row}},
-		{"below rather than above", store.Layout{"a": {X: column, Y: row}, "b": {Y: row}, "c": {X: 2 * column, Y: row}}, []string{"a"}, store.Position{X: column, Y: 2 * row}},
-		{"between two linked memos", store.Layout{"a": {}, "b": {X: 2 * column}}, []string{"a", "b"}, store.Position{X: column, Y: 0}},
-		{"near all linked memos, not just the first", store.Layout{"a": {}, "b": {X: 4 * column}, "c": {X: 4 * column, Y: 2 * row}}, []string{"a", "b", "c"}, store.Position{X: 3 * column, Y: row}},
-		{"beside a tall memo", store.Layout{"a": {H: 900}}, []string{"a"}, store.Position{X: column, Y: 0}},
-		{"below a wide memo", store.Layout{"a": {W: 700}}, []string{"a"}, store.Position{X: 0, Y: row}},
-		{"further out when all around is taken", rows(2), []string{"a"}, store.Position{X: 0, Y: 2 * row}},
-		{"not right of the columns", store.Layout{"a": {X: last}}, []string{"a"}, store.Position{X: last - column, Y: 0}},
-		{"linked memo beyond the columns", store.Layout{"a": {X: last + 2*column}}, []string{"a"}, store.Position{X: last + column, Y: 0}},
-		{"only linked memos in the layout count", store.Layout{"a": {}}, []string{"gone", "a"}, store.Position{X: column, Y: 0}},
-		{"unknown link counts as none", store.Layout{"a": {}}, []string{"gone"}, store.Position{X: column, Y: 0}},
+		{"first memo", nil, Columns, store.Position{X: 0, Y: 0}},
+		{"goes right", store.Layout{"a": {}}, Columns, store.Position{X: column, Y: 0}},
+		{"fills a hole at the top", store.Layout{"a": {}, "c": {X: 2 * column}}, Columns, store.Position{X: column, Y: 0}},
+		{"starts a new row at the last column", store.Layout{"a": {}, "b": {X: column}}, 2, store.Position{X: 0, Y: row}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Place(tt.layout, tt.links...); got != tt.want {
+			if got := Place(tt.layout, tt.columns); got != tt.want {
 				t.Errorf("Place = %+v; want %+v", got, tt.want)
 			}
 		})
 	}
 }
 
-// rows returns a layout with the first n rows full, memo a at the top left.
-func rows(n int) store.Layout {
-	l := store.Layout{}
-	for i := range n * Columns {
-		id := "a"
-		if i > 0 {
-			id = fmt.Sprint(i)
+func TestFit(t *testing.T) {
+	for width, want := range map[int]int{0: 1, 320: 1, 719: 1, 720: 2, 1840: 4, 3520: 9, 9000: Columns} {
+		if got := Fit(width); got != want {
+			t.Errorf("Fit(%d) = %d; want %d", width, got, want)
 		}
-		l[id] = store.Frame{X: i % Columns * column, Y: i / Columns * row}
 	}
-	return l
-}
-
-// row9 returns a layout with the first row full.
-func row9() store.Layout {
-	l := store.Layout{}
-	for i := range Columns {
-		l[string(rune('a'+i))] = store.Frame{X: i * column}
-	}
-	return l
 }
 
 func TestPlaceMissing(t *testing.T) {
@@ -84,15 +56,15 @@ func TestPlaceMissing(t *testing.T) {
 		{"all", store.Layout{}, store.Layout{
 			"root": {}, "a": {X: column}, "b": {Y: row}, "later": {X: column, Y: row}}},
 		{"keeps the others", store.Layout{"root": {X: 5, Y: 6}, "a": {X: 2000}, "later": {X: 3000}}, store.Layout{
-			"root": {X: 5, Y: 6}, "a": {X: 2000}, "later": {X: 3000}, "b": {X: 3000 - 4*column}}},
+			"root": {X: 5, Y: 6}, "a": {X: 2000}, "later": {X: 3000}, "b": {X: 3000, Y: row}}},
 		{"keeps sizes", store.Layout{"root": {W: 500, H: 600}, "a": {X: 2000}, "later": {X: 3000}}, store.Layout{
-			"root": {W: 500, H: 600}, "a": {X: 2000}, "later": {X: 3000}, "b": {X: 3000 - 4*column}}},
+			"root": {W: 500, H: 600}, "a": {X: 2000}, "later": {X: 3000}, "b": {X: 3000, Y: row}}},
 		{"archived take no room", store.Layout{"gone": {Y: row}, "root": {}}, store.Layout{
 			"gone": {Y: row}, "root": {}, "a": {X: column}, "b": {Y: row}, "later": {X: column, Y: row}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			PlaceMissing(tt.layout, memos)
+			PlaceMissing(tt.layout, memos, nil, Columns)
 			if !maps.Equal(tt.layout, tt.want) {
 				t.Errorf("layout = %v; want %v", tt.layout, tt.want)
 			}
@@ -130,7 +102,7 @@ func TestRings(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Rings(tt.memos, nil, nil); !maps.Equal(got, tt.want) {
+			if got := Rings(tt.memos, nil, nil, Columns); !maps.Equal(got, tt.want) {
 				t.Errorf("Rings = %v; want %v", got, tt.want)
 			}
 		})
@@ -146,7 +118,7 @@ func TestRingsHub(t *testing.T) {
 		memos[0].Links = append(memos[0].Links, store.Link{ID: id})
 		memos = append(memos, store.Memo{ID: id, Links: link("p")})
 	}
-	l := Rings(memos, nil, nil)
+	l := Rings(memos, nil, nil, Columns)
 	taken := map[store.Frame]bool{}
 	for id, f := range l {
 		if taken[f] {
@@ -192,7 +164,7 @@ func TestRingsBookmarks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Rings(tt.memos, tt.bookmarks, nil); !maps.Equal(got, tt.want) {
+			if got := Rings(tt.memos, tt.bookmarks, nil, Columns); !maps.Equal(got, tt.want) {
 				t.Errorf("Rings = %v; want %v", got, tt.want)
 			}
 		})
@@ -237,7 +209,7 @@ func TestRingsBookmarksHideNoLinks(t *testing.T) {
 	}
 	for _, bookmarks := range marks {
 		cells := map[string]cell{}
-		for id, f := range Rings(memos, bookmarks, nil) {
+		for id, f := range Rings(memos, bookmarks, nil, Columns) {
 			cells[id] = cell{f.X / column, f.Y / row}
 		}
 		if len(bookmarks) > 0 && cells[bookmarks[0]] != (cell{}) {
@@ -265,16 +237,16 @@ func link(ids ...string) []store.Link {
 
 func TestPlaceAgentMemoStacks(t *testing.T) {
 	l := store.Layout{"p": {X: 400, Y: 0}}
-	first := PlaceAgentMemo(l, "p")
+	first := PlaceAgentMemo(l, Columns, "p")
 	if first != (store.Frame{X: 400, Y: CardHeight + AgentGap, W: CardWidth, H: AgentCardHeight}) {
 		t.Errorf("first = %+v", first)
 	}
 	l["a1"] = first
-	second := PlaceAgentMemo(l, "p")
+	second := PlaceAgentMemo(l, Columns, "p")
 	if second.X != 400 || second.Y != first.Y+AgentCardHeight+AgentGap {
 		t.Errorf("second = %+v", second)
 	}
-	if f := PlaceAgentMemo(l); f.H != AgentCardHeight || !freeBox(store.Layout{"p": l["p"], "a1": first}, f, 0, 0) {
+	if f := PlaceAgentMemo(l, Columns); f.H != AgentCardHeight || !freeBox(store.Layout{"p": l["p"], "a1": first}, f, 0, 0) {
 		t.Errorf("unlinked = %+v", f)
 	}
 }
@@ -284,7 +256,7 @@ func TestRingsPutsAgentMemosUnderTheirMemo(t *testing.T) {
 		{ID: "m1", Links: []store.Link{{ID: "n1"}}},
 		{ID: "n1", Kind: store.KindNotes, Links: []store.Link{{ID: "m1"}}},
 	}
-	l := Rings(memos, nil, nil)
+	l := Rings(memos, nil, nil, Columns)
 	if l["n1"].H != AgentCardHeight || l["n1"].X != l["m1"].X || l["n1"].Y <= l["m1"].Y {
 		t.Errorf("layout = %+v", l)
 	}
@@ -306,7 +278,7 @@ func TestRingsNewestFirst(t *testing.T) {
 		{nil, []string{"d", "a", "c", "e", "lone"}},
 		{[]string{"e", "c"}, []string{"e", "c", "d", "a", "lone"}},
 	} {
-		l := Rings(memos, tt.bookmarks, nil)
+		l := Rings(memos, tt.bookmarks, nil, Columns)
 		got := slices.SortedFunc(slices.Values([]string{"a", "c", "d", "e", "lone"}), func(a, b string) int { return l[a].X - l[b].X })
 		if !slices.Equal(got, tt.want) {
 			t.Errorf("bookmarks %v: groups in the order %v; want %v", tt.bookmarks, got, tt.want)
@@ -320,7 +292,7 @@ func TestRingsNewestFirst(t *testing.T) {
 }
 
 // Whatever the groups, their bounding boxes, agent memos included, are apart,
-// within the columns and in reading order.
+// within the columns, and none is higher than the one before it.
 func TestRingsKeepsGroupsApart(t *testing.T) {
 	for seed := range int64(200) {
 		r := rand.New(rand.NewSource(seed))
@@ -353,7 +325,8 @@ func TestRingsKeepsGroupsApart(t *testing.T) {
 				heights[m.ID] = MinHeight + r.Intn(CardHeight-MinHeight+1)
 			}
 		}
-		l := Rings(memos, marks, heights)
+		columns := 3 + r.Intn(Columns-2)
+		l := Rings(memos, marks, heights, columns)
 		for id, h := range heights {
 			f := l[id]
 			f.H = h
@@ -377,7 +350,7 @@ func TestRingsKeepsGroupsApart(t *testing.T) {
 				right, bottom = max(right, f.X+size.W), max(bottom, f.Y+size.H)
 			}
 			box.W, box.H = right-box.X, bottom-box.Y
-			if box.X < 0 || box.Y < 0 || right > Columns*column-ColumnGap {
+			if box.X < 0 || box.Y < 0 || right > columns*column-ColumnGap {
 				t.Errorf("seed %d: group %s at %+v, beyond the canvas or the columns", seed, group[0], box)
 			}
 			for i, o := range boxes {
@@ -386,8 +359,8 @@ func TestRingsKeepsGroupsApart(t *testing.T) {
 				}
 			}
 			if len(boxes) > 0 {
-				if prev := boxes[len(boxes)-1]; box.Y < prev.Y || box.Y == prev.Y && box.X < prev.X {
-					t.Errorf("seed %d: group %s at %+v comes before an updated later one at %+v", seed, group[0], box, prev)
+				if prev := boxes[len(boxes)-1]; box.Y < prev.Y {
+					t.Errorf("seed %d: group %s at %+v is higher than an updated later one at %+v", seed, group[0], box, prev)
 				}
 			}
 			boxes = append(boxes, box)
@@ -411,12 +384,44 @@ func TestRingsHeights(t *testing.T) {
 		{map[string]int{"l": 170, "p": 200, "d": 150}, CardHeight + RowGap, CardHeight + RowGap + 150 + AgentGap},
 		{map[string]int{"l": 1, "p": 1, "r": 1, "d": 9999}, MinHeight + RowGap, MinHeight + RowGap + CardHeight + AgentGap},
 	} {
-		l := Rings(memos, nil, tt.heights)
+		l := Rings(memos, nil, tt.heights, Columns)
 		if l["d"].Y != tt.top || l["n"].Y != tt.notes {
 			t.Errorf("heights %v: d at %d, its agent memo at %d; want %d and %d", tt.heights, l["d"].Y, l["n"].Y, tt.top, tt.notes)
 		}
 		if l["d"].H != 0 {
 			t.Errorf("heights %v: d has a set height of %d", tt.heights, l["d"].H)
 		}
+	}
+}
+
+// Groups come in from the right: a small one fills the room beside a large one,
+// but does not go above the one before it.
+func TestPack(t *testing.T) {
+	box := func(w, h int) store.Layout { return store.Layout{"": {W: w*column - ColumnGap, H: h*row - RowGap}} }
+	tests := []struct {
+		name    string
+		blocks  []store.Layout
+		columns int
+		want    []cell
+	}{
+		{"side by side", []store.Layout{box(1, 1), box(2, 1), box(1, 2)}, 4, []cell{{0, 0}, {1, 0}, {3, 0}}},
+		{"a new row", []store.Layout{box(2, 1), box(2, 1)}, 3, []cell{{0, 0}, {0, 1}}},
+		{"beside a large one", []store.Layout{box(2, 2), box(1, 1), box(1, 1), box(1, 1)}, 3, []cell{{0, 0}, {2, 0}, {2, 1}, {0, 2}}},
+		{"not above the one before", []store.Layout{box(2, 1), box(3, 1), box(1, 1)}, 3, []cell{{0, 0}, {0, 1}, {0, 2}}},
+		{"up into the gap below a short one", []store.Layout{box(2, 2), box(1, 1), box(2, 1), box(1, 1)}, 3, []cell{{0, 0}, {2, 0}, {0, 2}, {2, 2}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var blocks []store.Layout
+			for i, b := range tt.blocks {
+				blocks = append(blocks, store.Layout{fmt.Sprint(i): b[""]})
+			}
+			l := pack(blocks, tt.columns)
+			for i, c := range tt.want {
+				if f := l[fmt.Sprint(i)]; f.X != c.x*column || f.Y != c.y*row {
+					t.Errorf("block %d at %d,%d; want %v", i, f.X, f.Y, c)
+				}
+			}
+		})
 	}
 }

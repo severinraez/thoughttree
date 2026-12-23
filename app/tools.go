@@ -83,8 +83,8 @@ func (a *App) SearchMemos(c Caller, query string, archived bool) ([]store.Memo, 
 }
 
 // CreateMemo creates a memo linked to the memos in linkTo and places it on
-// the canvas: as near to the memos it links to as there is room, or at the
-// first free place from the top left without any (see layout.Place). A
+// the canvas: near the memos it links to, moving other groups down if they are
+// in the way, or at the first free place without any (see layout.PlaceNew). A
 // subagent must give a report, which reaches the control agent when its turn
 // ends; the control agent's report is ignored.
 func (a *App) CreateMemo(c Caller, title, content string, linkTo []string, r MemoReport) (store.Memo, error) {
@@ -177,10 +177,9 @@ func (a *App) createMemo(ideaID string, m store.Memo, linkTo []string) (store.Me
 	return m, nil
 }
 
-// place puts a memo on the canvas, below the first of the linked memos that
-// has a position. Archived memos do not take up room. An agent memo gets the
-// small frame of a compact card, right under the memo it belongs to (see
-// layout.PlaceAgentMemo). The caller holds a.layoutMu.
+// place puts a new memo on the canvas, near the memos in links, which it is
+// about to be linked to. Groups of memos that are in its way move down (see
+// layout.PlaceNew). The caller holds a.layoutMu.
 func (a *App) place(ideaID string, m store.Memo, links []string) error {
 	l, err := a.st.Layout(ideaID)
 	if err != nil {
@@ -190,19 +189,13 @@ func (a *App) place(ideaID string, m store.Memo, links []string) error {
 	if err != nil {
 		return err
 	}
-	for _, m := range memos {
-		if m.Archived() {
-			delete(l, m.ID)
-		}
+	d, err := a.st.Drawn(ideaID)
+	if err != nil {
+		return err
 	}
-	if m.AgentMemo() {
-		f := layout.PlaceAgentMemo(l, links...)
-		if err := a.st.SetPosition(ideaID, m.ID, store.Position{X: f.X, Y: f.Y}); err != nil {
-			return err
-		}
-		return a.st.SetSize(ideaID, m.ID, store.Size{W: f.W, H: f.H})
-	}
-	return a.st.SetPosition(ideaID, m.ID, layout.Place(l, links...))
+	heights, columns := drawn(d, memos)
+	layout.PlaceNew(l, memos, m, links, heights, columns)
+	return a.st.SetLayout(ideaID, l)
 }
 
 // UpdateMemo changes a memo's title and/or content; nil leaves a field

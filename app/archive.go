@@ -77,7 +77,7 @@ func (a *App) ArchiveMemos(c Caller, ids []string) (archived, already []string, 
 
 // UnarchiveMemo restores an archived memo for the user: it is back on the
 // canvas, placed anew as if it were new (near the memos it links to that are
-// on the canvas, see layout.Place), and can be changed again. Its links to
+// on the canvas, see layout.PlaceNew), and can be changed again. Its links to
 // memos that are not archived are restored too. The control agent is told
 // with its next prompt. Only the user can unarchive; agents have no tool for
 // it. Unarchiving a memo that is not archived does nothing.

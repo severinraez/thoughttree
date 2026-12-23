@@ -55,8 +55,10 @@ func (a *App) BookmarkMemo(ideaID, memoID string, on bool) error {
 // those that are not archived anew, in groups of linked memos: first those with
 // bookmarked memos, then the others, last updated first. heights has the
 // heights the cards have in the browser without a set size, by memo ID; a memo
-// that is not in it gets room for the highest card (see layout.Rings).
-func (a *App) ResetLayout(ideaID string, heights map[string]int) error {
+// that is not in it gets room for the highest card. columns is how many columns
+// of cards fit into the window, or 0 if that is not known. Both are kept to
+// place new memos with (see layout.Rings and layout.PlaceNew).
+func (a *App) ResetLayout(ideaID string, columns int, heights map[string]int) error {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
 	memos, err := a.st.Memos(ideaID)
@@ -67,11 +69,37 @@ func (a *App) ResetLayout(ideaID string, heights map[string]int) error {
 	if err != nil {
 		return err
 	}
-	if err := a.st.SetLayout(ideaID, layout.Rings(memos, bookmarks, heights)); err != nil {
+	d := store.Drawn{Columns: columns, Cards: map[string]store.DrawnCard{}}
+	for _, m := range memos {
+		if h, ok := heights[m.ID]; ok {
+			d.Cards[m.ID] = store.DrawnCard{Height: h, ContentVersion: m.ContentVersion}
+		}
+	}
+	if err := a.st.SetDrawn(ideaID, d); err != nil {
+		return err
+	}
+	heights, columns = drawn(d, memos)
+	if err := a.st.SetLayout(ideaID, layout.Rings(memos, bookmarks, heights, columns)); err != nil {
 		return err
 	}
 	a.events.publish(ideaID)
 	return nil
+}
+
+// drawn returns from d the heights of the cards of the memos whose content is
+// still what it was then, and how many columns of cards the canvas has.
+func drawn(d store.Drawn, memos []store.Memo) (heights map[string]int, columns int) {
+	heights = map[string]int{}
+	for _, m := range memos {
+		if c, ok := d.Cards[m.ID]; ok && c.ContentVersion == m.ContentVersion {
+			heights[m.ID] = c.Height
+		}
+	}
+	columns = d.Columns
+	if columns < 1 || columns > layout.Columns {
+		columns = layout.Columns
+	}
+	return heights, columns
 }
 
 // restoreLayout places the idea's memos that have no position.
@@ -86,14 +114,20 @@ func (a *App) restoreLayout(ideaID string) error {
 }
 
 // placeMissing adds the idea's memos that are not in l to it and, if there
-// are any, stores it as the idea's layout. The caller holds a.layoutMu.
+// are any, stores it as the idea's layout. Groups of memos that are in their way
+// move down (see layout.PlaceNew). The caller holds a.layoutMu.
 func (a *App) placeMissing(ideaID string, l store.Layout) error {
 	memos, err := a.st.Memos(ideaID)
 	if err != nil {
 		return err
 	}
+	d, err := a.st.Drawn(ideaID)
+	if err != nil {
+		return err
+	}
+	heights, columns := drawn(d, memos)
 	before := len(l)
-	layout.PlaceMissing(l, memos)
+	layout.PlaceMissing(l, memos, heights, columns)
 	if len(l) == before {
 		return nil
 	}
