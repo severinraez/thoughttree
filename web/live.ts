@@ -205,6 +205,35 @@ document.addEventListener("submit", (e) => {
   if (question && !confirm(question)) e.preventDefault();
 });
 
+// "Reset layout" (data-reset-layout) tells the server how high the cards are,
+// so that it leaves no more room between them than it takes, and how much of the
+// canvas the window shows side by side, so that it puts nothing further right. The sizes the user
+// gave memos are dropped, so what counts is the height without them.
+document.addEventListener("submit", (e) => {
+  const canvas = document.getElementById("canvas");
+  if (e.defaultPrevented || !canvas) return;
+  if (!(e.target instanceof HTMLFormElement) || e.target.dataset.resetLayout === undefined) return;
+  const heights: Record<string, number> = {};
+  for (const memo of canvas.querySelectorAll<HTMLElement>("[data-memo]:not([data-agent-memo])")) {
+    // A copy, so that the memo keeps its size should the request fail.
+    const card = memo.cloneNode(true) as HTMLElement;
+    card.style.removeProperty("--h");
+    card.style.setProperty("--w", canvas.dataset.cardW ?? "");
+    card.style.visibility = "hidden";
+    // A card of the default width has one column.
+    for (const name of ["data-maximised", "data-cols", "data-cols-flow", "data-wide"]) card.removeAttribute(name);
+    canvas.append(card);
+    heights[memo.id] = card.offsetHeight;
+    card.remove();
+  }
+  e.target.querySelector<HTMLInputElement>("input[name=heights]")!.value = JSON.stringify(heights);
+  const view = canvas.parentElement!;
+  view.style.overflowY = "scroll"; // the canvas may need the scrollbar afterwards
+  const width = Math.floor(view.clientWidth / zoom.level());
+  view.style.overflowY = "";
+  e.target.querySelector<HTMLInputElement>("input[name=width]")!.value = String(width);
+});
+
 // Forms with data-prompt ask for the value of their hidden field.
 document.addEventListener("submit", (e) => {
   const form = e.target;

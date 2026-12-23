@@ -297,6 +297,7 @@ Decisions made for the first version. Where they differ from the sections above,
 <ideas>/<idea-id>/layout.json
 <ideas>/<idea-id>/unread.json
 <ideas>/<idea-id>/bookmarks.json
+<ideas>/<idea-id>/drawn.json                                     (what the browser told at the last reset of the layout)
 <ideas>/<idea-id>/activity.jsonl
 <ideas>/<idea-id>/reads.jsonl
 <ideas>/<idea-id>/inputs.jsonl
@@ -332,6 +333,8 @@ func (s *Store) Layout(ideaID string) (Layout, error)                 // memo ID
 func (s *Store) SetPosition(ideaID, memoID string, p Position) error  // does not change the memo's version
 func (s *Store) SetSize(ideaID, memoID string, size Size) error       // neither does this
 func (s *Store) SetLayout(ideaID string, l Layout) error              // replaces all positions and sizes
+func (s *Store) Drawn(ideaID string) (Drawn, error)                   // columns and heights of the cards at the last reset of the layout
+func (s *Store) SetDrawn(ideaID string, d Drawn) error
 func (s *Store) Bookmarks(ideaID string) ([]string, error)            // IDs of the bookmarked memos, in the order they were bookmarked
 func (s *Store) SetBookmark(ideaID, memoID string, on bool) (bool, error) // does not change the memo's version; reports whether anything changed
 func (s *Store) Unread(ideaID string) (Unread, error)                 // memo ID → change by an agent the user has not seen
@@ -444,11 +447,17 @@ Archiving a memo raises the versions of its neighbours too, because it marks the
 
 ### Memo layout
 
-Positions and sizes are stored per idea in `layout.json` (memo ID → x, y and, once resized, w, h in pixels), apart from the memos, so that moving or resizing a memo does not change its version. Memos go on a grid of card-sized cells, at most `layout.Columns` (9) wide, which fits a 4K screen at 100% zoom. The app places a memo when it is created (`layout.Place`): in the row below its parent (the first linked memo), straight below it or else as close to its column as there is room, further down if the row is full; without a parent at the first free cell in reading order from the top left. A cell is free if the memo would overlap no other, going by their sizes. Archived memos take up no room. Memos without a stored position are placed when the app starts.
+Positions and sizes are stored per idea in `layout.json` (memo ID → x, y and, once resized, w, h in pixels), apart from the memos, so that moving or resizing a memo does not change its version. Memos go in columns, at most `layout.Columns` (9), which fits a 4K screen at 100% zoom; after a reset of the layout, at most as many as fitted into the window then. Archived memos take up no room. Memos without a stored position are placed when the app starts.
+
+The app places a memo when it is created or restored from the archive (`layout.PlaceNew`). Without links it goes to the first free place in reading order from the top left. Linked to others, it goes to the place nearest to them that is free of the cards of its own group (the group of the first memo it links to). Other groups in its way are pushed down, each as a whole, and may push further ones; nothing moves up or sideways. A group is in the way if its bounding box now meets that of the group that grew or of one that moved. If the user had put two groups into each other's bounding boxes before, only cards that would overlap count, so that their arrangement is not torn apart. Agent memos make room in the same way.
 
 Cards are 320 pixels wide and as high as their content, up to 440; longer memos scroll. A memo the user resized has a fixed width and height instead, at least 200 by 140 (one stored lower, from when the least was 120, is drawn at 140). `layout` holds these sizes, and `web` passes them to the page.
 
-The user moves a memo by dragging its header; Escape cancels. The script moves the card and its links, then posts the position to `web`, which calls `MoveMemo` in `app`. Live updates wait until the drop is stored. Memos may overlap, but not go past the top or left edge of the canvas. "Reset layout" drops all positions and sizes and lays out the memos that are not archived (`ResetLayout`, `layout.Rings`): the bookmarked ones first, then each group of memos linked to each other in rings around its most central memo, the groups packed side by side and below each other.
+The user moves a memo by dragging its header; Escape cancels. The script moves the card and its links, then posts the position to `web`, which calls `MoveMemo` in `app`. Live updates wait until the drop is stored. Memos may overlap, but not go past the top or left edge of the canvas. "Reset layout" drops all positions and sizes and lays out the memos that are not archived (`ResetLayout`, `layout.Rings`): each group of memos linked to each other in rings around its most central memo, the groups moved together from the top left.
+
+The groups with bookmarked memos go first, the others follow by the latest `Updated` time of their memos, newest first. That is the time the cards show: links and archiving a linked memo count, inputs alone do not. Agent memos do not count, and do not join groups: a handover memo may link everything an agent worked on. Each belongs to the group of the first memo it links to. A group is laid out by itself, agent memos included, so that no card of another group is inside its bounding box. `pack` then moves the groups together, in order: each comes in at the right edge, below all before it, and goes up and left until others are in its way, but no higher than the top of the one before it. This takes more room than filling every gap, but keeps the order from top to bottom. The gaps between groups are the same as those between cards. Within a group, a row is as high as its highest card. The server does not know how high the browser draws a card, so `live.ts` measures the cards when the button is pressed and sends their heights with the form (`heights`); a card without one counts as 440 high. A card that grows later may therefore reach over the one below it, until the next reset. The form also has the `width` of the canvas that the window shows at the current zoom, from which `layout.Fit` gets the number of columns, so that the canvas need not scroll sideways. Another window or zoom changes nothing until the next reset.
+
+The columns and heights are kept in `drawn.json` (`store.Drawn`) to place new memos with, since agents create them when no browser may be open. A height counts only while the memo has the same `ContentVersion`; after that, and for new memos, a card counts as 440 high.
 
 The bookmark button in a memo's header sets or removes its bookmark (`POST /ideas/{id}/memos/{memo}/bookmark`); a green ribbon left of the title marks a bookmarked memo. A bookmark moves nothing by itself. "Reset layout" puts the groups with bookmarked memos first, from the top left, in the order of the bookmarks. In such a group the first bookmarked memo is at the top left, the other bookmarked ones are close to it, and the rest are around them. Bookmarked memos are not taken out of their groups: their links would run behind unrelated memos, which then look linked. For the same reason a place costs more in `layout.Rings` if a link would run behind a card there (`behind`, which follows the curve of `connect` in `view.go`). Bookmarks are stored per idea in `bookmarks.json`, a list of memo IDs, apart from the memos, so that they do not change a memo's version. An archived memo keeps its bookmark for when it is restored. Agent memos have no bookmark button, and agents are not told of bookmarks.
 
@@ -583,7 +592,7 @@ Agent memos are the agents' working notes: memos with a `kind`, `handover` or `n
 - **Control agent:** see Rotation. "Hand over first" in the idea's composer posts `handover=1`, and `App.InputAfterHandover` queues a handover for the input before the input itself, which goes to the successor. In a memo's composer, "Hand over first" doesn't rotate the control agent: the input reaches it with a note to pass it on with `send_to_agent(handover: true)`, which a new agent doesn't need.
 - **Warm handover:** after each control agent turn the app (re)starts a timer per idea (`Options.AfterFunc`, so tests use a fake clock). When it fires and the control agent is still current, idle, with nothing queued and at least `-warm-handover-min` tokens of context, it queues a handover. Reasoning: resuming after the cache expired (about an hour idle) rewrites the whole context at cache-write price; a successor starts with only the memo.
 - **Web:** an agent memo is a compact, blue-tinted card with only its header (the title, below it version and age, or "<agent> is editing" during a handover turn; copy, archive and maximise on hover), `layout.AgentCardHeight` high. Maximised, it shows its content and who uses it, without a composer. Links to and from agent memos are blue. The agent tooltip has "Hand over", a Sessions count, and a Notes line with the agent memos (Open maximises one, Copy ID).
-- **Layout:** `layout.PlaceAgentMemo` puts an agent card under the first linked memo that has a place, below the cards there, in steps of the card's height; `Rings` leaves agent memos out and then places them the same way.
+- **Layout:** `layout.PlaceAgentMemo` puts an agent card under the first linked memo that has a place, below the cards of its group there, in steps of the card's height; `Rings` leaves agent memos out of the rings and then places them the same way, within the group they belong to.
 
 ### Messages and concurrency
 
@@ -767,7 +776,7 @@ type Backend interface {
 	Bookmarks(ideaID string) ([]string, error)                // the memos the user bookmarked
 	BookmarkMemo(ideaID, memoID string, on bool) error
 	RenameIdea(ideaID, title string) error                    // refuses an empty title
-	ResetLayout(ideaID string) error                          // drops all sizes and places all memos automatically
+	ResetLayout(ideaID string, columns int, heights map[string]int) error // drops all sizes and places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	CLISessions(ideaID string) ([]store.CLISession, error)    // see CLI sessions; the oldest first
 	RenameCLISession(ideaID, id, name string) error           // "" for the name of its key

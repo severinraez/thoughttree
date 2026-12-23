@@ -5,6 +5,7 @@ package layout
 import (
 	"math"
 	"slices"
+	"time"
 
 	"github.com/severinraez/thoughttree/store"
 )
@@ -27,12 +28,12 @@ const (
 	AgentGap        = 8
 )
 
-// Columns is how many cards wide Place and Rings fill the canvas. Nine cards
+// Columns is how many cards wide the canvas is filled at most. Nine cards
 // and their gaps are 3520 pixels: with the canvas's padding they fit a 4K
 // screen (3840 pixels wide) at 100% zoom.
 const Columns = 9
 
-// The pitch of the grid that Place and Rings put cards on.
+// The pitch of the grid that cards are put on.
 const (
 	column = CardWidth + ColumnGap
 	row    = CardHeight + RowGap
@@ -44,6 +45,10 @@ const (
 	MinWidth  = 200
 	MinHeight = 140
 )
+
+// Fit returns how many columns of cards fit into width pixels of the canvas:
+// at least one, at most Columns.
+func Fit(width int) int { return min(max((width+ColumnGap)/column, 1), Columns) }
 
 // Size returns the space a memo takes up: its own size if it was resized, the
 // size of a card otherwise.
@@ -58,81 +63,14 @@ func Size(f store.Frame) store.Size {
 	return size
 }
 
-// Place returns a free position for a new memo linked to the memos in links,
-// so that it overlaps no card in l. It aims for the average position of the
-// linked memos that are in l and takes the free place nearest to it, on a grid
-// of card places that runs through the first of them: so a memo linked to one
-// memo goes right beside it, or above or below it, and one linked to two goes
-// between them. Of places equally near it takes the lower one, then the one
-// further right. It keeps to the canvas and within Columns columns, unless a
-// linked memo itself is further right. Without linked memos in l it takes the
-// first free place in reading order, from the top left.
-func Place(l store.Layout, links ...string) store.Position {
-	var linked []store.Frame
-	for _, id := range links {
-		if f, ok := l[id]; ok {
-			linked = append(linked, f)
-		}
-	}
-	if len(linked) > 0 {
-		return near(l, linked)
-	}
+// Place returns the first free place in l for a card that belongs to no other,
+// in reading order from the top left, within the given columns.
+func Place(l store.Layout, columns int) store.Position {
 	for y := 0; ; y += row {
-		for x := 0; x < Columns*column; x += column {
+		for x := 0; x < columns*column; x += column {
 			if p := (store.Position{X: x, Y: y}); free(l, p) {
 				return p
 			}
-		}
-	}
-}
-
-// near returns the free place in l nearest to the average position of
-// linked, on the grid through linked[0], as described at Place.
-func near(l store.Layout, linked []store.Frame) store.Position {
-	anchor := linked[0]
-	var sumX, sumY float64
-	maxX := (Columns - 1) * column
-	for _, f := range linked {
-		sumX += float64(f.X)
-		sumY += float64(f.Y)
-		maxX = max(maxX, f.X)
-	}
-	tx, ty := sumX/float64(len(linked)), sumY/float64(len(linked))
-	// The grid place nearest the target, in columns and rows from the anchor.
-	ci := int(math.Round((tx - float64(anchor.X)) / column))
-	cj := int(math.Round((ty - float64(anchor.Y)) / row))
-	dist := func(p store.Position) float64 {
-		dx, dy := float64(p.X)-tx, float64(p.Y)-ty
-		return dx*dx + dy*dy
-	}
-	better := func(p, q store.Position) bool { // p is nearer than q, or as near and lower or further right
-		if dp, dq := dist(p), dist(q); dp != dq {
-			return dp < dq
-		}
-		if p.Y != q.Y {
-			return p.Y > q.Y
-		}
-		return p.X > q.X
-	}
-	// Search squares of places of growing radius r around (ci, cj). A place
-	// outside the square is more than r+½ places from the target, so the best
-	// in the square is the nearest of all once it is at most that far.
-	for r := 0; ; r++ {
-		var best store.Position
-		found := false
-		for j := cj - r; j <= cj+r; j++ {
-			for i := ci - r; i <= ci+r; i++ {
-				p := store.Position{X: anchor.X + i*column, Y: anchor.Y + j*row}
-				if p.X < 0 || p.Y < 0 || p.X > maxX || !free(l, p) {
-					continue
-				}
-				if !found || better(p, best) {
-					best, found = p, true
-				}
-			}
-		}
-		if reach := (float64(r) + 0.5) * column; found && dist(best) <= reach*reach {
-			return best
 		}
 	}
 }
@@ -147,13 +85,19 @@ func free(l store.Layout, p store.Position) bool {
 // none of the cards in l.
 func freeBox(l store.Layout, f store.Frame, gapX, gapY int) bool {
 	for _, o := range l {
-		size := Size(o)
-		if f.X < o.X+size.W+gapX && o.X < f.X+f.W+gapX &&
-			f.Y < o.Y+size.H+gapY && o.Y < f.Y+f.H+gapY {
+		if !apart(o, f, gapX, gapY) {
 			return false
 		}
 	}
 	return true
+}
+
+// apart reports whether a and b are at least gapX apart side by side, or gapY
+// above each other.
+func apart(a, b store.Frame, gapX, gapY int) bool {
+	sa, sb := Size(a), Size(b)
+	return a.X >= b.X+sb.W+gapX || b.X >= a.X+sa.W+gapX ||
+		a.Y >= b.Y+sb.H+gapY || b.Y >= a.Y+sa.H+gapY
 }
 
 // PlaceAgentMemo returns a free frame for the compact card of a new agent
@@ -162,47 +106,30 @@ func freeBox(l store.Layout, f store.Frame, gapX, gapY int) bool {
 // its left edge, below the agent cards already there, in steps smaller than a
 // card place, so that several stack under one memo. Without a linked memo in
 // l, it takes a card place as Place does.
-func PlaceAgentMemo(l store.Layout, links ...string) store.Frame {
+func PlaceAgentMemo(l store.Layout, columns int, links ...string) store.Frame {
 	for _, id := range links {
 		parent, ok := l[id]
 		if !ok {
 			continue
 		}
-		size := Size(parent)
-		f := store.Frame{X: parent.X, Y: parent.Y + size.H + AgentGap, W: CardWidth, H: AgentCardHeight}
-		for range 200 {
-			if freeBox(l, f, AgentGap, AgentGap) {
-				return f
-			}
+		f := store.Frame{X: parent.X, Y: parent.Y + Size(parent).H + AgentGap, W: CardWidth, H: AgentCardHeight}
+		for !freeBox(l, f, AgentGap, AgentGap) {
 			f.Y += AgentCardHeight + AgentGap
 		}
-		break
+		return f
 	}
-	p := Place(l, links...)
+	p := Place(l, columns)
 	return store.Frame{X: p.X, Y: p.Y, W: CardWidth, H: AgentCardHeight}
 }
 
-// PlaceMissing adds a position to l for each of the memos that has none, in
-// the order given, with Place. The others stay where they are. Archived memos
-// are left out, and the places of those in l count as free.
-func PlaceMissing(l store.Layout, memos []store.Memo) {
-	visible := store.Layout{}
+// PlaceMissing adds a frame to l for each of the memos that has none, in the
+// order given, with PlaceNew. Archived memos are left out, and the places of
+// those in l count as free.
+func PlaceMissing(l store.Layout, memos []store.Memo, heights map[string]int, columns int) {
 	for _, m := range memos {
-		if f, ok := l[m.ID]; ok && !m.Archived() {
-			visible[m.ID] = f
+		if _, ok := l[m.ID]; !ok && !m.Archived() {
+			PlaceNew(l, memos, m, m.LinkIDs(false), heights, columns)
 		}
-	}
-	for _, m := range memos {
-		if _, ok := l[m.ID]; ok || m.Archived() {
-			continue
-		}
-		if m.AgentMemo() {
-			visible[m.ID] = PlaceAgentMemo(visible, m.LinkIDs(false)...)
-		} else {
-			p := Place(visible, m.LinkIDs(false)...)
-			visible[m.ID] = store.Frame{X: p.X, Y: p.Y}
-		}
-		l[m.ID] = visible[m.ID]
 	}
 }
 
@@ -217,9 +144,7 @@ func PlaceMissing(l store.Layout, memos []store.Memo) {
 // place nearest to all the memos it links to that are placed already, and of
 // those slightly preferring places further from the middle: so a memo's
 // children fill the ring around it, and children linked to each other end up
-// side by side. The groups are then packed side by side and below each other,
-// each where its top is highest and of those leftmost, so that there are no
-// large empty areas.
+// side by side.
 //
 // Links between cards that are not next to each other may run behind the cards
 // between them, which then look linked. So a place is worse if a link would run
@@ -229,14 +154,25 @@ func PlaceMissing(l store.Layout, memos []store.Memo) {
 // a group has its first bookmarked memo at its top left instead of a central
 // memo in its middle, with its other bookmarked memos close to that and the
 // memos linked to them around. IDs in bookmarks that are not in memos, or of
-// archived or agent memos, are ignored.
+// archived or agent memos, are ignored. The other groups follow by when one of
+// their memos was last updated, newest first.
 //
-// Agent memos are left out of the rings: each then gets its compact card
-// under the memo it links to, with PlaceMissing.
-func Rings(memos []store.Memo, bookmarks []string) store.Layout {
+// Agent memos neither join groups nor count for their order. Each gets its
+// compact card in the group of the first memo it links to, under that memo
+// (see PlaceAgentMemo). Those that are linked to
+// no group, not even through other agent memos, go last.
+//
+// heights has the heights of the cards as the browser draws them, by memo ID:
+// each row of a group is only as high as its highest card. A memo that is not
+// in it counts as CardHeight high, the most a card takes up.
+//
+// The groups are then moved together in this order (see pack), within the given
+// columns. No card of a group, not even an agent memo's, is inside the bounding
+// box of another group.
+func Rings(memos []store.Memo, bookmarks []string, heights map[string]int, columns int) store.Layout {
 	normal := slices.DeleteFunc(slices.Clone(memos), store.Memo.AgentMemo)
 	ids, adj := graph(normal)
-	all := groups(ids, adj)
+	all := newestFirst(groups(ids, adj), normal)
 	marked := make([][]string, len(all)) // the bookmarked memos of each group
 	var order []int                      // of the groups
 	for _, id := range bookmarks {
@@ -254,22 +190,53 @@ func Rings(memos []store.Memo, bookmarks []string) store.Layout {
 			order = append(order, i)
 		}
 	}
-	var blocks []block
+	var blocks []store.Layout
+	blockOf := map[string]store.Layout{} // by memo ID
 	for _, i := range order {
-		blocks = append(blocks, ring(all[i], adj, marked[i]))
-	}
-	l := store.Layout{}
-	for id, c := range pack(blocks).cells {
-		l[id] = store.Frame{X: c.x * column, Y: c.y * row}
-	}
-	// Under the first linked memo that has a place.
-	for _, m := range memos {
-		if !m.AgentMemo() || m.Archived() {
-			continue
+		b := ring(all[i], adj, marked[i], heights, columns)
+		blocks = append(blocks, b)
+		for id := range b {
+			blockOf[id] = b
 		}
-		l[m.ID] = PlaceAgentMemo(l, m.LinkIDs(false)...)
+	}
+	eachAgentMemo(memos, func(id string) bool { return blockOf[id] != nil }, func(m store.Memo, home string) {
+		b := blockOf[home]
+		if b == nil {
+			b = store.Layout{}
+			blocks = append(blocks, b)
+		}
+		b[m.ID] = PlaceAgentMemo(b, columns, m.LinkIDs(false)...)
+		blockOf[m.ID] = b
+	})
+	l := pack(blocks, columns)
+	for _, m := range normal {
+		if f, ok := l[m.ID]; ok {
+			f.H = 0 // not resized: the card's height follows from its content
+			l[m.ID] = f
+		}
 	}
 	return l
+}
+
+// newestFirst sorts groups by when one of their memos was last updated, the
+// latest first. Groups updated at the same time keep their order.
+func newestFirst(groups [][]string, memos []store.Memo) [][]string {
+	updated := map[string]time.Time{}
+	for _, m := range memos {
+		updated[m.ID] = m.Updated
+	}
+	latest := func(group []string) time.Time {
+		var t time.Time
+		for _, id := range group {
+			if updated[id].After(t) {
+				t = updated[id]
+			}
+		}
+		return t
+	}
+	return slices.SortedStableFunc(slices.Values(groups), func(a, b []string) int {
+		return latest(b).Compare(latest(a))
+	})
 }
 
 // graph returns the ids of the memos that are not archived, oldest first, and
@@ -340,14 +307,17 @@ func groups(ids []string, adj map[string][]string) [][]string {
 	return out
 }
 
-// ring lays out one group as described at Rings. marked are its bookmarked
-// memos.
-func ring(group []string, adj map[string][]string, marked []string) block {
+// ring lays out one group as described at Rings, from the top left of the
+// canvas. marked are its bookmarked memos. The frames have the heights of the
+// cards.
+func ring(group []string, adj map[string][]string, marked []string, heights map[string]int, columns int) store.Layout {
 	order := map[string]int{}
+	sum := 0
 	for i, id := range group {
 		order[id] = i
+		sum += cardHeight(heights, id)
 	}
-	g := &grid{cells: map[string]cell{}, adj: adj, corner: len(marked) > 0}
+	g := &grid{cells: map[string]cell{}, adj: adj, corner: len(marked) > 0, height: sum / len(group), columns: columns}
 	queue := slices.Clone(marked)
 	if g.corner {
 		for _, id := range marked {
@@ -390,14 +360,16 @@ func ring(group []string, adj map[string][]string, marked []string) block {
 			queue = append(queue, id)
 		}
 	}
-	return normalise(g.cells)
+	return g.layout(heights)
 }
 
 // A grid is a group being laid out: the cells of the memos placed so far.
 type grid struct {
-	cells  map[string]cell
-	adj    map[string][]string
-	corner bool // it grows only right and down from cell{}
+	cells   map[string]cell
+	adj     map[string][]string
+	corner  bool // it grows only right and down from cell{}
+	height  int  // the average height of the group's cards
+	columns int  // the most it may take up
 }
 
 // hiddenCost is what a card with a link behind it adds to the cost of a cell,
@@ -405,7 +377,7 @@ type grid struct {
 const hiddenCost = 2 * row
 
 // place puts a memo on the free cell with the least cost, next to or among the
-// cells taken and keeping them within Columns columns. Each card that a link
+// cells taken and keeping them within g.columns. Each card that a link
 // then runs behind adds hiddenCost. Of cells that cost the same it takes the
 // lowest, then the leftmost: so of a memo's children the older ones go left of
 // the newer ones.
@@ -421,7 +393,7 @@ func (g *grid) place(id string, cost func(cell) float64) {
 	for y := maxY + 1; y >= minY-1; y-- {
 		for x := minX - 1; x <= maxX+1; x++ {
 			c := cell{x, y}
-			if taken[c] || max(maxX, x)-min(minX, x) >= Columns || g.corner && (x < 0 || y < 0) {
+			if taken[c] || max(maxX, x)-min(minX, x) >= g.columns || g.corner && (x < 0 || y < 0) {
 				continue
 			}
 			if cost := cost(c) + hiddenCost*float64(g.hidden(id, c)); cost < bestCost {
@@ -439,10 +411,10 @@ func (g *grid) hidden(id string, c cell) int {
 	for a, ca := range g.cells {
 		linked := slices.Contains(g.adj[id], a)
 		for b, cb := range g.cells {
-			if linked && b != a && behind(c, ca, cb) {
+			if linked && b != a && behind(c, ca, cb, g.height) {
 				n++
 			}
-			if a < b && slices.Contains(g.adj[a], b) && behind(ca, cb, c) {
+			if a < b && slices.Contains(g.adj[a], b) && behind(ca, cb, c, g.height) {
 				n++
 			}
 		}
@@ -452,8 +424,9 @@ func (g *grid) hidden(id string, c cell) int {
 
 // behind reports whether the link between cards in cells a and b runs behind a
 // card in cell c. It follows the curve that connect in web/view.go draws, for
-// cards of the default size.
-func behind(a, b, c cell) bool {
+// cards that are all height high.
+func behind(a, b, c cell, height int) bool {
+	row := height + RowGap
 	dx, dy := b.x-a.x, b.y-a.y
 	if max(dx, -dx) <= 1 && max(dy, -dy) <= 1 {
 		return false // next to each other: it stays in the gap between them
@@ -463,7 +436,7 @@ func behind(a, b, c cell) bool {
 	}
 	const titleY = 22 // links meet the sides of cards this far below their top
 	gapX := max(dx, -dx)*column - CardWidth
-	gapY := max(dy, -dy)*row - CardHeight
+	gapY := max(dy, -dy)*row - height
 	left, top := float64(c.x*column), float64(c.y*row)
 	const steps = 64
 	for i := 1; i < steps; i++ {
@@ -478,7 +451,7 @@ func behind(a, b, c cell) bool {
 				p, q = q, p
 			}
 			x = float64(p.x*column+CardWidth/2) + across*float64((q.x-p.x)*column)
-			y = float64(p.y*row+CardHeight) + along*float64(gapY)
+			y = float64(p.y*row+height) + along*float64(gapY)
 		} else {
 			p, q := a, b
 			if q.x < p.x {
@@ -487,7 +460,7 @@ func behind(a, b, c cell) bool {
 			x = float64(p.x*column+CardWidth) + along*float64(gapX)
 			y = float64(p.y*row+titleY) + across*float64((q.y-p.y)*row)
 		}
-		if x > left && x < left+CardWidth && y > top && y < top+CardHeight {
+		if x > left && x < left+CardWidth && y > top && y < top+float64(height) {
 			return true
 		}
 	}
@@ -499,57 +472,88 @@ func pixels(a, b cell) float64 {
 	return math.Hypot(float64((a.x-b.x)*column), float64((a.y-b.y)*row))
 }
 
-// normalise returns cells as a block, moved so that its top left cell is at
-// column and row 0.
-func normalise(cells map[string]cell) block {
-	minX, minY, maxX, maxY := math.MaxInt, math.MaxInt, math.MinInt, math.MinInt
-	for _, c := range cells {
-		minX, minY = min(minX, c.x), min(minY, c.y)
-		maxX, maxY = max(maxX, c.x), max(maxY, c.y)
+// layout returns where the memos in g go on the canvas, with the leftmost and
+// the topmost of them at its edges. A row is as high as its highest card.
+func (g *grid) layout(heights map[string]int) store.Layout {
+	minX, minY, maxY := math.MaxInt, math.MaxInt, math.MinInt
+	highest := map[int]int{} // by row
+	for id, c := range g.cells {
+		minX, minY, maxY = min(minX, c.x), min(minY, c.y), max(maxY, c.y)
+		highest[c.y] = max(highest[c.y], cardHeight(heights, id))
 	}
-	return block{w: maxX - minX + 1, h: maxY - minY + 1, cells: offset(cells, -minX, -minY)}
+	top := map[int]int{} // of each row
+	for y := minY; y < maxY; y++ {
+		top[y+1] = top[y] + highest[y] + RowGap
+	}
+	l := store.Layout{}
+	for id, c := range g.cells {
+		l[id] = store.Frame{X: (c.x - minX) * column, Y: top[c.y], H: cardHeight(heights, id)}
+	}
+	return l
+}
+
+// cardHeight returns the height of a memo's card in heights, as described at
+// Rings.
+func cardHeight(heights map[string]int, id string) int {
+	if h, ok := heights[id]; ok {
+		return min(max(h, MinHeight), CardHeight)
+	}
+	return CardHeight
 }
 
 // A cell is a place on the grid, counted in columns and rows.
 type cell struct{ x, y int }
 
-// A block is a group of memos laid out on the grid: w columns wide and h rows high,
-// with the cell of each of its memos.
-type block struct {
-	w, h  int
-	cells map[string]cell
-}
-
-// pack puts blocks below each other and side by side, in order, each where
-// its top is highest and of those leftmost, within Columns columns.
-func pack(blocks []block) block {
-	var sky [Columns]int // the first free row of each column
-	out := block{cells: map[string]cell{}}
+// pack moves blocks, each a group laid out from the top left of the canvas,
+// together within the given columns, in order. Each comes in at the right edge,
+// below those before it, and goes up and then left, over and over, until others
+// are in its way. It goes no higher than the block before it, so that the blocks
+// keep their order from top to bottom.
+func pack(blocks []store.Layout, columns int) store.Layout {
+	width := columns*column - ColumnGap
+	out := store.Layout{}
+	var done []store.Frame // the bounding boxes of the blocks placed
 	for _, b := range blocks {
-		bestX, bestY := 0, -1
-		for x := 0; x+b.w <= Columns; x++ {
-			y := slices.Max(sky[x : x+b.w])
-			if bestY < 0 || y < bestY {
-				bestX, bestY = x, y
+		size := extent(b)
+		f := store.Frame{X: max(width-size.W, 0), W: size.W, H: size.H}
+		top := 0
+		if len(done) > 0 {
+			top = done[len(done)-1].Y
+		}
+		for _, o := range done {
+			f.Y = max(f.Y, o.Y+o.H+RowGap)
+		}
+		for moved := true; moved; {
+			y, x := top, 0
+			for _, o := range done {
+				if o.Y < f.Y && f.X < o.X+o.W+ColumnGap && o.X < f.X+f.W+ColumnGap {
+					y = max(y, o.Y+o.H+RowGap)
+				}
 			}
+			for _, o := range done {
+				if o.X < f.X && y < o.Y+o.H+RowGap && o.Y < y+f.H+RowGap {
+					x = max(x, o.X+o.W+ColumnGap)
+				}
+			}
+			moved = x != f.X || y != f.Y
+			f.X, f.Y = x, y
 		}
-		for x := bestX; x < bestX+b.w; x++ {
-			sky[x] = bestY + b.h
+		for id, c := range b {
+			c.X += f.X
+			c.Y += f.Y
+			out[id] = c
 		}
-		for id, c := range offset(b.cells, bestX, bestY) {
-			out.cells[id] = c
-		}
-		out.w = max(out.w, bestX+b.w)
-		out.h = max(out.h, bestY+b.h)
+		done = append(done, f)
 	}
 	return out
 }
 
-// offset returns cells moved by dx columns and dy rows.
-func offset(cells map[string]cell, dx, dy int) map[string]cell {
-	out := make(map[string]cell, len(cells))
-	for id, c := range cells {
-		out[id] = cell{c.x + dx, c.y + dy}
+// extent returns how far the cards in l reach from the top left of the canvas.
+func extent(l store.Layout) store.Size {
+	var e store.Size
+	for _, f := range l {
+		size := Size(f)
+		e.W, e.H = max(e.W, f.X+size.W), max(e.H, f.Y+size.H)
 	}
-	return out
+	return e
 }
