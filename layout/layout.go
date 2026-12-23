@@ -28,13 +28,6 @@ const (
 	AgentGap        = 8
 )
 
-// The gaps between the groups of linked memos that Rings lays out: wider than
-// those between cards, so that the groups can be told apart.
-const (
-	groupGapX = 2 * ColumnGap
-	groupGapY = 2 * RowGap
-)
-
 // Columns is how many cards wide Place and Rings fill the canvas. Nine cards
 // and their gaps are 3520 pixels: with the canvas's padding they fit a 4K
 // screen (3840 pixels wide) at 100% zoom.
@@ -609,7 +602,7 @@ func pack(blocks []store.Layout) store.Layout {
 	for _, b := range blocks {
 		size := extent(b)
 		if x > 0 && x+size.W > width {
-			x, y = 0, bottom+groupGapY
+			x, y = 0, bottom+RowGap
 		}
 		for id, f := range b {
 			f.X += x
@@ -617,7 +610,7 @@ func pack(blocks []store.Layout) store.Layout {
 			out[id] = f
 		}
 		bottom = max(bottom, y+size.H)
-		x += size.W + groupGapX
+		x += size.W + ColumnGap
 	}
 	return out
 }
