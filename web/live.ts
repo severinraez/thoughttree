@@ -105,6 +105,8 @@ const live = (() => {
 
     const focusID = document.activeElement?.id;
 
+    if (document.title !== doc.title) document.title = doc.title; // the idea was renamed
+
     copyAttributes(canvas!, nextCanvas);
     for (const card of canvas!.querySelectorAll<HTMLElement>("[data-memo]")) {
       const next = doc.getElementById(card.id);

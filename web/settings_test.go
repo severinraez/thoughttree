@@ -70,6 +70,21 @@ func (f *fakeBackend) SetIdeaInstructions(ideaID, md string) error {
 	return fmt.Errorf("idea %s: %w", ideaID, store.ErrNotFound)
 }
 
+func (f *fakeBackend) RenameIdea(ideaID, title string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if strings.TrimSpace(title) == "" {
+		return store.ErrIdeaTitle
+	}
+	for i := range f.ideas {
+		if f.ideas[i].ID == ideaID {
+			f.ideas[i].Title = title
+			return nil
+		}
+	}
+	return fmt.Errorf("idea %s: %w", ideaID, store.ErrNotFound)
+}
+
 const testRunners = `{
   "runners": {
     "devvm": {"type": "ssh", "description": "Ubuntu VM", "use_for": "code", "start": ["s"], "connect": ["c"]},
@@ -272,6 +287,30 @@ func TestSetInstructions(t *testing.T) {
 	}
 	if w := post(t, h, "/ideas/i1/settings/instructions", url.Values{"text": {""}}); w.Code != http.StatusNoContent || b.ideas[0].Instructions != "" {
 		t.Errorf("clearing: status %d, stored %q", w.Code, b.ideas[0].Instructions)
+	}
+}
+
+func TestRenameIdea(t *testing.T) {
+	b := houseBackend()
+	h := Handler(b)
+	if w := post(t, h, "/ideas/i1/settings/title", url.Values{"title": {`My "house"`}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+	page := get(t, h, "/ideas/i1").Body.String()
+	for _, want := range []string{
+		`<title>My &#34;house&#34; · thoughttree</title>`,
+		`name="title" value="My &#34;house&#34;"`,
+		`>My &#34;house&#34;</a>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if w := post(t, h, "/ideas/i1/settings/title", url.Values{"title": {" "}}); w.Code != http.StatusBadRequest || strings.TrimSpace(w.Body.String()) != "The idea needs a name." {
+		t.Errorf("empty: status %d: %s", w.Code, w.Body)
+	}
+	if w := post(t, h, "/ideas/nope/settings/title", url.Values{"title": {"x"}}); w.Code != http.StatusNotFound {
+		t.Errorf("unknown idea: status %d, want 404", w.Code)
 	}
 }
 

@@ -414,6 +414,21 @@ func (s *Store) SetControlHandover(ideaID, memoID string) error {
 	return writeJSON(s.ideaFile(ideaID), idea)
 }
 
+// RenameIdea stores another title for an idea, which must not be empty. It
+// reports whether the title changed.
+func (s *Store) RenameIdea(ideaID, title string) (bool, error) {
+	if title == "" {
+		return false, ErrIdeaTitle
+	}
+	return s.changeIdea(ideaID, func(idea *Idea) bool {
+		if idea.Title == title {
+			return false
+		}
+		idea.Title = title
+		return true
+	})
+}
+
 // SetIdeaRunners stores the runners an idea allows and its default runner,
 // as given: checking them is up to the caller. It reports whether they
 // changed.
