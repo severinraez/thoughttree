@@ -897,7 +897,8 @@ function quoteLines(delta) {
     }
     document.addEventListener("selectionchange", update);
     document.addEventListener("pointerdown", (e) => {
-        if (e.target === button || !e.isPrimary)
+        // The target may be the icon in the button.
+        if ((e.target instanceof Node && button.contains(e.target)) || !e.isPrimary)
             return;
         pressed = true;
         update();

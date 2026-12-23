@@ -897,7 +897,8 @@ function quoteLines(delta: QuillDelta): QuillDelta["ops"][] {
 
   document.addEventListener("selectionchange", update);
   document.addEventListener("pointerdown", (e) => {
-    if (e.target === button || !e.isPrimary) return;
+    // The target may be the icon in the button.
+    if ((e.target instanceof Node && button.contains(e.target)) || !e.isPrimary) return;
     pressed = true;
     update();
   });
