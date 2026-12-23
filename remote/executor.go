@@ -241,8 +241,7 @@ func (e *Executor) bringUp(ctx context.Context, a *attempt) {
 		// Stopped while connecting: don't keep the connection.
 		err = &StartError{Runner: e.opts.Name, Step: "connect", Err: errors.New("stopped")}
 		e.mu.Unlock()
-		conn.Close()
-		l.wait()
+		e.disconnect(context.Background(), conn, l)
 		l.release()
 		e.mu.Lock()
 	}
@@ -519,7 +518,7 @@ func (e *Executor) shutdown(ctx context.Context, final bool) error {
 		select {
 		case <-a.done:
 		case <-ctx.Done():
-			return ctx.Err()
+			return fmt.Errorf("runner %s: still starting: %w", e.opts.Name, ctx.Err())
 		}
 	}
 
@@ -535,20 +534,13 @@ func (e *Executor) shutdown(ctx context.Context, final bool) error {
 	e.opts.OnChange()
 
 	if c != nil {
-		c.Close()
-		// The runner interrupts its processes and exits; that takes up
-		// to its grace period.
-		select {
-		case <-l.exited:
-		case <-ctx.Done():
-			l.kill()
-			l.wait()
-		}
+		e.disconnect(ctx, c, l)
 		e.opts.Log("runner %s: disconnected", e.opts.Name)
 	}
 	if !runStop {
 		return nil
 	}
+	e.opts.Log("runner %s: running the stop command", e.opts.Name)
 	sctx, cancel := context.WithTimeout(ctx, e.opts.StopTimeout)
 	defer cancel()
 	cmd := command(sctx, e.opts.Stop)
@@ -561,6 +553,44 @@ func (e *Executor) shutdown(ctx context.Context, final bool) error {
 	}
 	e.opts.Log("runner %s: stopped", e.opts.Name)
 	return nil
+}
+
+// disconnect closes c and waits until its connect process l has exited. It
+// kills l if it is still there when the runner must be done, or when ctx ends:
+// a connect command that doesn't end with the runner must not hold up the app.
+func (e *Executor) disconnect(ctx context.Context, c *Conn, l *link) {
+	limit := commandGrace
+	if n := c.running(); n > 0 {
+		// The runner interrupts its processes before it exits. Claude gets
+		// the grace period, and then what claude started gets it (see
+		// runGroup).
+		limit += 2 * DefaultGrace
+		e.opts.Log("runner %s: disconnecting, waiting up to %v for %d running calls", e.opts.Name, limit, n)
+	} else {
+		e.opts.Log("runner %s: disconnecting", e.opts.Name)
+	}
+	c.Close()
+	timeout := time.NewTimer(limit)
+	defer timeout.Stop()
+	ended := c.Done()
+	for {
+		select {
+		case <-l.exited:
+			return
+		case <-ended:
+			// The runner's output has ended, so it has no processes left.
+			ended = nil
+			timeout.Reset(commandGrace)
+			continue
+		case <-timeout.C:
+			e.opts.Log("runner %s: the connect command did not end with the runner; killing it", e.opts.Name)
+		case <-ctx.Done():
+			e.opts.Log("runner %s: killing the connect command: %v", e.opts.Name, ctx.Err())
+		}
+		l.kill()
+		l.wait()
+		return
+	}
 }
 
 // link is a running connect command.

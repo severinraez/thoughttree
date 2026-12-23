@@ -352,7 +352,16 @@ func (a *App) Close() {
 	for id := range a.warm {
 		a.stopWarmLocked(id)
 	}
+	running := 0
+	for _, ag := range a.agents {
+		if ag.rec.Status == store.StatusRunning {
+			running++
+		}
+	}
 	a.mu.Unlock()
+	if running > 0 {
+		log.Printf("interrupting %d running agents", running)
+	}
 	a.cancel()
 	a.wg.Wait()
 }

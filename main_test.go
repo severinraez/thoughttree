@@ -1,13 +1,17 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/severinraez/thoughttree/app"
+	"github.com/severinraez/thoughttree/remote"
 	"github.com/severinraez/thoughttree/runners"
 )
 
@@ -82,5 +86,28 @@ func TestHostRunnerCommands(t *testing.T) {
 	}
 	if cmd, err := launcherCommand(runners.Default(), nagent, "/work"); err != nil || !slices.Equal(cmd, []string{nagent, "/work"}) {
 		t.Errorf("launcher = %q, %v", cmd, err)
+	}
+}
+
+// Several runners are closed at the same time, not one after the other.
+func TestCloseRunnersTogether(t *testing.T) {
+	executors := map[string]app.RunnerExecutor{}
+	for _, name := range []string{"a", "b", "c"} {
+		e := remote.NewExecutor(remote.Options{
+			Name:    name,
+			Start:   []string{"sh", "-c", "echo started"},
+			Connect: []string{"false"},
+			Stop:    []string{"sleep", "1"},
+		})
+		// Connecting fails, but the start said "started", so Close runs stop.
+		if _, err := e.Connect(context.Background()); err == nil {
+			t.Fatal("connected")
+		}
+		executors[name] = runnerExecutor{e}
+	}
+	begin := time.Now()
+	closeRunners(executors)
+	if d := time.Since(begin); d < time.Second || d > 2500*time.Millisecond {
+		t.Errorf("closing took %v, want about 1s", d)
 	}
 }

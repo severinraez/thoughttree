@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -175,7 +176,11 @@ func run() error {
 	mux.Handle("/mcp", mcpHandler)
 	mux.Handle("/mcp/", mcpHandler)
 	mux.Handle("/", web.Handler(a, web.WithLabel(*label)))
-	srv := &http.Server{Handler: mux}
+	// Requests get this context, so that cancelling it ends the event streams
+	// of open pages and CLI sessions, which otherwise last until the client goes.
+	reqCtx, endStreams := context.WithCancel(context.Background())
+	defer endStreams()
+	srv := &http.Server{Handler: mux, BaseContext: func(net.Listener) context.Context { return reqCtx }}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -198,10 +203,11 @@ func run() error {
 	// Stop the agents first: their claude processes may still call the MCP
 	// server while they wrap up.
 	a.Close()
+	endStreams()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		// Open event streams keep connections busy; close them.
+		log.Printf("closing the connections that are still busy: %v", err)
 		srv.Close()
 	}
 	return nil
@@ -325,20 +331,25 @@ func (r runnerExecutor) RunnerStatus() runners.Status {
 	return s
 }
 
-// closeRunners ends the runners' connections at app exit. Each runs its
-// stop command if its start started the runner's machine.
+// closeRunners ends the runners' connections at app exit, all at the same
+// time, and waits for them. Each runs its stop command if its start started
+// the runner's machine.
 func closeRunners(executors map[string]app.RunnerExecutor) {
-	for name, ex := range executors {
+	ctx, cancel := context.WithTimeout(context.Background(), remote.DefaultStopTimeout+15*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	for _, ex := range executors {
 		r, ok := ex.(runnerExecutor)
 		if !ok {
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), remote.DefaultStopTimeout+15*time.Second)
-		if err := r.Close(ctx); err != nil {
-			log.Printf("runner %s: %v", name, err)
-		}
-		cancel()
+		wg.Go(func() {
+			if err := r.Close(ctx); err != nil {
+				log.Print(err)
+			}
+		})
 	}
+	wg.Wait()
 }
 
 // migrate migrates the ideas directory to schema version to. Like the app,

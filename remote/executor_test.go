@@ -718,3 +718,40 @@ func TestExecutorStopAlwaysRunsStop(t *testing.T) {
 		}
 	})
 }
+
+// A connect command that outlives the runner is killed soon, also if
+// something it started in the background holds its output open.
+func TestExecutorCloseHangingConnect(t *testing.T) {
+	for name, after := range map[string]string{
+		"output ends":       `exec >/dev/null; sleep 60`,
+		"output stays open": `sleep 60`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			v := newVM(t)
+			v.setConnect(`
+for a; do cmd=$a; done
+export THOUGHTTREE_TEST_RUNNER=1
+setsid sleep 30 </dev/null >/dev/null &
+sh -c "$cmd"
+` + after)
+			// Not v.executor: its Setenv rules out t.Parallel.
+			opts := v.options(0)
+			opts.Claude = []string{"true"}
+			e := NewExecutor(opts)
+			if _, err := e.Connect(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			begin := time.Now()
+			if err := e.Close(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if d := time.Since(begin); d < commandGrace || d > commandGrace+stderrGrace+3*time.Second {
+				t.Errorf("Close took %v, want about %v", d, commandGrace+stderrGrace)
+			}
+			if n := len(v.lines("stop.log")); n != 1 {
+				t.Errorf("stop ran %d times, want 1", n)
+			}
+		})
+	}
+}
