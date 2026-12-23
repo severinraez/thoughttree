@@ -366,13 +366,19 @@ function compose(form) {
         const moved = (root.scrollTop - before) * scale;
         scrollRectIntoView({ left, right, top: top - moved, bottom: bottom - moved });
     };
-    // The buttons that send, or open the menu for it, work only when there is
-    // something to send.
+    // The buttons that send work only when there is something to send. The one
+    // that opens the menu also does when that has quick replies.
     const sendButtons = form.querySelectorAll("[data-send]");
     function offerSending() {
-        for (const button of sendButtons)
-            button.disabled = paused || quill.getLength() <= 1;
+        const empty = quill.getLength() <= 1;
+        const replies = form.querySelector("[data-reply]") !== null;
+        for (const button of sendButtons) {
+            button.disabled = paused || (empty && !(replies && button.hasAttribute("data-send-toggle")));
+        }
     }
+    offerSending();
+    // The replies are live, so an update may have brought or removed them.
+    document.addEventListener("live:refreshed", offerSending);
     // pause makes the editor read-only and keeps it from sending, or undoes that.
     const pick = form.querySelector("[data-pick]");
     function pause(on) {
@@ -618,8 +624,10 @@ function compose(form) {
     }
     let sending = false;
     // send sends the draft as if submitter, a button of the form, was pressed:
-    // the one of "Hand over first" has a name and a value, which go along.
-    async function send(submitter = null) {
+    // the one of "Hand over first" has a name and a value, which go along. With a
+    // quick reply, it sends that instead; if that fails, the reply becomes the
+    // draft.
+    async function send(submitter = null, reply = "") {
         if (sending || paused)
             return;
         sending = true;
@@ -641,7 +649,8 @@ function compose(form) {
                 }
                 return name;
             };
-            const text = toMarkdown(quill.getContents().ops, image, (key) => {
+            const ops = reply ? [{ insert: reply + "\n" }] : quill.getContents().ops;
+            const text = toMarkdown(ops, image, (key) => {
                 const file = newFiles.get(key);
                 if (!file)
                     return null;
@@ -685,6 +694,8 @@ function compose(form) {
         catch (err) {
             say(err.message);
             unlock(selection);
+            if (reply)
+                append(reply);
         }
         finally {
             sending = false;
@@ -698,6 +709,38 @@ function compose(form) {
             quill.focus({ preventScroll: true });
         void send(e.submitter);
     });
+    // The quick replies in the menu. Without a draft, a click sends the reply.
+    // With one it only adds it, as it does with Alt, and the user goes on writing.
+    form.addEventListener("click", (e) => {
+        const button = e.target instanceof Element ? e.target.closest("[data-reply]") : null;
+        if (!button)
+            return;
+        openSendMenu()?.hidePopover(); // so that a double click can't send it twice
+        if (paused || sending)
+            return;
+        const reply = button.dataset.reply;
+        if (!e.altKey && !form.hasAttribute("data-draft")) {
+            void send(null, reply);
+            return;
+        }
+        append(reply);
+        quill.focus({ preventScroll: true });
+        quill.setSelection(quill.getLength() - 1, 0, "silent");
+        quill.root.scrollTop = quill.root.scrollHeight;
+    });
+    // append adds plain text to the draft, on a line of its own at the end.
+    function append(text) {
+        const end = quill.getLength() - 1; // before the "\n" that ends the last line
+        const [last] = quill.getLine(end);
+        const change = new Delta().retain(end);
+        if (last && last.length() > 1)
+            change.insert("\n", lineFormat(quill.getFormat(end)));
+        change.insert(text);
+        change.retain(1, { blockquote: null, list: null, indent: null, "code-block": null });
+        quill.history.cutoff(); // a step of its own for undo
+        quill.updateContents(change, "user");
+        quill.history.cutoff();
+    }
     const handover = form.querySelector("button[name=handover]");
     quill.root.addEventListener("keydown", (e) => {
         // 229: Safari reports the Enter that ends a composition like this.
@@ -765,7 +808,11 @@ document.addEventListener("toggle", () => {
     menu.style.left = `${Math.max(8, Math.min(at.right, window.innerWidth - 8) - menu.offsetWidth)}px`;
     menu.style.top = `${above >= 8 ? above : field.bottom + 6}px`;
 }, true);
-window.addEventListener("wheel", () => openSendMenu()?.hidePopover(), { capture: true, passive: true });
+window.addEventListener("wheel", (e) => {
+    const menu = openSendMenu();
+    if (!(e.target instanceof Node && menu?.contains(e.target)))
+        menu?.hidePopover(); // its replies may scroll
+}, { capture: true, passive: true });
 window.addEventListener("resize", () => openSendMenu()?.hidePopover());
 window.addEventListener("keydown", (e) => {
     const menu = openSendMenu();
@@ -776,9 +823,9 @@ window.addEventListener("keydown", (e) => {
         menu.hidePopover();
     }
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        const items = [...menu.querySelectorAll("[role=menuitem]")];
-        const at = items.indexOf(document.activeElement);
-        items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+        const items = [...menu.querySelectorAll("[role=menuitem]:enabled")];
+        const at = items.indexOf(document.activeElement); // -1 if none is chosen yet
+        items[e.key === "ArrowDown" ? (at + 1) % items.length : (Math.max(at, 0) + items.length - 1) % items.length]?.focus();
     }
     else {
         return;

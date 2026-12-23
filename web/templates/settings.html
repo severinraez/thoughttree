@@ -62,6 +62,18 @@
       </form>
     </section>
     {{template "settings-cli" .}}
+    <section class="border-t border-stone-200 px-4 py-3" aria-labelledby="settings-replies-head">
+      <h3 id="settings-replies-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Quick replies</h3>
+      <p class="mt-1 text-xs text-stone-500">For all ideas, one per line. The menu next to a memo's send button offers them.</p>
+      {{/* Live like the name: replaced only once the stored replies change. */}}
+      <form id="settings-replies-form" data-live data-stay data-saved="settings-replies-notice" method="post" action="/settings/quick-replies" class="mt-2">
+        <textarea id="settings-replies" name="replies" rows="3" autocomplete="off" aria-labelledby="settings-replies-head" class="block w-full rounded-md border border-stone-200 bg-surface px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-emerald-500">{{range $i, $r := .QuickReplies}}{{if $i}}{{"\n"}}{{end}}{{$r}}{{end}}</textarea>
+        <div class="mt-2 flex justify-end">
+          <button type="submit" id="settings-replies-save" class="shrink-0 cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900">Save</button>
+        </div>
+      </form>
+      <p id="settings-replies-notice" role="status" hidden class="text-xs text-emerald-700">Saved.</p>
+    </section>
     {{/* theme.ts ticks the one chosen and keeps the choice in the browser. */}}
     <section class="border-t border-stone-200 px-4 py-3" aria-labelledby="settings-theme-head">
       <h3 id="settings-theme-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Appearance</h3>

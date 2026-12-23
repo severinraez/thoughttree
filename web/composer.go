@@ -8,6 +8,9 @@ type editorView struct {
 	// hand over first. Without it there is neither the menu nor the button.
 	SendMenu string
 	Handover string // what handing over first does here, as a tooltip
+	// Replies are the quick replies in that menu; nil where there are none to
+	// offer, as they are about a memo.
+	Replies *quickReplies
 
 	// Runner is the runner select in the field; nil on the new-idea page.
 	Runner *runnerSelect
@@ -16,4 +19,10 @@ type editorView struct {
 	// buttons. It gets more where there is room, and less only once the
 	// select is as narrow as it gets.
 	TextWidth string
+}
+
+// quickReplies are the texts the user can send on a memo with a click.
+type quickReplies struct {
+	ID    string // of the element that holds them, which is live
+	Texts []string
 }

@@ -249,7 +249,8 @@ document.addEventListener("submit", (e) => {
         field.value = value;
 });
 // Forms with data-stay are sent without loading the page again, which would
-// lose the drafts. The server's change event then updates the page.
+// lose the drafts. The server's change event then updates the page. The element
+// that data-saved names, if any, shows that it worked until the form changes.
 document.addEventListener("submit", async (e) => {
     const form = e.target;
     if (e.defaultPrevented || !(form instanceof HTMLFormElement) || !form.matches("[data-stay]"))
@@ -269,6 +270,15 @@ document.addEventListener("submit", async (e) => {
     }
     if (problem)
         alert(problem);
+    const saved = document.getElementById(form.dataset.saved ?? "");
+    if (saved)
+        saved.hidden = problem !== "";
+});
+document.addEventListener("input", (e) => {
+    const form = e.target instanceof Element ? e.target.closest("form[data-saved]") : null;
+    const saved = document.getElementById(form?.dataset.saved ?? "");
+    if (saved)
+        saved.hidden = true;
 });
 // typing reports whether the event comes from an editor, its toolbar included,
 // where keys are for the editor.

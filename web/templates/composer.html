@@ -31,25 +31,41 @@
 {{end}}
 
 {{/* send: the send button, and the menu that also offers to hand over first.
-     composer.ts enables the buttons while there is something to send. The menu
-     is a popover, so that the card does not cut it off; composer.ts places
+     composer.ts enables the buttons while there is something to send, and the
+     menu's button also while there are quick replies. Under a memo the menu
+     starts with those: a click sends one, or adds it to the draft (data-draft)
+     if there is one. The menu is a popover, so that the card does not cut it off; composer.ts places
      it. Data: editorView. */}}
 {{define "send"}}
-<div class="flex h-6 shrink-0 rounded-md bg-emerald-600 text-white has-disabled:bg-stone-200 has-disabled:text-stone-400">
+<div class="flex h-6 shrink-0 rounded-md text-white">
   <button type="submit" data-send disabled title="Send (Enter)" aria-label="Send"
-          class="flex w-6.5 cursor-pointer items-center justify-center rounded-l-md hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:pointer-events-none dark:hover:bg-emerald-500">
+          class="flex w-6.5 cursor-pointer items-center justify-center rounded-l-md bg-emerald-600 hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:pointer-events-none disabled:bg-stone-200 disabled:text-stone-400 dark:hover:bg-emerald-500">
     {{template "send-icon"}}
   </button>
-  <button type="button" data-send data-send-toggle disabled popovertarget="{{.SendMenu}}" aria-haspopup="menu" title="More ways to send" aria-label="More ways to send"
-          class="flex w-5 cursor-pointer items-center justify-center rounded-r-md border-l border-white/35 hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:pointer-events-none dark:hover:bg-emerald-500">
+  <button type="button" data-send data-send-toggle disabled popovertarget="{{.SendMenu}}" aria-haspopup="menu" {{if .Replies}}title="Quick replies and more ways to send" aria-label="Quick replies and more ways to send"{{else}}title="More ways to send" aria-label="More ways to send"{{end}}
+          class="flex w-5 cursor-pointer items-center justify-center rounded-r-md border-l border-white/35 bg-emerald-600 hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:pointer-events-none disabled:bg-stone-200 disabled:text-stone-400 dark:hover:bg-emerald-500">
     <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>
   </button>
   <div id="{{.SendMenu}}" popover data-send-menu role="menu" aria-label="Ways to send"
        class="fixed inset-auto m-0 w-70 rounded-lg border border-stone-200 bg-surface p-1 text-[13px] text-stone-900 shadow-xl">
-    <button type="submit" role="menuitem" autofocus class="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100">
+    {{with .Replies}}
+    {{/* They are live, so that a change in the settings reaches them. */}}
+    <div id="{{.ID}}" data-live class="empty:hidden">
+      {{- if .Texts}}
+      <p class="flex px-2 pt-1 pb-0.5 text-[11px] text-stone-500">Quick replies<span class="ml-auto in-data-draft:hidden">sent at once</span><span class="ml-auto hidden in-data-draft:inline">added to your text</span></p>
+      <div data-scroll id="{{.ID}}-list" class="max-h-60 overflow-y-auto overscroll-contain">
+        {{- range .Texts}}
+        <button type="button" role="menuitem" data-reply="{{.}}" title="{{.}} (Alt+click: edit it before sending)" class="block w-full cursor-pointer truncate rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100">{{.}}</button>
+        {{- end}}
+      </div>
+      <div role="separator" class="my-1 border-t border-stone-100"></div>
+      {{- end -}}
+    </div>
+    {{end}}
+    <button type="submit" role="menuitem" data-send autofocus class="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100 disabled:pointer-events-none disabled:text-stone-400">
       <span class="flex w-5 justify-center">{{template "send-icon"}}</span>Send<kbd class="ml-auto font-sans text-[11px] text-stone-500">Enter</kbd>
     </button>
-    <button type="submit" role="menuitem" name="handover" value="1" title="{{.Handover}}" class="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100">
+    <button type="submit" role="menuitem" data-send name="handover" value="1" title="{{.Handover}}" class="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100 disabled:pointer-events-none disabled:text-stone-400">
       {{template "handover-icon"}}Hand over first, then send<kbd class="ml-auto font-sans text-[11px] text-stone-500">Alt+Enter</kbd>
     </button>
   </div>

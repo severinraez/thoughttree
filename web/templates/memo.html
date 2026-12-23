@@ -211,7 +211,7 @@
 
   <form method="post" action="/ideas/{{.IdeaID}}/inputs" enctype="multipart/form-data" data-composer="message" class="memo-text shrink-0 border-t border-stone-100 p-2">
     <input type="hidden" name="memo" value="{{.ID}}">
-    {{template "editor" (cardEditor "Write to this memo…" (print "send-" .ID) "The agent that continues on this input first writes its handover memo for it, then gets the input in a fresh session. The control agent decides which agent that is." .RunnerSelect)}}
+    {{template "editor" (cardEditor . "Write to this memo…" "The agent that continues on this input first writes its handover memo for it, then gets the input in a fresh session. The control agent decides which agent that is.")}}
   </form>
 
   {{/* The connector dots, shown while the memo is hovered: dragging one onto
