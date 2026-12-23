@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -52,22 +53,26 @@ func TestEditMemo(t *testing.T) {
 	}
 
 	// Only the title, status and questions.
-	title, questions := "Parts of the house", "1. Which floor?"
-	got, err = a.EditMemo(sc, m.ID, &title, nil, MemoReport{Minor: true, Status: store.MemoWaitingForUser, Summary: "s", Questions: &questions})
+	title, questions := "Parts of the house", []string{"Which floor?", "Which roof?\n- flat\n- none"}
+	got, err = a.EditMemo(sc, m.ID, &title, nil, MemoReport{Minor: true, Status: store.MemoWaitingForUser, Summary: "s", Questions: questions})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Title != title || got.Content != want || got.Status != store.MemoWaitingForUser || got.Questions != questions {
+	if got.Title != title || got.Content != want || got.Status != store.MemoWaitingForUser || !slices.Equal(got.Questions, questions) {
 		t.Errorf("after title edit: %+v", got)
 	}
-	// Questions are kept unless given; an empty string removes them.
+	// Questions are kept unless given; an empty list removes them.
 	got, _ = a.EditMemo(sc, m.ID, nil, nil, report)
-	if got.Questions != questions || got.Status != store.MemoAnswer {
+	if !slices.Equal(got.Questions, questions) || got.Status != store.MemoAnswer {
 		t.Errorf("questions not kept: %+v", got)
 	}
-	empty := ""
-	if got, _ = a.EditMemo(sc, m.ID, nil, nil, MemoReport{Minor: true, Status: store.MemoAnswer, Summary: "s", Questions: &empty}); got.Questions != "" {
+	if got, _ = a.EditMemo(sc, m.ID, nil, nil, MemoReport{Minor: true, Status: store.MemoAnswer, Summary: "s", Questions: []string{}}); len(got.Questions) > 0 {
 		t.Errorf("questions not removed: %q", got.Questions)
+	}
+
+	// The app numbers the questions.
+	if _, err := a.EditMemo(sc, m.ID, nil, nil, MemoReport{Minor: true, Status: store.MemoAnswer, Summary: "s", Questions: []string{"1. A?\n2. B?"}}); err == nil || !strings.Contains(err.Error(), `"1."`) {
+		t.Errorf("numbered questions: err = %v", err)
 	}
 
 	// A report is still required.

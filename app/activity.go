@@ -17,7 +17,7 @@ func (a *App) Activities(ideaID string) ([]store.Activity, error) { return a.st.
 func (a *App) noteActivity(c Caller, m store.Memo, kind string, what store.Activity) {
 	act := store.Activity{
 		MemoID: m.ID, Version: m.Version, Kind: kind, AgentID: c.AgentID, Role: c.Role, Helper: c.Helper, HelperTask: c.HelperTask,
-		Status: m.Status, Questions: m.Questions != "",
+		Status: m.Status, Questions: len(m.Questions) > 0,
 		Inputs: what.Inputs, Notes: what.Notes, Turn: what.Turn,
 	}
 	act.Task, act.Runner = a.taskAndRunner(c)

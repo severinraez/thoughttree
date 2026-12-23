@@ -77,7 +77,7 @@ func TestDeleteFile(t *testing.T) {
 	url := "/ideas/" + idea.ID + "/files/" + name
 	refs := textRefs{files: st.FileInfo}
 	button := `data-delete-file="` + url + `/delete" data-name="test.log"`
-	text, _, files := renderMemo("be42a04b", "[x]("+url+")", "", refs)
+	text, _, files := renderMemo("be42a04b", "[x]("+url+")", nil, refs)
 	if len(files) != 1 || !strings.Contains(string(files[0]), button) || strings.Contains(string(text), "data-delete-file") {
 		t.Errorf("text %s, files %s; want the button %s in the list only", text, files, button)
 	}
@@ -92,7 +92,7 @@ func TestDeleteFile(t *testing.T) {
 	if w := get(t, h, url); w.Code != http.StatusNotFound {
 		t.Errorf("deleted file: %d, want 404", w.Code)
 	}
-	if text, _, files := renderMemo("be42a04b", "[x]("+url+")", "", refs); len(files) != 0 || string(text) != "<p>x</p>\n" {
+	if text, _, files := renderMemo("be42a04b", "[x]("+url+")", nil, refs); len(files) != 0 || string(text) != "<p>x</p>\n" {
 		t.Errorf("text %s, files %s after deleting", text, files)
 	}
 }

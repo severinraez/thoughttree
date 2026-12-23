@@ -117,10 +117,7 @@ func (a *App) CreateMemoOfKind(c Caller, title, content, kind string, linkTo []s
 	if err != nil {
 		return store.Memo{}, err
 	}
-	m := store.Memo{Title: title, Content: content, Status: r.Status, Kind: kind, Runner: a.callerRunner(c)}
-	if r.Questions != nil {
-		m.Questions = strings.TrimSpace(*r.Questions)
-	}
+	m := store.Memo{Title: title, Content: content, Status: r.Status, Kind: kind, Runner: a.callerRunner(c), Questions: cleanQuestions(r.Questions)}
 	m, err = a.createMemo(c.IdeaID, m, linkTo)
 	if err != nil {
 		return m, err
@@ -282,7 +279,7 @@ func (a *App) writeMemo(c Caller, memoID string, version int, r MemoReport, chan
 			m.Status = r.Status
 		}
 		if r.Questions != nil {
-			m.Questions = strings.TrimSpace(*r.Questions)
+			m.Questions = cleanQuestions(r.Questions)
 		}
 		m, err = a.st.UpdateMemo(c.IdeaID, m)
 		if errors.Is(err, store.ErrConflict) && version == anyVersion && try < writeMemoTries {

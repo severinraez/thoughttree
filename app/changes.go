@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -17,9 +18,9 @@ import (
 // A subagent must give a status and a summary; the control agent may give a
 // status and questions, and its summary is ignored.
 type MemoReport struct {
-	Status    string  // one of store.MemoStatuses; empty keeps the memo's status
-	Summary   string  // two or three sentences
-	Questions *string // Markdown questions for the user; nil keeps them, "" clears them
+	Status    string   // one of store.MemoStatuses; empty keeps the memo's status
+	Summary   string   // two or three sentences
+	Questions []string // for the user, each Markdown without a number; nil keeps the memo's, an empty list clears them
 
 	// What the change is for and about, which the user sees with their inputs.
 	// Both roles give it, except for agent memos, where it is ignored.
@@ -46,10 +47,15 @@ var errAgentMemoReport = errors.New("this is an agent memo, which has no status 
 // (agentMemo) takes no status and no questions, and needs no summary.
 func checkReport(c Caller, r MemoReport, agentMemo bool) error {
 	if agentMemo {
-		if r.Status != "" || r.Questions != nil && strings.TrimSpace(*r.Questions) != "" {
+		if r.Status != "" || len(cleanQuestions(r.Questions)) > 0 {
 			return errAgentMemoReport
 		}
 		return nil
+	}
+	for _, q := range r.Questions {
+		if n := numbered.FindString(q); n != "" {
+			return fmt.Errorf("a question starts with the number %q: give each question as an entry of its own in questions, without a number. The app numbers them. Nothing was changed", strings.TrimSpace(n))
+		}
 	}
 	if c.Role != store.RoleSubagent {
 		if r.Status != "" && !slices.Contains(store.MemoStatuses, r.Status) {
@@ -64,6 +70,24 @@ func checkReport(c Caller, r MemoReport, agentMemo bool) error {
 		return errors.New("summary is empty: say in two or three sentences what the memo now says")
 	}
 	return nil
+}
+
+// numbered matches the number at the start of a question.
+var numbered = regexp.MustCompile(`^\s*\d{1,9}[.)]\s`)
+
+// cleanQuestions returns the questions without space around them and without
+// empty ones. Of nil it returns nil, which keeps a memo's questions.
+func cleanQuestions(questions []string) []string {
+	if questions == nil {
+		return nil
+	}
+	clean := []string{}
+	for _, q := range questions {
+		if q = strings.TrimSpace(q); q != "" {
+			clean = append(clean, q)
+		}
+	}
+	return clean
 }
 
 // checkWriter refuses memo changes from a subagent that is not in a turn.
@@ -105,7 +129,7 @@ func (a *App) recordChange(c Caller, m store.Memo, created bool, linkTo []string
 		LinkTo:           linkTo,
 		Status:           r.Status,
 		Summary:          strings.TrimSpace(r.Summary),
-		QuestionsForUser: m.Questions != "",
+		QuestionsForUser: len(m.Questions) > 0,
 	}
 	a.recordHelperChangeLocked(ag, c.Helper, ch)
 	if m.AgentMemo() {

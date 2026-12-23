@@ -167,8 +167,8 @@ func (c LinkChange) joins(a, b string) bool {
 // restored it from the archive, zero if never.
 //
 // Status and Questions are shown above the content: the memo status the
-// writing agent reported (one of MemoStatuses), and Markdown questions for
-// the user; both are empty if there are none. ContentVersion is the version
+// writing agent reported (one of MemoStatuses), and questions for the user,
+// each Markdown without a number; both are empty if there are none. ContentVersion is the version
 // at which Title, Content, Status or Questions last changed, so that an
 // agent can tell whether what it read is still current; 0 if unknown,
 // because the memo was last changed before the field existed.
@@ -186,7 +186,7 @@ type Memo struct {
 	Title          string    `json:"title"`
 	Content        string    `json:"content"`
 	Status         string    `json:"status,omitempty"`
-	Questions      string    `json:"questions,omitempty"`
+	Questions      []string  `json:"questions,omitempty"`
 	Kind           string    `json:"kind,omitempty"`
 	Runner         string    `json:"runner,omitempty"`
 	Links          []Link    `json:"links,omitempty"`
@@ -236,8 +236,10 @@ type Link struct {
 	Archived bool   `json:"archived,omitempty"`
 }
 
-// contentOf is what ContentVersion tracks.
-func (m Memo) contentOf() [4]string { return [4]string{m.Title, m.Content, m.Status, m.Questions} }
+// sameContent reports whether m and o agree in what ContentVersion tracks.
+func (m Memo) sameContent(o Memo) bool {
+	return m.Title == o.Title && m.Content == o.Content && m.Status == o.Status && slices.Equal(m.Questions, o.Questions)
+}
 
 // Archived reports whether the memo is archived.
 func (m Memo) Archived() bool { return !m.ArchivedAt.IsZero() }

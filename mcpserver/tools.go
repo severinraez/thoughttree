@@ -76,7 +76,7 @@ type memoOutput struct {
 	Title      string    `json:"title,omitempty"`
 	Content    string    `json:"content,omitempty" jsonschema:"Markdown"`
 	Status     string    `json:"status,omitempty" jsonschema:"the memo's status, shown above its content; missing if none"`
-	Questions  string    `json:"questions,omitempty" jsonschema:"questions for the user, Markdown, shown above the content; missing if none"`
+	Questions  []string  `json:"questions,omitempty" jsonschema:"questions for the user, each Markdown, shown above the content, numbered from 1 if there is more than one; missing if none"`
 	Links      []link    `json:"links,omitempty" jsonschema:"linked memos"`
 	Inputs     []input   `json:"inputs,omitempty" jsonschema:"the user's inputs on this memo, oldest first; with since_version only those added since"`
 	ArchivedAt time.Time `json:"archived_at,omitzero" jsonschema:"when the memo was archived; missing if not archived. An archived memo cannot be changed"`
@@ -168,7 +168,7 @@ type subagentCreateMemoInput struct {
 	LinkTo    []string `json:"link_to" jsonschema:"IDs of memos to link the new memo to, usually the memo your task concerns; the first is its parent on the canvas"`
 	Status    string   `json:"status" jsonschema:"what the memo is now: answer (it answers the task), options (it lays out options for the user to choose from), built (it describes something you built), or waiting for user (the work cannot go on until the user answers). The app shows it at the top of the memo. For an agent memo, an empty string"`
 	Summary   string   `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user. For an agent memo, an empty string"`
-	Questions string   `json:"questions,omitempty" jsonschema:"questions the user has to answer, as Markdown, for example a numbered list; the app shows them at the top of the memo. Omit if there are none"`
+	Questions []string `json:"questions,omitempty" jsonschema:"questions the user has to answer, each as an entry of its own: Markdown, without a number, with its options if it has some. The app numbers them and shows them at the top of the memo, each with a button to reply to it. Omit if there are none"`
 	Kind      string   `json:"kind,omitempty" jsonschema:"notes for an agent memo: working notes for you and other agents that the user need not review; status and summary are then empty strings, and it takes no questions. Omit for a normal memo"`
 	InputIDs  []string `json:"input_ids" jsonschema:"IDs of the user's inputs this change is for, from their headers ([input <id> on ...]), also with minor: usually one, the request you are working on, not those you got as background. The user sees the change with these inputs. An empty list only if you were given no input, and for an agent memo"`
 	Changes   []change `json:"changes,omitempty" jsonschema:"what the memo holds, for the user: usually one entry without heading. Leave it out for an agent memo"`
@@ -182,7 +182,7 @@ type subagentUpdateMemoInput struct {
 	Content   *string  `json:"content,omitempty" jsonschema:"new Markdown content, replacing the old; omit to keep it"`
 	Status    string   `json:"status" jsonschema:"what the memo is now: answer (it answers the task), options (it lays out options for the user to choose from), built (it describes something you built), or waiting for user (the work cannot go on until the user answers). The app shows it at the top of the memo. For an agent memo, an empty string"`
 	Summary   string   `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user. For an agent memo, an empty string"`
-	Questions *string  `json:"questions,omitempty" jsonschema:"questions the user has to answer, as Markdown; the app shows them at the top of the memo. Omit to keep the memo's questions; give an empty string to remove them once they are answered"`
+	Questions []string `json:"questions,omitempty" jsonschema:"questions the user has to answer, each as an entry of its own: Markdown, without a number, with its options if it has some. The app numbers them and shows them at the top of the memo, each with a button to reply to it. The list replaces the memo's questions. Omit it to keep them; give an empty list to remove them once they are answered"`
 	InputIDs  []string `json:"input_ids" jsonschema:"IDs of the user's inputs this change is for, from their headers ([input <id> on ...]), also with minor: usually one, the request you are working on, not those you got as background. The user sees the change with these inputs. An empty list only if you were given no input, and for an agent memo"`
 	Changes   []change `json:"changes,omitempty" jsonschema:"what changed, for the user: an entry for each chapter that matters to them, or one without heading for the whole memo. Leave it out with minor and for an agent memo"`
 	Minor     bool     `json:"minor,omitempty" jsonschema:"true if the change needs no note for the user: fixing a typo or your own last edit. Otherwise give changes"`
@@ -199,7 +199,7 @@ type subagentEditMemoInput struct {
 	Title     *string       `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
 	Status    string        `json:"status" jsonschema:"what the memo is now: answer (it answers the task), options (it lays out options for the user to choose from), built (it describes something you built), or waiting for user (the work cannot go on until the user answers). The app shows it at the top of the memo. For an agent memo, an empty string"`
 	Summary   string        `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user. For an agent memo, an empty string"`
-	Questions *string       `json:"questions,omitempty" jsonschema:"questions the user has to answer, as Markdown; the app shows them at the top of the memo. Omit to keep the memo's questions; give an empty string to remove them once they are answered"`
+	Questions []string      `json:"questions,omitempty" jsonschema:"questions the user has to answer, each as an entry of its own: Markdown, without a number, with its options if it has some. The app numbers them and shows them at the top of the memo, each with a button to reply to it. The list replaces the memo's questions. Omit it to keep them; give an empty list to remove them once they are answered"`
 	InputIDs  []string      `json:"input_ids" jsonschema:"IDs of the user's inputs this change is for, from their headers ([input <id> on ...]), also with minor: usually one, the request you are working on, not those you got as background. The user sees the change with these inputs. An empty list only if you were given no input, and for an agent memo"`
 	Changes   []change      `json:"changes,omitempty" jsonschema:"what changed, for the user: an entry for each chapter that matters to them, or one without heading for the whole memo. Leave it out with minor and for an agent memo"`
 	Minor     bool          `json:"minor,omitempty" jsonschema:"true if the change needs no note for the user: fixing a typo or your own last edit. Otherwise give changes"`
@@ -525,7 +525,7 @@ func addSubagentTools(s *mcp.Server, a *app.App) {
 		Name:        app.ToolCreateMemo,
 		Description: createMemoDoc + changeDoc + reportDoc + agentMemoDoc,
 	}, tool(func(c app.Caller, in subagentCreateMemoInput) (createMemoOutput, error) {
-		r := report(app.MemoReport{Status: in.Status, Summary: in.Summary, Questions: &in.Questions}, in.InputIDs, in.Changes, in.Minor)
+		r := report(app.MemoReport{Status: in.Status, Summary: in.Summary, Questions: in.Questions}, in.InputIDs, in.Changes, in.Minor)
 		m, err := a.CreateMemoOfKind(c, in.Title, in.Content, in.Kind, in.LinkTo, r)
 		if err != nil {
 			return createMemoOutput{}, err

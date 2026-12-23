@@ -236,7 +236,7 @@ func (a *App) deletedFilesNoteLocked(ideaID string) string {
 		url := fileURL(ideaID, name)
 		var linking []store.Memo
 		for _, m := range memos {
-			if strings.Contains(m.Content, url) || strings.Contains(m.Questions, url) {
+			if strings.Contains(m.Content, url) || slices.ContainsFunc(m.Questions, func(q string) bool { return strings.Contains(q, url) }) {
 				linking = append(linking, m)
 			}
 		}

@@ -876,6 +876,34 @@ function quoteLines(delta) {
         lines.push(line);
     return lines;
 }
+// quoteHTML returns what is in the range, a part of a memo, as HTML to quote.
+function quoteHTML(range) {
+    const div = document.createElement("div");
+    div.append(range.cloneContents());
+    stripTables(div);
+    for (const button of div.querySelectorAll("[data-reply-question]"))
+        button.remove();
+    // A link to source code is quoted as the memo has it, with the file's path
+    // (sourcelink.go).
+    for (const link of div.querySelectorAll('a[href^="zed://file/"]')) {
+        link.setAttribute("href", link.getAttribute("href").slice("zed://file".length));
+    }
+    // The chip of a memo or a chapter is quoted as a link with the memo's ID,
+    // for the agents, which is a chip again in the message (memoref.go).
+    // That of a file becomes a link to the file again.
+    for (const chip of div.querySelectorAll(".memo-chip")) {
+        if (plainFileChip(chip))
+            continue;
+        const ref = chip.querySelector(".memo-ref");
+        const id = chip.querySelector("[data-copy-memo]")?.dataset.copyMemo;
+        const link = document.createElement("a");
+        link.setAttribute("href", ref?.dataset.toChapter ? ref.getAttribute("href") : `#${id ?? ""}`);
+        link.textContent = ref?.textContent?.trim() || (id ?? "");
+        if (ref?.dataset.toChapter || id)
+            chip.replaceWith(link);
+    }
+    return div.innerHTML;
+}
 // The button to quote what is selected in a memo, which shows next to the
 // selection; see idea.html. The selection may be anywhere in the memo's body
 // (data-quotable), and goes to the composer of the memo.
@@ -907,29 +935,7 @@ function quoteLines(delta) {
             target = null;
             return;
         }
-        const div = document.createElement("div");
-        div.append(found.range.cloneContents());
-        stripTables(div);
-        // A link to source code is quoted as the memo has it, with the file's path
-        // (sourcelink.go).
-        for (const link of div.querySelectorAll('a[href^="zed://file/"]')) {
-            link.setAttribute("href", link.getAttribute("href").slice("zed://file".length));
-        }
-        // The chip of a memo or a chapter is quoted as a link with the memo's ID,
-        // for the agents, which is a chip again in the message (memoref.go).
-        // That of a file becomes a link to the file again.
-        for (const chip of div.querySelectorAll(".memo-chip")) {
-            if (plainFileChip(chip))
-                continue;
-            const ref = chip.querySelector(".memo-ref");
-            const id = chip.querySelector("[data-copy-memo]")?.dataset.copyMemo;
-            const link = document.createElement("a");
-            link.setAttribute("href", ref?.dataset.toChapter ? ref.getAttribute("href") : `#${id ?? ""}`);
-            link.textContent = ref?.textContent?.trim() || (id ?? "");
-            if (ref?.dataset.toChapter || id)
-                chip.replaceWith(link);
-        }
-        target = { form: found.form, html: div.innerHTML };
+        target = { form: found.form, html: quoteHTML(found.range) };
         button.hidden = false;
         // Below the end of the selection, or above its start if there is no room.
         const first = rects[0];
@@ -972,6 +978,18 @@ function quoteLines(delta) {
         quoters.get(form)?.(html);
     });
 })();
+// The button below each of an agent's questions quotes the question, as if all of
+// it were selected and quoted with the button above.
+document.addEventListener("click", (e) => {
+    const button = e.target instanceof Element ? e.target.closest("[data-reply-question]") : null;
+    const text = button?.closest("[data-question]")?.querySelector("[data-question-text]");
+    const form = button?.closest("[data-memo]")?.querySelector("form[data-composer]");
+    if (!text || !form)
+        return;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    quoters.get(form)?.(quoteHTML(range));
+});
 // copyFile returns a copy of a file, as the file may be gone or changed when
 // the message is sent.
 async function copyFile(file, limits) {

@@ -157,7 +157,7 @@ func (s *Store) UpdateMemo(ideaID string, m Memo) (Memo, error) {
 	}
 	m.Version++
 	m.ContentVersion = old.ContentVersion
-	if m.contentOf() != old.contentOf() {
+	if !m.sameContent(old) {
 		m.ContentVersion = m.Version
 	}
 	m.Created = old.Created
@@ -603,7 +603,7 @@ func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error) {
 	return slices.DeleteFunc(memos, func(m Memo) bool {
 		return !strings.Contains(strings.ToLower(m.DisplayTitle()), q) &&
 			!strings.Contains(strings.ToLower(m.Content), q) &&
-			!strings.Contains(strings.ToLower(m.Questions), q)
+			!slices.ContainsFunc(m.Questions, func(s string) bool { return strings.Contains(strings.ToLower(s), q) })
 	}), nil
 }
 

@@ -159,11 +159,15 @@ func Find(headings []Heading, name string) (string, bool) {
 // Check returns a message for the agent that wrote a memo if links in its
 // content or questions lead nowhere, or else "". contentOf returns the
 // content of another memo of the idea and whether there is one with the ID.
-func Check(content, questions string, contentOf func(id string) (string, bool)) string {
+func Check(content string, questions []string, contentOf func(id string) (string, bool)) string {
 	slugs := map[string][]string{"": slugsOf(content)} // by memo; "" is this one
 	var broken, headings []string
 	listed := map[string]bool{}
-	for _, l := range append(Links(parse(content)), Links(parse(questions))...) {
+	links := Links(parse(content))
+	for _, q := range questions {
+		links = append(links, Links(parse(q))...)
+	}
+	for _, l := range links {
 		to := string(l.Node.Destination)
 		if _, ok := slugs[l.Memo]; !ok {
 			c, ok := contentOf(l.Memo)

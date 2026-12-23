@@ -115,7 +115,11 @@
          padding above, which the heading then has instead. */}}
     <section data-asked class="mb-3 bg-amber-50 {{if .Status}}-mt-6{{else}}-mt-3 group-data-unread/memo:-mt-6{{end}}">
       <h2 class="{{if .Status}}pt-3{{else}}group-data-unread/memo:pt-3{{end}}">Questions for you</h2>
-      <div data-questions class="prose prose-sm prose-stone max-w-none">{{.Questions}}</div>
+      {{/* A single question has no number. */}}
+      <div data-questions class="prose prose-sm prose-stone max-w-none">
+        {{- if eq (len .Questions) 1}}<div data-question>{{template "question" index .Questions 0}}</div>
+        {{- else}}<ol>{{range .Questions}}<li data-question>{{template "question" .}}</li>{{end}}</ol>{{end -}}
+      </div>
     </section>
     {{end -}}
     {{.Content}}</div>
@@ -230,6 +234,10 @@
 </article>
 {{end}}
 {{end}}
+
+{{/* question: one question for the user, with the button that quotes it in the
+     memo's composer; see composer.ts. Data: its HTML. */}}
+{{define "question"}}<div data-question-text>{{.}}</div><button type="button" data-reply-question title="Quote this question in the input of the memo" class="-ml-1.5 flex cursor-pointer select-none items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-emerald-500"><svg viewBox="0 0 16 16" class="size-3 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5l-4 4 4 4M3 7.5h6.5a4 4 0 0 1 4 4v1"/></svg>Reply</button>{{end}}
 
 {{/* starter: an input that the memo was created for, written elsewhere. A long
      one is cut; starter.ts then shows the button and sets data-long and

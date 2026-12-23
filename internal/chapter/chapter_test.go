@@ -29,10 +29,10 @@ func TestCheck(t *testing.T) {
 		return c, ok
 	}
 	content := "see [x](#größe), [y](#Two-Words), [web](https://example.com/#no), [memo](#be42a04b), [there](#be42a04b/options), `[code](#no)`\n\n## Größe\n\n## Two words\n"
-	if got := Check(content, "1. [y](#two-words), [z](#be42a04b/look)?", contentOf); got != "" {
+	if got := Check(content, []string{"[y](#two-words)?", "[z](#be42a04b/look)?"}, contentOf); got != "" {
 		t.Errorf("all links are right, got %q", got)
 	}
-	got := Check(content+"\n[gone](#gone) [a](#be42a04b/gone) [b](#c49122e3/x) [c](#00000000/x) [d](#00000001)", "[q](#also-gone)", contentOf)
+	got := Check(content+"\n[gone](#gone) [a](#be42a04b/gone) [b](#c49122e3/x) [c](#00000000/x) [d](#00000001)", []string{"ok?", "[q](#also-gone)"}, contentOf)
 	for _, want := range []string{
 		"heading: #gone, #be42a04b/gone, #c49122e3/x, #00000000/x (there is no memo 00000000), #00000001 (there is no memo 00000001), #also-gone.",
 		"this memo are #größe, #two-words;", "memo be42a04b are #be42a04b/options, #be42a04b/look;", "memo c49122e3 has no headings.",
