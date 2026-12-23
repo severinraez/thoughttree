@@ -132,7 +132,7 @@ type Backend interface {
 	Bookmarks(ideaID string) ([]string, error) // the memos the user bookmarked
 	BookmarkMemo(ideaID, memoID string, on bool) error
 	DeleteFile(ideaID, name string) error // the user deletes an attached file; told to the control agent later
-	ResetLayout(ideaID string) error      // drops all sizes and places all memos automatically, bookmarked ones at the top left
+	ResetLayout(ideaID string) error      // drops all sizes and places all memos automatically: groups with bookmarked ones first, then the last updated
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	// Transcript returns what happened in the agent's session from offset on,
 	// the entry being written (nil if none) and the offset to continue from.

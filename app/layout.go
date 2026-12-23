@@ -52,8 +52,8 @@ func (a *App) BookmarkMemo(ideaID, memoID string, on bool) error {
 }
 
 // ResetLayout forgets where the idea's memos are and how large, and lays out
-// those that are not archived anew: the bookmarked ones at the top left, the
-// others in rings around the most central memos (see layout.Rings).
+// those that are not archived anew, in groups of linked memos: first those with
+// bookmarked memos, then the others, last updated first (see layout.Rings).
 func (a *App) ResetLayout(ideaID string) error {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()

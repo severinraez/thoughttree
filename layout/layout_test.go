@@ -3,6 +3,8 @@ package layout
 import (
 	"fmt"
 	"maps"
+	"math/rand"
+	"slices"
 	"testing"
 	"time"
 
@@ -100,6 +102,8 @@ func TestPlaceMissing(t *testing.T) {
 
 func TestRings(t *testing.T) {
 	at := func(x, y int) store.Frame { return store.Frame{X: x * column, Y: y * row} }
+	// The place of a group's top left card, right of n cards in g groups.
+	after := func(n, g int) store.Frame { return store.Frame{X: n*column + g*(groupGapX-ColumnGap)} }
 	tests := []struct {
 		name  string
 		memos []store.Memo
@@ -107,7 +111,7 @@ func TestRings(t *testing.T) {
 	}{
 		{"none", nil, store.Layout{}},
 		{"unlinked side by side", []store.Memo{{ID: "a"}, {ID: "b"}, {ID: "c"}},
-			store.Layout{"a": at(0, 0), "b": at(1, 0), "c": at(2, 0)}},
+			store.Layout{"a": at(0, 0), "b": after(1, 1), "c": after(2, 2)}},
 		{"children around their parent, beside it first", []store.Memo{
 			{ID: "p", Links: link("a", "b", "c")}, {ID: "a", Links: link("p")}, {ID: "b", Links: link("p")}, {ID: "c", Links: link("p")}},
 			store.Layout{"a": at(0, 0), "p": at(1, 0), "b": at(2, 0), "c": at(1, 1)}},
@@ -121,7 +125,7 @@ func TestRings(t *testing.T) {
 			store.Layout{"a": at(0, 0), "b": at(1, 0), "c": at(2, 0), "d": at(3, 0), "e": at(4, 0)}},
 		{"groups packed side by side", []store.Memo{
 			{ID: "p", Links: link("a", "b", "c")}, {ID: "a", Links: link("p")}, {ID: "b", Links: link("p")}, {ID: "c", Links: link("p")}, {ID: "x"}},
-			store.Layout{"a": at(0, 0), "p": at(1, 0), "b": at(2, 0), "c": at(1, 1), "x": at(3, 0)}},
+			store.Layout{"a": at(0, 0), "p": at(1, 0), "b": at(2, 0), "c": at(1, 1), "x": after(3, 1)}},
 		{"archived left out", []store.Memo{
 			{ID: "p", Links: link("a", "b")}, {ID: "a", Links: link("p"), ArchivedAt: time.Now(), ArchivedBy: "user"}, {ID: "b", Links: link("p")}},
 			store.Layout{"b": at(0, 0), "p": at(1, 0)}},
@@ -167,6 +171,8 @@ func TestRingsHub(t *testing.T) {
 
 func TestRingsBookmarks(t *testing.T) {
 	at := func(x, y int) store.Frame { return store.Frame{X: x * column, Y: y * row} }
+	// The place of a group's top left card, right of n cards in g groups.
+	after := func(n, g int) store.Frame { return store.Frame{X: n*column + g*(groupGapX-ColumnGap)} }
 	hub := []store.Memo{{ID: "x"}, {ID: "p", Links: link("a", "b")}, {ID: "a", Links: link("p")}, {ID: "b", Links: link("p")}}
 	many := []store.Memo{{ID: "0"}, {ID: "1"}, {ID: "2"}, {ID: "3"}, {ID: "4"}, {ID: "x"}, {ID: "y"}}
 	tests := []struct {
@@ -176,17 +182,17 @@ func TestRingsBookmarks(t *testing.T) {
 		want      store.Layout
 	}{
 		{"its group first, itself at the top left", hub, []string{"p"},
-			store.Layout{"p": at(0, 0), "a": at(1, 0), "b": at(0, 1), "x": at(2, 0)}},
+			store.Layout{"p": at(0, 0), "a": at(1, 0), "b": at(0, 1), "x": after(2, 1)}},
 		{"groups in the order bookmarked", hub, []string{"b", "x"},
-			store.Layout{"b": at(0, 0), "p": at(1, 0), "a": at(2, 0), "x": at(3, 0)}},
+			store.Layout{"b": at(0, 0), "p": at(1, 0), "a": at(2, 0), "x": after(3, 1)}},
 		{"two in a group", hub, []string{"a", "b"},
-			store.Layout{"a": at(0, 0), "b": at(1, 0), "p": at(1, 1), "x": at(2, 0)}},
+			store.Layout{"a": at(0, 0), "b": at(1, 0), "p": at(1, 1), "x": after(2, 1)}},
 		{"unlinked side by side", many, []string{"4", "1"},
-			store.Layout{"4": at(0, 0), "1": at(1, 0), "0": at(2, 0), "2": at(3, 0), "3": at(4, 0), "x": at(5, 0), "y": at(6, 0)}},
+			store.Layout{"4": at(0, 0), "1": after(1, 1), "0": after(2, 2), "2": after(3, 3), "3": after(4, 4), "x": after(5, 5), "y": after(6, 6)}},
 		{"archived, agent and missing memos ignored", []store.Memo{
 			{ID: "gone", ArchivedAt: time.Now(), ArchivedBy: "user"}, {ID: "a"}, {ID: "b"}, {ID: "n", Kind: store.KindNotes, Links: link("b")}},
 			[]string{"gone", "n", "nope", "b"},
-			store.Layout{"b": at(0, 0), "a": at(1, 0), "n": {Y: CardHeight + AgentGap, W: CardWidth, H: AgentCardHeight}}},
+			store.Layout{"b": at(0, 0), "a": after(1, 1), "n": {Y: CardHeight + AgentGap, W: CardWidth, H: AgentCardHeight}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -285,5 +291,94 @@ func TestRingsPutsAgentMemosUnderTheirMemo(t *testing.T) {
 	l := Rings(memos, nil)
 	if l["n1"].H != AgentCardHeight || l["n1"].X != l["m1"].X || l["n1"].Y <= l["m1"].Y {
 		t.Errorf("layout = %+v", l)
+	}
+}
+
+// The groups go by their memo updated last, after those with bookmarks. Agent
+// memos do not count.
+func TestRingsNewestFirst(t *testing.T) {
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
+	memos := []store.Memo{
+		{ID: "a", Updated: day(1), Links: link("b")}, {ID: "b", Updated: day(5), Links: link("a")},
+		{ID: "c", Updated: day(4)},
+		{ID: "d", Updated: day(6)},
+		{ID: "e", Updated: day(2)},
+		{ID: "n", Kind: store.KindNotes, Updated: day(9), Links: link("e")},
+		{ID: "lone", Kind: store.KindNotes, Updated: day(9)},
+	}
+	for _, tt := range []struct{ bookmarks, want []string }{
+		{nil, []string{"d", "a", "c", "e", "lone"}},
+		{[]string{"e", "c"}, []string{"e", "c", "d", "a", "lone"}},
+	} {
+		l := Rings(memos, tt.bookmarks)
+		got := slices.SortedFunc(slices.Values([]string{"a", "c", "d", "e", "lone"}), func(a, b string) int { return l[a].X - l[b].X })
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("bookmarks %v: groups in the order %v; want %v", tt.bookmarks, got, tt.want)
+		}
+		for id, f := range l {
+			if id != "n" && f.Y != 0 {
+				t.Errorf("bookmarks %v: %s at %v; want it in the first row", tt.bookmarks, id, f)
+			}
+		}
+	}
+}
+
+// Whatever the groups, their bounding boxes, agent memos included, are apart,
+// within the columns and in reading order.
+func TestRingsKeepsGroupsApart(t *testing.T) {
+	for seed := range int64(200) {
+		r := rand.New(rand.NewSource(seed))
+		var memos []store.Memo
+		var ids [][]string // of each group, the one updated last first
+		var marks []string
+		for g := range 12 {
+			var group []string
+			add := func(kind string, links []store.Link) {
+				id := fmt.Sprintf("%d-%d", g, len(group))
+				memos = append(memos, store.Memo{ID: id, Kind: kind, Links: links, Updated: time.Unix(int64(1000-g), 0)})
+				group = append(group, id)
+			}
+			add("", nil)
+			for range r.Intn(3) * r.Intn(6) {
+				add("", link(group[r.Intn(len(group))]))
+			}
+			for range r.Intn(4) {
+				add(store.KindNotes, link(group[r.Intn(len(group))]))
+			}
+			ids = append(ids, group)
+		}
+		if seed%2 == 1 {
+			marks = []string{ids[0][0], ids[1][0]}
+		}
+		r.Shuffle(len(memos), func(i, j int) { memos[i], memos[j] = memos[j], memos[i] })
+		l := Rings(memos, marks)
+		if len(l) != len(memos) {
+			t.Fatalf("seed %d: %d of %d memos placed", seed, len(l), len(memos))
+		}
+		var boxes []store.Frame
+		for _, group := range ids {
+			box := l[group[0]]
+			right, bottom := 0, 0
+			for _, id := range group {
+				f, size := l[id], Size(l[id])
+				box.X, box.Y = min(box.X, f.X), min(box.Y, f.Y)
+				right, bottom = max(right, f.X+size.W), max(bottom, f.Y+size.H)
+			}
+			box.W, box.H = right-box.X, bottom-box.Y
+			if box.X < 0 || box.Y < 0 || right > Columns*column-ColumnGap {
+				t.Errorf("seed %d: group %s at %+v, beyond the canvas or the columns", seed, group[0], box)
+			}
+			for i, o := range boxes {
+				if !freeBox(store.Layout{"o": o}, box, groupGapX, groupGapY) {
+					t.Errorf("seed %d: group %s at %+v is too close to group %s at %+v", seed, group[0], box, ids[i][0], o)
+				}
+			}
+			if len(boxes) > 0 {
+				if prev := boxes[len(boxes)-1]; box.Y < prev.Y || box.Y == prev.Y && box.X < prev.X {
+					t.Errorf("seed %d: group %s at %+v comes before an updated later one at %+v", seed, group[0], box, prev)
+				}
+			}
+			boxes = append(boxes, box)
+		}
 	}
 }
