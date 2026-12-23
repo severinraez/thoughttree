@@ -32,6 +32,7 @@ var migrations = []migration{
 	linksAsRecords,       // 0 -> 1, in migrate_links.go
 	archivedBy,           // 1 -> 2, in migrate_archived_by.go
 	readsFromTranscripts, // 2 -> 3, in migrate_reads.go
+	questionsAsList,      // 3 -> 4, in migrate_questions.go
 }
 
 // latest returns the latest schema version this build knows.

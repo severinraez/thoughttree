@@ -201,3 +201,50 @@ func TestCLISessionUntouched(t *testing.T) {
 	cs.Close()
 	waitCLI(t, a, idea.ID, "forgotten", func(cs []store.CLISession) bool { return len(cs) == 0 })
 }
+
+// Leaving questions out keeps a memo's, an empty list removes them. A string,
+// as the tools took it before, is refused.
+func TestQuestions(t *testing.T) {
+	a, _, h, idea := setup(t)
+	cs, err := connectCLI(t, serve(t, h), cliKey(t, a, idea.ID), "/home/me/dev/x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var memo struct {
+		MemoID    string   `json:"memo_id"`
+		Questions []string `json:"questions"`
+	}
+	call(t, cs, "create_memo", map[string]any{"title": "T", "content": "x", "minor": true, "questions": []string{"A?", "B?\n- x\n- y"}}, &memo)
+	id := memo.MemoID
+	edit := func(questions any) *mcp.CallToolResult {
+		t.Helper()
+		args := map[string]any{"memo_id": id, "minor": true, "title": "T"}
+		if questions != nil {
+			args["questions"] = questions
+		}
+		return call(t, cs, "edit_memo", args, nil)
+	}
+	check := func(what string, want ...string) {
+		t.Helper()
+		memo.Questions = nil
+		call(t, cs, "get_memo", map[string]any{"memo_id": id}, &memo)
+		if !slices.Equal(memo.Questions, want) {
+			t.Errorf("%s: questions = %q, want %q", what, memo.Questions, want)
+		}
+	}
+	check("created", "A?", "B?\n- x\n- y")
+	edit(nil)
+	check("left out", "A?", "B?\n- x\n- y")
+	for _, bad := range []any{"A?", "", []string{"1. A?"}} {
+		res := edit(bad)
+		if !res.IsError {
+			t.Errorf("questions %q accepted", bad)
+		}
+		t.Logf("questions %q: %s", bad, text(res))
+	}
+	check("refused", "A?", "B?\n- x\n- y")
+	edit([]string{"B?"})
+	check("replaced", "B?")
+	edit([]string{})
+	check("emptied")
+}

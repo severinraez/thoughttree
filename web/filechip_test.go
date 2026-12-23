@@ -40,7 +40,7 @@ func TestFileChips(t *testing.T) {
 		if got := string(renderMarkdownRefs(tt.markdown, refs)); got != "<p>"+tt.html+"</p>\n" {
 			t.Errorf("%s:\n got %q\nwant %q", tt.name, got, "<p>"+tt.html+"</p>\n")
 		}
-		if c, q, _ := renderMemo("be42a04b", tt.markdown, tt.markdown, refs); string(c) != "<p>"+tt.html+"</p>\n" || q != c {
+		if c, q, _ := renderMemo("be42a04b", tt.markdown, []string{tt.markdown}, refs); string(c) != "<p>"+tt.html+"</p>\n" || q[0] != c {
 			t.Errorf("%s: in a memo: %q, questions %q", tt.name, c, q)
 		}
 	}
@@ -56,7 +56,7 @@ func TestMemoFiles(t *testing.T) {
 		return store.FileInfo{}, nil
 	}}
 	link := func(name string) string { return "[x](/ideas/ab12cd34/files/" + name + ") " }
-	_, _, files := renderMemo("be42a04b", link("aaaaaaaa-a.log")+link("bbbbbbbb-a.log")+link("aaaaaaaa-a.log")+link("00000000-gone.log"), link("bbbbbbbb-a.log")+link("cccccccc-c.log"), refs)
+	_, _, files := renderMemo("be42a04b", link("aaaaaaaa-a.log")+link("bbbbbbbb-a.log")+link("aaaaaaaa-a.log")+link("00000000-gone.log"), []string{link("bbbbbbbb-a.log"), link("cccccccc-c.log")}, refs)
 	var got []string
 	for _, f := range files {
 		got = append(got, fileURL.FindStringSubmatch(strings.Split(string(f), `"`)[3])[2])

@@ -774,6 +774,17 @@
   margin-top: 0;
 }
 
+/* Each question is followed by its button, close to it. */
+[data-question-text] > :first-child {
+  margin-top: 0;
+}
+[data-question-text] > :last-child {
+  margin-bottom: 0.125rem;
+}
+[data-question] + [data-question] {
+  margin-top: 0.75rem;
+}
+
 /* The content after them starts as at the top of the text. */
 .memo-content > [data-asked] + * {
   margin-top: 0;

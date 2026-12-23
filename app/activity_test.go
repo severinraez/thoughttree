@@ -24,12 +24,12 @@ func TestActivities(t *testing.T) {
 		t.Fatal(err)
 	}
 	createdAt := answer.Version // raised by the link
-	same, text, q := "draft", "final", "Which one?"
+	same, text, q := "draft", "final", []string{"Which one?"}
 	answer, err = a.UpdateMemo(sc, answer.ID, answer.Version, nil, &same, MemoReport{Minor: true, Status: store.MemoOptions, Summary: "s"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	answer, err = a.UpdateMemo(sc, answer.ID, answer.Version, nil, &text, MemoReport{Minor: true, Status: store.MemoWaitingForUser, Summary: "s", Questions: &q})
+	answer, err = a.UpdateMemo(sc, answer.ID, answer.Version, nil, &text, MemoReport{Minor: true, Status: store.MemoWaitingForUser, Summary: "s", Questions: q})
 	if err != nil {
 		t.Fatal(err)
 	}

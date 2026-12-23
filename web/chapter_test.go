@@ -10,7 +10,7 @@ import (
 
 func TestRenderMemo(t *testing.T) {
 	refs := textRefs{memos: memoRefs{"be42a04b": {ID: "be42a04b", Title: "T"}}}
-	c, q, _ := renderMemo("aaaaaaaa", "see [below](#größe--x), [*gone* be42a04b](#gone)\n\n## Größe & x\n", "[A](#größe--x) [B](#b)\n\n## B", refs)
+	c, qs, _ := renderMemo("aaaaaaaa", "see [below](#größe--x), [*gone* be42a04b](#gone)\n\n## Größe & x\n", []string{"Why?", "[A](#größe--x) [B](#b)\n\n## B"}, refs)
 	for _, want := range []string{
 		`<p>see <span class="memo-chip"><a href="#aaaaaaaa/gr%C3%B6%C3%9Fe--x" data-to-chapter="größe--x" class="memo-ref memo-ref-chapter" title="Größe &amp; x" rel="nofollow">Größe &amp; x</a></span>, <em>`, `<h2 data-chapter="größe--x">Größe &amp; x</h2>`, `<em>gone</em> <span class="memo-chip">`,
 	} {
@@ -21,6 +21,10 @@ func TestRenderMemo(t *testing.T) {
 	if strings.Contains(string(c), "#gone") {
 		t.Errorf("content still has the broken link:\n%s", c)
 	}
+	if len(qs) != 2 || qs[0] != "<p>Why?</p>\n" {
+		t.Fatalf("questions: %q", qs)
+	}
+	q := qs[1]
 	// Questions link to the content's headings, not to their own.
 	if !strings.Contains(string(q), `data-to-chapter="größe--x"`) || !strings.Contains(string(q), "</span> B</p>") || !strings.Contains(string(q), "<h2>B</h2>") {
 		t.Errorf("questions: %s", q)
@@ -50,7 +54,7 @@ func TestChapterOfOtherMemo(t *testing.T) {
 			t.Errorf("%s:\n got %s\nwant %s", tt.name, got, want)
 		}
 	}
-	c, _, _ := renderMemo("be42a04b", "[x](#be42a04b/a)\n\n## A", "", refs)
+	c, _, _ := renderMemo("be42a04b", "[x](#be42a04b/a)\n\n## A", nil, refs)
 	if !strings.Contains(string(c), `class="memo-ref memo-ref-chapter"`) {
 		t.Errorf("own chapter by the memo's ID: %s", c)
 	}

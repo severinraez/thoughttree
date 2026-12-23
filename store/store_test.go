@@ -266,7 +266,7 @@ func TestContentVersion(t *testing.T) {
 		func(m *Memo) { m.Title = "A" },
 		func(m *Memo) { m.Content = "text" },
 		func(m *Memo) { m.Status = MemoAnswer },
-		func(m *Memo) { m.Questions = "Why?" },
+		func(m *Memo) { m.Questions = []string{"Why?"} },
 	} {
 		change(&a)
 		if a, err = s.UpdateMemo(idea.ID, a); err != nil || a.ContentVersion != a.Version {

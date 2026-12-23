@@ -136,7 +136,7 @@ type cliCreateMemoInput struct {
 	Content   string   `json:"content" jsonschema:"concise Markdown"`
 	LinkTo    []string `json:"link_to,omitempty" jsonschema:"IDs of memos to link the new memo to; the first is its parent on the canvas"`
 	Status    string   `json:"status,omitempty" jsonschema:"what the memo is, if it holds a result: answer, options, built or waiting for user. The app shows it at the top of the memo"`
-	Questions string   `json:"questions,omitempty" jsonschema:"questions for the user, as Markdown, shown at the top of the memo. What the user answers there goes to thoughttree's own agents, not to you: ask in this session what you need to know yourself"`
+	Questions []string `json:"questions,omitempty" jsonschema:"questions for the user, each as an entry of its own: Markdown, without a number, with its options if it has some. The app numbers them and shows them at the top of the memo, each with a button to reply to it. What the user answers there goes to thoughttree's own agents, not to you: ask in this session what you need to know yourself"`
 	InputIDs  []string `json:"input_ids,omitempty" jsonschema:"IDs of the user's inputs in thoughttree that this is for, as get_memo and get_idea list them; the user sees the change with them. Leave it out if the user asked for it in this session"`
 	Changes   []change `json:"changes,omitempty" jsonschema:"what the memo holds, for the user: usually one entry without heading"`
 	Minor     bool     `json:"minor,omitempty" jsonschema:"true if it needs no note for the user. Otherwise give changes"`
@@ -144,7 +144,7 @@ type cliCreateMemoInput struct {
 
 type cliChange struct {
 	Status    string   `json:"status,omitempty" jsonschema:"what the memo is now: answer, options, built or waiting for user; omit to keep it"`
-	Questions *string  `json:"questions,omitempty" jsonschema:"questions for the user, as Markdown, shown at the top of the memo; what the user answers there goes to thoughttree's own agents, not to you. Omit to keep the memo's questions; give an empty string to remove them once they are answered"`
+	Questions []string `json:"questions,omitempty" jsonschema:"questions for the user, each as an entry of its own: Markdown, without a number, with its options if it has some. The app numbers them and shows them at the top of the memo, each with a button to reply to it. What the user answers there goes to thoughttree's own agents, not to you. The list replaces the memo's questions. Omit it to keep them; give an empty list to remove them once they are answered"`
 	InputIDs  []string `json:"input_ids,omitempty" jsonschema:"IDs of the user's inputs in thoughttree that the change is for, as get_memo and get_idea list them; the user sees the change with them. Leave it out if the user asked for it in this session"`
 	Changes   []change `json:"changes,omitempty" jsonschema:"what changed, for the user: an entry for each chapter that matters to them, or one without heading for the whole memo. Leave it out with minor"`
 	Minor     bool     `json:"minor,omitempty" jsonschema:"true if the change needs no note for the user: fixing a typo or your own last edit. Otherwise give changes"`
@@ -177,7 +177,7 @@ func addCLITools(s *mcp.Server, a *app.App) {
 		Name:        app.ToolCreateMemo,
 		Description: createMemoDoc + cliChangeDoc,
 	}, tool(func(c app.Caller, in cliCreateMemoInput) (createMemoOutput, error) {
-		r := report(app.MemoReport{Status: in.Status, Questions: &in.Questions}, in.InputIDs, in.Changes, in.Minor)
+		r := report(app.MemoReport{Status: in.Status, Questions: in.Questions}, in.InputIDs, in.Changes, in.Minor)
 		m, err := a.CreateMemo(c, in.Title, in.Content, in.LinkTo, r)
 		if err != nil {
 			return createMemoOutput{}, err

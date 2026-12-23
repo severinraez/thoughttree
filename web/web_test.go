@@ -448,7 +448,7 @@ func houseBackend() *fakeBackend {
 			{ID: "m2", Title: "Balcony alternatives",
 				Content:   "Ways to get outdoor space:\n\n- **French balcony**\n- **Loggia**\n- **Roof terrace**",
 				Status:    store.MemoWaitingForUser,
-				Questions: "1. Which **floor**?",
+				Questions: []string{"Which **floor**?", "A roof?"},
 				Links:     []store.Link{{ID: "m1"}}},
 			{ID: "m3", Title: "Windows",
 				Content: "| Frame | Cost |\n|---|---|\n| PVC | low |\n| Wood-alu | high |",
@@ -517,7 +517,8 @@ func TestIdeaPage(t *testing.T) {
 		`data-archive="/ideas/i1/memos/m3/archive"`,
 		"waiting for you",   // m2's status
 		"Questions for you", // and its questions
-		"Which <strong>floor</strong>?",
+		"<ol><li data-question><div data-question-text><p>Which <strong>floor</strong>?</p>",
+		"<p>A roof?</p>",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)

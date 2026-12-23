@@ -98,7 +98,7 @@ type memoView struct {
 	// its questions for the user; both are shown above the content, and are
 	// empty if there are none.
 	Status    string
-	Questions template.HTML
+	Questions []template.HTML
 	X, Y      int // position on the canvas, in pixels
 	W         int // width in pixels
 	H         int // height in pixels; 0 if it follows from the content

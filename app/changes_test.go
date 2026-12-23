@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,12 +48,12 @@ func TestSubagentMemoChangesReachControlAgentAtEndOfTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text, questions := "final", " 1. Which one?\n"
-	if _, err := a.UpdateMemo(sc, created.ID, created.Version, nil, &text, MemoReport{Minor: true, Status: store.MemoWaitingForUser, Summary: "Two options.\nPick one.", Questions: &questions}); err != nil {
+	text := "final"
+	if _, err := a.UpdateMemo(sc, created.ID, created.Version, nil, &text, MemoReport{Minor: true, Status: store.MemoWaitingForUser, Summary: "Two options.\nPick one.", Questions: []string{" Which one?\n", " "}}); err != nil {
 		t.Fatal(err)
 	}
 	// The status and the questions are stored on the memo.
-	if m := mustMemo(t, a, created.ID); m.Status != store.MemoWaitingForUser || m.Questions != "1. Which one?" {
+	if m := mustMemo(t, a, created.ID); m.Status != store.MemoWaitingForUser || !slices.Equal(m.Questions, []string{"Which one?"}) {
 		t.Errorf("memo status %q, questions %q", m.Status, m.Questions)
 	}
 	r := mustMemo(t, a, root.ID)
