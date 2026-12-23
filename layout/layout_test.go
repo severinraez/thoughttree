@@ -132,7 +132,7 @@ func TestRings(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Rings(tt.memos, nil); !maps.Equal(got, tt.want) {
+			if got := Rings(tt.memos, nil, nil); !maps.Equal(got, tt.want) {
 				t.Errorf("Rings = %v; want %v", got, tt.want)
 			}
 		})
@@ -148,7 +148,7 @@ func TestRingsHub(t *testing.T) {
 		memos[0].Links = append(memos[0].Links, store.Link{ID: id})
 		memos = append(memos, store.Memo{ID: id, Links: link("p")})
 	}
-	l := Rings(memos, nil)
+	l := Rings(memos, nil, nil)
 	taken := map[store.Frame]bool{}
 	for id, f := range l {
 		if taken[f] {
@@ -196,7 +196,7 @@ func TestRingsBookmarks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Rings(tt.memos, tt.bookmarks); !maps.Equal(got, tt.want) {
+			if got := Rings(tt.memos, tt.bookmarks, nil); !maps.Equal(got, tt.want) {
 				t.Errorf("Rings = %v; want %v", got, tt.want)
 			}
 		})
@@ -217,7 +217,7 @@ func TestBehind(t *testing.T) {
 		{cell{0, 0}, cell{2, 1}, cell{1, 0}, true},
 	}
 	for _, tt := range tests {
-		if got := behind(tt.a, tt.b, tt.c); got != tt.want {
+		if got := behind(tt.a, tt.b, tt.c, CardHeight); got != tt.want {
 			t.Errorf("behind(%v, %v, %v) = %v; want %v", tt.a, tt.b, tt.c, got, tt.want)
 		}
 	}
@@ -241,7 +241,7 @@ func TestRingsBookmarksHideNoLinks(t *testing.T) {
 	}
 	for _, bookmarks := range marks {
 		cells := map[string]cell{}
-		for id, f := range Rings(memos, bookmarks) {
+		for id, f := range Rings(memos, bookmarks, nil) {
 			cells[id] = cell{f.X / column, f.Y / row}
 		}
 		if len(bookmarks) > 0 && cells[bookmarks[0]] != (cell{}) {
@@ -250,7 +250,7 @@ func TestRingsBookmarksHideNoLinks(t *testing.T) {
 		for _, m := range memos {
 			for _, other := range m.LinkIDs(false) {
 				for id, c := range cells {
-					if id != m.ID && id != other && behind(cells[m.ID], cells[other], c) {
+					if id != m.ID && id != other && behind(cells[m.ID], cells[other], c, CardHeight) {
 						t.Errorf("bookmarks %v: the link %s to %s runs behind %s", bookmarks, m.ID, other, id)
 					}
 				}
@@ -288,7 +288,7 @@ func TestRingsPutsAgentMemosUnderTheirMemo(t *testing.T) {
 		{ID: "m1", Links: []store.Link{{ID: "n1"}}},
 		{ID: "n1", Kind: store.KindNotes, Links: []store.Link{{ID: "m1"}}},
 	}
-	l := Rings(memos, nil)
+	l := Rings(memos, nil, nil)
 	if l["n1"].H != AgentCardHeight || l["n1"].X != l["m1"].X || l["n1"].Y <= l["m1"].Y {
 		t.Errorf("layout = %+v", l)
 	}
@@ -310,7 +310,7 @@ func TestRingsNewestFirst(t *testing.T) {
 		{nil, []string{"d", "a", "c", "e", "lone"}},
 		{[]string{"e", "c"}, []string{"e", "c", "d", "a", "lone"}},
 	} {
-		l := Rings(memos, tt.bookmarks)
+		l := Rings(memos, tt.bookmarks, nil)
 		got := slices.SortedFunc(slices.Values([]string{"a", "c", "d", "e", "lone"}), func(a, b string) int { return l[a].X - l[b].X })
 		if !slices.Equal(got, tt.want) {
 			t.Errorf("bookmarks %v: groups in the order %v; want %v", tt.bookmarks, got, tt.want)
@@ -351,7 +351,18 @@ func TestRingsKeepsGroupsApart(t *testing.T) {
 			marks = []string{ids[0][0], ids[1][0]}
 		}
 		r.Shuffle(len(memos), func(i, j int) { memos[i], memos[j] = memos[j], memos[i] })
-		l := Rings(memos, marks)
+		heights := map[string]int{}
+		for _, m := range memos {
+			if !m.AgentMemo() {
+				heights[m.ID] = MinHeight + r.Intn(CardHeight-MinHeight+1)
+			}
+		}
+		l := Rings(memos, marks, heights)
+		for id, h := range heights {
+			f := l[id]
+			f.H = h
+			l[id] = f
+		}
 		if len(l) != len(memos) {
 			t.Fatalf("seed %d: %d of %d memos placed", seed, len(l), len(memos))
 		}
@@ -361,6 +372,11 @@ func TestRingsKeepsGroupsApart(t *testing.T) {
 			right, bottom := 0, 0
 			for _, id := range group {
 				f, size := l[id], Size(l[id])
+				for other, o := range l {
+					if other != id && !freeBox(store.Layout{other: o}, store.Frame{X: f.X, Y: f.Y, W: size.W, H: size.H}, 0, 0) {
+						t.Errorf("seed %d: %s overlaps %s", seed, id, other)
+					}
+				}
 				box.X, box.Y = min(box.X, f.X), min(box.Y, f.Y)
 				right, bottom = max(right, f.X+size.W), max(bottom, f.Y+size.H)
 			}
@@ -379,6 +395,32 @@ func TestRingsKeepsGroupsApart(t *testing.T) {
 				}
 			}
 			boxes = append(boxes, box)
+		}
+	}
+}
+
+// A row is as high as its highest card. Heights that are missing or beyond
+// what a card can have are those of the highest or the lowest card.
+func TestRingsHeights(t *testing.T) {
+	memos := []store.Memo{ // l, p and r side by side, d below p
+		{ID: "p", Links: link("l", "r", "d")}, {ID: "l"}, {ID: "r"}, {ID: "d"},
+		{ID: "n", Kind: store.KindNotes, Links: link("d")},
+	}
+	for _, tt := range []struct {
+		heights    map[string]int
+		top, notes int // of d and of its agent memo
+	}{
+		{nil, CardHeight + RowGap, 2*CardHeight + RowGap + AgentGap},
+		{map[string]int{"l": 170, "p": 200, "r": 180, "d": 150}, 200 + RowGap, 200 + RowGap + 150 + AgentGap},
+		{map[string]int{"l": 170, "p": 200, "d": 150}, CardHeight + RowGap, CardHeight + RowGap + 150 + AgentGap},
+		{map[string]int{"l": 1, "p": 1, "r": 1, "d": 9999}, MinHeight + RowGap, MinHeight + RowGap + CardHeight + AgentGap},
+	} {
+		l := Rings(memos, nil, tt.heights)
+		if l["d"].Y != tt.top || l["n"].Y != tt.notes {
+			t.Errorf("heights %v: d at %d, its agent memo at %d; want %d and %d", tt.heights, l["d"].Y, l["n"].Y, tt.top, tt.notes)
+		}
+		if l["d"].H != 0 {
+			t.Errorf("heights %v: d has a set height of %d", tt.heights, l["d"].H)
 		}
 	}
 }

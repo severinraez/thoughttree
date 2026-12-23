@@ -8,6 +8,7 @@ package web
 
 import (
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -132,7 +133,10 @@ type Backend interface {
 	Bookmarks(ideaID string) ([]string, error) // the memos the user bookmarked
 	BookmarkMemo(ideaID, memoID string, on bool) error
 	DeleteFile(ideaID, name string) error // the user deletes an attached file; told to the control agent later
-	ResetLayout(ideaID string) error      // drops all sizes and places all memos automatically: groups with bookmarked ones first, then the last updated
+	// ResetLayout drops all sizes and places all memos automatically: groups
+	// with bookmarked ones first, then the last updated. heights has the heights
+	// of the cards without a set size, by memo ID, as far as they are known.
+	ResetLayout(ideaID string, heights map[string]int) error
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	// Transcript returns what happened in the agent's session from offset on,
 	// the entry being written (nil if none) and the offset to continue from.
@@ -571,9 +575,19 @@ func (s *server) link(change func(ideaID, a, b string) error) http.HandlerFunc {
 	}
 }
 
+// resetLayout lays out the memos anew. The field "heights" has the heights of
+// the cards as a JSON object, by memo ID. live.ts fills it in; it is empty
+// without the script.
 func (s *server) resetLayout(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := s.b.ResetLayout(id); err != nil {
+	var heights map[string]int
+	if v := r.FormValue("heights"); v != "" {
+		if err := json.Unmarshal([]byte(v), &heights); err != nil {
+			http.Error(w, "heights: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	if err := s.b.ResetLayout(id, heights); err != nil {
 		s.fail(w, err)
 		return
 	}

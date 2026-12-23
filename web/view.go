@@ -50,6 +50,7 @@ type ideaPage struct {
 	Prunable     int  // idle agents that "Prune idle" would drop
 	Width        int  // canvas size in pixels
 	Height       int
+	CardWidth    int // of a memo that was not resized
 	CardHeight   int // the most a memo that was not resized takes up
 	MinWidth     int // the least size of a memo
 	MinHeight    int
@@ -330,6 +331,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		Idea:       idea,
 		Width:      800,
 		Height:     600,
+		CardWidth:  layout.CardWidth,
 		CardHeight: layout.CardHeight,
 		MinWidth:   layout.MinWidth,
 		MinHeight:  layout.MinHeight,

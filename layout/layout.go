@@ -32,7 +32,7 @@ const (
 // those between cards, so that the groups can be told apart.
 const (
 	groupGapX = 2 * ColumnGap
-	groupGapY = 3 * RowGap
+	groupGapY = 2 * RowGap
 )
 
 // Columns is how many cards wide Place and Rings fill the canvas. Nine cards
@@ -243,9 +243,13 @@ func PlaceMissing(l store.Layout, memos []store.Memo) {
 // (see PlaceAgentMemo). Those that are linked to
 // no group, not even through other agent memos, go last.
 //
+// heights has the heights of the cards as the browser draws them, by memo ID:
+// each row of a group is only as high as its highest card. A memo that is not
+// in it counts as CardHeight high, the most a card takes up.
+//
 // The groups then go in rows, in this order (see pack). No card of a group,
 // not even an agent memo's, is inside the bounding box of another group.
-func Rings(memos []store.Memo, bookmarks []string) store.Layout {
+func Rings(memos []store.Memo, bookmarks []string, heights map[string]int) store.Layout {
 	normal := slices.DeleteFunc(slices.Clone(memos), store.Memo.AgentMemo)
 	ids, adj := graph(normal)
 	all := newestFirst(groups(ids, adj), normal)
@@ -269,7 +273,7 @@ func Rings(memos []store.Memo, bookmarks []string) store.Layout {
 	var blocks []store.Layout
 	blockOf := map[string]store.Layout{} // by memo ID
 	for _, i := range order {
-		b := ring(all[i], adj, marked[i])
+		b := ring(all[i], adj, marked[i], heights)
 		blocks = append(blocks, b)
 		for id := range b {
 			blockOf[id] = b
@@ -300,7 +304,14 @@ func Rings(memos []store.Memo, bookmarks []string) store.Layout {
 		blockOf[m.ID] = b
 		agents = slices.Delete(agents, i, i+1)
 	}
-	return pack(blocks)
+	l := pack(blocks)
+	for _, m := range normal {
+		if f, ok := l[m.ID]; ok {
+			f.H = 0 // not resized: the card's height follows from its content
+			l[m.ID] = f
+		}
+	}
+	return l
 }
 
 // newestFirst sorts groups by when one of their memos was last updated, the
@@ -393,13 +404,16 @@ func groups(ids []string, adj map[string][]string) [][]string {
 }
 
 // ring lays out one group as described at Rings, from the top left of the
-// canvas. marked are its bookmarked memos.
-func ring(group []string, adj map[string][]string, marked []string) store.Layout {
+// canvas. marked are its bookmarked memos. The frames have the heights of the
+// cards.
+func ring(group []string, adj map[string][]string, marked []string, heights map[string]int) store.Layout {
 	order := map[string]int{}
+	sum := 0
 	for i, id := range group {
 		order[id] = i
+		sum += cardHeight(heights, id)
 	}
-	g := &grid{cells: map[string]cell{}, adj: adj, corner: len(marked) > 0}
+	g := &grid{cells: map[string]cell{}, adj: adj, corner: len(marked) > 0, height: sum / len(group)}
 	queue := slices.Clone(marked)
 	if g.corner {
 		for _, id := range marked {
@@ -442,7 +456,7 @@ func ring(group []string, adj map[string][]string, marked []string) store.Layout
 			queue = append(queue, id)
 		}
 	}
-	return g.layout()
+	return g.layout(heights)
 }
 
 // A grid is a group being laid out: the cells of the memos placed so far.
@@ -450,6 +464,7 @@ type grid struct {
 	cells  map[string]cell
 	adj    map[string][]string
 	corner bool // it grows only right and down from cell{}
+	height int  // the average height of the group's cards
 }
 
 // hiddenCost is what a card with a link behind it adds to the cost of a cell,
@@ -491,10 +506,10 @@ func (g *grid) hidden(id string, c cell) int {
 	for a, ca := range g.cells {
 		linked := slices.Contains(g.adj[id], a)
 		for b, cb := range g.cells {
-			if linked && b != a && behind(c, ca, cb) {
+			if linked && b != a && behind(c, ca, cb, g.height) {
 				n++
 			}
-			if a < b && slices.Contains(g.adj[a], b) && behind(ca, cb, c) {
+			if a < b && slices.Contains(g.adj[a], b) && behind(ca, cb, c, g.height) {
 				n++
 			}
 		}
@@ -504,8 +519,9 @@ func (g *grid) hidden(id string, c cell) int {
 
 // behind reports whether the link between cards in cells a and b runs behind a
 // card in cell c. It follows the curve that connect in web/view.go draws, for
-// cards of the default size.
-func behind(a, b, c cell) bool {
+// cards that are all height high.
+func behind(a, b, c cell, height int) bool {
+	row := height + RowGap
 	dx, dy := b.x-a.x, b.y-a.y
 	if max(dx, -dx) <= 1 && max(dy, -dy) <= 1 {
 		return false // next to each other: it stays in the gap between them
@@ -515,7 +531,7 @@ func behind(a, b, c cell) bool {
 	}
 	const titleY = 22 // links meet the sides of cards this far below their top
 	gapX := max(dx, -dx)*column - CardWidth
-	gapY := max(dy, -dy)*row - CardHeight
+	gapY := max(dy, -dy)*row - height
 	left, top := float64(c.x*column), float64(c.y*row)
 	const steps = 64
 	for i := 1; i < steps; i++ {
@@ -530,7 +546,7 @@ func behind(a, b, c cell) bool {
 				p, q = q, p
 			}
 			x = float64(p.x*column+CardWidth/2) + across*float64((q.x-p.x)*column)
-			y = float64(p.y*row+CardHeight) + along*float64(gapY)
+			y = float64(p.y*row+height) + along*float64(gapY)
 		} else {
 			p, q := a, b
 			if q.x < p.x {
@@ -539,7 +555,7 @@ func behind(a, b, c cell) bool {
 			x = float64(p.x*column+CardWidth) + along*float64(gapX)
 			y = float64(p.y*row+titleY) + across*float64((q.y-p.y)*row)
 		}
-		if x > left && x < left+CardWidth && y > top && y < top+CardHeight {
+		if x > left && x < left+CardWidth && y > top && y < top+float64(height) {
 			return true
 		}
 	}
@@ -552,17 +568,32 @@ func pixels(a, b cell) float64 {
 }
 
 // layout returns where the memos in g go on the canvas, with the leftmost and
-// the topmost of them at its edges.
-func (g *grid) layout() store.Layout {
-	minX, minY := math.MaxInt, math.MaxInt
-	for _, c := range g.cells {
-		minX, minY = min(minX, c.x), min(minY, c.y)
+// the topmost of them at its edges. A row is as high as its highest card.
+func (g *grid) layout(heights map[string]int) store.Layout {
+	minX, minY, maxY := math.MaxInt, math.MaxInt, math.MinInt
+	highest := map[int]int{} // by row
+	for id, c := range g.cells {
+		minX, minY, maxY = min(minX, c.x), min(minY, c.y), max(maxY, c.y)
+		highest[c.y] = max(highest[c.y], cardHeight(heights, id))
+	}
+	top := map[int]int{} // of each row
+	for y := minY; y < maxY; y++ {
+		top[y+1] = top[y] + highest[y] + RowGap
 	}
 	l := store.Layout{}
 	for id, c := range g.cells {
-		l[id] = store.Frame{X: (c.x - minX) * column, Y: (c.y - minY) * row}
+		l[id] = store.Frame{X: (c.x - minX) * column, Y: top[c.y], H: cardHeight(heights, id)}
 	}
 	return l
+}
+
+// cardHeight returns the height of a memo's card in heights, as described at
+// Rings.
+func cardHeight(heights map[string]int, id string) int {
+	if h, ok := heights[id]; ok {
+		return min(max(h, MinHeight), CardHeight)
+	}
+	return CardHeight
 }
 
 // A cell is a place on the grid, counted in columns and rows.

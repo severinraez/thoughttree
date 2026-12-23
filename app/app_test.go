@@ -576,7 +576,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 	}
 	check("move a resized memo", store.Layout{
 		ids[0]: {X: 10, Y: 20, W: 500, H: 900}, ids[1]: {X: 0, Y: 50, W: layout.MinWidth, H: layout.MinHeight}})
-	if err := a.ResetLayout(idea.ID); err != nil {
+	if err := a.ResetLayout(idea.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	check("reset", store.Layout{ids[0]: {X: 400, Y: 0}, ids[1]: {X: 0, Y: 0}})
@@ -587,7 +587,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 	if _, err := st.ArchiveMemo(idea.ID, archived.ID, store.ArchivedByUser); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.ResetLayout(idea.ID); err != nil {
+	if err := a.ResetLayout(idea.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	check("reset leaves out archived memos", store.Layout{ids[0]: {X: 400, Y: 0}, ids[1]: {X: 0, Y: 0}})
@@ -596,7 +596,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("a bookmark moves nothing yet", store.Layout{ids[0]: {X: 400, Y: 0}, ids[1]: {X: 0, Y: 0}})
-	if err := a.ResetLayout(idea.ID); err != nil {
+	if err := a.ResetLayout(idea.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	check("reset with a bookmark", store.Layout{ids[0]: {X: 0, Y: 0}, ids[1]: {X: 400, Y: 0}})
@@ -607,7 +607,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 	if err := a.ResizeMemo(idea.ID, "nope0000", store.Size{}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("resize a missing memo: %v", err)
 	}
-	if err := a.ResetLayout("nope0000"); !errors.Is(err, store.ErrNotFound) {
+	if err := a.ResetLayout("nope0000", nil); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("reset a missing idea: %v", err)
 	}
 }

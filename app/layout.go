@@ -53,8 +53,10 @@ func (a *App) BookmarkMemo(ideaID, memoID string, on bool) error {
 
 // ResetLayout forgets where the idea's memos are and how large, and lays out
 // those that are not archived anew, in groups of linked memos: first those with
-// bookmarked memos, then the others, last updated first (see layout.Rings).
-func (a *App) ResetLayout(ideaID string) error {
+// bookmarked memos, then the others, last updated first. heights has the
+// heights the cards have in the browser without a set size, by memo ID; a memo
+// that is not in it gets room for the highest card (see layout.Rings).
+func (a *App) ResetLayout(ideaID string, heights map[string]int) error {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
 	memos, err := a.st.Memos(ideaID)
@@ -65,7 +67,7 @@ func (a *App) ResetLayout(ideaID string) error {
 	if err != nil {
 		return err
 	}
-	if err := a.st.SetLayout(ideaID, layout.Rings(memos, bookmarks)); err != nil {
+	if err := a.st.SetLayout(ideaID, layout.Rings(memos, bookmarks, heights)); err != nil {
 		return err
 	}
 	a.events.publish(ideaID)
