@@ -1719,13 +1719,34 @@ document.addEventListener("click", async (e) => {
     { capture: true, passive: true },
   );
 
-  // more scrolls by as many columns as are in view.
-  function more(memo: HTMLElement, arrow: HTMLElement): void {
-    const content = parts(memo)?.content;
-    if (!content) return;
-    const by = step(content) * (Number(memo.dataset.cols) || 1) * (arrow.dataset.colsMore === "left" ? -1 : 1);
-    content.scrollTo({ left: edge(content, content.scrollLeft + by), behavior: "smooth" });
+  // turn scrolls flowing columns by a number of them, to the left if it is
+  // negative. While they are still moving it counts from where they will come
+  // to rest, so that none is lost when a key is pressed quickly.
+  let turning: { content: HTMLElement; to: number } | undefined;
+  function turn(content: HTMLElement, cols: number): void {
+    const from = turning?.content === content ? turning.to : content.scrollLeft;
+    const to = edge(content, from + cols * step(content));
+    // Without a way to go there is no scrollend.
+    turning = Math.abs(to - content.scrollLeft) > 1 ? { content, to } : undefined;
+    content.scrollTo({ left: to, behavior: "smooth" });
   }
+
+  // The left and right arrow keys turn the columns of a maximised memo by one,
+  // except where they have a use of their own: in a field, a menu, the
+  // transcript, or a table that scrolls sideways.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const memo = document.querySelector<HTMLElement>("[data-memo][data-maximised]");
+    const content = memo && flowing(memo) ? parts(memo)?.content : undefined;
+    if (!memo || !content || !(e.target instanceof Element)) return;
+    if (typing(e) || e.target.closest("input, select, textarea, [popover], [role=menu], #session-tip")) return;
+    if (memo.querySelector(":scope > [data-zoom]:not([hidden])")) return; // it covers the text
+    const table = e.target.closest("table");
+    if (table && table.scrollWidth > table.clientWidth) return;
+    e.preventDefault(); // the browser would scroll a focused text by a little
+    turn(content, e.key === "ArrowLeft" ? -1 : 1);
+  });
 
   // go scrolls to the heading: down to it, or in flowing columns across to
   // its column.
@@ -1796,7 +1817,10 @@ document.addEventListener("click", async (e) => {
     }
     const arrow = e.target.closest<HTMLElement>("[data-cols-more]");
     if (arrow) {
-      more(memo, arrow);
+      // By as many columns as are in view.
+      const content = parts(memo)?.content;
+      const cols = Number(memo.dataset.cols) || 1;
+      if (content) turn(content, arrow.dataset.colsMore === "left" ? -cols : cols);
     } else if (e.target.closest("[data-columns-toggle]")) {
       const off = memo.hasAttribute("data-columns-off");
       if (memo.hasAttribute("data-wide")) columnsOn.set(memo, off);
@@ -1823,13 +1847,14 @@ document.addEventListener("click", async (e) => {
   });
 
   // Flowing columns are scrolled sideways with the scrollbar under them (the
-  // wheel keeps scrolling down), the triangles, a touchpad or the contents. However they are
-  // scrolled, they come to rest at the edge of a column.
+  // wheel keeps scrolling down), the triangles, the arrow keys, a touchpad or the
+  // contents. However they are scrolled, they come to rest at the edge of a column.
   // Scroll events do not bubble.
   document.addEventListener(
     "scrollend",
     (e) => {
       const content = e.target instanceof HTMLElement && e.target.matches("[data-content]") ? e.target : null;
+      if (turning?.content === content) turning = undefined;
       const memo = content?.closest("[data-memo]");
       if (!content || !memo || !flowing(memo)) return;
       const to = edge(content, content.scrollLeft);
