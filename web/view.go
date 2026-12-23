@@ -592,12 +592,12 @@ var funcs = template.FuncMap{
 	"maxFileSize":  func() int { return store.MaxFileSize },
 
 	// The editors of the new-idea page, of the session bar and of a memo card.
-	"editor": func(placeholder string) editorView { return editorView{Placeholder: placeholder} },
+	"editor": func(placeholder string) editorView { return editorView{Placeholder: placeholder, TextWidth: "16rem"} },
 	"barEditor": func(placeholder, sendMenu, handover string, runner runnerSelect) editorView {
-		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover, Runner: &runner}
+		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover, Runner: &runner, TextWidth: "16rem"}
 	},
 	"cardEditor": func(placeholder, sendMenu, handover string, runner runnerSelect) editorView {
-		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover, Runner: &runner, Stacked: true}
+		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover, Runner: &runner, TextWidth: "10.5rem"} // the placeholder
 	},
 	"sessionIn": func(a agentView, ideaID string) sessionHead { return sessionHead{Agent: a, IdeaID: ideaID} },
 	"nav":       func(ideas []store.Idea, current string) navData { return navData{Ideas: ideas, Current: current} },

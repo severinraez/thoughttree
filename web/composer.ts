@@ -271,6 +271,29 @@ function composeInstructions(form: HTMLFormElement): void {
   );
 }
 
+// Whether the mouse, a finger or a pen is down, and what waits for its release.
+// A press elsewhere takes the focus from a composer. If that made the composer
+// lower at once, the text of the memo could move under the pointer, and the
+// click would miss a link in it.
+let pressed = false;
+const afterPress = new Set<() => void>();
+window.addEventListener("pointerdown", () => (pressed = true), true);
+for (const type of ["pointerup", "pointercancel"]) {
+  window.addEventListener(
+    type,
+    () => {
+      pressed = false;
+      // After the click, which comes next.
+      setTimeout(() => {
+        const waiting = [...afterPress];
+        afterPress.clear();
+        for (const f of waiting) f();
+      });
+    },
+    true,
+  );
+}
+
 // compose sets up a composer. Its form has data-composer="message", where
 // Enter sends, or "idea", where Enter makes a new line and sending goes on to
 // the new idea.
@@ -428,23 +451,34 @@ function compose(form: HTMLFormElement): void {
     stack();
   });
 
-  // stack gives the text of the session bar's composer (data-stacks) a line of
-  // its own while the composer has the focus or a draft, with the runner select
-  // and the buttons below it, as in the memo cards. Otherwise they stand beside
-  // the text, so that the composer fits into the bar. The select and the
-  // buttons stay in place, as the form grows upwards; so a press on them that
-  // also brings the focus still hits them. The width stays too: a minimum in
-  // percent doesn't count for the width of the form around it.
-  function stack(next: EventTarget | null = null): void {
-    if (!form.hasAttribute("data-stacks")) return;
+  // stack gives the text a line of its own, with the runner select and the
+  // buttons below it, once the text has the focus, until the focus leaves the
+  // form; and while there is a draft. Otherwise they are all on one line. The
+  // focus on the select or a button alone doesn't do it: they may move, and the
+  // press that brought the focus would miss them. The form of the session bar,
+  // which is as wide as its field, keeps its width: a minimum in percent
+  // doesn't count for that.
+  const controls = form.querySelector<HTMLElement>("[data-controls]")!;
+  let stacked = false;
+  function stack(): void {
+    if (startsIdea) return;
     // Also while the window is in the background: the focus comes back then.
-    const focused = form.contains(document.activeElement) || (next instanceof Node && form.contains(next));
-    const on = focused || form.hasAttribute("data-draft");
+    const active = document.activeElement;
+    const on = form.hasAttribute("data-draft") || editor.contains(active) || (stacked && form.contains(active));
+    if (on === stacked) return;
+    if (!on && pressed) {
+      afterPress.add(stack);
+      return;
+    }
+    stacked = on;
     editor.parentElement!.classList.toggle("flex-wrap", on);
+    controls.classList.toggle("flex-wrap-reverse", on);
     editor.style.minWidth = on ? "100%" : "";
   }
-  form.addEventListener("focusin", () => stack());
-  form.addEventListener("focusout", (e) => stack(e.relatedTarget));
+  form.addEventListener("focusin", stack);
+  form.addEventListener("focusout", (e) => {
+    if (!(e.relatedTarget instanceof Node && form.contains(e.relatedTarget))) stack();
+  });
 
   quill.on("text-change", (_change, _old, source) => {
     if (source === "user") adopt();

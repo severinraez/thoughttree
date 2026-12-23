@@ -1,14 +1,15 @@
 {{/* editor: what is in a composer, the form to write a message. composer.ts
      turns it into an editor for text, images and other files. The form has data-composer:
      "message" sends on Enter, "idea" on Ctrl+Enter. The runner select and the
-     buttons are part of the field: beside the text, or with Stacked in a row
-     below it, where the select goes below the buttons if it doesn't fit beside
-     them (hence wrap-reverse). In a form with data-stacks, composer.ts moves
-     them below the text while the composer is in use. Data: editorView. */}}
+     buttons are part of the field. They stand beside the text, on one line.
+     While the user writes a message, composer.ts gives the text a line of its
+     own, above them; there the select goes below the buttons if it doesn't fit
+     beside them. On one line, the select gives way to the text, down to its dot
+     and arrow, before the text gets less than TextWidth. Data: editorView. */}}
 {{define "editor"}}
-<div class="composer flex {{if .Stacked}}flex-col{{else}}items-end justify-end{{end}} rounded-md bg-stone-50 text-sm has-[.ql-container_:focus]:bg-surface has-[.ql-container_:focus]:outline-2 has-[.ql-container_:focus]:outline-emerald-500">
-  <div data-editor data-placeholder="{{.Placeholder}}" class="min-w-0 {{if not .Stacked}}w-64 grow{{end}}"></div>
-  <div class="m-1 flex min-w-0 items-center justify-end gap-x-1.5 gap-y-1 {{if .Stacked}}flex-wrap-reverse{{end}}">
+<div class="composer flex items-end justify-end rounded-md bg-stone-50 text-sm has-[.ql-container_:focus]:bg-surface has-[.ql-container_:focus]:outline-2 has-[.ql-container_:focus]:outline-emerald-500">
+  <div data-editor data-placeholder="{{.Placeholder}}" style="width: {{.TextWidth}}" class="min-w-0 grow"></div>
+  <div data-controls style="flex-shrink: 999" class="m-1 flex items-center justify-end gap-x-1.5 gap-y-1">
     {{with .Runner}}{{template "runner" .}}{{end}}
     {{template "composer-buttons" .}}
   </div>
@@ -68,11 +69,11 @@
 {{define "runner"}}
 <div id="{{.ID}}" data-live data-runner-row class="contents">
   {{- if .Options}}
-  <span class="relative flex min-w-0 items-center">
+  <span style="min-width: 2.5rem" class="relative flex items-center">
     <span data-runner-dot class="pointer-events-none absolute left-1.5 size-2 rounded-full {{.Dot}}"></span>
     <select id="{{.ID}}-select" name="runner" data-runner {{if .Once}}data-once {{end -}}
             aria-label="Runner" title="Runner: where the work on this message is done. The control agent is told when it differs from {{if .Once}}the idea's default. Your choice is for this message only{{else}}the memo's runner. Your choice stays for your next messages on this memo{{end}}."
-            class="h-6 min-w-0 cursor-pointer rounded-md border border-stone-200 pr-1 pl-4 text-xs text-stone-600 hover:border-stone-300 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+            class="h-6 w-full min-w-0 cursor-pointer truncate rounded-md border border-stone-200 pr-1 pl-4 text-xs text-stone-600 hover:border-stone-300 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
       {{- range .Options}}
       <option value="{{.Name}}" {{with .Dot}}data-dot="{{.}}"{{end}} class="bg-surface text-stone-900" {{if eq .Name $.Preset}}selected{{end}}>{{.Name}}</option>
       {{- end}}
