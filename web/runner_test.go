@@ -67,7 +67,7 @@ func TestRunnerSelects(t *testing.T) {
 		t.Errorf("m1 select = %s", m1)
 	}
 	// Only the allowed runners, in the configuration's order, with their dots.
-	if !strings.Contains(m1, `<option value="host" data-dot="bg-sky-500"`) || !strings.Contains(m1, `<option value="devvm" data-dot="bg-pink-500"`) || strings.Contains(m1, "lab") {
+	if !strings.Contains(m1, `<option value="host" data-dot="bg-sky-500"`) || !strings.Contains(m1, `<option value="devvm" data-dot="bg-pink-500"`) || strings.Contains(m1, `value="lab"`) {
 		t.Errorf("m1 options = %s", m1)
 	}
 	if got := selected(selectOf(t, page, "runner-m2")); got != "devvm" {
@@ -77,13 +77,24 @@ func TestRunnerSelects(t *testing.T) {
 		t.Error("m2: no pink dot")
 	}
 
-	// The idea composer's, in the session bar, belongs to its form.
+	// The idea composer's, in the session bar, is for one message.
 	idea := selectOf(t, page, "runner-idea")
 	if got := selected(idea); got != "devvm" {
 		t.Errorf("idea preset = %q, want the default devvm", got)
 	}
-	if !strings.Contains(idea, `form="idea-composer"`) || !strings.Contains(idea, "data-once") {
+	if !strings.Contains(idea, "data-once") {
 		t.Errorf("idea select = %s", idea)
+	}
+	// It must stand in its form to be sent with the message.
+	_, form, _ := strings.Cut(page, `<form id="idea-composer"`)
+	if form, _, _ = strings.Cut(form, "</form>"); !strings.Contains(form, `<select id="runner-idea-select"`) {
+		t.Error("the idea select is not in the idea composer")
+	}
+	// Without a visible label, the selects explain themselves.
+	for _, sel := range []string{m1, idea} {
+		if !strings.Contains(sel, `aria-label="Runner"`) || !strings.Contains(sel, `title="Runner: `) {
+			t.Errorf("no name or explanation: %s", sel)
+		}
 	}
 }
 
@@ -155,7 +166,7 @@ func TestRunnerChoices(t *testing.T) {
 	cfg := twoRunners(t)
 	c := newRunnerChoices(cfg, []string{"host", "devvm"}, "")
 	// The default is not configured: the idea's work goes to the first.
-	if s := c.forIdea("f"); s.Preset != "host" || s.Form != "f" {
+	if s := c.forIdea(); s.Preset != "host" || !s.Once {
 		t.Errorf("forIdea = %+v", s)
 	}
 	if s := c.forMemo("m", "lab"); s.Preset != "host" {

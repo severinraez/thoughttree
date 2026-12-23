@@ -7,7 +7,7 @@ import (
 	"github.com/severinraez/thoughttree/store"
 )
 
-// runnerSelect is the runner select under a composer: the runner the user
+// runnerSelect is the runner select in a composer: the runner the user
 // chooses for a message (form field "runner"). Under a memo, runner.ts keeps
 // the choice for the next messages; in the session bar, composer.ts sets it
 // back to Preset once the message is sent.
@@ -15,9 +15,9 @@ type runnerSelect struct {
 	// ID is the row's, which is live, so that a change of the idea's
 	// runners reaches it: "runner-<memo>", or "runner-idea".
 	ID string
-	// Form is the form the select belongs to when it stands outside it, as
-	// in the session bar; empty if it stands in its form.
-	Form string
+	// Once is whether a choice is for one message only, as in the session
+	// bar, rather than kept for the next ones.
+	Once bool
 	// Options are the runners the idea allows, in the configuration's
 	// order. Empty when there is nothing to choose, so the row stays empty.
 	Options []runnerOption
@@ -67,7 +67,7 @@ func (c runnerChoices) allows(name string) bool {
 	return slices.ContainsFunc(c.options, func(o runnerOption) bool { return o.Name == name })
 }
 
-// forMemo is the select under a memo's composer, preset to the memo's
+// forMemo is the select in a memo's composer, preset to the memo's
 // runner, or to the idea's default if the idea no longer allows that one.
 func (c runnerChoices) forMemo(memoID, memoRunner string) runnerSelect {
 	s := runnerSelect{ID: "runner-" + memoID, Options: c.options}
@@ -81,8 +81,8 @@ func (c runnerChoices) forMemo(memoID, memoRunner string) runnerSelect {
 
 // forIdea is the select for the idea composer in the session bar, preset to
 // the idea's default.
-func (c runnerChoices) forIdea(form string) runnerSelect {
-	return runnerSelect{ID: "runner-idea", Form: form, Options: c.options, Preset: c.idea()}
+func (c runnerChoices) forIdea() runnerSelect {
+	return runnerSelect{ID: "runner-idea", Once: true, Options: c.options, Preset: c.idea()}
 }
 
 // idea returns the runner the idea's work goes to without a choice: its

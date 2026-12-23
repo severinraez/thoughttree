@@ -61,7 +61,7 @@ type ideaPage struct {
 // setRunners gives the idea composer and every memo's composer its runner
 // select.
 func (p *ideaPage) setRunners(c runnerChoices) {
-	p.Runner = c.forIdea("idea-composer")
+	p.Runner = c.forIdea()
 	for i := range p.Memos {
 		p.Memos[i].RunnerSelect = c.forMemo(p.Memos[i].ID, p.Memos[i].Runner)
 	}
@@ -591,11 +591,13 @@ var funcs = template.FuncMap{
 	"maxFiles":     func() int { return maxAttachments },
 	"maxFileSize":  func() int { return store.MaxFileSize },
 
-	"editor": func(placeholder, sendMenu, handover string) editorView {
-		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover}
+	// The editors of the new-idea page, of the session bar and of a memo card.
+	"editor": func(placeholder string) editorView { return editorView{Placeholder: placeholder} },
+	"barEditor": func(placeholder, sendMenu, handover string, runner runnerSelect) editorView {
+		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover, Runner: &runner}
 	},
-	"editorAbove": func(placeholder, sendMenu, handover string) editorView {
-		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover, ButtonsBelow: true}
+	"cardEditor": func(placeholder, sendMenu, handover string, runner runnerSelect) editorView {
+		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover, Runner: &runner, Stacked: true}
 	},
 	"sessionIn": func(a agentView, ideaID string) sessionHead { return sessionHead{Agent: a, IdeaID: ideaID} },
 	"nav":       func(ideas []store.Idea, current string) navData { return navData{Ideas: ideas, Current: current} },
