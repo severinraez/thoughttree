@@ -12,7 +12,8 @@ type editorView struct {
 	// Runner is the runner select in the field; nil on the new-idea page.
 	Runner *runnerSelect
 
-	// Stacked puts the select and the buttons in a row below the text, so
-	// that the text gets the full width, rather than beside it.
-	Stacked bool
+	// TextWidth is the CSS width the text asks for beside the select and the
+	// buttons. It gets more where there is room, and less only once the
+	// select is as narrow as it gets.
+	TextWidth string
 }
