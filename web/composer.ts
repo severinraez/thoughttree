@@ -425,7 +425,26 @@ function compose(form: HTMLFormElement): void {
   quill.on("text-change", () => {
     form.toggleAttribute("data-draft", quill.getLength() > 1);
     offerSending();
+    stack();
   });
+
+  // stack gives the text of the session bar's composer (data-stacks) a line of
+  // its own while the composer has the focus or a draft, with the runner select
+  // and the buttons below it, as in the memo cards. Otherwise they stand beside
+  // the text, so that the composer fits into the bar. The select and the
+  // buttons stay in place, as the form grows upwards; so a press on them that
+  // also brings the focus still hits them. The width stays too: a minimum in
+  // percent doesn't count for the width of the form around it.
+  function stack(next: EventTarget | null = null): void {
+    if (!form.hasAttribute("data-stacks")) return;
+    // Also while the window is in the background: the focus comes back then.
+    const focused = form.contains(document.activeElement) || (next instanceof Node && form.contains(next));
+    const on = focused || form.hasAttribute("data-draft");
+    editor.parentElement!.classList.toggle("flex-wrap", on);
+    editor.style.minWidth = on ? "100%" : "";
+  }
+  form.addEventListener("focusin", () => stack());
+  form.addEventListener("focusout", (e) => stack(e.relatedTarget));
 
   quill.on("text-change", (_change, _old, source) => {
     if (source === "user") adopt();
