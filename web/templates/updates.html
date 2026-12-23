@@ -82,7 +82,8 @@
 {{end}}
 
 {{/* agent-chip: the agent that made a change; a button that shows its
-     transcript if it still has a circle in the session bar. Data: agentChip. */}}
+     transcript if it still has a circle in the session bar. A long task is
+     cut, the runner's name is not. Data: agentChip. */}}
 {{define "agent-chip"}}
 {{if .Known}}
 <button type="button" data-open-session="session-{{.ID}}" {{with .HelperURL}}data-open-helper="{{.}}"{{end}} title="{{if .Helper}}Show the transcript of this helper of {{.Label}}{{else if .CLI}}Show this CLI session{{else}}Show this agent's transcript{{end}}"
@@ -97,10 +98,11 @@
 {{end}}
 
 {{define "agent-chip-inner"}}
-{{if .Running}}<span title="Working" class="size-1.5 shrink-0 animate-pulse rounded-full bg-sky-500 motion-reduce:animate-none"></span>{{end}}
+{{if .Running}}<span title="Working" class="size-1.5 shrink-0 animate-pulse rounded-full {{.Dot}} motion-reduce:animate-none"></span>{{end}}
 {{if .Control}}<svg viewBox="0 0 20 20" class="size-3 shrink-0 fill-current" aria-hidden="true"><path d="M10 1l2.2 6.8L19 10l-6.8 2.2L10 19l-2.2-6.8L1 10l6.8-2.2z"/></svg>{{end}}
 {{if .CLI}}{{template "cli-icon" "size-3.5"}}{{end}}
 <span class="truncate">{{if .Helper}}{{.Helper}} <span class="text-stone-400">· helper of {{.Label}}</span>{{else}}{{.Label}}{{end}}</span>
+{{with .Runner}}{{template "runner-name" .}}{{end}}
 {{end}}
 
 {{/* memo-status: what a subagent said about a memo it wrote. Data:

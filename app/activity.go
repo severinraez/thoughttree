@@ -20,7 +20,27 @@ func (a *App) noteActivity(c Caller, m store.Memo, kind string, what store.Activ
 		Status: m.Status, Questions: m.Questions != "",
 		Inputs: what.Inputs, Notes: what.Notes, Turn: what.Turn,
 	}
+	act.Task, act.Runner = a.taskAndRunner(c)
 	if err := a.st.AppendActivity(c.IdeaID, act); err != nil {
 		log.Printf("app: note activity on memo %s: %v", m.ID, err)
 	}
+}
+
+// taskAndRunner returns what subagent c works on and where, for the records
+// that outlive the agent's own; empty for other callers.
+func (a *App) taskAndRunner(c Caller) (task, runner string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	ag, err := a.lookupLocked(c.IdeaID, c.AgentID)
+	if err != nil {
+		return "", ""
+	}
+	return taskAndRunnerOf(ag.rec)
+}
+
+func taskAndRunnerOf(rec store.AgentRecord) (task, runner string) {
+	if rec.Role != store.RoleSubagent {
+		return "", ""
+	}
+	return rec.Task, store.RunnerOrHost(rec.Runner)
 }

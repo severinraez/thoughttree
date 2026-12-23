@@ -261,7 +261,7 @@
     {{with .Reply}}{{if .Any}}
     <div data-reply class="space-y-1.5 bg-emerald-50 px-2 py-1.5 leading-5">
       {{template "reply" .}}
-      {{if .Working}}<div class="flex min-w-0 flex-wrap gap-1">{{range .Working}}{{template "agent-chip" .}}{{end}}</div>{{end}}
+      {{if .Agents}}<div class="flex min-w-0 flex-wrap gap-1">{{range .Agents}}{{template "agent-chip" .}}{{end}}</div>{{end}}
     </div>
     {{end}}{{end}}
   </div>

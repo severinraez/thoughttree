@@ -1,13 +1,13 @@
 // The runner selects in the composers (select[data-runner]): the runner
-// the user chooses for a message. The dot before a select shows the chosen
-// runner's colour, from the option's data-dot.
+// the user chooses for a message. The select is in the chosen runner's
+// colour, from the option's data-color.
 //
 // Under a memo, the choice stays for the next messages, until the user chooses
 // another: it is kept in the browser, for each memo. The idea composer's
 // select (data-once) goes back to its preset once its message is sent.
 //
 // The rows are live, so that a change of the idea's runners reaches them, and
-// a live update replaces a row whose dot shows another runner than the
+// a live update replaces a row whose select shows another runner than the
 // preset. The choice is put back afterwards.
 
 // The runner chosen in each select, by its storage key; undefined if none was.
@@ -44,15 +44,11 @@ function choose(select: HTMLSelectElement): void {
   }
 }
 
-// show makes the dot follow the select's value.
+// show gives the select the colour of the runner it shows.
 function show(select: HTMLSelectElement): void {
-  const row = select.closest("[data-runner-row]");
-  const option = select.selectedOptions[0];
-  const dot = row?.querySelector<HTMLElement>("[data-runner-dot]");
-  if (dot) {
-    for (const o of select.options) if (o.dataset.dot) dot.classList.remove(o.dataset.dot);
-    if (option?.dataset.dot) dot.classList.add(option.dataset.dot);
-  }
+  for (const o of select.options) if (o.dataset.color) select.classList.remove(o.dataset.color);
+  const color = select.selectedOptions[0]?.dataset.color;
+  if (color) select.classList.add(color);
 }
 
 // resetRunner sets a select back to its preset once its message is sent.

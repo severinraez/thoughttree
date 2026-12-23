@@ -20,20 +20,29 @@ type runnerSelect struct {
 	Once bool
 	// Options are the runners the idea allows, in the configuration's
 	// order. Empty when there is nothing to choose, so the row stays empty.
-	Options []runnerOption
+	Options []runnerLabel
 	Preset  string
 }
 
-type runnerOption struct {
-	Name string
-	Dot  string // the background class of the dot before the name
+// runnerLabel is a runner's name in its colour, which is how the page names a
+// runner in the selects, the agent chips and the agents' tooltips.
+type runnerLabel struct {
+	Name  string
+	Color runners.Color // grey if the runner is not configured
 }
 
-// Dot returns the dot class of the preset runner.
-func (s runnerSelect) Dot() string {
+func newRunnerLabel(cfg *runners.Config, name string) runnerLabel {
+	if r, ok := cfg.Get(name); ok {
+		return runnerLabel{name, r.Color}
+	}
+	return runnerLabel{name, unconfigured}
+}
+
+// Text returns the text colour class of the preset runner.
+func (s runnerSelect) Text() string {
 	for _, o := range s.Options {
 		if o.Name == s.Preset {
-			return o.Dot
+			return o.Color.Text
 		}
 	}
 	return ""
@@ -41,7 +50,7 @@ func (s runnerSelect) Dot() string {
 
 // runnerChoices are what the selects of an idea's page offer.
 type runnerChoices struct {
-	options []runnerOption
+	options []runnerLabel
 	def     string // the idea's default; empty if it is not configured
 }
 
@@ -54,17 +63,13 @@ func newRunnerChoices(cfg *runners.Config, allowed []string, def string) runnerC
 		return c
 	}
 	for _, name := range allowed {
-		o := runnerOption{Name: name}
-		if r, ok := cfg.Get(name); ok {
-			o.Dot = r.Color.Active
-		}
-		c.options = append(c.options, o)
+		c.options = append(c.options, newRunnerLabel(cfg, name))
 	}
 	return c
 }
 
 func (c runnerChoices) allows(name string) bool {
-	return slices.ContainsFunc(c.options, func(o runnerOption) bool { return o.Name == name })
+	return slices.ContainsFunc(c.options, func(o runnerLabel) bool { return o.Name == name })
 }
 
 // forMemo is the select in a memo's composer, preset to the memo's

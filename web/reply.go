@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -49,14 +50,15 @@ type replies struct {
 	refs   textRefs
 	agents []store.AgentRecord
 	byID   map[string]store.AgentRecord
+	cfg    *runners.Config // names the agents' runners
 	unread store.Unread
 	now    time.Time
 }
 
-func newReplies(acts []store.Activity, progress []store.InputProgress, memos []store.Memo, agents []store.AgentRecord, unread store.Unread, files fileInfo, now time.Time) replies {
+func newReplies(acts []store.Activity, progress []store.InputProgress, memos []store.Memo, agents []store.AgentRecord, cfg *runners.Config, unread store.Unread, files fileInfo, now time.Time) replies {
 	r := replies{
 		acts: map[string][]store.Activity{}, ends: map[string]store.InputProgress{}, latest: map[string]time.Time{},
-		refs: textRefs{refsOf(memos), files}, agents: agents, byID: map[string]store.AgentRecord{}, unread: unread, now: now,
+		refs: textRefs{refsOf(memos), files}, agents: agents, byID: map[string]store.AgentRecord{}, cfg: cfg, unread: unread, now: now,
 	}
 	for _, a := range agents {
 		r.byID[a.ID] = a
@@ -93,11 +95,11 @@ func (r replies) to(inputID, here string) (v replyView, last time.Time) {
 		r.markUnread(acts, v.Lines)
 	}
 
-	add := func(id, role string, running bool) {
-		if slices.ContainsFunc(v.Agents, func(c agentChip) bool { return c.ID == id }) {
+	add := func(by run, running bool) {
+		if slices.ContainsFunc(v.Agents, func(c agentChip) bool { return c.ID == by.agentID }) {
 			return
 		}
-		c := chipOf(run{agentID: id, role: role}, r.byID)
+		c := chipOf(by, r.byID, r.cfg)
 		c.Running = running
 		v.Agents = append(v.Agents, c)
 		if running {
@@ -107,15 +109,15 @@ func (r replies) to(inputID, here string) (v replyView, last time.Time) {
 	working := r.working(inputID)
 	pending := slices.ContainsFunc(r.agents, func(a store.AgentRecord) bool { return a.Has(inputID) }) // also with a suspended agent
 	for _, a := range working {
-		add(a.ID, a.Role, true)
+		add(run{agentID: a.ID, role: a.Role}, true)
 	}
 	for _, a := range acts {
-		add(a.AgentID, a.Role, false)
+		add(run{agentID: a.AgentID, role: a.Role, task: a.Task, runner: a.Runner}, false)
 		last = a.Time
 	}
 	end, ended := r.ends[inputID]
 	if ended && len(acts) == 0 {
-		add(end.AgentID, end.Role, false)
+		add(run{agentID: end.AgentID, role: end.Role, task: end.Task, runner: end.Runner}, false)
 	}
 	if ended && end.Time.After(last) {
 		last = end.Time

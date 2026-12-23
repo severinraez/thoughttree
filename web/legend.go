@@ -170,6 +170,9 @@ func (a agentView) ArcColor() string {
 // tooltip names the agent's runner.
 func (a agentView) ByRunner() bool { return a.byRunner }
 
+// RunnerLabel is the name of its runner for the tooltip.
+func (a agentView) RunnerLabel() runnerLabel { return runnerLabel{a.Runner, a.RunnerColor} }
+
 // stopRunner stops a runner for the user, once they confirmed it: it ends
 // the agents running on it and runs its stop command. Only by POST, so that
 // neither a link nor a reload can stop a machine.
