@@ -1,8 +1,10 @@
-{{/* settings: the sidebar of the idea's settings: the runners its subagents
-     may run on, how thoroughly its agents think, and the user's
+{{/* settings: the sidebar of the idea's settings: its name, the runners its
+     subagents may run on, how thoroughly its agents think, and the user's
      instructions for its control agent. It takes
      the same place as the updates and archive sidebars; live.ts shows at
-     most one of them. The runners are live (their states change); a change
+     most one of them. The form of the name is live too, but an update only
+     replaces it, with what is typed in it, once the stored name has changed.
+     The runners are live (their states change); a change
      to a checkbox or radio is saved at once (live.ts). The instructions are
      a composer (composer.ts, data-composer="instructions") that updates
      leave alone, saved with its button. Data: settingsView. */}}
@@ -14,6 +16,13 @@
     <button type="button" data-sidebar-toggle="settings" aria-label="Hide the settings" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
   </div>
   <div class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
+    <section class="border-b border-stone-200 px-4 py-3" aria-labelledby="settings-title-head">
+      <h3 id="settings-title-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Name</h3>
+      <form id="settings-title-form" data-live data-stay method="post" action="/ideas/{{.IdeaID}}/settings/title" class="mt-2 flex items-center gap-2">
+        <input type="text" id="settings-title" name="title" value="{{.Title}}" required maxlength="80" autocomplete="off" aria-labelledby="settings-title-head" class="min-w-0 flex-1 rounded-md border border-stone-200 bg-surface px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-emerald-500">
+        <button type="submit" id="settings-title-save" class="shrink-0 cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900">Rename</button>
+      </form>
+    </section>
     <section class="border-b border-stone-200 px-4 py-3" aria-labelledby="settings-runners-head">
       <h3 id="settings-runners-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Runners</h3>
       {{if .Runners}}
@@ -151,7 +160,7 @@
      sidebar; live.ts marks it pressed while the sidebar is open. */}}
 {{define "settings-toggle"}}
 <div id="settings-toggle" class="shrink-0">
-  <button type="button" data-sidebar-toggle="settings" aria-controls="settings" title="Runners, effort and instructions for this idea"
+  <button type="button" data-sidebar-toggle="settings" aria-controls="settings" title="Name, runners, effort and instructions for this idea"
           class="cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
     Settings
   </button>

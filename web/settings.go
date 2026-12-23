@@ -17,10 +17,11 @@ import (
 // maxInstructionsSize is how large the instructions form may be.
 const maxInstructionsSize = 1 << 20
 
-// settingsView is the settings sidebar of an idea: the runners its subagents
-// may run on, how thoroughly its agents think, and the user's instructions for its control agent.
+// settingsView is the settings sidebar of an idea: its title, the runners its
+// subagents may run on, how thoroughly its agents think, and the user's instructions for its control agent.
 type settingsView struct {
 	IdeaID string
+	Title  string
 	// Runners lists the configured runners, host first, then any runner the
 	// idea allows that is no longer configured. Empty if only host is
 	// configured and the idea names no other.
@@ -53,6 +54,7 @@ type runnerSetting struct {
 func newSettingsView(idea store.Idea, effort store.IdeaEffort, cfg *runners.Config, status func(string) runners.Status) settingsView {
 	v := settingsView{
 		IdeaID:         idea.ID,
+		Title:          idea.Title,
 		Instructions:   renderMarkdown(idea.Instructions),
 		SubagentEffort: newEffortView(store.RoleSubagent, effort.Subagent),
 		ControlEffort:  newEffortView(store.RoleControl, effort.Control),
@@ -124,6 +126,15 @@ func formRunners(r *http.Request) (rs store.IdeaRunners, ok bool) {
 		return store.IdeaRunners{}, false
 	}
 	return store.IdeaRunners{Allowed: r.Form["allowed"], Default: r.FormValue("default")}, true
+}
+
+// renameIdea gives the idea the title in the field "title".
+func (s *server) renameIdea(w http.ResponseWriter, r *http.Request) {
+	if err := s.b.RenameIdea(r.PathValue("id"), r.FormValue("title")); err != nil {
+		s.fail(w, err)
+		return
+	}
+	http.Redirect(w, r, ideaURL(r.PathValue("id")), http.StatusSeeOther)
 }
 
 // setRunners sets the runners an idea allows and its default, from the

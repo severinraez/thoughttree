@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"fmt"
 	"html"
 	"strings"
 
@@ -30,10 +31,28 @@ func title(text string) string {
 		if line == "" {
 			continue
 		}
-		if r := []rune(line); len(r) > 80 {
-			line = string(r[:79]) + "…"
-		}
-		return line
+		return shortenTitle(line)
 	}
 	return "Image"
+}
+
+// shortenTitle cuts an idea title to 80 characters.
+func shortenTitle(s string) string {
+	if r := []rune(s); len(r) > 80 {
+		return string(r[:79]) + "…"
+	}
+	return s
+}
+
+// RenameIdea gives an idea another title, for the user: plain text on one
+// line, shortened if it is too long. An empty one returns store.ErrIdeaTitle.
+func (a *App) RenameIdea(ideaID, title string) error {
+	changed, err := a.st.RenameIdea(ideaID, shortenTitle(oneLine(title)))
+	if err != nil {
+		return fmt.Errorf("app: rename idea: %w", err)
+	}
+	if changed {
+		a.events.publishAll() // the pages of all ideas show it in their header
+	}
+	return nil
 }

@@ -63,6 +63,9 @@ type Backend interface {
 	// only configured runners may be added. Errors for broken rules wrap
 	// store.ErrRunnerNotAllowed.
 	SetIdeaRunners(ideaID string, allowed []string, def string) error
+	// RenameIdea gives an idea another title. An empty one returns
+	// store.ErrIdeaTitle.
+	RenameIdea(ideaID, title string) error
 	// SetIdeaInstructions sets the user's instructions for the idea's
 	// control agent, Markdown; empty removes them.
 	SetIdeaInstructions(ideaID, md string) error
@@ -201,6 +204,7 @@ func WithLabel(label string) Option {
 //	POST /ideas/{id}/memos/{memo}/bookmark bookmark a memo (form field "on": "true", or "false" to remove the bookmark)
 //	POST /ideas/{id}/memos/{memo}/link     link a memo to another (form field "to": its ID)
 //	POST /ideas/{id}/memos/{memo}/unlink   remove the link to another memo (form field "to")
+//	POST /ideas/{id}/settings/title        rename the idea (form field "title")
 //	POST /ideas/{id}/settings/runners      set the allowed runners (form fields "allowed", one each, and "default")
 //	POST /ideas/{id}/settings/instructions set the instructions (form field "text", Markdown)
 //	POST /ideas/{id}/settings/effort       set the effort of the control agent or the subagents (form fields "role", "effort")
@@ -264,6 +268,7 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/bookmark", s.bookmark)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/link", s.link(b.Link))
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/unlink", s.link(b.Unlink))
+	mux.HandleFunc("POST /ideas/{id}/settings/title", s.renameIdea)
 	mux.HandleFunc("POST /ideas/{id}/settings/runners", s.setRunners)
 	mux.HandleFunc("POST /ideas/{id}/settings/instructions", s.setInstructions)
 	mux.HandleFunc("POST /ideas/{id}/settings/effort", s.setEffort)
@@ -654,6 +659,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		http.Error(w, "not found", http.StatusNotFound)
 	case errors.Is(err, store.ErrArchived):
 		http.Error(w, "This memo is archived: it cannot be changed any more.", http.StatusConflict)
+	case errors.Is(err, store.ErrIdeaTitle):
+		http.Error(w, "The idea needs a name.", http.StatusBadRequest)
 	case errors.Is(err, store.ErrCLIKeyName):
 		http.Error(w, "The key needs a name.", http.StatusBadRequest)
 	case errors.Is(err, store.ErrImageType):

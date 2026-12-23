@@ -344,6 +344,7 @@ func (s *Store) TakeLinkChanges(ideaID string) ([]LinkChange, error)  // returns
 func (s *Store) ArchiveMemo(ideaID, memoID, by string) (bool, error)  // by: ArchivedByUser or an agent ID; marks the memo and its links on both sides; raises the versions of all memos it writes; idempotent, false if it was archived already
 func (s *Store) UnarchiveMemo(ideaID, memoID string) (bool, error)    // clears ArchivedAt/By, sets UnarchivedAt, unmarks its links to memos that are not archived; raises the versions of all memos it writes; false if it was not archived
 func (s *Store) SetArchiveToldAt(ideaID string, t time.Time) error    // up to which archive time the control agent has been told
+func (s *Store) RenameIdea(ideaID, title string) (bool, error)         // false if unchanged; refuses an empty title
 func (s *Store) SetIdeaRunners(ideaID string, r IdeaRunners) (bool, error) // allowed runners and default, stored unchecked; false if unchanged
 func (s *Store) SetIdeaInstructions(ideaID, instructions string) (bool, error) // the user's Markdown for the control agent; false if unchanged
 func (s *Store) NoteSettingChange(ideaID, setting string) error       // SettingRunners or SettingInstructions, to tell the control agent
@@ -505,7 +506,7 @@ Every change an agent makes to a memo is recorded, so that the user can see what
 
 ### Content
 
-Memo content and inputs are Markdown. `web` renders them with `goldmark` (GitHub flavoured) and sanitizes the HTML with `bluemonday` (UGC policy, plus the `language-…` class of code blocks) before marking it `template.HTML`. An idea's title is the first line of text of its first input, without the markup, or "Image" if there is only an image.
+Memo content and inputs are Markdown. `web` renders them with `goldmark` (GitHub flavoured) and sanitizes the HTML with `bluemonday` (UGC policy, plus the `language-…` class of code blocks) before marking it `template.HTML`. An idea's title is the first line of text of its first input, without the markup, or "Image" if there is only an image, until the user renames the idea in the settings (`App.RenameIdea`, `POST /ideas/{id}/settings/title`). A name is plain text on one line, at most 80 characters, and not empty. Every page shows it in the header, so renaming notifies the pages of all ideas. The control agent is not told; `get_idea` returns the current title.
 
 ### Images
 
@@ -764,6 +765,7 @@ type Backend interface {
 	UnarchiveMemo(ideaID, memoID string) error
 	Bookmarks(ideaID string) ([]string, error)                // the memos the user bookmarked
 	BookmarkMemo(ideaID, memoID string, on bool) error
+	RenameIdea(ideaID, title string) error                    // refuses an empty title
 	ResetLayout(ideaID string) error                          // drops all sizes and places all memos automatically
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	CLISessions(ideaID string) ([]store.CLISession, error)    // see CLI sessions; the oldest first

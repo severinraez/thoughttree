@@ -14,6 +14,9 @@ import (
 // exist.
 var ErrNotFound = errors.New("not found")
 
+// ErrIdeaTitle is returned when an idea would be renamed to nothing.
+var ErrIdeaTitle = errors.New("an idea needs a title")
+
 // ErrResetting is returned for input to an idea whose agents are being
 // reset. The store does not return it; it marks the state that
 // Idea.Resetting records.
@@ -44,7 +47,8 @@ type InputOptions struct {
 
 // Idea is what is being worked on. Its inputs are the ones not about a memo,
 // such as the question that started it. ArchiveToldAt is the latest archive
-// time of a memo the control agent has been told about; zero if none.
+// time of a memo the control agent has been told about; zero if none. The app
+// makes the title from the first input; the user can change it.
 type Idea struct {
 	ID            string    `json:"id"`
 	Title         string    `json:"title"`
