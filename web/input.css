@@ -562,6 +562,28 @@
     translate: min(0px, calc(min(var(--text-w), 100cqw - 3rem) / 2 - 50%));
   }
 }
+/* The tables of a memo's text, in the memo and enlarged: every other row has a
+   shade, and the one under the pointer a darker one. The shades let the
+   background through, so they go with a card, the band of the questions and
+   dark mode. The outer cells, which have no padding in prose, get some to keep
+   their text off the edges of the shade. A sortable header keeps the room for
+   its marker (th[data-sort] below). */
+:where(.memo-content, [data-zoom-table]) {
+  :where(th, td):first-child {
+    padding-inline-start: 0.5rem;
+  }
+  :where(th, td):last-child {
+    padding-inline-end: 0.5rem;
+  }
+  tbody tr:nth-child(even) {
+    background: color-mix(in oklab, var(--color-stone-500) 8%, transparent);
+  }
+  @media (hover: hover) {
+    tbody tr:hover {
+      background: color-mix(in oklab, var(--color-stone-500) 18%, transparent);
+    }
+  }
+}
 /* A table wider than the text of a maximised memo, in its box (table.ts): in
    the middle like the text, --table-w wide. The margins are those of prose for
    the table, and lose to the other rules for the first and last element. */
