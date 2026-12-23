@@ -9,7 +9,7 @@
   <div data-editor data-placeholder="{{.Placeholder}}" class="min-w-0 {{if not .Stacked}}w-64 grow{{end}}"></div>
   <div class="m-1 flex min-w-0 items-center justify-end gap-x-1.5 gap-y-1 {{if .Stacked}}flex-wrap-reverse{{end}}">
     {{with .Runner}}{{template "runner" .}}{{end}}
-    <div class="ml-auto">{{template "composer-buttons" .}}</div>
+    {{template "composer-buttons" .}}
   </div>
 </div>
 {{/* Its text must not widen a form that is as wide as its field. */}}
