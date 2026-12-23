@@ -16,6 +16,8 @@ You usually run in a nono sandbox, started either by `nclaude` or by `nthoughttr
 
 Tools installed with mise (`node`, `npm`, `npx`, `prettier`, `ruby`, `kubectl`) don't run in the sandbox. They fail with "Permission denied" or `mise ERROR error parsing config file`. Don't look for another way to start them. Write helper scripts in Python (`python3`, standard library only) or Go. The build doesn't need Node: `scripts/tsc` and `scripts/tailwindcss` are native programs.
 
+Put temporary files in `$TMPDIR`, not directly in `/tmp`, which is write-only.
+
 ## Feature requests
 
 Implement each new feature request in its own git worktree under `.claude/worktrees/`, not in the main checkout.
