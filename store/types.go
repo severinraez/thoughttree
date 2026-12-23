@@ -488,6 +488,7 @@ const (
 	EntryToolResult = "tool_result" // what a tool call returned
 	EntryError      = "error"       // why a turn ended early
 	EntrySession    = "session"     // a new session begins here, after a handover
+	EntryCompaction = "compaction"  // claude summarized the conversation so far to free up context, or failed to (IsError)
 )
 
 // TranscriptEntry is one thing that happened in an agent's session.
@@ -498,7 +499,7 @@ type TranscriptEntry struct {
 	Tool    string          `json:"tool,omitempty"`     // EntryToolUse: the tool's name
 	ToolID  string          `json:"tool_id,omitempty"`  // EntryToolUse, EntryToolResult: pairs a call with its result
 	Input   json.RawMessage `json:"input,omitempty"`    // EntryToolUse: the tool's input
-	IsError bool            `json:"is_error,omitempty"` // EntryToolResult: the call failed
+	IsError bool            `json:"is_error,omitempty"` // EntryToolResult: the call failed; EntryCompaction: it failed
 
 	// Context is the size of the agent's context, in tokens, when it began
 	// the step (API call) that this entry is the first of; 0 for the step's

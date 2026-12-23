@@ -155,3 +155,52 @@ func TestTranscriptContext(t *testing.T) {
 	on(agents.Event{Kind: agents.EventText, Text: "Less"})
 	check(want + " text:1800/1800 text:300/1800")
 }
+
+// A compaction is a line of its own. One that is cut off leaves none.
+func TestTranscriptCompaction(t *testing.T) {
+	a, f := newApp(t, Options{})
+	idea, err := a.StartIdea("hello", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := f.next(t)
+	id := tr.caller(t, a).AgentID
+	on := tr.cfg.OnEvent
+	_, _, start, err := a.Transcript(idea.ID, id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want, wantPartial string) {
+		t.Helper()
+		es, p, _, err := a.Transcript(idea.ID, id, start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		partial := ""
+		if p != nil {
+			partial = show([]store.TranscriptEntry{*p})
+		}
+		if got := show(es); got != want || partial != wantPartial {
+			t.Errorf("got %q, partial %q; want %q, %q", got, partial, want, wantPartial)
+		}
+	}
+
+	on(agents.Event{Kind: agents.EventCompaction, Partial: true})
+	check("", "compaction:Compacting the context…")
+	on(agents.Event{Kind: agents.EventCompaction, Context: 383_677})
+	want := "compaction:Context compacted, was 383k tokens"
+	check(want, "")
+	on(agents.Event{Kind: agents.EventCompaction, IsError: true, Text: "no"})
+	want += "|compaction:Compacting the context failed: no"
+	check(want, "")
+
+	on(agents.Event{Kind: agents.EventCompaction, Partial: true})
+	if err := a.CancelAgent(idea.ID, id); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the turn to end", func() bool {
+		es, _, _, _ := a.Transcript(idea.ID, id, start)
+		return len(es) == 3
+	})
+	check(want+"|error:Interrupted", "")
+}

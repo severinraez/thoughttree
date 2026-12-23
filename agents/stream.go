@@ -27,6 +27,7 @@ const (
 	EventTasks      EventKind = "tasks"       // the commands and helpers running in the background have changed
 	EventHelper     EventKind = "helper"      // a helper has started or ended
 	EventWaiting    EventKind = "waiting"     // claude has answered and only waits for what runs in the background, or goes on
+	EventCompaction EventKind = "compaction"  // claude summarizes the conversation to free up context: Partial while it does, then once it has, or has failed
 )
 
 // Event is something that happened in a session during a call.
@@ -37,12 +38,12 @@ const (
 type Event struct {
 	Kind    EventKind
 	Partial bool
-	Text    string          // the text, the thinking or the tool's result; EventBlocked: the reason, may be empty
+	Text    string          // the text, the thinking or the tool's result; EventBlocked: the reason, may be empty; EventCompaction: why it failed, may be empty
 	Tool    string          // EventToolUse, EventBlocked: the tool's name
 	ToolID  string          // EventToolUse, EventToolResult, EventBlocked: pairs a call with its result
 	Input   json.RawMessage // EventToolUse, EventBlocked: the tool's input
-	IsError bool            // EventToolResult: the call failed
-	Context int             // EventContext: input tokens, as in Usage.Context
+	IsError bool            // EventToolResult: the call failed; EventCompaction: it failed
+	Context int             // EventContext: input tokens, as in Usage.Context; EventCompaction: about how many there were before, 0 if unknown
 	Call    *Call           // EventCall: the call
 	Session string          // EventSession: the session ID
 	Model   string          // EventModel: the model's ID, for example "claude-opus-5-6"
@@ -171,6 +172,9 @@ func (p *streamParser) flush() {
 		if head.Subtype == "task_started" || head.Subtype == "task_notification" {
 			p.helperTask(head.Subtype, line)
 		}
+		if head.Subtype == "status" || head.Subtype == "compact_boundary" {
+			p.compaction(head.Subtype, line)
+		}
 	case "result":
 		var r result
 		if json.Unmarshal(line, &r) == nil {
@@ -220,12 +224,47 @@ func (p *streamParser) tasks(line []byte) {
 	p.emit(e)
 }
 
+// compaction handles what claude says while it compacts the conversation: a
+// status when it begins, another when it ends, and if it went well, the
+// boundary after which the summary stands for what was before. It says none of
+// this for a helper: message sees that one by the summary.
+func (p *streamParser) compaction(subtype string, line []byte) {
+	var m struct {
+		Status   string `json:"status"`
+		Result   string `json:"compact_result"`
+		Error    string `json:"compact_error"`
+		Metadata struct {
+			PreTokens int `json:"pre_tokens"`
+		} `json:"compact_metadata"`
+	}
+	if json.Unmarshal(line, &m) != nil {
+		return
+	}
+	e := Event{Kind: EventCompaction}
+	switch {
+	case subtype == "compact_boundary":
+		e.Context = m.Metadata.PreTokens
+	case m.Status == "compacting":
+		e.Partial = true
+	case m.Result != "" && m.Result != "success":
+		e.IsError, e.Text = true, m.Error
+	default: // another status, or the success that the boundary reports
+		return
+	}
+	p.emit(e)
+}
+
+// summaryStart is how the message begins with which claude gives the model
+// the summary of a compacted conversation.
+const summaryStart = "This session is being continued from a previous conversation"
+
 // message handles a complete message. claude prints one for each content
 // block.
 func (p *streamParser) message(line []byte, fromAssistant bool) {
 	var msg struct {
 		from
-		Message struct {
+		Synthetic bool `json:"isSynthetic"` // claude put it in itself
+		Message   struct {
 			ID      string          `json:"id"`
 			Model   string          `json:"model"`
 			Usage   rawUsage        `json:"usage"`
@@ -249,8 +288,9 @@ func (p *streamParser) message(line []byte, fromAssistant bool) {
 	if json.Unmarshal(msg.Message.Content, &blocks) != nil {
 		return // a plain string: text put in by claude itself, not a block
 	}
-	emit := p.emit
+	emit, helper := p.emit, false
 	if h, id, ok := p.sender(msg.from); ok {
+		helper = true
 		if h != nil {
 			p.helperMessage(h, fromAssistant, msg.Message.ID, msg.Message.Model, msg.Message.Usage)
 		}
@@ -269,6 +309,8 @@ func (p *streamParser) message(line []byte, fromAssistant bool) {
 			// "[Request interrupted by user]".
 			if fromAssistant {
 				emit(Event{Kind: EventText, Text: b.Text})
+			} else if helper && msg.Synthetic && strings.HasPrefix(b.Text, summaryStart) {
+				emit(Event{Kind: EventCompaction})
 			}
 		case EventThinking:
 			emit(Event{Kind: EventThinking, Text: b.Thinking})

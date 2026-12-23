@@ -296,3 +296,16 @@ func TestTranscriptWithBackgroundCommands(t *testing.T) {
 	body = stream(t, b, "/ideas/i1/agents/a3/helpers/h1/transcript", "", wait)
 	checkStream(t, body, nil, []string{"event: background"})
 }
+
+func TestTranscriptCompaction(t *testing.T) {
+	b := houseBackend()
+	b.transcript = []store.TranscriptEntry{{Kind: store.EntryCompaction, Text: "Context compacted, was 383k tokens"}}
+	b.partial = &store.TranscriptEntry{Kind: store.EntryCompaction, Text: "Compacting the context…"}
+	b.transcriptEvents = make(chan struct{})
+	body := stream(t, b, "/ideas/i1/agents/a3/transcript", "", func() { b.transcriptEvents <- struct{}{} })
+	for _, want := range []string{`role="separator"`, "Context compacted, was 383k tokens", "Compacting the context…"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("stream lacks %q", want)
+		}
+	}
+}

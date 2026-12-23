@@ -77,6 +77,9 @@
 {{/* handover-icon: one agent (full) hands over to the next (a ring). */}}
 {{define "handover-icon"}}<svg viewBox="0 0 20 16" class="h-4 w-5 shrink-0 fill-none stroke-current" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="3" cy="8" r="2.5" class="fill-current stroke-none"/><path d="M8 8h4M10.2 6.2 12 8l-1.8 1.8"/><circle cx="17" cy="8" r="1.75"/></svg>{{end}}
 
+{{/* compaction-icon: the conversation is pressed together to a line. */}}
+{{define "compaction-icon"}}<svg viewBox="0 0 16 16" class="size-4 shrink-0 fill-none stroke-current" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M8 1.5v3.7M6.2 3.6 8 5.4l1.8-1.8M8 14.5v-3.7M6.2 12.4 8 10.6l1.8 1.8"/></svg>{{end}}
+
 {{/* runner-name: a runner's name in its colour, wherever a text names the
      runner of an agent. Data: runnerLabel. */}}
 {{define "runner-name"}}<span title="The runner it runs on" class="shrink-0 font-medium {{.Color.Text}}">{{.Name}}</span>{{end}}

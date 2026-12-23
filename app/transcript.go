@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"log"
 	"maps"
 	"strings"
@@ -58,9 +59,12 @@ func (t *transcripts) event(k source, e agents.Event) {
 		Kind: entryKinds[e.Kind], Text: e.Text,
 		Tool: e.Tool, ToolID: e.ToolID, Input: e.Input, IsError: e.IsError,
 	}
+	if e.Kind == agents.EventCompaction {
+		entry.Text = compactionText(e)
+	}
 	if e.Partial {
 		t.mu.Lock()
-		if s, ok := t.steps[k]; ok {
+		if s, ok := t.steps[k]; ok && e.Kind != agents.EventCompaction {
 			entry.Context, entry.ContextWas = s.size, s.was
 		}
 		t.partial[k] = entry
@@ -78,6 +82,25 @@ var entryKinds = map[agents.EventKind]string{
 	agents.EventThinking:   store.EntryThinking,
 	agents.EventToolUse:    store.EntryToolUse,
 	agents.EventToolResult: store.EntryToolResult,
+	agents.EventCompaction: store.EntryCompaction,
+}
+
+// compactionText says in the transcript what claude reports about a
+// compaction. The size after it is left out: claude's figure does not count
+// the system prompt and tools, and the next step has the real one.
+func compactionText(e agents.Event) string {
+	switch {
+	case e.Partial:
+		return "Compacting the context…"
+	case e.IsError && e.Text != "":
+		return "Compacting the context failed: " + e.Text
+	case e.IsError:
+		return "Compacting the context failed"
+	case e.Context > 0:
+		return fmt.Sprintf("Context compacted, was %dk tokens", e.Context/1000)
+	default:
+		return "Context compacted"
+	}
 }
 
 // forget drops what is kept in memory for an agent that is gone, and its
@@ -134,7 +157,7 @@ func (t *transcripts) endTurn(k source, err error, interrupted bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if p, ok := t.partial[k]; ok {
-		if p.Kind != store.EntryToolUse && p.Text != "" {
+		if p.Kind != store.EntryToolUse && p.Kind != store.EntryCompaction && p.Text != "" {
 			t.addLocked(k, p)
 		}
 		delete(t.partial, k)
