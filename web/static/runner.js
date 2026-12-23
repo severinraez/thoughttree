@@ -1,4 +1,4 @@
-// The runner selects under the composers (select[data-runner]): the runner
+// The runner selects in the composers (select[data-runner]): the runner
 // the user chooses for a message. The dot before a select shows the chosen
 // runner's colour, from the option's data-dot.
 //

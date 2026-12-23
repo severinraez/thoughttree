@@ -520,6 +520,17 @@ function compose(form) {
         add(quill.getSelection(true), picker.files ?? []);
         picker.value = "";
     });
+    // The select and the buttons are part of the field, so a press between them
+    // goes to the text, as anywhere else in a field.
+    editor.parentElement.addEventListener("mousedown", (e) => {
+        if (e.button !== 0 || !(e.target instanceof Element))
+            return;
+        if (e.target.closest("[data-editor], button, select, [popover]"))
+            return;
+        e.preventDefault(); // it would take the focus away again
+        if (!paused && !sending)
+            quill.focus({ preventScroll: true });
+    });
     // The × of a file. Undo brings it back.
     quill.root.addEventListener("click", (e) => {
         const button = e.target instanceof Element ? e.target.closest("[data-remove-file]") : null;
@@ -611,8 +622,7 @@ function compose(form) {
             quill.setContents(new Delta());
             quill.history.clear();
             // The idea composer's runner is for this one message; a memo's stays as
-            // chosen. The select stands outside the form, tied to it by its form
-            // attribute.
+            // chosen.
             for (const el of form.elements) {
                 if (el instanceof HTMLSelectElement && el.hasAttribute("data-once"))
                     resetRunner(el); // back to its preset

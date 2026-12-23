@@ -1,21 +1,26 @@
 {{/* editor: what is in a composer, the form to write a message. composer.ts
      turns it into an editor for text, images and other files. The form has data-composer:
-     "message" sends on Enter, "idea" on Ctrl+Enter. With ButtonsBelow its
-     buttons are left out, for a place below the field. Data: editorView. */}}
+     "message" sends on Enter, "idea" on Ctrl+Enter. The runner select and the
+     buttons are part of the field: beside the text, or with Stacked in a row
+     below it, where the select goes below the buttons if it doesn't fit beside
+     them (hence wrap-reverse). Data: editorView. */}}
 {{define "editor"}}
-<div class="composer flex items-end rounded-md bg-stone-50 text-sm has-[.ql-container_:focus]:bg-surface has-[.ql-container_:focus]:outline-2 has-[.ql-container_:focus]:outline-emerald-500">
-  <div data-editor data-placeholder="{{.Placeholder}}" class="min-w-0 flex-1"></div>
-  {{if not .ButtonsBelow}}<div class="m-1">{{template "composer-buttons" .}}</div>{{end}}
+<div class="composer flex {{if .Stacked}}flex-col{{else}}items-end{{end}} rounded-md bg-stone-50 text-sm has-[.ql-container_:focus]:bg-surface has-[.ql-container_:focus]:outline-2 has-[.ql-container_:focus]:outline-emerald-500">
+  <div data-editor data-placeholder="{{.Placeholder}}" class="min-w-0 {{if not .Stacked}}w-64 grow{{end}}"></div>
+  <div class="m-1 flex min-w-0 items-center justify-end gap-x-1.5 gap-y-1 {{if .Stacked}}flex-wrap-reverse{{end}}">
+    {{with .Runner}}{{template "runner" .}}{{end}}
+    {{template "composer-buttons" .}}
+  </div>
 </div>
-<p data-notice role="status" hidden class="px-2.5 pt-1 text-xs break-words text-red-700"></p>
+{{/* Its text must not widen a form that is as wide as its field. */}}
+<p data-notice role="status" hidden style="contain: inline-size" class="px-2.5 pt-1 text-xs break-words text-red-700"></p>
 {{end}}
 
-{{/* composer-buttons: the buttons of a composer, in its field or below it. Data:
-     editorView. */}}
+{{/* composer-buttons: the buttons of a composer. Data: editorView. */}}
 {{define "composer-buttons"}}
 <div class="flex shrink-0 items-center gap-1.5">
   <button type="button" data-pick title="Add images or files" aria-label="Add images or files"
-          class="flex h-6 w-7 cursor-pointer items-center justify-center rounded-md border border-stone-200 bg-stone-50 text-stone-600 hover:border-stone-300 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500 disabled:cursor-not-allowed disabled:opacity-60">
+          class="flex h-6 w-7 cursor-pointer items-center justify-center rounded-md text-stone-600 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500 disabled:cursor-not-allowed disabled:opacity-60">
     <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 7.3 8 12.8a3.3 3.3 0 0 1-4.7-4.7l5.6-5.6a2.2 2.2 0 0 1 3.1 3.1l-5.5 5.6a1.1 1.1 0 0 1-1.6-1.6l5-5"/></svg>
   </button>
   <input type="file" data-image-types="{{imageTypes}}" data-max-image-size="{{maxImageSize}}" data-max-files="{{maxFiles}}" data-max-file-size="{{maxFileSize}}" multiple hidden>
@@ -57,22 +62,21 @@
 {{/* runner: the runner select of a composer; see runner.ts. Under a memo it
      keeps the user's choice, in the session bar it is for one message.
      The row is live, so that a change of the idea's runners reaches it; it
-     stays empty when there is nothing to choose. Data: runnerSelect. */}}
+     stays empty when there is nothing to choose. The options have colours of
+     their own, as the select has no background. Data: runnerSelect. */}}
 {{define "runner"}}
 <div id="{{.ID}}" data-live data-runner-row class="contents">
   {{- if .Options}}
-  <label title="The runner for the work on this message: the control agent is told when it differs from {{if .Form}}the idea's default{{else}}the memo's runner. Your choice stays for your next messages on this memo{{end}}" class="flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-stone-500">
-    Runner
-    <span class="relative flex items-center">
-      <span data-runner-dot class="pointer-events-none absolute left-1.5 size-2 rounded-full {{.Dot}}"></span>
-      <select id="{{.ID}}-select" name="runner" {{with .Form}}form="{{.}}"{{end}} data-runner {{if .Form}}data-once {{end -}}
-              class="cursor-pointer rounded border border-stone-200 bg-surface py-px pr-1 pl-4 text-xs text-stone-900 hover:border-stone-300 focus-visible:outline-2 focus-visible:outline-emerald-500">
-        {{- range .Options}}
-        <option value="{{.Name}}" {{with .Dot}}data-dot="{{.}}"{{end}} {{if eq .Name $.Preset}}selected{{end}}>{{.Name}}</option>
-        {{- end}}
-      </select>
-    </span>
-  </label>
+  <span class="relative flex min-w-0 items-center">
+    <span data-runner-dot class="pointer-events-none absolute left-1.5 size-2 rounded-full {{.Dot}}"></span>
+    <select id="{{.ID}}-select" name="runner" data-runner {{if .Once}}data-once {{end -}}
+            aria-label="Runner" title="Runner: where the work on this message is done. The control agent is told when it differs from {{if .Once}}the idea's default. Your choice is for this message only{{else}}the memo's runner. Your choice stays for your next messages on this memo{{end}}."
+            class="h-6 min-w-0 cursor-pointer rounded-md border border-stone-200 pr-1 pl-4 text-xs text-stone-600 hover:border-stone-300 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+      {{- range .Options}}
+      <option value="{{.Name}}" {{with .Dot}}data-dot="{{.}}"{{end}} class="bg-surface text-stone-900" {{if eq .Name $.Preset}}selected{{end}}>{{.Name}}</option>
+      {{- end}}
+    </select>
+  </span>
   {{- end}}
 </div>
 {{end}}

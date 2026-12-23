@@ -9,7 +9,10 @@ type editorView struct {
 	SendMenu string
 	Handover string // what handing over first does here, as a tooltip
 
-	// ButtonsBelow leaves the buttons out of the field. Whoever shows the
-	// editor puts them below it, with the template "composer-buttons".
-	ButtonsBelow bool
+	// Runner is the runner select in the field; nil on the new-idea page.
+	Runner *runnerSelect
+
+	// Stacked puts the select and the buttons in a row below the text, so
+	// that the text gets the full width, rather than beside it.
+	Stacked bool
 }
