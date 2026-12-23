@@ -13,6 +13,10 @@ import (
 // long its output may stay open after it exited.
 const commandGrace = 5 * time.Second
 
+// stderrGrace is how long the stderr of a connect command may stay open after
+// the command exited, because something it left behind still holds it.
+const stderrGrace = time.Second
+
 // command returns a host command for start or stop: in its own process
 // group, which is killed as a whole when ctx ends, so that a script's
 // children (ssh, virsh) go too.
@@ -47,7 +51,7 @@ func startLink(argv []string, logLine func(string)) (*link, error) {
 	cmd.Stdin, cmd.Stdout = inR, outW
 	l := &link{cmd: cmd, stdin: inW, stdout: outR, stderr: &tail{log: logLine}, exited: make(chan struct{})}
 	cmd.Stderr = l.stderr
-	cmd.WaitDelay = commandGrace
+	cmd.WaitDelay = stderrGrace
 	// The kernel sends Pdeathsig when the thread that started the child
 	// ends, so that thread must live as long as the child: start and wait
 	// on one locked goroutine.

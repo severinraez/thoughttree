@@ -173,7 +173,13 @@ stateDiagram-v2
    interrupts its claude processes) and runs `stop`, but only if a `start`
    in this app session printed `started`: a VM you started yourself keeps
    running. The *Stop runner* button does the same, but always runs `stop`,
-   since you press it on purpose.
+   since you press it on purpose. At app exit all runners are closed at the
+   same time.
+
+   `connect` must end when the runner does. If it is still there 5 s later,
+   the app logs that and kills its process group. While claude is still
+   running there, which only *Stop runner* can meet, the runner first gets up
+   to 35 s to interrupt it.
 
 Errors the app shows:
 

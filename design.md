@@ -660,6 +660,7 @@ The code is in `app/suspend.go`.
 - Writing to an idea resumes its suspended control agent, but no subagents.
 - The control agent cannot message or cancel a suspended subagent. Its next message lists the suspended ones when that list has changed.
 - `claude` runs in its own process group, so Ctrl-C in the terminal reaches only the app. On Linux the kernel interrupts `claude` if the app dies (`agents/isolate_linux.go`); otherwise it would finish its turn while the restarted app resumes the same session.
+- After `App.Close`, `main` cancels the context of all HTTP requests, which ends the event streams of open pages and CLI sessions, and closes all runners at the same time. A runner's `connect` command that doesn't end with the runner is killed after 5 s, or after up to 35 s if claude was still running there (`Executor.disconnect`). The log says what the app waits for.
 - `main` takes the port before it opens the ideas, so a second start by mistake does not suspend the agents of the running app.
 
 ### Runners

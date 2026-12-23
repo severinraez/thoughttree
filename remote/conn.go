@@ -246,6 +246,13 @@ func (c *Conn) start(prefix string) (string, *call) {
 	return id, cl
 }
 
+// running returns the number of calls the runner has not finished.
+func (c *Conn) running() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.calls)
+}
+
 func (c *Conn) forget(id string) {
 	c.mu.Lock()
 	delete(c.calls, id)
