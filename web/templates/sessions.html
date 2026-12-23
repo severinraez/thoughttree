@@ -320,6 +320,11 @@
   {{template "entry-time" .}}
   <span class="h-px flex-1 bg-blue-200"></span><span class="flex shrink-0 items-center gap-1.5">{{template "handover-icon"}}{{.Text}}</span><span class="h-px flex-1 bg-blue-200"></span>
 </div>
+{{else if eq .Kind "compaction"}}
+<div role="separator" class="flex items-center gap-2 py-1 text-[11px] {{if .IsError}}text-red-700{{else}}text-blue-700{{end}}">
+  {{template "entry-time" .}}
+  <span class="h-px min-w-2 flex-1 bg-blue-200"></span><span class="flex min-w-0 items-center gap-1.5 {{if .Partial}}animate-pulse motion-reduce:animate-none{{end}}">{{template "compaction-icon"}}<span class="min-w-0 break-words">{{.Text}}</span></span><span class="h-px min-w-2 flex-1 bg-blue-200"></span>
+</div>
 {{else if eq .Kind "error"}}
 <div class="flex gap-2">
   {{template "entry-time" .}}

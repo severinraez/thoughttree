@@ -72,6 +72,51 @@ func TestBlockedEvents(t *testing.T) {
 	}
 }
 
+// compactionLines is what claude printed (2.1.357) when it compacted the
+// conversation in the middle of a turn, shortened. The last line, a failure,
+// is made up from the names of its fields.
+const compactionLines = `{"type":"system","subtype":"status","status":"requesting"}
+{"type":"system","subtype":"status","status":"compacting","compact_output_chars":0}
+{"type":"system","subtype":"status","status":null,"compact_result":"success"}
+{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto","pre_tokens":83677,"post_tokens":11048,"duration_ms":5958}}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"This session is being continued from a previous conversation that ran out of context."}]},"parent_tool_use_id":null}
+{"type":"system","subtype":"status","status":null,"compact_result":"failed","compact_error":"no"}`
+
+func TestCompactionEvents(t *testing.T) {
+	var got []Event
+	p := &streamParser{onEvent: func(e Event) { got = append(got, e) }}
+	p.Write([]byte(compactionLines))
+	p.flush()
+	want := []Event{
+		{Kind: EventCompaction, Partial: true},
+		{Kind: EventCompaction, Context: 83677},
+		{Kind: EventCompaction, IsError: true, Text: "no"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("events:\n%+v\nwant:\n%+v", got, want)
+	}
+}
+
+// For a helper, claude (2.1.357) prints only the summary, not that it
+// compacts. Other messages with the same words are none.
+func TestHelperCompaction(t *testing.T) {
+	const from = `"parent_tool_use_id":"t1","agent_id":"h1","subagent_type":"general-purpose"`
+	const content = `"message":{"role":"user","content":[{"type":"text","text":"This session is being continued from a previous conversation that ran out of context."}]}`
+	var got []Event
+	p := &streamParser{onEvent: func(e Event) {
+		if e.Kind != EventHelper {
+			got = append(got, e)
+		}
+	}}
+	p.Write([]byte(`{"type":"user",` + content + `,` + from + `}
+{"type":"user",` + content + `,` + from + `,"isSynthetic":true}
+{"type":"user",` + content + `,"parent_tool_use_id":null,"isSynthetic":true}`))
+	p.flush()
+	if want := []Event{{Kind: EventCompaction, Helper: "h1"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("events:\n%+v\nwant:\n%+v", got, want)
+	}
+}
+
 // Lines can arrive in any pieces.
 func TestStreamParserSplitWrites(t *testing.T) {
 	count := func(size int) int {
