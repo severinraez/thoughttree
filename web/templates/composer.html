@@ -71,7 +71,7 @@
     <span data-runner-dot class="pointer-events-none absolute left-1.5 size-2 rounded-full {{.Dot}}"></span>
     <select id="{{.ID}}-select" name="runner" data-runner {{if .Once}}data-once {{end -}}
             aria-label="Runner" title="Runner: where the work on this message is done. The control agent is told when it differs from {{if .Once}}the idea's default. Your choice is for this message only{{else}}the memo's runner. Your choice stays for your next messages on this memo{{end}}."
-            class="h-6 min-w-0 cursor-pointer rounded-md pr-1 pl-4 text-xs text-stone-600 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+            class="h-6 min-w-0 cursor-pointer rounded-md border border-stone-200 pr-1 pl-4 text-xs text-stone-600 hover:border-stone-300 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
       {{- range .Options}}
       <option value="{{.Name}}" {{with .Dot}}data-dot="{{.}}"{{end}} class="bg-surface text-stone-900" {{if eq .Name $.Preset}}selected{{end}}>{{.Name}}</option>
       {{- end}}
