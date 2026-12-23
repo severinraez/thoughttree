@@ -298,7 +298,7 @@ func TestRenameIdea(t *testing.T) {
 	}
 	page := get(t, h, "/ideas/i1").Body.String()
 	for _, want := range []string{
-		`<title>My &#34;house&#34; · thoughttree</title>`,
+		`<title>My &#34;house&#34;</title>`,
 		`name="title" value="My &#34;house&#34;"`,
 		`>My &#34;house&#34;</a>`,
 	} {

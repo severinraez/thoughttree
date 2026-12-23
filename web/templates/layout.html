@@ -4,7 +4,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{with label}}[{{.}}] {{end}}{{.}} · thoughttree</title>
+  <title>{{with label}}[{{.}}] {{end}}{{.}}</title>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
   {{/* Not a module, so that it sets light or dark before anything shows. */}}
   <script src="/static/theme.js"></script>
   <link rel="stylesheet" href="/static/quill/quill.bubble.css">
@@ -18,6 +19,9 @@
 </html>
 {{end}}
 
+{{/* logo: the link to the start page. */}}
+{{define "logo"}}<a href="/" title="thoughttree" class="shrink-0"><img src="/static/logo.svg" alt="thoughttree" class="size-7"></a>{{end}}
+
 {{/* header: the top bar with the ideas and, on an idea's page, the buttons
      for the updates, archive and settings sidebars on the right. Data:
      navData. */}}
@@ -25,11 +29,11 @@
 {{/* With a label (a test instance), the header is amber and shows it. */}}
 {{- with label}}
 <header class="flex h-12 shrink-0 items-center gap-4 border-b border-amber-300 bg-amber-100 px-4">
-  <a href="/" class="font-semibold tracking-tight text-emerald-700">thoughttree</a>
+  {{template "logo"}}
   <span title="A test instance, started with -label" class="max-w-48 shrink-0 truncate rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-semibold text-white">{{.}}</span>
 {{- else}}
 <header class="flex h-12 shrink-0 items-center gap-4 border-b border-stone-200 bg-surface px-4">
-  <a href="/" class="font-semibold tracking-tight text-emerald-700">thoughttree</a>
+  {{template "logo"}}
 {{- end}}
   <nav id="ideas-nav" data-live class="flex min-w-0 gap-1 overflow-x-auto text-sm">
     {{range .Ideas}}
