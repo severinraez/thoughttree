@@ -2,9 +2,10 @@
      composer to write to the idea, and the tooltip that shows an agent's
      transcript. Only the circles and the usage are live, so that updates of
      the page leave the composer and the tooltip alone; live.ts fills the
-     tooltip from the agent's transcript stream. Data: ideaPage. */}}
+     tooltip from the agent's transcript stream. The bar is above the sidebars
+     (z-30), which would else hide what sticks out of it. Data: ideaPage. */}}
 {{define "sessions"}}
-<footer class="relative z-10 flex h-14 shrink-0 items-center border-t border-stone-200 bg-surface">
+<footer class="relative z-40 flex h-14 shrink-0 items-center border-t border-stone-200 bg-surface">
   {{template "runners" .}}
   <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex h-full min-w-0 flex-1 items-center gap-3 overflow-x-auto px-4">
     {{with .Control}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
@@ -27,8 +28,9 @@
   </div>
   {{/* This part of the bar grows upwards over the canvas with its form. Its
        line at the top lies on the bar's while it is as high as the bar. The
-       form is as wide as its field, which has a runner select or not. */}}
-  <div style="min-height: calc(100% + 1px)" class="relative flex max-w-1/2 shrink-0 items-end self-end border-t border-l border-stone-200 bg-surface px-2 pt-2 pb-1.5">
+       form is as wide as its field, which has a runner select or not. The
+       sidebars end above it: live.ts sets --bar-rise to what sticks out. */}}
+  <div id="bar-composer" style="min-height: calc(100% + 1px)" class="relative flex max-w-1/2 shrink-0 items-end self-end border-t border-l border-stone-200 bg-surface px-2 pt-2 pb-1.5">
     <form id="idea-composer" method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" class="relative min-w-0 rounded-lg bg-surface p-1">
       {{template "editor" (barEditor "Write to the idea…" "send-idea" "The control agent first writes its handover memo for this message; a new control agent then gets the message." .Runner)}}
     </form>
