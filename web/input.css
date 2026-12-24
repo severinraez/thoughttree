@@ -1179,6 +1179,19 @@ th[data-sort] {
   --chip: oklch(38% 0.006 56);
   --chip-strong: oklch(47% 0.006 56);
 }
+/* On amber, in the questions and the user's inputs, grey looks dull: the chip is
+   a stronger amber there. */
+:where(.bg-amber-50) .memo-chip {
+  --chip: var(--color-amber-200);
+  --chip-strong: var(--color-amber-300);
+  --chip-line: var(--color-amber-400);
+  --chip-text: var(--color-amber-900);
+  --chip-text-strong: var(--color-amber-950);
+}
+:where([data-theme="dark"] .bg-amber-50) .memo-chip {
+  --chip: oklch(45% 0.07 80);
+  --chip-line: var(--color-amber-600);
+}
 /* In a table, a line sets the chip off from the shaded rows. Unlike a border,
    it takes no room. */
 :where(th, td) .memo-chip {
