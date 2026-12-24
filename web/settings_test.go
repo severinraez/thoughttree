@@ -84,6 +84,36 @@ func (f *fakeBackend) SetIdeaInstructions(ideaID, md string) error {
 	return fmt.Errorf("idea %s: %w", ideaID, store.ErrNotFound)
 }
 
+func (f *fakeBackend) SetSubagentInstructions(ideaID string, in store.SubagentInstructions) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if strings.TrimSpace(in.Text) == "" {
+		return store.ErrNoInstructions
+	}
+	if !in.All && len(in.Runners) == 0 {
+		return fmt.Errorf("%w: choose at least one runner", store.ErrRunnerNotAllowed)
+	}
+	ins := &f.ideas[0].SubagentInstructions
+	if in.ID == "" {
+		in.ID = "new"
+		*ins = append(*ins, in)
+		return nil
+	}
+	i := slices.IndexFunc(*ins, func(o store.SubagentInstructions) bool { return o.ID == in.ID })
+	if i < 0 {
+		return store.ErrNotFound
+	}
+	(*ins)[i] = in
+	return nil
+}
+
+func (f *fakeBackend) DeleteSubagentInstructions(ideaID, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ideas[0].SubagentInstructions = slices.DeleteFunc(f.ideas[0].SubagentInstructions, func(in store.SubagentInstructions) bool { return in.ID == id })
+	return nil
+}
+
 func (f *fakeBackend) RenameIdea(ideaID, title string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

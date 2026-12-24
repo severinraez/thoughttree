@@ -17,7 +17,8 @@ import (
 // 2.1.355). So after an update of the app that changes them, an agent would go
 // on with the old ones. The app stores with each agent which ones it knows. If
 // they are out of date when the agent gets its next message, a control agent
-// first hands over to a fresh one, and a subagent is told what has changed.
+// first hands over to a fresh one, and a subagent is told what has changed. The
+// same goes for the user's instructions for subagents.
 
 // SetToolDocs sets where the app learns which tools of its own it gives to
 // agents of a role. The MCP server, which has them, calls it before any agent
@@ -31,7 +32,7 @@ func (a *App) SetToolDocs(f func(role string) []store.ToolDoc) {
 // instructionsLocked returns the instructions a session of ag gets if it
 // starts now.
 func (a *App) instructionsLocked(ag *agent) store.Instructions {
-	in := store.Instructions{Prompt: ag.cfg.AppendSystemPrompt}
+	in := store.Instructions{Prompt: ag.prompt, User: ag.user}
 	if a.toolDocs != nil {
 		in.Tools = a.toolDocs(ag.rec.Role)
 	}
@@ -105,11 +106,27 @@ func (ag *agent) gaveInstructions() {
 	}
 }
 
+// userNote ends updateNote if the user's instructions changed: it gives them in
+// full, since a changed line may say little without the ones around it.
+func userNote(now string) string {
+	if now == "" {
+		return "The user removed their instructions for subagents. Those in your system prompt or in an earlier note no longer count."
+	}
+	return "The user changed their instructions for subagents. These replace the ones you had, if any:\n\n" + now
+}
+
 // updateNote tells a subagent how its instructions and tools differ from the
 // old ones, which its session shows it. If old is nil, they are not known, and
 // it gets the current ones in full.
 func updateNote(old *store.Instructions, now store.Instructions) string {
 	var b strings.Builder
+	if old != nil && old.User != now.User {
+		was, is := *old, now
+		was.User, is.User = "", ""
+		if was.ID() == is.ID() {
+			return "[note from the app: your instructions have changed]\n" + userNote(now.User)
+		}
+	}
 	b.WriteString("[note from the app: your instructions have changed]\nThe app was updated since you got your instructions, but your session keeps showing you the old ones. Where they differ, this note counts, not your system prompt or your tool descriptions. Tool calls are checked against the new fields.")
 	if old == nil {
 		b.WriteString(" What you were told at the start is not known any more, so here is everything.")
@@ -127,6 +144,9 @@ func updateNote(old *store.Instructions, now store.Instructions) string {
 	}
 	if tools := diffTools(old.Tools, now.Tools); tools != "" {
 		b.WriteString("\n\nTools of thoughttree that are new or changed:\n" + tools)
+	}
+	if old.User != now.User {
+		b.WriteString("\n\n" + userNote(now.User))
 	}
 	return b.String()
 }

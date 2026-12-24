@@ -17,6 +17,10 @@ var ErrNotFound = errors.New("not found")
 // ErrIdeaTitle is returned when an idea would be renamed to nothing.
 var ErrIdeaTitle = errors.New("an idea needs a title")
 
+// ErrNoInstructions is returned when instructions for subagents would have no
+// text.
+var ErrNoInstructions = errors.New("instructions need a text")
+
 // ErrResetting is returned for input to an idea whose agents are being
 // reset. The store does not return it; it marks the state that
 // Idea.Resetting records.
@@ -79,6 +83,10 @@ type Idea struct {
 	// Instructions is the user's guidance for the idea's control agent, in
 	// Markdown; empty if there is none.
 	Instructions string `json:"instructions,omitempty"`
+	// SubagentInstructions is the user's guidance for the idea's subagents,
+	// in the order it was added. SortedSubagentInstructions has the order in
+	// which it counts and is shown.
+	SubagentInstructions []SubagentInstructions `json:"subagent_instructions,omitempty"`
 	// Effort is how thoroughly the idea's agents think.
 	Effort IdeaEffort `json:"effort,omitzero"`
 	// SettingsChanged says which settings the user changed that the control

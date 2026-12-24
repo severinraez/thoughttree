@@ -1043,6 +1043,17 @@ main:has([data-maximised]) ~ #minimap {
   margin: 0.25rem 0.125rem;
 }
 
+/* The dot of a chip for all runners (settings.html): several colours, as each
+   runner has its own. */
+.all-runners-dot {
+  background: conic-gradient(
+    var(--color-sky-500) 25%,
+    var(--color-pink-500) 0 50%,
+    var(--color-violet-500) 0 75%,
+    var(--color-lime-600) 0
+  );
+}
+
 /* The text of an input in a memo card: like the memo's, but more compact. */
 .input-text :where(p, ul, ol, li, pre, blockquote, img) {
   margin-block: 0.125rem;

@@ -1,6 +1,6 @@
 {{/* settings: the sidebar of the idea's settings: its name, the runners its
      subagents may run on, how thoroughly its agents think, and the user's
-     instructions for its control agent. It takes
+     instructions for its control agent and its subagents. It takes
      the same place as the updates and archive sidebars; live.ts shows at
      most one of them. The form of the name is live too, but an update only
      replaces it, with what is typed in it, once the stored name has changed.
@@ -48,18 +48,22 @@
     </section>
     <section class="px-4 py-3" aria-labelledby="settings-instructions-head">
       <h3 id="settings-instructions-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Instructions</h3>
-      <p class="mt-1 text-xs text-stone-500">Guidance for the control agent on this idea, such as how to choose runners. It gets them with its next message.</p>
-      <form id="settings-instructions" method="post" action="/ideas/{{.IdeaID}}/settings/instructions" enctype="multipart/form-data" data-composer="instructions" class="mt-2">
+      <p class="mt-1 text-xs text-stone-500">Standing guidance for the agents. They get a change with their next message.</p>
+      <h4 class="mt-3 text-xs font-medium text-stone-800">Control agent</h4>
+      <form id="settings-instructions" method="post" action="/ideas/{{.IdeaID}}/settings/instructions" enctype="multipart/form-data" data-composer="instructions" class="group/instructions mt-1">
         <template data-initial>{{.Instructions}}</template>
-        <div class="composer rounded-md border border-stone-200 bg-stone-50 text-sm has-[.ql-container_:focus]:bg-surface has-[.ql-container_:focus]:outline-2 has-[.ql-container_:focus]:outline-emerald-500">
-          <div data-editor data-placeholder="For example: put tasks that change code on devvm, research on host." class="min-h-24"></div>
-        </div>
-        <div class="mt-2 flex items-center justify-end gap-3">
+        {{template "instructions-editor" "For example: put tasks that change code on devvm, research on host."}}
+        {{/* Shows only while there is something to save or to say. It must not
+             go when the editor loses the focus: what is below would move away
+             under the mouse. */}}
+        <div class="mt-2 hidden items-center justify-end gap-3 group-has-[[type=submit]:enabled]/instructions:flex group-has-[[data-notice]:not([hidden])]/instructions:flex">
           <p data-notice role="status" hidden class="mr-auto text-xs break-words text-red-700 data-saved:text-emerald-700"></p>
           <span class="text-xs text-stone-400">Ctrl+Enter</span>
-          <button type="submit" disabled class="cursor-pointer rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 dark:hover:bg-emerald-500 disabled:cursor-default disabled:bg-stone-300">Save</button>
+          {{template "instructions-save"}}
         </div>
       </form>
+      <h4 class="mt-4 text-xs font-medium text-stone-800">Subagents</h4>
+      {{template "instructions-cards" .}}
     </section>
     {{template "settings-cli" .}}
     <section class="border-t border-stone-200 px-4 py-3" aria-labelledby="settings-replies-head">
@@ -86,6 +90,89 @@
     </section>
   </div>
 </aside>
+{{end}}
+
+{{define "instructions-editor"}}
+<div class="composer rounded-md border border-stone-200 bg-stone-50 text-sm has-[.ql-container_:focus]:bg-surface has-[.ql-container_:focus]:outline-2 has-[.ql-container_:focus]:outline-emerald-500">
+  <div data-editor data-placeholder="{{.}}" class="min-h-16"></div>
+</div>
+{{end}}
+
+{{define "instructions-save"}}<button type="submit" disabled class="cursor-pointer rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 dark:hover:bg-emerald-500 disabled:cursor-default disabled:bg-stone-300">Save</button>{{end}}
+
+{{/* instructions-cards: the user's instructions for subagents, one card for
+     each text, and the button to add one. The buttons with data-card-edit open
+     the form in the template next to them in the place of the card
+     (composer.ts). The list is live, except while a form is open in it. Data:
+     settingsView. */}}
+{{define "instructions-cards"}}
+<div id="settings-cards" data-live>
+  {{range .Cards}}
+  <div data-card="{{.ID}}" class="mt-1.5">
+    <div data-card-view class="rounded-md border border-stone-200 bg-stone-50 px-2.5 py-2">
+      <div class="flex items-start gap-2">
+        <div class="flex min-w-0 flex-1 flex-wrap gap-1">
+          {{if .Pick}}
+            {{if .All}}{{template "card-chip-all"}}{{else}}{{range .Runners}}{{if .On}}{{template "card-chip" .}}{{end}}{{end}}{{end}}
+          {{end}}
+        </div>
+        <button type="button" data-card-edit class="shrink-0 cursor-pointer rounded text-xs text-stone-500 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">Edit</button>
+      </div>
+      <div class="input-text prose prose-stone mt-1 max-w-none text-sm leading-5 break-words">{{.Text}}</div>
+    </div>
+    {{template "card-form" .}}
+  </div>
+  {{end}}
+  <div data-card class="mt-1.5">
+    <div data-card-view>
+      <button type="button" data-card-edit class="cursor-pointer rounded text-xs font-medium text-emerald-700 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-500">+ Add instructions</button>
+    </div>
+    {{template "card-form" .NewCard}}
+  </div>
+</div>
+{{end}}
+
+{{define "card-chip-all"}}
+<span class="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-surface px-2 py-px text-xs font-medium text-stone-800"><span class="all-runners-dot size-2 rounded-full" aria-hidden="true"></span>All runners</span>
+{{end}}
+
+{{/* card-chip: a runner a text is for. Data: cardRunner. */}}
+{{define "card-chip"}}
+<span {{if not .Configured}}title="No longer in runners.json"{{end}} class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-stone-200 bg-surface px-2 py-px text-xs font-medium {{if .Configured}}text-stone-800{{else}}text-stone-400{{end}}"><span class="size-2 shrink-0 rounded-full {{.Color.Active}}" aria-hidden="true"></span><span class="truncate">{{.Name}}</span></span>
+{{end}}
+
+{{/* card-form: the form to write a text for subagents, in a template.
+     While "All runners" is ticked, composer.ts shows the others as ticked and
+     disabled. Data: instructionsCard. */}}
+{{define "card-form"}}
+<template data-card-form>
+  <form method="post" action="/ideas/{{.IdeaID}}/settings/subagent-instructions{{with .ID}}/{{.}}{{end}}" enctype="multipart/form-data" data-composer="instructions" data-card-editor class="rounded-md border border-stone-200 bg-surface p-2.5">
+    <template data-initial>{{.Text}}</template>
+    {{if .Pick}}
+    <fieldset class="mb-2 text-xs text-stone-800">
+      <legend class="mb-1 text-stone-500">Applies to</legend>
+      <label class="flex cursor-pointer items-center gap-1.5 py-0.5 font-medium">
+        <input type="checkbox" name="all" value="1" {{if .All}}checked{{end}} autocomplete="off" class="size-3.5 cursor-pointer accent-emerald-600">All runners<span class="font-normal text-stone-500">also ones added later</span>
+      </label>
+      <div class="grid grid-cols-2 gap-x-2">
+        {{range .Runners}}
+        <label {{if not .Configured}}title="No longer in runners.json"{{end}} class="flex min-w-0 cursor-pointer items-center gap-1.5 py-0.5 has-disabled:cursor-default has-disabled:opacity-50 {{if not .Configured}}text-stone-400{{end}}">
+          <input type="checkbox" name="runners" value="{{.Name}}" {{if .On}}checked{{end}} autocomplete="off" class="size-3.5 shrink-0 cursor-pointer accent-emerald-600 disabled:cursor-default">
+          <span class="size-2 shrink-0 rounded-full {{.Color.Active}}" aria-hidden="true"></span><span class="truncate" title="{{.Name}}">{{.Name}}</span>
+        </label>
+        {{end}}
+      </div>
+    </fieldset>
+    {{else}}<input type="hidden" name="all" value="1">{{end}}
+    {{template "instructions-editor" "For example: keep memos under a page."}}
+    <p data-notice role="status" hidden class="mt-2 text-xs break-words text-red-700"></p>
+    <div class="mt-2 flex items-center justify-end gap-2">
+      {{if .ID}}<button type="button" data-card-delete class="mr-auto cursor-pointer rounded text-xs text-red-700 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-500">Delete</button>{{end}}
+      <button type="button" data-card-cancel class="cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900">Cancel</button>
+      {{template "instructions-save"}}
+    </div>
+  </form>
+</template>
 {{end}}
 
 {{/* settings-effort: the switch between the effort levels for the agents of
