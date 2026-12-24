@@ -1155,17 +1155,21 @@ th[data-sort] {
    of their cards on the canvas; in an agent's tooltip, the memo it was started
    for is pink. The prose styles of links and code don't apply to it. */
 .memo-chip {
-  --chip: var(--color-stone-100);
-  --chip-strong: var(--color-stone-200);
-  --chip-line: var(--color-stone-300);
-  --chip-text: var(--color-stone-600);
-  --chip-text-strong: var(--color-stone-800);
+  --chip: var(--color-stone-200);
+  --chip-strong: var(--color-stone-300);
+  --chip-line: var(--color-stone-400);
+  --chip-text: var(--color-stone-700);
+  --chip-text-strong: var(--color-stone-900);
   display: inline-flex;
   max-width: 100%;
   min-width: 0;
   overflow: hidden;
   vertical-align: bottom;
   border-radius: 9999px;
+  /* Sets the chip off from any background, such as the shaded rows of a table.
+     Unlike a border, it takes no room. */
+  outline: 1px solid var(--chip-line);
+  outline-offset: -1px;
   background: var(--chip);
   color: var(--chip-text);
   font-size: 0.875em;
@@ -1255,7 +1259,7 @@ th[data-sort] {
   cursor: pointer;
 }
 .memo-copy:hover {
-  background: var(--chip-line);
+  background: var(--chip-strong);
   color: var(--chip-text-strong);
 }
 .memo-copy::before {
