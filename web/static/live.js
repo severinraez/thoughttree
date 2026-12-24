@@ -2322,6 +2322,24 @@ document.addEventListener("click", (e) => {
     document.addEventListener("live:refreshed", show);
     show();
 })();
+// The part of the session bar with the composer grows upwards while it is in
+// use (stack in composer.ts), over the bottom right corner of what is above the
+// bar. --bar-rise is how far it sticks out: the sidebars leave that free at
+// their bottom, so that it doesn't cover the end of them.
+(() => {
+    const part = document.getElementById("bar-composer");
+    const bar = part?.parentElement;
+    if (!part || !bar)
+        return;
+    let last = 0;
+    new ResizeObserver(() => {
+        const rise = Math.max(0, bar.getBoundingClientRect().top - part.getBoundingClientRect().top);
+        if (rise === last)
+            return;
+        last = rise;
+        document.documentElement.style.setProperty("--bar-rise", `${rise}px`);
+    }).observe(part);
+})();
 // The checkboxes of the updates sidebar: which rows it shows (input.css). The
 // choice is kept in the browser, for each idea; until there is one, the boxes
 // are as in updates.html.
