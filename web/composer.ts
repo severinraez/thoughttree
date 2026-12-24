@@ -187,11 +187,14 @@ export function composeAll(root: ParentNode): void {
 // settings sidebar (settings.html): Markdown without images, which starts
 // with the stored instructions (rendered in a template[data-initial]) and is
 // saved with its button or Ctrl+Enter, where Enter makes a new line. It keeps
-// its text after saving, and is not paused while the agents are reset.
+// its text after saving, and is not paused while the agents are reset. The
+// form of a card for subagents (data-card-editor) needs a text and runners, and
+// closes once it is saved.
 function composeInstructions(form: HTMLFormElement): void {
   const editor = form.querySelector<HTMLElement>("[data-editor]")!;
   const notice = form.querySelector<HTMLElement>("[data-notice]")!;
   const save = form.querySelector<HTMLButtonElement>("button[type=submit]")!;
+  const card = form.hasAttribute("data-card-editor");
   const label = editor.dataset.placeholder ?? "";
   const quill = new Quill(editor, {
     theme: "bubble",
@@ -214,46 +217,58 @@ function composeInstructions(form: HTMLFormElement): void {
   });
   quill.root.setAttribute("role", "textbox");
   quill.root.setAttribute("aria-multiline", "true");
-  quill.root.setAttribute("aria-label", "Instructions for this idea");
+  quill.root.setAttribute("aria-label", card ? "Instructions for subagents" : "Instructions for the control agent");
   quill.uploader.upload = () => say("Images are left out of the instructions.");
 
   const initial = form.querySelector<HTMLTemplateElement>("template[data-initial]")?.innerHTML.trim() ?? "";
   if (initial) quill.setContents(quill.clipboard.convert({ html: initial }));
   quill.history.clear();
   const markdown = () => toMarkdown(quill.getContents().ops, () => "");
+  // The runners the text is for, as sent.
+  const picked = () => (new FormData(form).has("all") ? "all" : JSON.stringify(new FormData(form).getAll("runners")));
   let saved = markdown();
+  let savedPicked = picked();
+  const savable = () => {
+    if (card && (markdown() === "" || picked() === "[]")) return false;
+    return markdown() !== saved || picked() !== savedPicked;
+  };
 
   function say(text: string, ok = false): void {
     notice.textContent = text;
     notice.hidden = text === "";
     notice.toggleAttribute("data-saved", ok);
   }
-  quill.on("text-change", () => {
-    save.disabled = markdown() === saved;
+  const changed = () => {
+    save.disabled = !savable();
     if (!save.disabled) say("");
-  });
+  };
+  quill.on("text-change", changed);
+  form.addEventListener("change", changed);
 
   let saving = false;
   async function send(): Promise<void> {
     const text = markdown();
-    if (saving || text === saved) return;
+    if (saving || !savable()) return;
+    const runners = picked();
     saving = true;
     save.disabled = true;
     say("");
     try {
-      const data = new FormData();
+      const data = new FormData(form);
       data.set("text", text);
       const res = await fetch(form.action, { method: "POST", body: data }).catch(() => {
         throw new Error("Could not reach the app. The instructions were not saved.");
       });
       if (!res.ok) throw new Error((await res.text()).trim() || `Not saved: ${res.statusText}`);
       saved = text;
-      say("Saved.", true);
+      savedPicked = runners;
+      if (card) closeCard(form);
+      else say("Saved.", true);
     } catch (err) {
       say((err as Error).message);
     } finally {
       saving = false;
-      save.disabled = markdown() === saved;
+      save.disabled = !savable();
     }
   }
   form.addEventListener("submit", (e) => {
@@ -270,6 +285,71 @@ function composeInstructions(form: HTMLFormElement): void {
     { capture: true }, // before Quill
   );
 }
+
+// The cards with instructions for subagents in the settings sidebar
+// (settings.html, instructions-cards). They are replaced on updates, so the
+// listeners are on the document.
+
+// openCard puts the form of a card in its place.
+function openCard(card: HTMLElement): void {
+  const template = card.querySelector<HTMLTemplateElement>("template[data-card-form]")!;
+  card.querySelector<HTMLElement>("[data-card-view]")!.hidden = true;
+  card.append(document.importNode(template.content, true));
+  const form = card.querySelector<HTMLFormElement>("[data-card-editor]")!;
+  // While the text is for all runners, each of them is shown as ticked. Without
+  // "All runners", those chosen before are ticked again.
+  const all = form.querySelector<HTMLInputElement>("input[type=checkbox][name=all]");
+  const boxes = [...form.querySelectorAll<HTMLInputElement>("input[name=runners]")];
+  let chosen = new Set<HTMLInputElement>();
+  const showAll = () => {
+    if (all?.checked) chosen = new Set(boxes.filter((box) => box.checked));
+    for (const box of boxes) {
+      box.disabled = all?.checked ?? false;
+      box.checked = box.disabled || chosen.has(box);
+    }
+  };
+  if (all?.checked) showAll();
+  all?.addEventListener("change", showAll); // before the form hears of it
+  composeInstructions(form);
+  form.querySelector<HTMLElement>(".ql-editor")?.focus();
+  form.scrollIntoView({ block: "nearest" });
+}
+
+// closeCard takes out the form of a card. The refresh brings what is stored,
+// also what changed elsewhere while the form was open.
+function closeCard(form: HTMLElement): void {
+  const card = form.closest<HTMLElement>("[data-card]")!;
+  form.remove();
+  card.querySelector<HTMLElement>("[data-card-view]")!.hidden = false;
+  card.querySelector<HTMLElement>("[data-card-edit]")!.focus({ preventScroll: true });
+  document.dispatchEvent(new Event("live:refresh"));
+}
+
+// deleteCard deletes the instructions whose form is open.
+async function deleteCard(form: HTMLFormElement): Promise<void> {
+  if (!confirm("Delete these instructions? Subagents that know them are told with their next message.")) return;
+  let problem = "";
+  try {
+    const res = await fetch(`${form.action}/delete`, { method: "POST" });
+    if (!res.ok) problem = (await res.text()).trim() || res.statusText;
+  } catch {
+    problem = "Could not reach the app. The instructions were not deleted.";
+  }
+  if (!problem) return closeCard(form);
+  const notice = form.querySelector<HTMLElement>("[data-notice]")!;
+  notice.textContent = problem;
+  notice.hidden = false;
+}
+
+document.addEventListener("click", (e) => {
+  if (!(e.target instanceof Element)) return;
+  const card = e.target.closest<HTMLElement>("[data-card]");
+  if (!card) return;
+  const form = card.querySelector<HTMLFormElement>("[data-card-editor]");
+  if (e.target.closest("[data-card-edit]")) openCard(card);
+  else if (form && e.target.closest("[data-card-cancel]")) closeCard(form);
+  else if (form && e.target.closest("[data-card-delete]")) void deleteCard(form);
+});
 
 // Whether the mouse, a finger or a pen is down, and what waits for its release.
 // A press elsewhere takes the focus from a composer. If that made the composer

@@ -71,6 +71,12 @@ type Backend interface {
 	// SetIdeaInstructions sets the user's instructions for the idea's
 	// control agent, Markdown; empty removes them.
 	SetIdeaInstructions(ideaID, md string) error
+	// SetSubagentInstructions replaces the user's instructions for
+	// subagents with in's ID, or adds them if it has none. They need a text
+	// (store.ErrNoInstructions) and at least one runner, or All; broken
+	// rules about runners wrap store.ErrRunnerNotAllowed.
+	SetSubagentInstructions(ideaID string, in store.SubagentInstructions) error
+	DeleteSubagentInstructions(ideaID, id string) error
 	// QuickReplies returns the texts the user can send on a memo with a
 	// click; they are the same for all ideas. SetQuickReplies sets them, and
 	// leaves out empty ones and repetitions.
@@ -282,6 +288,9 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/settings/title", s.renameIdea)
 	mux.HandleFunc("POST /ideas/{id}/settings/runners", s.setRunners)
 	mux.HandleFunc("POST /ideas/{id}/settings/instructions", s.setInstructions)
+	mux.HandleFunc("POST /ideas/{id}/settings/subagent-instructions", s.setSubagentInstructions)
+	mux.HandleFunc("POST /ideas/{id}/settings/subagent-instructions/{card}", s.setSubagentInstructions)
+	mux.HandleFunc("POST /ideas/{id}/settings/subagent-instructions/{card}/delete", s.deleteSubagentInstructions)
 	mux.HandleFunc("POST /ideas/{id}/settings/effort", s.setEffort)
 	mux.HandleFunc("POST /settings/quick-replies", s.setQuickReplies)
 	mux.HandleFunc("POST /ideas/{id}/settings/cli", s.addCLIKey)
@@ -699,6 +708,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		http.Error(w, "This memo is archived: it cannot be changed any more.", http.StatusConflict)
 	case errors.Is(err, store.ErrIdeaTitle):
 		http.Error(w, "The idea needs a name.", http.StatusBadRequest)
+	case errors.Is(err, store.ErrNoInstructions):
+		http.Error(w, "The instructions need a text.", http.StatusBadRequest)
 	case errors.Is(err, store.ErrCLIKeyName):
 		http.Error(w, "The key needs a name.", http.StatusBadRequest)
 	case errors.Is(err, store.ErrImageType):
