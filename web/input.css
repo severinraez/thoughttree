@@ -1166,10 +1166,6 @@ th[data-sort] {
   overflow: hidden;
   vertical-align: bottom;
   border-radius: 9999px;
-  /* Sets the chip off from any background, such as the shaded rows of a table.
-     Unlike a border, it takes no room. */
-  outline: 1px solid var(--chip-line);
-  outline-offset: -1px;
   background: var(--chip);
   color: var(--chip-text);
   font-size: 0.875em;
@@ -1177,6 +1173,17 @@ th[data-sort] {
   font-weight: 400;
   line-height: 1.6;
   white-space: nowrap;
+}
+/* Between stone-200, which is faint on a dark card, and stone-300. */
+:where([data-theme="dark"]) .memo-chip {
+  --chip: oklch(38% 0.006 56);
+  --chip-strong: oklch(47% 0.006 56);
+}
+/* In a table, a line sets the chip off from the shaded rows. Unlike a border,
+   it takes no room. */
+:where(th, td) .memo-chip {
+  outline: 1px solid var(--chip-line);
+  outline-offset: -1px;
 }
 .memo-chip-agent {
   --chip: var(--color-blue-100);
@@ -1349,12 +1356,12 @@ th[data-sort] {
 .memo-link:hover,
 .memo-link:focus-within {
   padding-right: 0.125rem;
-  background: var(--color-stone-200);
+  background: var(--color-stone-300);
 }
 @media (pointer: coarse) {
   .memo-link {
     padding-right: 0.125rem;
-    background: var(--color-stone-200);
+    background: var(--color-stone-300);
   }
 }
 
