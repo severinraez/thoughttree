@@ -314,9 +314,8 @@
      settings; settings.ts marks it pressed while they are open. */}}
 {{define "settings-toggle"}}
 <button type="button" id="settings-toggle" data-settings-toggle aria-controls="settings" aria-label="Settings" title="Settings: name, runners, effort and instructions for this idea, and more"
-        class="flex h-8.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-stone-200 bg-surface px-2.5 text-sm text-stone-600 in-data-label:border-amber-500 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
+        class="flex size-8.5 shrink-0 cursor-pointer items-center justify-center rounded-md border border-stone-200 bg-surface text-stone-600 in-data-label:border-amber-500 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
   <svg viewBox="0 0 24 24" class="size-4 fill-none stroke-current" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.8L10.5 2.1L13.5 2.1L13.7 4.8L15.9 5.7L17.9 4.0L20.0 6.1L18.3 8.1L19.2 10.3L21.9 10.5L21.9 13.5L19.2 13.7L18.3 15.9L20.0 17.9L17.9 20.0L15.9 18.3L13.7 19.2L13.5 21.9L10.5 21.9L10.3 19.2L8.1 18.3L6.1 20.0L4.0 17.9L5.7 15.9L4.8 13.7L2.1 13.5L2.1 10.5L4.8 10.3L5.7 8.1L4.0 6.1L6.1 4.0L8.1 5.7z"/><circle cx="12" cy="12" r="3.2"/></svg>
-  <span class="max-sm:hidden">Settings</span>
 </button>
 {{end}}
 
