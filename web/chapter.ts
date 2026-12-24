@@ -8,6 +8,9 @@
 // shorter because the composer below them grows. So follow draws the border
 // again whenever the chapter is no longer where it was.
 //
+// While the chapter of a link pointed at is in columns out of view, the triangle
+// (data-cols-more) on that side of the text is marked too.
+//
 // The memo's text is data-live, so live.ts calls prepareChapters on the fetched
 // page too, as it does for folds: the highlight does not make a memo differ.
 
@@ -39,6 +42,7 @@ export function prepareChapters(root: Document | HTMLElement): void {
   for (const old of root.querySelectorAll(boxesSelector)) {
     if (old.parentElement !== heading?.closest("[data-content]")) old.remove();
   }
+  if (!at) lightArrow();
   if (heading) {
     const content = heading.closest<HTMLElement>("[data-content]")!;
     if (heading.ownerDocument === document) {
@@ -68,6 +72,70 @@ function follow(): void {
   following = requestAnimationFrame(follow);
 }
 
+interface Column {
+  left: number;
+  top: number;
+  bottom: number;
+  right: number;
+}
+
+// columnsOf returns where the chapter is in the window, for each column of the
+// text that it is in; none if it is in a collapsed section.
+function columnsOf(heading: HTMLElement): Column[] {
+  const columns: Column[] = [];
+  let el: Element | null = heading;
+  do {
+    for (const r of el.getClientRects()) {
+      if (r.height === 0) continue;
+      const last = columns.at(-1);
+      // A wide table (table.ts) starts left of the text, which is in one column then.
+      if (last && (Math.abs(last.left - r.left) < 2 || el.matches("[data-table]"))) {
+        last.top = Math.min(last.top, r.top);
+        last.bottom = Math.max(last.bottom, r.bottom);
+      } else {
+        columns.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+      }
+    }
+    el = el.nextElementSibling;
+  } while (el && level(el) > level(heading) && !el.matches(boxesSelector));
+  return columns;
+}
+
+// sectionOf returns the collapsed heading in view that hides the heading.
+function sectionOf(heading: HTMLElement): HTMLElement {
+  let el: Element | null = heading;
+  while (el && (el.getClientRects().length === 0 || level(el) === 7)) el = el.previousElementSibling;
+  return el instanceof HTMLElement ? el : heading;
+}
+
+// chapterInView reports whether some of the chapter is in view in the memo's body.
+export function chapterInView(heading: HTMLElement, body: HTMLElement): boolean {
+  const text = heading.closest("[data-content]")!.getBoundingClientRect();
+  const view = body.getBoundingClientRect();
+  return columnsOf(heading).some(
+    (c) =>
+      c.bottom > view.top && c.top < view.bottom && c.right > Math.max(view.left, text.left) && c.left < Math.min(view.right, text.right),
+  );
+}
+
+// lightArrow marks the triangle on the side of the text where the columns are,
+// if none of them is in view, and unmarks all others. A click on the link goes
+// to the start of the chapter, so that is what counts.
+function lightArrow(content?: HTMLElement, columns: Column[] = []): void {
+  let lit: Element | null | undefined;
+  if (content && pointed && !reached && columns.length > 0) {
+    const view = content.getBoundingClientRect();
+    if (!columns.some((c) => c.right > view.left && c.left < view.right)) {
+      const side = columns[0]!.left < view.left ? "left" : "right";
+      lit = content.closest("[data-memo]")?.querySelector(`:scope > [data-cols-more="${side}"]`);
+    }
+  }
+  for (const other of document.querySelectorAll("[data-cols-more][data-chapter-lit]")) {
+    if (other !== lit) other.removeAttribute("data-chapter-lit");
+  }
+  lit?.toggleAttribute("data-chapter-lit", true);
+}
+
 // draw puts a box around the chapter for each column of the text that it is
 // in, in an element at the end of the text. Boxes already right are left alone.
 function draw(heading: HTMLElement, content: HTMLElement): void {
@@ -81,22 +149,8 @@ function draw(heading: HTMLElement, content: HTMLElement): void {
   // Code and tables may be wider than the text: the box is as wide as the heading.
   const width = Number.parseFloat(getComputedStyle(heading).width);
 
-  const columns: { left: number; top: number; bottom: number }[] = [];
-  let el: Element | null = heading;
-  do {
-    for (const r of el.getClientRects()) {
-      if (r.height === 0) continue;
-      const last = columns.at(-1);
-      // A wide table (table.ts) starts left of the text, which is in one column then.
-      if (last && (Math.abs(last.left - r.left) < 2 || el.matches("[data-table]"))) {
-        last.top = Math.min(last.top, r.top);
-        last.bottom = Math.max(last.bottom, r.bottom);
-      } else {
-        columns.push({ left: r.left, top: r.top, bottom: r.bottom });
-      }
-    }
-    el = el.nextElementSibling;
-  } while (el && level(el) > level(heading) && !el.matches(boxesSelector));
+  const columns = columnsOf(heading);
+  lightArrow(content, columns.length > 0 ? columns : columnsOf(sectionOf(heading)));
 
   // Measured with the element in place, as the boxes are placed from its corner.
   const origin = boxes.getBoundingClientRect();

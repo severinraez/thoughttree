@@ -931,6 +931,60 @@ pre:hover > [data-copy-code] {
   }
 }
 
+/* The button behind a heading that copies the link to its chapter (copy.ts),
+   shown like those of code blocks. It takes no room in the line; the heading
+   keeps some free at its right end, so that the button always fits in. */
+.memo-content [data-chapter] {
+  padding-right: 1.75rem;
+}
+[data-copy-chapter] {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1lh;
+  margin-left: 0.25rem;
+  border-radius: 0.25rem;
+  color: var(--color-stone-400);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 150ms;
+  user-select: none;
+  svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+  &:hover {
+    background: var(--color-stone-100);
+    color: var(--color-stone-900);
+  }
+  &:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--color-emerald-500);
+  }
+  &[data-copied] {
+    opacity: 1;
+  }
+  &[data-copied="ok"] {
+    color: var(--color-emerald-600);
+  }
+  &[data-copied="failed"] {
+    color: var(--color-red-600);
+  }
+}
+[data-chapter]:hover > [data-copy-chapter] {
+  opacity: 1;
+}
+[data-folded] > [data-copy-chapter] {
+  margin-left: 1.5rem; /* behind the ellipsis */
+}
+@media (pointer: coarse) {
+  [data-copy-chapter] {
+    opacity: 1; /* there is no hover */
+  }
+}
+
 /* The contents (data-toc), which live.ts fills. */
 [data-toc-list] button {
   display: block;
@@ -952,6 +1006,153 @@ pre:hover > [data-copy-code] {
 [data-toc-list] button[data-chapter-lit] {
   box-shadow: inset 0 0 0 1.5px var(--color-emerald-500);
   color: var(--color-stone-900);
+}
+
+/* The triangle towards a chapter in columns out of view, while its link is
+   pointed at (chapter.ts). */
+[data-cols-more][data-chapter-lit] {
+  color: var(--color-emerald-500);
+}
+
+/* The trail of followed links under the header (trail.ts): a box for each memo,
+   with its title and the chapters jumped between. The menu, for when the line is
+   too short, has the same boxes, one below the other. */
+#trail {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2.375rem;
+  flex-shrink: 0;
+  padding-inline: 1rem;
+  border-bottom: 1px solid var(--color-stone-200);
+  background: var(--color-surface);
+  color: var(--color-stone-600);
+  font-size: 0.75rem;
+}
+html[data-trail-off] #trail {
+  display: none;
+}
+#trail button {
+  cursor: pointer;
+}
+#trail button:focus-visible {
+  outline: 2px solid var(--color-emerald-500);
+  outline-offset: -2px;
+}
+#trail-more {
+  flex-shrink: 0;
+  padding: 0 0.5rem;
+  border-radius: 0.375rem;
+  line-height: 1.5rem;
+}
+#trail-more:hover {
+  background: var(--color-stone-100);
+  color: var(--color-stone-900);
+}
+.trail-boxes {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  overflow: hidden;
+}
+.trail-box:not([hidden]) {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+.trail-boxes > .trail-box:not([hidden]) {
+  overflow: hidden;
+  border: 1px solid var(--color-stone-300);
+  border-radius: 0.375rem;
+}
+.trail-boxes > .trail-box[data-here] {
+  border-color: var(--color-emerald-600);
+}
+.trail-boxes > .trail-box + .trail-box {
+  margin-left: 1.125rem;
+  overflow: visible;
+  position: relative;
+}
+.trail-boxes > .trail-box + .trail-box::before {
+  content: "›" / "";
+  position: absolute;
+  left: -0.8125rem;
+  color: var(--color-stone-400);
+  font-size: 0.875rem;
+}
+.trail-box > button {
+  max-width: 14rem;
+  overflow: hidden;
+  padding: 0 0.5rem;
+  line-height: 1.5rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trail-box > button:not([data-place]) {
+  border-radius: 0.3125rem 0 0 0.3125rem;
+  background: var(--color-stone-100);
+  color: var(--color-stone-900);
+  font-weight: 600;
+}
+.trail-box > button:last-child {
+  border-radius: 0 0.3125rem 0.3125rem 0;
+}
+.trail-box > button:only-child {
+  border-radius: 0.3125rem;
+}
+.trail-box > [data-place] + [data-place]::before {
+  content: "→ " / "";
+  margin-right: 0.125rem;
+  color: var(--color-stone-400);
+}
+.trail-box > button:not(:disabled):hover {
+  background: var(--color-stone-200);
+  color: var(--color-stone-900);
+}
+.trail-box > button[data-later] {
+  color: var(--color-stone-400);
+}
+.trail-box > button[aria-current] {
+  color: var(--color-emerald-700);
+  font-weight: 600;
+}
+.trail-box > button:disabled {
+  cursor: default;
+  color: var(--color-stone-400);
+  text-decoration: line-through;
+}
+#trail-menu {
+  position: fixed;
+  inset: auto;
+  max-height: 70vh;
+  margin: 0;
+  overflow: auto;
+  padding: 0.375rem;
+  border: 1px solid var(--color-stone-300);
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+  color: var(--color-stone-600);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+}
+#trail-menu .trail-box {
+  flex-direction: column;
+  align-items: stretch;
+  padding-block: 0.125rem;
+}
+#trail-menu .trail-box > button {
+  max-width: 24rem;
+  border-radius: 0.3125rem;
+  text-align: left;
+}
+#trail-menu .trail-box > button:not([data-place], :hover) {
+  background: none;
+}
+#trail-menu .trail-box > [data-place] {
+  padding-left: 1.25rem;
+}
+#trail-menu .trail-box > [data-place]::before {
+  content: none;
 }
 
 .canvas:has([data-maximised]) > :not([data-maximised]) {
