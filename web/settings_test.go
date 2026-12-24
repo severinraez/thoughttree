@@ -167,13 +167,13 @@ func row(t *testing.T, page, name string) string {
 	return m
 }
 
-func TestSettingsSidebar(t *testing.T) {
+func TestSettings(t *testing.T) {
 	h := Handler(runnersBackend(t))
 	page := get(t, h, "/ideas/i1").Body.String()
 
 	for _, want := range []string{
-		`data-sidebar-toggle="settings"`,
-		`<aside id="settings"`,
+		`data-settings-toggle`,
+		`<div id="settings"`,
 		`action="/ideas/i1/settings/runners"`,
 		`action="/ideas/i1/settings/instructions"`,
 		`data-composer="instructions"`,
@@ -250,17 +250,32 @@ func devvmHue(t *testing.T) string {
 func TestSettingsWithoutRunners(t *testing.T) {
 	h := Handler(houseBackend())
 	page := get(t, h, "/ideas/i1").Body.String()
-	if !strings.Contains(page, `<aside id="settings"`) || !strings.Contains(page, `data-composer="instructions"`) {
-		t.Fatal("the settings sidebar with the instructions is missing without runners.json")
+	if !strings.Contains(page, `<div id="settings"`) || !strings.Contains(page, `data-composer="instructions"`) {
+		t.Fatal("the settings with the instructions is missing without runners.json")
 	}
 	if strings.Contains(page, "data-settings-runners") {
 		t.Error("the runners form is shown with only host configured")
 	}
 	if !strings.Contains(page, "runners.json") {
-		t.Error("the sidebar does not say where runners are defined")
+		t.Error("the settings do not say where runners are defined")
 	}
 	if !strings.Contains(page, "<template data-initial></template>") {
 		t.Error("the instructions editor starts with text, but there are none")
+	}
+}
+
+// The list of the settings has an entry for each chapter, in their order.
+func TestSettingsChapters(t *testing.T) {
+	page := get(t, Handler(runnersBackend(t)), "/ideas/i1").Body.String()
+	names := func(attr string) (ns []string) {
+		for _, m := range regexp.MustCompile(attr+`="([^"]+)"`).FindAllStringSubmatch(page, -1) {
+			ns = append(ns, m[1])
+		}
+		return ns
+	}
+	jumps, chapters := names("data-settings-jump"), names("data-settings-chapter")
+	if len(chapters) != 7 || !slices.Equal(jumps, chapters) {
+		t.Errorf("the list has %q, the page %q", jumps, chapters)
 	}
 }
 

@@ -15,7 +15,7 @@ import (
 // CLI sessions are Claude CLI sessions that the user runs themselves and that
 // are connected to the idea. The session bar shows them in a group of their
 // own, and their tooltip the memos they touched. Their transcripts stay with
-// the CLI. The settings sidebar has the keys with which they connect.
+// the CLI. The settings have the keys with which they connect.
 
 // cliView is a CLI session in the session bar and in its tooltip.
 type cliView struct {
