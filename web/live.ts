@@ -185,7 +185,7 @@ const live = (() => {
   ];
   function copyAttributes(el: Element, next: Element): void {
     // Without these, a memo scrolled to its end would jump (see barProperties).
-    const bar = barProperties.map((name) => [name, (el as HTMLElement).style.getPropertyValue(name)] as const);
+    const bar = [...barProperties, "--top-cover"].map((name) => [name, (el as HTMLElement).style.getPropertyValue(name)] as const);
     for (const name of el.getAttributeNames()) {
       if (!next.hasAttribute(name) && !local.includes(name)) el.removeAttribute(name);
     }
@@ -340,7 +340,9 @@ const typing = (e: Event) => e.target instanceof Element && e.target.closest("[d
     const scale = view.height / box.offsetHeight || 1; // the canvas may be zoomed
     const above = (at.top - view.top) / scale - margin;
     const memo = box.closest<HTMLElement>("[data-memo]");
-    const covered = memo && !memo.hasAttribute("data-maximised") ? Number.parseFloat(memo.style.getPropertyValue("--bar-cover")) || 0 : 0;
+    const cover = (name: string) => Number.parseFloat(memo?.style.getPropertyValue(name) ?? "") || 0;
+    // By the composer and by the band of the button back to the top.
+    const covered = (memo?.hasAttribute("data-maximised") ? 0 : cover("--bar-cover")) + cover("--top-cover");
     const below = (at.bottom - view.top) / scale + margin - (box.clientHeight - covered);
     if (above < 0) box.scrollTop += above;
     else if (below > 0) box.scrollTop += Math.min(above, below);
@@ -1527,6 +1529,8 @@ document.addEventListener("click", async (e) => {
   const tocLeast = 144; // the least, left of the text
   const tocMargin = 12;
   const moreWidth = 20; // of a triangle beside flowing columns, as in input.css and memo.html
+  const topSize = 28; // of the button back to the top, as in memo.html
+  const topMargin = 8;
   // What each memo was laid out for: its text element and its size.
   const done = new WeakMap<HTMLElement, { content: Element; size: string }>();
 
@@ -1585,17 +1589,20 @@ document.addEventListener("click", async (e) => {
 
   function layout(memo: HTMLElement): void {
     const p = parts(memo);
-    if (!p) return;
+    if (!p) return showTop(memo); // an agent memo
     const changed = done.get(memo)?.content !== p.content;
     done.set(memo, { content: p.content, size: sizeOf(memo) });
     columns(memo, p.content, p.body);
     if (changed) fill(memo, p.content, p.toc);
     place(memo, p.content, p.body, p.toc);
     showMore(memo);
+    showTop(memo);
     prepareChapters(memo);
     // The height of the columns, and so their number, also changes without a
     // new layout, for example when the composer grows.
     contents.observe(p.content);
+    const composer = memo.querySelector(":scope > [data-composer]");
+    if (composer) contents.observe(composer);
   }
 
   function columns(memo: HTMLElement, content: HTMLElement, body: HTMLElement): void {
@@ -1724,10 +1731,70 @@ document.addEventListener("click", async (e) => {
       arrow.style.left = `${left ? content.offsetLeft - moreWidth : content.offsetLeft + content.offsetWidth}px`;
     }
   }
+
+  // showTop shows the button back to the top (data-to-top) once the text is
+  // scrolled down by half of what is in view, but at most 200 pixels, or
+  // flowing columns sideways. It stands above the composer, right of the text if
+  // there is room. If not, it is in a band (data-band) that covers the text
+  // across its width, so that the button is over none of it, and the text scrolls
+  // further by as much (--top-cover in input.css).
+  function showTop(memo: HTMLElement): void {
+    const top = memo.querySelector<HTMLElement>(":scope > [data-to-top]");
+    const content = memo.querySelector<HTMLElement>("[data-content]");
+    const body = content?.parentElement?.closest<HTMLElement>("[data-scroll]");
+    if (!top || !content || !body) return;
+    const from = Math.min(body.clientHeight / 2, 200);
+    const down = body.scrollTop > from;
+    const across = flowing(memo) && content.scrollLeft > 1;
+    let bottom = body.offsetTop + body.clientHeight;
+    const composer = memo.querySelector<HTMLElement>(":scope > [data-composer]");
+    if (composer) bottom = Math.min(bottom, composer.offsetTop);
+    // Above the scrollbar of the columns.
+    if (flowing(memo) && !down) bottom = Math.min(bottom, body.offsetTop + content.clientHeight - body.scrollTop);
+    const y = bottom - topSize - topMargin;
+    // A long draft may leave no room.
+    top.hidden = !(down || across) || y < body.offsetTop;
+    const corner = body.clientWidth - topSize - topMargin;
+    // The text gets the room for the band as soon as it is long enough for the
+    // button, so that its end does not move while it is scrolled.
+    const far = body.scrollHeight - body.clientHeight > from;
+    const reach = far ? rightOf(content, body, true) : 0;
+    memo.style.setProperty("--top-cover", reach > corner ? `${topSize + topMargin}px` : "0px");
+    if (top.hidden) return;
+    // Flowing columns always have room beside them, for the triangles.
+    const band = down && reach > corner;
+    const text = down ? reach : rightOf(content, body, false);
+    top.toggleAttribute("data-band", band);
+    top.toggleAttribute("data-sideways", !down);
+    top.style.top = `${y}px`;
+    top.style.left = `${body.offsetLeft + (band ? 0 : Math.min(text + 2 * topMargin, corner))}px`;
+    top.style.width = band ? `${body.clientWidth}px` : "";
+    // The wheel scrolls the text over it too, not the canvas.
+    top.onwheel = (e) => {
+      if (e.ctrlKey || e.metaKey) return; // zooms
+      e.preventDefault();
+      body.scrollBy({ top: e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 * e.deltaY : e.deltaY, behavior: "instant" });
+    };
+  }
+  // rightOf returns where the text ends on the right, from the left of the
+  // body: with all, also the inputs and chips below it, and what is wider than
+  // the text, such as tables, images and code.
+  function rightOf(content: HTMLElement, body: HTMLElement, all: boolean): number {
+    const view = body.getBoundingClientRect();
+    const scale = view.width / body.offsetWidth || 1; // the canvas may be zoomed
+    const right = (el: Element) => (el.getBoundingClientRect().right - view.left) / scale + body.scrollLeft;
+    const inner = (el: Element) => right(el) - (Number.parseFloat(getComputedStyle(el).paddingRight) || 0);
+    if (!all) return inner(content);
+    // Flowing columns may have such parts out of view, further right.
+    const wide = content.scrollWidth > content.clientWidth ? [] : content.querySelectorAll("img, pre, [data-table]");
+    return Math.max(...[...body.children].map(inner), ...[...wide].map(right));
+  }
   const contents = new ResizeObserver((entries) => {
     for (const { target } of entries) {
       const memo = target.closest<HTMLElement>("[data-memo]");
-      if (memo) showMore(memo);
+      if (!memo) continue;
+      showMore(memo);
+      showTop(memo);
     }
   });
   // Scroll events do not bubble. Both the text and the body around it scroll.
@@ -1735,7 +1802,9 @@ document.addEventListener("click", async (e) => {
     "scroll",
     (e) => {
       const memo = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-memo]") : null;
-      if (memo && flowing(memo)) showMore(memo);
+      if (!memo) return;
+      if (flowing(memo)) showMore(memo);
+      showTop(memo);
     },
     { capture: true, passive: true },
   );
@@ -1842,6 +1911,14 @@ document.addEventListener("click", async (e) => {
       e.preventDefault();
       const slug = link.dataset.toChapter!;
       trail.follow(link, memo, slug, () => reach(memo, slug));
+      return;
+    }
+    if (e.target.closest("[data-to-top] button")) {
+      const content = memo.querySelector<HTMLElement>("[data-content]");
+      const body = content?.parentElement?.closest<HTMLElement>("[data-scroll]");
+      turning = undefined; // the arrow keys count from the start again
+      body?.scrollTo({ top: 0, behavior: "smooth" });
+      content?.scrollTo({ left: 0, behavior: "smooth" });
       return;
     }
     const arrow = e.target.closest<HTMLElement>("[data-cols-more]");

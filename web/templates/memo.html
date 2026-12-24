@@ -179,6 +179,8 @@
     <svg viewBox="0 0 8 14" class="h-3.5 w-2 fill-current" aria-hidden="true"><path d="M0 0v14l8-7z"/></svg>
   </button>
 
+  {{template "to-top"}}
+
   {{/* The contents of the memo, built and placed by live.ts: left of the
        text where there is room, else floating over it (data-float). It is
        not data-live, so updates leave it alone. */}}
@@ -233,6 +235,20 @@
   </div>
 </article>
 {{end}}
+{{end}}
+
+{{/* to-top: the button that scrolls a memo back to its start. live.ts shows it
+     once the text is scrolled, places it at the bottom right of the text and
+     turns the arrow (data-sideways) in flowing columns. Where there is no room
+     beside the text, the element is a band across it (data-band). It is not data-live, so
+     updates leave it alone. */}}
+{{define "to-top"}}
+<div data-to-top hidden class="group/top absolute z-[14] flex h-9 items-start justify-end data-band:bg-surface data-band:pt-1 data-band:pr-2">
+<button type="button" title="Back to top" class="flex size-7 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-surface text-stone-500 shadow-md hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+  <span class="sr-only">Back to top</span>
+  <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5] group-data-sideways/top:-rotate-90" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5h10M8 14V6M4.5 9.5 8 6l3.5 3.5"/></svg>
+</button>
+</div>
 {{end}}
 
 {{/* question: one question for the user, with the button that quotes it in the
@@ -373,6 +389,7 @@
       </div>
     {{end}}
   </div>
+  {{template "to-top"}}
   <span data-connector="left" title="Drag onto another memo to link them"></span>
   <span data-connector="right" title="Drag onto another memo to link them"></span>
   <span data-connector="top" title="Drag onto another memo to link them"></span>
