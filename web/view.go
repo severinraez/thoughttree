@@ -83,6 +83,13 @@ func (p *ideaPage) setBookmarks(ids []string) {
 	}
 }
 
+// setLooks marks the memos with the given IDs as "have a look".
+func (p *ideaPage) setLooks(ids []string) {
+	for i := range p.Memos {
+		p.Memos[i].Look = slices.Contains(ids, p.Memos[i].ID)
+	}
+}
+
 // newPage is the data for the "new" template.
 type newPage struct {
 	Ideas   []store.Idea
@@ -111,6 +118,7 @@ type memoView struct {
 	Unread     *unreadView // nil if the user has seen the memo
 	Links      []memoRef
 	Bookmarked bool            // "Reset layout" puts it at the top left
+	Look       bool            // the user marked it as "have a look"
 	Files      []template.HTML // the chips of the files that the text links to
 
 	// Agent memos, the agents' working notes, have a Kind and are shown as a

@@ -3,12 +3,14 @@
 {{define "memo"}}
 {{if .Kind}}{{template "agent-memo" .}}{{else}}
 <article id="{{.ID}}" data-memo class="memo-pos group/memo flex flex-col rounded-lg border bg-surface shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}} data-unread:border-violet-400 data-unread:ring-2 data-unread:ring-violet-200"
-         style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-resize="/ideas/{{.IdeaID}}/memos/{{.ID}}/size" data-link-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/link" data-unlink-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/unlink"{{if .Working}} data-working{{end}} data-see="/ideas/{{.IdeaID}}/memos/{{.ID}}/seen"{{with .Unread}} data-unread="{{.Version}}"{{end}}>
+         style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-resize="/ideas/{{.IdeaID}}/memos/{{.ID}}/size" data-link-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/link" data-unlink-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/unlink"{{if .Working}} data-working{{end}} data-see="/ideas/{{.IdeaID}}/memos/{{.ID}}/seen"{{if .Look}} data-look{{end}}{{with .Unread}} data-unread="{{.Version}}"{{end}}>
   {{/* The header is the handle to drag the memo by; see live.ts. */}}
   <header id="head-{{.ID}}" data-live data-drag class="relative flex cursor-grab touch-none select-none shrink-0 border-b border-stone-100 px-4 pt-2.5 {{if .Status}}pb-4.5{{else}}pb-2.5 group-data-unread/memo:pb-4.5{{end}}">
-    {{/* A ribbon in the margin left of the title, so that a bookmark shows
-         without hovering the memo. */}}
-    {{if .Bookmarked}}<span data-bookmark-mark title="Bookmarked: Reset layout puts it at the top left" class="absolute -top-px left-1 text-emerald-600"><span class="sr-only">Bookmarked</span><svg viewBox="0 0 8 14" class="h-3.5 w-2 fill-current" aria-hidden="true"><path d="M0 0h8v14L4 10.5 0 14z"/></svg></span>{{end}}
+    {{/* The user's marks, as ribbons in the margin left of the title, so that
+         they show without hovering the memo: the bookmark, and "have a look"
+         right of it. Each keeps its place without the other. */}}
+    {{if .Bookmarked}}<span data-bookmark-mark title="Bookmarked: Reset layout puts it at the top left" class="absolute -top-px left-0.5 text-emerald-600"><span class="sr-only">Bookmarked</span><svg viewBox="0 0 6 14" class="h-3.5 w-1.5 rounded-tl-xs fill-current" aria-hidden="true"><path d="M0 0h6v14L3 11 0 14z"/></svg></span>{{end}}
+    {{if .Look}}<span data-look-mark title="Have a look: you marked this memo to come back to" class="absolute -top-px left-[9px] text-pink-600"><span class="sr-only">Have a look</span><svg viewBox="0 0 6 14" class="h-3.5 w-1.5 fill-current" aria-hidden="true"><path d="M0 0h6v14L3 11 0 14z"/></svg></span>{{end}}
     <h2 class="line-clamp-2 h-10 min-w-0 flex-1 text-sm font-semibold wrap-break-word" title="{{.Title}}">{{.Title}}</h2>
     {{/* It stands on the second line, below the buttons. */}}
     {{if .Working}}
@@ -65,6 +67,10 @@
     <button type="button" id="bookmark-{{.ID}}" data-bookmark="/ideas/{{.IdeaID}}/memos/{{.ID}}/bookmark" aria-pressed="{{.Bookmarked}}" title="{{if .Bookmarked}}Remove bookmark{{else}}Bookmark: Reset layout puts it at the top left{{end}}" class="shrink-0 cursor-pointer rounded-md px-1.5 py-1 {{if .Bookmarked}}text-emerald-600{{else}}text-stone-400{{end}} hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
       <span class="sr-only">Bookmark memo</span>
       <svg viewBox="0 0 16 16" class="size-3.5 {{if .Bookmarked}}fill-current{{else}}fill-none{{end}} stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2h8v12l-4-3.5L4 14z"/></svg>
+    </button>
+    <button type="button" id="look-{{.ID}}" data-look-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/look" aria-pressed="{{.Look}}" title="{{if .Look}}Remove the mark “have a look”{{else}}Have a look: mark the memo to come back to{{end}}" class="shrink-0 cursor-pointer rounded-md px-1.5 py-1 {{if .Look}}text-pink-600{{else}}text-stone-400{{end}} hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+      <span class="sr-only">Mark memo as “have a look”</span>
+      <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>
     </button>
     {{/* live.ts asks for confirmation and posts it; the update removes the card. */}}
     <button type="button" id="archive-{{.ID}}" data-archive="/ideas/{{.IdeaID}}/memos/{{.ID}}/archive" title="Archive" class="shrink-0 cursor-pointer rounded-md px-1.5 py-1 text-stone-400 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">

@@ -46,6 +46,8 @@ type fakeBackend struct {
 	unread       store.Unread
 	bookmarks    []string
 	bookmarked   []string // calls of BookmarkMemo
+	looks        []string
+	looked       []string // calls of MarkLook
 	activities   []store.Activity
 	reads        []store.MemoRead
 	cli          []store.CLISession
@@ -382,6 +384,15 @@ func (f *fakeBackend) BookmarkMemo(ideaID, memoID string, on bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.bookmarked = append(f.bookmarked, fmt.Sprintf("%s/%s/%v", ideaID, memoID, on))
+	return nil
+}
+
+func (f *fakeBackend) Looks(ideaID string) ([]string, error) { return f.looks, nil }
+
+func (f *fakeBackend) MarkLook(ideaID, memoID string, on bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.looked = append(f.looked, fmt.Sprintf("%s/%s/%v", ideaID, memoID, on))
 	return nil
 }
 
@@ -811,6 +822,37 @@ func TestBookmark(t *testing.T) {
 	}
 	if want := []string{"i1/m1/true", "i1/m1/false"}; !slices.Equal(b.bookmarked, want) {
 		t.Errorf("bookmarked %q; want %q", b.bookmarked, want)
+	}
+}
+
+func TestLook(t *testing.T) {
+	b := houseBackend()
+	b.looks = []string{"m2"}
+	h := Handler(b)
+	r := httptest.NewRecorder()
+	h.ServeHTTP(r, httptest.NewRequest("GET", "/ideas/i1", nil))
+	body := r.Body.String()
+	if n := strings.Count(body, "data-look-mark"); n != 1 {
+		t.Errorf("%d memos are marked as \"have a look\"; want 1", n)
+	}
+	for _, want := range []string{
+		`data-look-url="/ideas/i1/memos/m1/look" aria-pressed="false"`,
+		`data-look-url="/ideas/i1/memos/m2/look" aria-pressed="true"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page does not contain %q", want)
+		}
+	}
+	for _, tt := range []struct {
+		on   string
+		code int
+	}{{"true", http.StatusNoContent}, {"false", http.StatusNoContent}, {"", http.StatusBadRequest}} {
+		if w := post(t, h, "/ideas/i1/memos/m1/look", url.Values{"on": {tt.on}}); w.Code != tt.code {
+			t.Errorf("on=%q: got %d; want %d", tt.on, w.Code, tt.code)
+		}
+	}
+	if want := []string{"i1/m1/true", "i1/m1/false"}; !slices.Equal(b.looked, want) {
+		t.Errorf("marked %q; want %q", b.looked, want)
 	}
 }
 

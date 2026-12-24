@@ -93,8 +93,8 @@ func (a *App) UnarchiveMemo(ideaID, memoID string) error {
 	return nil
 }
 
-// archive archives a memo on behalf of by and marks it seen. It reports
-// whether the memo was archived now rather than before.
+// archive archives a memo on behalf of by, marks it seen and removes its mark
+// "have a look": the user is done with it. It reports whether the memo was archived now rather than before.
 func (a *App) archive(ideaID, memoID, by string) (bool, error) {
 	ok, err := a.st.ArchiveMemo(ideaID, memoID, by)
 	if err != nil || !ok {
@@ -104,6 +104,9 @@ func (a *App) archive(ideaID, memoID, by string) (bool, error) {
 		log.Printf("app: read archived memo %s: %v", memoID, err)
 	} else if _, err := a.st.MarkSeen(ideaID, memoID, m.Version); err != nil {
 		log.Printf("app: mark archived memo %s seen: %v", memoID, err)
+	}
+	if _, err := a.st.SetLook(ideaID, memoID, false); err != nil {
+		log.Printf("app: remove the mark to have a look at archived memo %s: %v", memoID, err)
 	}
 	return true, nil
 }

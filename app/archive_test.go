@@ -36,6 +36,9 @@ func TestArchiveMemo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := a.MarkLook(c.IdeaID, gone.ID, true); err != nil {
+		t.Fatal(err)
+	}
 	events, cancel := a.Subscribe(c.IdeaID)
 	defer cancel()
 
@@ -49,6 +52,9 @@ func TestArchiveMemo(t *testing.T) {
 	}
 	if u, _ := a.Unread(c.IdeaID); u[gone.ID] != (store.Change{}) {
 		t.Errorf("archived memo still unread: %v", u[gone.ID])
+	}
+	if ids, err := a.Looks(c.IdeaID); err != nil || len(ids) > 0 {
+		t.Errorf("after archiving: Looks = %v, %v; want none", ids, err)
 	}
 	if err := a.ArchiveMemo(c.IdeaID, "00000000"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("unknown memo: %v", err)

@@ -301,6 +301,7 @@ Decisions made for the first version. Where they differ from the sections above,
 <ideas>/<idea-id>/layout.json
 <ideas>/<idea-id>/unread.json
 <ideas>/<idea-id>/bookmarks.json
+<ideas>/<idea-id>/looks.json
 <ideas>/<idea-id>/drawn.json                                     (what the browser told at the last reset of the layout)
 <ideas>/<idea-id>/activity.jsonl
 <ideas>/<idea-id>/reads.jsonl
@@ -341,6 +342,8 @@ func (s *Store) Drawn(ideaID string) (Drawn, error)                   // columns
 func (s *Store) SetDrawn(ideaID string, d Drawn) error
 func (s *Store) Bookmarks(ideaID string) ([]string, error)            // IDs of the bookmarked memos, in the order they were bookmarked
 func (s *Store) SetBookmark(ideaID, memoID string, on bool) (bool, error) // does not change the memo's version; reports whether anything changed
+func (s *Store) Looks(ideaID string) ([]string, error)                // IDs of the memos the user marked as "have a look"
+func (s *Store) SetLook(ideaID, memoID string, on bool) (bool, error) // like SetBookmark, but an archived memo can lose the mark
 func (s *Store) Unread(ideaID string) (Unread, error)                 // memo ID → change by an agent the user has not seen
 func (s *Store) MarkUnread(ideaID string, m Memo, isNew bool) error   // does not change the memo's version
 func (s *Store) MarkSeen(ideaID, memoID string, version int) (bool, error) // keeps a later change unseen; reports whether anything changed
@@ -470,9 +473,11 @@ The columns and heights are kept in `drawn.json` (`store.Drawn`) to place new me
 
 The bookmark button in a memo's header sets or removes its bookmark (`POST /ideas/{id}/memos/{memo}/bookmark`); a green ribbon left of the title marks a bookmarked memo. A bookmark moves nothing by itself. "Reset layout" puts the groups with bookmarked memos first, from the top left, in the order of the bookmarks. In such a group the first bookmarked memo is at the top left, the other bookmarked ones are close to it, and the rest are around them. Bookmarked memos are not taken out of their groups: their links would run behind unrelated memos, which then look linked. For the same reason a place costs more in `layout.Rings` if a link would run behind a card there (`behind`, which follows the curve of `connect` in `view.go`). Bookmarks are stored per idea in `bookmarks.json`, a list of memo IDs, apart from the memos, so that they do not change a memo's version. An archived memo keeps its bookmark for when it is restored. Agent memos have no bookmark button, and agents are not told of bookmarks.
 
+The eye button next to it marks a memo as "have a look", a reminder for the user to come back to it (`POST /ideas/{id}/memos/{memo}/look`); a pink ribbon right of the place of the green one shows it. So the margin left of the title holds what the user set, and the pills below the header what the agents and the app say (the user's decision). Unlike the unread mark, it stays when the memo is clicked or changed, until the user removes it with the button; archiving the memo removes it too. "Reset layout" ignores it. In the minimap a marked memo has a pink outline, unless it is unread. The marks are stored like bookmarks, in `looks.json`. Agent memos have no such button, and agents neither set the mark nor are told of it.
+
 Dragging the grip in a memo's bottom right corner resizes it. This is the same gesture in `live.ts` with the same rules; only what it changes and where it is posted differ (`ResizeMemo`). Also, the canvas scrolls at an edge of the view only once the pointer has moved towards that edge: the grip is often near one to begin with, and the memo must not grow by itself.
 
-A memo's header is always two lines high. The title takes up to both; the marks ("new", "updated 3 min ago", "working") stand at the right of the second. The buttons (contents, columns, copy, bookmark, archive, maximise) lie over the end of the first line, only while the memo is hovered, one of them has the keyboard's focus or the copy menu is open (`.memo-actions` in `input.css`), so they take no room from the title and never cover the marks. Without a mouse (`hover: none`) they stand beside the title all the time.
+A memo's header is always two lines high. The title takes up to both; the marks ("new", "updated 3 min ago", "working") stand at the right of the second. The buttons (contents, columns, copy, bookmark, have a look, archive, maximise) lie over the end of the first line, only while the memo is hovered, one of them has the keyboard's focus or the copy menu is open (`.memo-actions` in `input.css`), so they take no room from the title and never cover the marks. Without a mouse (`hover: none`) they stand beside the title all the time.
 
 A memo's composer shows on the memo focused last, on a memo with an unsent draft (`data-draft`, set by `composer.ts`), on one that files are dragged over (`data-file-over`), and on a hovered one. It lies over the bottom of the card, so showing it neither resizes the card nor moves its text. `live.ts` measures it (`--bar-*`): it leaves the scrollbars free, and while it shows, the text scrolls further by what it covers, so that the end can be read. A text that fits but for its width (`data-fits="wide"`) has room below it all the time instead. A card that was not resized is at least 170 pixels high, which leaves a line of text above it. A long draft that would reach the header reaches out of the card below instead. Focused last is the memo that was pressed anywhere, that the focus moved into, or that a chip showed; it keeps the mark (`data-focused`, set by `live.ts`) until another memo gets it. It is gone after a reload. A maximised memo always shows its composer, below the text; maximising clears the mark, so after shrinking no memo is focused.
 
@@ -793,6 +798,8 @@ type Backend interface {
 	UnarchiveMemo(ideaID, memoID string) error
 	Bookmarks(ideaID string) ([]string, error)                // the memos the user bookmarked
 	BookmarkMemo(ideaID, memoID string, on bool) error
+	Looks(ideaID string) ([]string, error)                    // the memos the user marked as "have a look"
+	MarkLook(ideaID, memoID string, on bool) error
 	RenameIdea(ideaID, title string) error                    // refuses an empty title
 	QuickReplies() ([]string, error)                          // of all ideas
 	SetQuickReplies(replies []string) error                   // leaves out empty ones and repetitions

@@ -36,14 +36,9 @@ func (s *Store) SetBookmark(ideaID, memoID string, on bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	i := slices.Index(ids, memoID)
-	if on == (i >= 0) {
+	ids, changed := setMarked(ids, memoID, on)
+	if !changed {
 		return false, nil
-	}
-	if on {
-		ids = append(ids, memoID)
-	} else {
-		ids = slices.Delete(ids, i, i+1)
 	}
 	return true, writeJSON(s.bookmarksFile(ideaID), ids)
 }
@@ -51,11 +46,31 @@ func (s *Store) SetBookmark(ideaID, memoID string, on bool) (bool, error) {
 // bookmarks reads an idea's bookmarks; without a file there are none. The
 // caller holds s.mu.
 func (s *Store) bookmarks(ideaID string) ([]string, error) {
+	return readMarked(s.bookmarksFile(ideaID))
+}
+
+// readMarked reads a list of the memos the user marked; without a file it is
+// empty.
+func readMarked(file string) ([]string, error) {
 	var ids []string
-	if err := readJSON(s.bookmarksFile(ideaID), &ids); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := readJSON(file, &ids); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
 	return ids, nil
+}
+
+// setMarked adds memoID at the end of ids or removes it. It reports whether
+// that changed anything.
+func setMarked(ids []string, memoID string, on bool) ([]string, bool) {
+	i := slices.Index(ids, memoID)
+	switch {
+	case on == (i >= 0):
+		return ids, false
+	case on:
+		return append(ids, memoID), true
+	default:
+		return slices.Delete(ids, i, i+1), true
+	}
 }
 
 func (s *Store) bookmarksFile(id string) string {
