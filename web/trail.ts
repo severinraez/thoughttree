@@ -173,6 +173,9 @@ export function startTrail(page: Page): Trail {
     if (stop) {
       const { view, chapter } = placeOf(stop);
       const memo = memoOf(stop.memo);
+      // Another place of the memo may have been chosen since. The page's first
+      // entry stays without an address.
+      if (location.hash) stamp(addressOf(stop.memo, chapter));
       if (view) page.restore(view, memo, chapter);
       else if (memo) page.visit(memo, chapter);
     } else if (e.view) {
