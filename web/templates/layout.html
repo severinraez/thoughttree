@@ -25,7 +25,7 @@
 {{define "logo"}}<a href="/" title="thoughttree" aria-label="thoughttree" class="shrink-0 text-stone-900"><svg viewBox="0 0 64 64" class="size-7 fill-current" aria-hidden="true"><path d="M32 25C18 26 8 18 8 4C23 3 32 12 32 25zM32 22C32 10 40 3 56 4C56 17 46 23 32 22z"/><path d="M32 21V33" class="stroke-current" stroke-width="5"/><rect x="6" y="34" width="52" height="24" rx="4" class="fill-none stroke-current" stroke-width="4"/><rect x="16" y="40" width="32" height="4" rx="1.5"/><rect x="16" y="48" width="20" height="4" rx="1.5"/></svg></a>{{end}}
 
 {{/* header: the top bar with the ideas and, on an idea's page, the buttons
-     for the updates, archive and settings sidebars on the right. Data:
+     for the updates and archive sidebars and the settings on the right. Data:
      navData. */}}
 {{define "header"}}
 {{/* With a label (a test instance), the header is amber and shows it. */}}
@@ -56,7 +56,7 @@
          of neighbours overlap; the open sidebar's button lies on top, so that
          its green border is whole. On the amber header (data-label) the
          borders are amber, as grey ones hardly show there. */}}
-    <div role="group" aria-label="Sidebars" class="isolate ml-auto flex shrink-0">
+    <div role="group" aria-label="Sidebars and settings" class="isolate ml-auto flex shrink-0">
       {{template "updates-toggle" .Updates}}
       {{template "archive-toggle"}}
       {{template "settings-toggle"}}

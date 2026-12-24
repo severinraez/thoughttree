@@ -5,6 +5,7 @@ import { composeAll, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
 import { prepareFolds, stripFolds, unfold, unfoldTo } from "./fold.js";
+import { closeSettings, settingsOpen } from "./settings.js";
 import { prepareSorting, stripSorting } from "./sort.js";
 import { prepareStarters } from "./starter.js";
 import { keepTableScroll, placeTables, prepareTables, stripTables, tablesReach, wideTables } from "./table.js";
@@ -2383,12 +2384,12 @@ document.addEventListener("click", (e) => {
         }, () => alert("Could not copy."));
     }
 });
-// The sidebars, updates, archive and settings, shown or hidden with their
+// The sidebars, updates and archive, shown or hidden with their
 // buttons in the header or the × in the sidebar. At most one is open: opening
-// one hides the others. The choice is kept in the browser, for each idea. The
+// one hides the other. The settings cover them. The choice is kept in the browser, for each idea. The
 // buttons may be replaced when the page updates, so they are marked again then.
 (() => {
-    const names = ["updates", "archive", "settings"].filter((name) => document.getElementById(name));
+    const names = ["updates", "archive"].filter((name) => document.getElementById(name));
     if (names.length === 0)
         return;
     const key = `sidebar:${location.pathname}`;
@@ -2401,11 +2402,13 @@ document.addEventListener("click", (e) => {
     catch {
         // Storage is off.
     }
+    if (!names.includes(open))
+        open = ""; // the settings were a sidebar once
     function show() {
         for (const name of names)
             document.getElementById(name).hidden = name !== open;
         for (const button of document.querySelectorAll("header [data-sidebar-toggle]")) {
-            button.setAttribute("aria-pressed", String(button.getAttribute("data-sidebar-toggle") === open));
+            button.setAttribute("aria-pressed", String(button.getAttribute("data-sidebar-toggle") === open && !settingsOpen()));
         }
     }
     function choose(name) {
@@ -2428,7 +2431,8 @@ document.addEventListener("click", (e) => {
         const button = e.target.closest("[data-sidebar-toggle]");
         if (button) {
             const name = button.getAttribute("data-sidebar-toggle") ?? "";
-            choose(open === name ? "" : name);
+            // A sidebar that the settings covered comes back into view.
+            choose(!closeSettings() && open === name ? "" : name);
             return;
         }
         // A memo reference to an archived memo (memoref.go) opens the archive
@@ -2450,6 +2454,7 @@ document.addEventListener("click", (e) => {
         flashing = window.setTimeout(() => row.removeAttribute("data-flash"), 1600);
     });
     document.addEventListener("live:refreshed", show);
+    document.addEventListener("settings:toggled", show);
     show();
 })();
 // The part of the session bar with the composer grows upwards while it is in
@@ -2506,7 +2511,7 @@ document.addEventListener("click", (e) => {
     });
     apply();
 })();
-// The runners in the settings sidebar (settings.html): a change to a checkbox
+// The runners in the settings (settings.html): a change to a checkbox
 // or radio is saved at once. If the server refuses it, the form goes back to
 // what it showed and the notice says why; otherwise the update that follows
 // redraws the form as stored. The form is replaced on updates, so the
@@ -2545,7 +2550,7 @@ document.addEventListener("change", async (e) => {
     }
     form.reset();
 });
-// The effort levels in the settings sidebar, saved like the runners. Only the
+// The effort levels in the settings, saved like the runners. Only the
 // one that changed is sent, so that the other keeps following the app's default
 // until the user chooses it.
 document.addEventListener("change", async (e) => {
