@@ -1265,20 +1265,23 @@ document.addEventListener("click", async (e) => {
         alert(`“${name}” could not be deleted: the server cannot be reached.`);
     }
 });
-// Bookmarking a memo with the button in its header, or removing the bookmark.
-// The update that follows shows it. The memo moves only with "Reset layout".
+// Setting or removing one of the user's marks with its button in a memo's
+// header: the bookmark, or "have a look". The update that follows shows it. A
+// bookmarked memo moves only with "Reset layout".
 document.addEventListener("click", async (e) => {
-    const button = e.target instanceof Element ? e.target.closest("[data-bookmark]") : null;
+    const button = e.target instanceof Element ? e.target.closest("[data-bookmark], [data-look-url]") : null;
     if (!button)
         return;
+    const bookmark = button.dataset.bookmark;
+    const name = bookmark === undefined ? "mark “have a look”" : "bookmark";
     const on = button.getAttribute("aria-pressed") !== "true";
     try {
-        const res = await fetch(button.dataset.bookmark ?? "", { method: "POST", body: new URLSearchParams({ on: String(on) }) });
+        const res = await fetch(bookmark ?? button.dataset.lookUrl ?? "", { method: "POST", body: new URLSearchParams({ on: String(on) }) });
         if (!res.ok)
-            alert(`The bookmark could not be changed: ${(await res.text()).trim()}`);
+            alert(`The ${name} could not be changed: ${(await res.text()).trim()}`);
     }
     catch {
-        alert("The bookmark could not be changed: the server cannot be reached.");
+        alert(`The ${name} could not be changed: the server cannot be reached.`);
     }
 });
 // Unarchiving a memo with its link chip on a memo that links to it, or with
@@ -2662,12 +2665,15 @@ document.addEventListener("change", async (e) => {
         }
         for (const memo of memos) {
             const b = boxOf(canvas, memo);
-            // The colours of the card's border (memo.html), where unread wins.
+            // The colours of the card's border (memo.html), where unread wins, and
+            // pink for "have a look", which the card shows with a ribbon.
             const state = memo.hasAttribute("data-unread")
                 ? "fill-surface stroke-violet-400"
-                : memo.hasAttribute("data-working")
-                    ? "fill-surface stroke-sky-300"
-                    : "fill-surface stroke-stone-200 dark:stroke-stone-300";
+                : memo.hasAttribute("data-look")
+                    ? "fill-surface stroke-pink-500"
+                    : memo.hasAttribute("data-working")
+                        ? "fill-surface stroke-sky-300"
+                        : "fill-surface stroke-stone-200 dark:stroke-stone-300";
             // Slightly rounded, like the cards, whatever the scale.
             const rect = el("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 2 / scale }, state);
             const title = document.createElementNS(ns, "title");
@@ -2728,7 +2734,7 @@ document.addEventListener("change", async (e) => {
     view.addEventListener("scroll", schedule, { passive: true });
     // Not the memos' content, which changes with every key typed into them.
     const changes = new MutationObserver(schedule);
-    changes.observe(view, { subtree: true, attributes: true, attributeFilter: ["style", "d", "data-unread", "data-working"] });
+    changes.observe(view, { subtree: true, attributes: true, attributeFilter: ["style", "d", "data-unread", "data-look", "data-working"] });
     changes.observe(canvas, { childList: true });
     const sizes = new ResizeObserver(schedule);
     const observe = () => {
