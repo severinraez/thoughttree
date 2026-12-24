@@ -4,11 +4,18 @@
 // in the contents has one. A click on the link goes there (live.ts), where the border
 // stays for a moment.
 //
+// The text can move while the border shows, for example when the columns get
+// shorter because the composer below them grows. So follow draws the border
+// again whenever the chapter is no longer where it was.
+//
 // The memo's text is data-live, so live.ts calls prepareChapters on the fetched
 // page too, as it does for folds: the highlight does not make a memo differ.
 let pointed; // by the pointer or the focus
 let reached; // by a click, for a moment
 let leaving;
+let clicked; // the one gone to last, until the pointer leaves its links
+let following;
+const same = (a, b) => a?.memo === b?.memo && a?.slug === b?.slug;
 const level = (el) => (/^H[1-6]$/.test(el.tagName) ? Number(el.tagName[1]) : 7);
 // headingOf returns the heading with the slug in the memo's text.
 export function headingOf(memo, slug) {
@@ -21,27 +28,50 @@ export function prepareChapters(root) {
     const at = reached ?? pointed;
     const memo = at && (root instanceof Document ? root.getElementById(at.memo) : root.id === at.memo ? root : null);
     const heading = memo && headingOf(memo, at.slug);
-    // The fetched page is not laid out: it gets the boxes there are. If its
-    // text differs, live.ts lays the memo out again, which draws them anew.
-    const boxes = heading &&
-        (heading.ownerDocument === document
-            ? draw(heading)
-            : document.getElementById(at.memo)?.querySelector(boxesSelector)?.cloneNode(true));
-    for (const old of root.querySelectorAll(boxesSelector))
-        old.remove();
-    if (boxes)
-        heading.closest("[data-content]").append(boxes);
+    for (const old of root.querySelectorAll(boxesSelector)) {
+        if (old.parentElement !== heading?.closest("[data-content]"))
+            old.remove();
+    }
+    if (heading) {
+        const content = heading.closest("[data-content]");
+        if (heading.ownerDocument === document) {
+            draw(heading, content);
+            following ??= requestAnimationFrame(follow);
+        }
+        else {
+            // The fetched page is not laid out: it gets the boxes there are. If its
+            // text differs, live.ts lays the memo out again, which draws them anew.
+            const boxes = document.getElementById(at.memo)?.querySelector(boxesSelector)?.cloneNode(true);
+            if (boxes)
+                content.append(boxes);
+        }
+    }
     for (const entry of root.querySelectorAll("[data-toc-entry]")) {
         const here = heading && memo.contains(entry) && entry.dataset.tocChapter === at.slug;
         entry.toggleAttribute("data-chapter-lit", !!here);
     }
 }
-// draw returns the element with a box around the chapter for each column of the
-// text that it is in.
-function draw(heading) {
-    const content = heading.closest("[data-content]");
-    const view = content.getBoundingClientRect();
-    const scale = view.width / content.offsetWidth || 1; // the canvas may be zoomed
+// follow keeps the border around the chapter in every frame while it shows.
+function follow() {
+    following = undefined;
+    const at = reached ?? pointed;
+    const memo = at && document.getElementById(at.memo);
+    const heading = memo && headingOf(memo, at.slug);
+    if (!heading)
+        return;
+    draw(heading, heading.closest("[data-content]"));
+    following = requestAnimationFrame(follow);
+}
+// draw puts a box around the chapter for each column of the text that it is
+// in, in an element at the end of the text. Boxes already right are left alone.
+function draw(heading, content) {
+    let boxes = content.querySelector(`:scope > ${boxesSelector}`);
+    if (!boxes) {
+        boxes = document.createElement("div");
+        boxes.setAttribute("data-chapter-boxes", "");
+        content.append(boxes);
+    }
+    const scale = content.getBoundingClientRect().width / content.offsetWidth || 1; // the canvas may be zoomed
     // Code and tables may be wider than the text: the box is as wide as the heading.
     const width = Number.parseFloat(getComputedStyle(heading).width);
     const columns = [];
@@ -62,30 +92,37 @@ function draw(heading) {
         }
         el = el.nextElementSibling;
     } while (el && level(el) > level(heading) && !el.matches(boxesSelector));
-    const boxes = document.createElement("div");
-    boxes.setAttribute("data-chapter-boxes", "");
-    const pad = 10; // around the text, with the border; less than the memo's own
-    columns.forEach((c, i) => {
+    // Measured with the element in place, as the boxes are placed from its corner.
+    const origin = boxes.getBoundingClientRect();
+    const pad = 10; // above and below the text, with the border
+    // Left and right. In a maximised memo the next column starts 8px outside
+    // the view: the border of a chapter there must not reach into it.
+    const side = 7;
+    const next = columns.map((c, i) => {
         const box = document.createElement("div");
         const continued = i > 0;
         const goesOn = i < columns.length - 1;
         box.toggleAttribute("data-continued", continued);
         box.toggleAttribute("data-goes-on", goesOn);
-        const top = (c.top - view.top) / scale + content.scrollTop - (continued ? 0 : pad);
-        const bottom = (c.bottom - view.top) / scale + content.scrollTop + (goesOn ? 0 : pad);
+        const top = (c.top - origin.top) / scale - (continued ? 0 : pad);
+        const bottom = (c.bottom - origin.top) / scale + (goesOn ? 0 : pad);
+        // Rounded, so that they compare equal while the text scrolls.
         Object.assign(box.style, {
-            left: `${(c.left - view.left) / scale + content.scrollLeft - pad}px`,
-            top: `${top}px`,
-            width: `${width + 2 * pad}px`,
-            height: `${bottom - top}px`,
+            left: `${Math.round((c.left - origin.left) / scale - side)}px`,
+            top: `${Math.round(top)}px`,
+            width: `${Math.round(width + 2 * side)}px`,
+            height: `${Math.round(bottom - top)}px`,
         });
-        boxes.append(box);
+        return box;
     });
-    return boxes;
+    if (next.length !== boxes.children.length || next.some((box, i) => !box.isEqualNode(boxes.children[i]))) {
+        boxes.replaceChildren(...next);
+    }
 }
 // flashChapter highlights the chapter that a click on a link went to.
 export function flashChapter(memo, slug) {
-    reached = { memo, slug };
+    reached = clicked = { memo, slug };
+    pointed = undefined; // the border goes, even if the pointer rests on the link
     prepareChapters(document);
     clearTimeout(leaving);
     leaving = window.setTimeout(() => {
@@ -93,22 +130,41 @@ export function flashChapter(memo, slug) {
         prepareChapters(document);
     }, 1600);
 }
-function point(target) {
+// chapterAt returns the chapter that the link at the target leads to, if it is one.
+function chapterAt(target) {
     const link = target instanceof Element ? target.closest("a[data-to-chapter]") : null;
     const memo = link && (link.dataset.jump ?? link.closest("[data-memo]")?.id);
-    const next = link && memo ? { memo, slug: link.dataset.toChapter } : undefined;
-    if (next?.memo === pointed?.memo && next?.slug === pointed?.slug)
+    return link && memo ? { memo, slug: link.dataset.toChapter } : undefined;
+}
+function point(next) {
+    if (same(next, pointed))
         return;
     pointed = next;
     prepareChapters(document);
 }
-document.addEventListener("pointerover", (e) => {
-    if (e.pointerType !== "touch")
-        point(e.target); // a touch is a click, not a hover
-});
-document.documentElement.addEventListener("pointerleave", () => point(null));
+// Only a pointer that moves points at a link. When the text scrolls or changes
+// under one at rest, the browser reports whatever is there now as hovered: that
+// ends the border of a link no longer there, but starts none.
+let x;
+let y;
+function hover(e) {
+    if (e.pointerType === "touch")
+        return; // a touch is a click, not a hover
+    const rests = e.clientX === x && e.clientY === y;
+    x = e.clientX;
+    y = e.clientY;
+    const next = chapterAt(e.target);
+    if (!same(next, clicked))
+        clicked = undefined;
+    if (same(next, pointed))
+        return;
+    point(rests || clicked ? undefined : next);
+}
+document.addEventListener("pointerover", hover);
+document.addEventListener("pointermove", hover, { passive: true });
+document.documentElement.addEventListener("pointerleave", () => point(undefined));
 document.addEventListener("focusin", (e) => {
     if (e.target instanceof Element && e.target.matches(":focus-visible"))
-        point(e.target);
+        point(chapterAt(e.target));
 });
-document.addEventListener("focusout", () => point(null));
+document.addEventListener("focusout", () => point(undefined));
