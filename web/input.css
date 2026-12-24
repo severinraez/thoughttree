@@ -1017,7 +1017,7 @@ pre:hover > [data-copy-code] {
 /* The trail of followed links under the header (trail.ts): a box for each memo,
    with its title and the chapters jumped between. The menu, for when the line is
    too short, has the same boxes, one below the other. */
-#trail:not([hidden]) {
+#trail {
   display: flex;
   align-items: center;
   gap: 0.375rem;
@@ -1028,6 +1028,9 @@ pre:hover > [data-copy-code] {
   background: var(--color-surface);
   color: var(--color-stone-600);
   font-size: 0.75rem;
+}
+html[data-trail-off] #trail {
+  display: none;
 }
 #trail button {
   cursor: pointer;

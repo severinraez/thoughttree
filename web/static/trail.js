@@ -7,7 +7,8 @@
 // history, so that Back goes from memo to memo; jumps within a memo are only in
 // the trail. The trail ends when the user goes somewhere without a link: clicks
 // in another memo or shrinks a maximised one. Going back to an entry shows its
-// trail again.
+// trail again. The line shows also without a trail, so that the page doesn't
+// jump when one starts; only the setting hides it.
 //
 // An entry of the history only holds its number. What belongs to it is in the
 // session storage of the tab, as a page can't change entries it has left.
@@ -116,7 +117,7 @@ export function startTrail(page) {
     function arrive() {
         const e = entry();
         const stop = stopsOf(e)?.[e.stop];
-        render(); // first, as the line moves the canvas
+        render();
         if (stop) {
             const { view, chapter } = placeOf(stop);
             const memo = memoOf(stop.memo);
@@ -270,7 +271,8 @@ export function startTrail(page) {
         leave();
         end();
     });
-    // The setting, kept in the browser for all ideas.
+    // The setting, kept in the browser for all ideas. theme.ts hides the line
+    // before the page shows.
     const setting = "trail"; // "off", or none
     let on = true;
     function read() {
@@ -282,6 +284,10 @@ export function startTrail(page) {
         }
         for (const box of document.querySelectorAll("[data-trail-option]"))
             box.checked = on;
+        // The memos stay where they are, as far as the canvas can scroll.
+        const before = main.getBoundingClientRect().top;
+        document.documentElement.toggleAttribute("data-trail-off", !on);
+        main.scrollTop += main.getBoundingClientRect().top - before;
     }
     document.addEventListener("change", (e) => {
         if (!(e.target instanceof HTMLInputElement) || !e.target.matches("[data-trail-option]"))
@@ -294,8 +300,9 @@ export function startTrail(page) {
                 localStorage.setItem(setting, "off");
         }
         catch {
-            // Storage is off or full: the choice lasts until the page is left.
+            // Storage is off or full: the line stays as it was.
         }
+        read();
         render();
     });
     window.addEventListener("storage", (e) => {
@@ -307,6 +314,7 @@ export function startTrail(page) {
     // The line. Its buttons have data-stop, and data-place for a chapter.
     const boxes = document.createElement("div");
     boxes.className = "trail-boxes";
+    const none = line.querySelector("[data-trail-none]"); // what the line says without a trail
     const more = document.createElement("button");
     more.type = "button";
     more.id = "trail-more";
@@ -322,8 +330,6 @@ export function startTrail(page) {
     function render() {
         const e = entry();
         const stops = stopsOf(e) ?? [];
-        // With one place there is nowhere to go.
-        const shown = on && stops.reduce((n, stop) => n + stop.places.length, 0) > 1;
         const list = document.createElement("div");
         stops.forEach((stop, i) => {
             const memo = memoOf(stop.memo);
@@ -366,14 +372,8 @@ export function startTrail(page) {
                 boxes.querySelector(`[data-stop="${stop}"]${place ? `[data-place="${place}"]` : ":not([data-place])"}`)?.focus();
             }
         }
-        if (line.hidden === shown) {
-            // The memos stay where they are, as far as the canvas can scroll.
-            const before = main.getBoundingClientRect().top;
-            line.hidden = !shown;
-            main.scrollTop += main.getBoundingClientRect().top - before;
-        }
-        if (shown)
-            fit();
+        none?.toggleAttribute("hidden", stops.length > 0);
+        fit();
     }
     // fit hides the oldest stops if the line is too short for all; the menu has them.
     function fit() {
@@ -387,10 +387,7 @@ export function startTrail(page) {
         for (let i = 0; i < here && tooLong(); i++)
             all[i].toggleAttribute("hidden", true);
     }
-    new ResizeObserver(() => {
-        if (!line.hidden)
-            fit();
-    }).observe(line);
+    new ResizeObserver(fit).observe(line);
     line.addEventListener("click", (e) => {
         const button = e.target instanceof Element ? e.target.closest("[data-stop]") : null;
         if (!button)
