@@ -5,6 +5,8 @@
 <div class="flex h-full flex-col" data-events="/ideas/{{.Idea.ID}}/events">
   {{template "header" (navIdea .)}}
   {{template "suspended" .Suspended}}
+  {{/* The trail of followed links: trail.ts fills and shows it. */}}
+  <nav id="trail" hidden aria-label="Trail of followed links"></nav>
 
   {{/* The canvas, and the sidebar of updates or the archive to its right,
        or over it in a narrow window. */}}

@@ -83,6 +83,12 @@
         {{template "theme-option" "Light"}}
         {{template "theme-option" "Dark"}}
       </div>
+      {{/* trail.ts ticks it and keeps the choice in the browser. */}}
+      <label class="mt-3 flex cursor-pointer items-start gap-2 text-sm text-stone-700">
+        <input type="checkbox" data-trail-option checked autocomplete="off" class="mt-0.5 size-3.5 shrink-0 cursor-pointer accent-emerald-600">
+        <span>Show the trail of followed links
+          <span class="block text-xs text-stone-500">Under the header, to go back to any memo or chapter you came through.</span></span>
+      </label>
     </section>
   </div>
 </aside>
