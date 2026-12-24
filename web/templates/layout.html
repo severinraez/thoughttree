@@ -30,7 +30,7 @@
 {{define "header"}}
 {{/* With a label (a test instance), the header is amber and shows it. */}}
 {{- with label}}
-<header class="flex h-12 shrink-0 items-center gap-4 border-b border-amber-300 bg-amber-100 px-4">
+<header data-label class="flex h-12 shrink-0 items-center gap-4 border-b border-amber-300 bg-amber-100 px-4">
   {{template "logo"}}
   <span title="A test instance, started with -label" class="max-w-48 shrink-0 truncate rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-semibold text-white">{{.}}</span>
 {{- else}}
@@ -54,7 +54,8 @@
   {{if .Updates}}
     {{/* One connected control, like the send button and its menu. The borders
          of neighbours overlap; the open sidebar's button lies on top, so that
-         its green border is whole. */}}
+         its green border is whole. On the amber header (data-label) the
+         borders are amber, as grey ones hardly show there. */}}
     <div role="group" aria-label="Sidebars" class="isolate ml-auto flex shrink-0">
       {{template "updates-toggle" .Updates}}
       {{template "archive-toggle"}}
