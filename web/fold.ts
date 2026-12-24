@@ -150,12 +150,12 @@ export function unfoldTo(el: HTMLElement): boolean {
 }
 
 // The folds are toggled with a click on a heading, unless it selects text or
-// follows a link in it. The chevron is a button, for the keyboard. A
+// follows a link in it, or copies the chapter's. The chevron is a button, for the keyboard. A
 // "fold:toggled" event on the memo tells live.ts to lay it out again.
 function handle(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   const heading = target.closest<HTMLElement>("[data-fold]");
-  if (!heading || target.closest("a, [data-copy-memo]") || !toggleFold(heading)) return false;
+  if (!heading || target.closest("a, [data-copy-memo], [data-copy-chapter]") || !toggleFold(heading)) return false;
   memoOf(heading)?.dispatchEvent(new Event("fold:toggled", { bubbles: true }));
   return true;
 }

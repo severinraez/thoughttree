@@ -190,7 +190,7 @@ The browser scripts are TypeScript (settings and the list of files in `web/tscon
 - `composer.ts`: the composers, see [Composers](#composers). The new-idea page loads only this one, which imports `markdown.ts`.
 - `theme.ts`: light and dark mode. The only one that is not a module, see [Styling](#styling).
 - `diagram.ts`: draws the Mermaid code blocks in memos as diagrams, see [Diagrams](#diagrams).
-- `copy.ts`: the copy buttons of code blocks, see [Copying code](#copying-code).
+- `copy.ts`: the copy buttons of code blocks and headings, see [Copying code](#copying-code).
 - `chapter.ts`: highlights the chapter that a link in a memo leads to, see Chapter links under [Memo activity](#memo-activity).
 - `table.ts`: the width of wide tables in a maximised memo, see [Memo layout](#memo-layout).
 - `sort.ts`: sorts the tables in memos, see [Memo layout](#memo-layout).
@@ -577,6 +577,8 @@ Each code block in a memo's text and in the inputs on a memo has a button in its
 - What is copied is the text of the `<code>`, so highlighting (spans) is left out.
 - A code block may be wider than the text, which then scrolls sideways (`prose-pre:w-max`). The button floats right with `position: sticky`, so it stays at the right edge of what is in view; negative margins keep the lines from making room for it.
 - Diagrams get none: they are images by then. One that Mermaid cannot draw stays code and has a button.
+
+A heading in a memo has a button behind its text that copies the URL of its chapter (`…/ideas/<idea>#<memo>/<chapter>`), shown and stripped the same way, also by `copy.ts`. A click on it does not fold the chapter.
 
 ### Composers
 
