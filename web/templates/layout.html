@@ -56,11 +56,11 @@
          of neighbours overlap; the open sidebar's button lies on top, so that
          its green border is whole. On the amber header (data-label) the
          borders are amber, as grey ones hardly show there. */}}
-    <div role="group" aria-label="Sidebars and settings" class="isolate ml-auto flex shrink-0">
+    <div role="group" aria-label="Sidebars" class="isolate ml-auto flex shrink-0">
       {{template "updates-toggle" .Updates}}
       {{template "archive-toggle"}}
-      {{template "settings-toggle"}}
     </div>
+    {{template "settings-toggle"}}
   {{end}}
 </header>
 {{end}}
