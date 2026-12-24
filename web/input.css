@@ -1014,6 +1014,12 @@ pre:hover > [data-copy-code] {
   color: var(--color-emerald-500);
 }
 
+/* The button back to the top of a memo (data-to-top), which live.ts places, shows
+   when the composer does, so that cards left scrolled don't all have one. */
+.memo-pos:not([data-maximised], [data-focused], [data-file-over], :has(> [data-draft]), .canvas:not([data-linking]) > :hover) > [data-to-top] {
+  visibility: hidden;
+}
+
 /* The trail of followed links under the header (trail.ts): a box for each memo,
    with its title and the chapters jumped between. The menu, for when the line is
    too short, has the same boxes, one below the other. */

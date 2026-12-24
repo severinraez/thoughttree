@@ -1514,6 +1514,8 @@ document.addEventListener("click", async (e) => {
     const tocLeast = 144; // the least, left of the text
     const tocMargin = 12;
     const moreWidth = 20; // of a triangle beside flowing columns, as in input.css and memo.html
+    const topSize = 28; // of the button back to the top, as in memo.html
+    const topMargin = 8;
     // What each memo was laid out for: its text element and its size.
     const done = new WeakMap();
     const px = (style, name) => Number.parseFloat(style.getPropertyValue(name)) || 0;
@@ -1569,7 +1571,7 @@ document.addEventListener("click", async (e) => {
     function layout(memo) {
         const p = parts(memo);
         if (!p)
-            return;
+            return showTop(memo); // an agent memo
         const changed = done.get(memo)?.content !== p.content;
         done.set(memo, { content: p.content, size: sizeOf(memo) });
         columns(memo, p.content, p.body);
@@ -1577,10 +1579,14 @@ document.addEventListener("click", async (e) => {
             fill(memo, p.content, p.toc);
         place(memo, p.content, p.body, p.toc);
         showMore(memo);
+        showTop(memo);
         prepareChapters(memo);
         // The height of the columns, and so their number, also changes without a
         // new layout, for example when the composer grows.
         contents.observe(p.content);
+        const composer = memo.querySelector(":scope > [data-composer]");
+        if (composer)
+            contents.observe(composer);
     }
     function columns(memo, content, body) {
         memo.toggleAttribute("data-cols-flow", false);
@@ -1703,18 +1709,53 @@ document.addEventListener("click", async (e) => {
             arrow.style.left = `${left ? content.offsetLeft - moreWidth : content.offsetLeft + content.offsetWidth}px`;
         }
     }
+    // showTop shows the button back to the top (data-to-top) once the text is
+    // scrolled down by half of what is in view, but at most 200 pixels, or
+    // flowing columns sideways. It stands right of the text if there is room,
+    // else over its corner, and above the composer.
+    function showTop(memo) {
+        const button = memo.querySelector(":scope > [data-to-top]");
+        const content = memo.querySelector("[data-content]");
+        const body = content?.parentElement?.closest("[data-scroll]");
+        if (!button || !content || !body)
+            return;
+        const down = body.scrollTop > Math.min(body.clientHeight / 2, 200);
+        const across = flowing(memo) && content.scrollLeft > 1;
+        let bottom = body.offsetTop + body.clientHeight;
+        const composer = memo.querySelector(":scope > [data-composer]");
+        if (composer)
+            bottom = Math.min(bottom, composer.offsetTop);
+        // Above the scrollbar of the columns.
+        if (flowing(memo) && !down)
+            bottom = Math.min(bottom, body.offsetTop + content.clientHeight - body.scrollTop);
+        const top = bottom - topSize - topMargin;
+        // A long draft may leave no room.
+        button.hidden = !(down || across) || top < body.offsetTop;
+        if (button.hidden)
+            return;
+        const text = content.offsetLeft + content.offsetWidth - Number.parseFloat(getComputedStyle(content).paddingRight);
+        const corner = body.offsetLeft + body.clientWidth - topSize - topMargin;
+        button.toggleAttribute("data-sideways", !down);
+        button.style.top = `${top}px`;
+        button.style.left = `${Math.min(text + 2 * topMargin, corner)}px`;
+    }
     const contents = new ResizeObserver((entries) => {
         for (const { target } of entries) {
             const memo = target.closest("[data-memo]");
-            if (memo)
-                showMore(memo);
+            if (!memo)
+                continue;
+            showMore(memo);
+            showTop(memo);
         }
     });
     // Scroll events do not bubble. Both the text and the body around it scroll.
     document.addEventListener("scroll", (e) => {
         const memo = e.target instanceof Element ? e.target.closest("[data-memo]") : null;
-        if (memo && flowing(memo))
+        if (!memo)
+            return;
+        if (flowing(memo))
             showMore(memo);
+        showTop(memo);
     }, { capture: true, passive: true });
     // turn scrolls flowing columns by a number of them, to the left if it is
     // negative. While they are still moving it counts from where they will come
@@ -1830,6 +1871,14 @@ document.addEventListener("click", async (e) => {
             e.preventDefault();
             const slug = link.dataset.toChapter;
             trail.follow(link, memo, slug, () => reach(memo, slug));
+            return;
+        }
+        if (e.target.closest("[data-to-top]")) {
+            const content = memo.querySelector("[data-content]");
+            const body = content?.parentElement?.closest("[data-scroll]");
+            turning = undefined; // the arrow keys count from the start again
+            body?.scrollTo({ top: 0, behavior: "smooth" });
+            content?.scrollTo({ left: 0, behavior: "smooth" });
             return;
         }
         const arrow = e.target.closest("[data-cols-more]");
