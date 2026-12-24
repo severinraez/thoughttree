@@ -239,13 +239,16 @@
 
 {{/* to-top: the button that scrolls a memo back to its start. live.ts shows it
      once the text is scrolled, places it at the bottom right of the text and
-     turns the arrow (data-sideways) in flowing columns. It is not data-live, so
+     turns the arrow (data-sideways) in flowing columns. Where there is no room
+     beside the text, the element is a band across it (data-band). It is not data-live, so
      updates leave it alone. */}}
 {{define "to-top"}}
-<button type="button" data-to-top hidden title="Back to top" class="group/top absolute z-[14] flex size-7 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-surface text-stone-500 shadow-md hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+<div data-to-top hidden class="group/top absolute z-[14] flex h-9 items-start justify-end data-band:bg-surface data-band:pt-1 data-band:pr-2">
+<button type="button" title="Back to top" class="flex size-7 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-surface text-stone-500 shadow-md hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
   <span class="sr-only">Back to top</span>
   <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5] group-data-sideways/top:-rotate-90" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5h10M8 14V6M4.5 9.5 8 6l3.5 3.5"/></svg>
 </button>
+</div>
 {{end}}
 
 {{/* question: one question for the user, with the button that quotes it in the
