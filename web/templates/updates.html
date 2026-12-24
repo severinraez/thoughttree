@@ -56,12 +56,10 @@
      sidebar; live.ts marks it pressed while the sidebar is open. Data:
      updatesView. */}}
 {{define "updates-toggle"}}
-<div id="updates-toggle" class="shrink-0">
-  <button type="button" data-sidebar-toggle="updates" aria-controls="updates" title="Your inputs and the latest updates by the agents"
-          class="cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
-    Updates
-  </button>
-</div>
+<button type="button" id="updates-toggle" data-sidebar-toggle="updates" aria-controls="updates" title="Your inputs and the latest updates by the agents"
+        class="-ml-px cursor-pointer border border-stone-200 px-3 py-1.5 text-sm text-stone-600 first:ml-0 first:rounded-l-md last:rounded-r-md hover:bg-stone-50 hover:text-stone-900 focus-visible:z-20 aria-pressed:z-10 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
+  Updates
+</button>
 {{end}}
 
 {{/* update-row: what an agent did to a memo, with a button to show the memo

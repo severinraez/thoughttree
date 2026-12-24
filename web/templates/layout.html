@@ -52,7 +52,10 @@
     {{end}}
   </nav>
   {{if .Updates}}
-    <div class="ml-auto flex shrink-0 items-center gap-2">
+    {{/* One connected control, like the send button and its menu. The borders
+         of neighbours overlap; the open sidebar's button lies on top, so that
+         its green border is whole. */}}
+    <div role="group" aria-label="Sidebars" class="isolate ml-auto flex shrink-0">
       {{template "updates-toggle" .Updates}}
       {{template "archive-toggle"}}
       {{template "settings-toggle"}}
