@@ -348,7 +348,6 @@ export function startTrail(page: Page): Trail {
   // The line. Its buttons have data-stop, and data-place for a chapter.
   const boxes = document.createElement("div");
   boxes.className = "trail-boxes";
-  const none = line.querySelector<HTMLElement>("[data-trail-none]"); // what the line says without a trail
   const more = document.createElement("button");
   more.type = "button";
   more.id = "trail-more";
@@ -405,7 +404,6 @@ export function startTrail(page: Page): Trail {
         boxes.querySelector<HTMLElement>(`[data-stop="${stop}"]${place ? `[data-place="${place}"]` : ":not([data-place])"}`)?.focus();
       }
     }
-    none?.toggleAttribute("hidden", stops.length > 0);
     fit();
   }
 
