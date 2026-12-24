@@ -1155,24 +1155,48 @@ th[data-sort] {
    of their cards on the canvas; in an agent's tooltip, the memo it was started
    for is pink. The prose styles of links and code don't apply to it. */
 .memo-chip {
-  --chip: var(--color-stone-100);
-  --chip-strong: var(--color-stone-200);
-  --chip-line: var(--color-stone-300);
-  --chip-text: var(--color-stone-600);
-  --chip-text-strong: var(--color-stone-800);
+  --chip: var(--color-stone-200);
+  --chip-strong: var(--color-stone-300);
+  --chip-line: var(--color-stone-400);
+  --chip-text: var(--color-stone-700);
+  --chip-text-strong: var(--color-stone-900);
   display: inline-flex;
   max-width: 100%;
   min-width: 0;
   overflow: hidden;
-  vertical-align: bottom;
+  vertical-align: baseline; /* the chip's text is on the line of the text around it */
   border-radius: 9999px;
   background: var(--chip);
   color: var(--chip-text);
   font-size: 0.875em;
   font-style: normal;
   font-weight: 400;
-  line-height: 1.6;
+  line-height: 1.38; /* and .memo-ref's padding at the top: 1.6 in all */
   white-space: nowrap;
+}
+/* Between stone-200, which is faint on a dark card, and stone-300. */
+:where([data-theme="dark"]) .memo-chip {
+  --chip: oklch(38% 0.006 56);
+  --chip-strong: oklch(47% 0.006 56);
+}
+/* On amber, in the questions and the user's inputs, grey looks dull: the chip is
+   a stronger amber there. */
+:where(.bg-amber-50) .memo-chip {
+  --chip: var(--color-amber-200);
+  --chip-strong: var(--color-amber-300);
+  --chip-line: var(--color-amber-400);
+  --chip-text: var(--color-amber-900);
+  --chip-text-strong: var(--color-amber-950);
+}
+:where([data-theme="dark"] .bg-amber-50) .memo-chip {
+  --chip: oklch(45% 0.07 80);
+  --chip-line: var(--color-amber-600);
+}
+/* In a table, a line sets the chip off from the shaded rows. Unlike a border,
+   it takes no room. */
+:where(th, td) .memo-chip {
+  outline: 1px solid var(--chip-line);
+  outline-offset: -1px;
 }
 .memo-chip-agent {
   --chip: var(--color-blue-100);
@@ -1192,7 +1216,10 @@ th[data-sort] {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis; /* in a narrow memo, the title is cut short */
-  padding: 0 0.5rem;
+  /* A line has more room below its capitals than above them. The padding evens
+     that out, so that the text is in the middle of the chip, and the chip, whose
+     text is on the baseline, in the middle of a table's row. */
+  padding: 0.22em 0.5rem 0;
   border-radius: 9999px 0 0 9999px;
   color: inherit;
   font-weight: 400;
@@ -1255,7 +1282,7 @@ th[data-sort] {
   cursor: pointer;
 }
 .memo-copy:hover {
-  background: var(--chip-line);
+  background: var(--chip-strong);
   color: var(--chip-text-strong);
 }
 .memo-copy::before {
@@ -1284,6 +1311,8 @@ th[data-sort] {
 .memo-ref-file::before {
   --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 1.75H4a1 1 0 0 0-1 1v10.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5.25zM9.5 1.75v3.5H13M5.5 8.5h5M5.5 11h3.5'/%3E%3C/svg%3E");
   content: "";
+  position: relative;
+  top: -0.11em; /* in the middle of the chip, despite the padding of .memo-ref */
   flex: none;
   width: 0.8125rem;
   height: 0.8125rem;
@@ -1298,6 +1327,7 @@ th[data-sort] {
   opacity: 0.7;
 }
 .memo-ref-file .memo-ref-title {
+  align-self: baseline; /* the chip's baseline is the name's, not the icon's */
   min-width: 0; /* a short name must not leave a gap before its ending */
 }
 .memo-ref-end {
@@ -1345,12 +1375,12 @@ th[data-sort] {
 .memo-link:hover,
 .memo-link:focus-within {
   padding-right: 0.125rem;
-  background: var(--color-stone-200);
+  background: var(--color-stone-300);
 }
 @media (pointer: coarse) {
   .memo-link {
     padding-right: 0.125rem;
-    background: var(--color-stone-200);
+    background: var(--color-stone-300);
   }
 }
 
