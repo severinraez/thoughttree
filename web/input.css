@@ -1164,7 +1164,7 @@ th[data-sort] {
   max-width: 100%;
   min-width: 0;
   overflow: hidden;
-  vertical-align: bottom;
+  vertical-align: baseline; /* the chip's text is on the line of the text around it */
   border-radius: 9999px;
   background: var(--chip);
   color: var(--chip-text);
@@ -1322,6 +1322,7 @@ th[data-sort] {
   opacity: 0.7;
 }
 .memo-ref-file .memo-ref-title {
+  align-self: baseline; /* the chip's baseline is the name's, not the icon's */
   min-width: 0; /* a short name must not leave a gap before its ending */
 }
 .memo-ref-end {
