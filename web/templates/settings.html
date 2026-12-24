@@ -171,12 +171,10 @@
 {{/* settings-toggle: the button in the header that shows or hides the
      sidebar; live.ts marks it pressed while the sidebar is open. */}}
 {{define "settings-toggle"}}
-<div id="settings-toggle" class="shrink-0">
-  <button type="button" data-sidebar-toggle="settings" aria-controls="settings" title="Name, runners, effort and instructions for this idea"
-          class="cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
-    Settings
-  </button>
-</div>
+<button type="button" id="settings-toggle" data-sidebar-toggle="settings" aria-controls="settings" title="Name, runners, effort and instructions for this idea"
+        class="-ml-px cursor-pointer border border-stone-200 bg-surface px-3 py-1.5 text-sm text-stone-600 in-data-label:border-amber-500 first:ml-0 first:rounded-l-md last:rounded-r-md hover:bg-stone-50 hover:text-stone-900 focus-visible:z-20 aria-pressed:z-10 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
+  Settings
+</button>
 {{end}}
 
 {{/* new-idea-runners: the row on the new-idea page to choose the runners the

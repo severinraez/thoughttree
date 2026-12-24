@@ -22,12 +22,10 @@
 {{/* archive-toggle: the button in the header that shows or hides the
      sidebar; live.ts marks it pressed while the sidebar is open. */}}
 {{define "archive-toggle"}}
-<div id="archive-toggle" class="shrink-0">
-  <button type="button" data-sidebar-toggle="archive" aria-controls="archive" title="Archived memos"
-          class="cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
-    Archive
-  </button>
-</div>
+<button type="button" id="archive-toggle" data-sidebar-toggle="archive" aria-controls="archive" title="Archived memos"
+        class="-ml-px cursor-pointer border border-stone-200 bg-surface px-3 py-1.5 text-sm text-stone-600 in-data-label:border-amber-500 first:ml-0 first:rounded-l-md last:rounded-r-md hover:bg-stone-50 hover:text-stone-900 focus-visible:z-20 aria-pressed:z-10 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
+  Archive
+</button>
 {{end}}
 
 {{/* archive-row: an archived memo, with when and by whom it was archived
