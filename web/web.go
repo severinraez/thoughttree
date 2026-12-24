@@ -322,7 +322,10 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /ideas/{id}/agents/{agent}/helpers/{helper}/transcript", s.transcript)
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/helpers/{helper}/stop", s.stopHelper)
 	mux.HandleFunc("GET /ideas/{id}/events", s.events)
-	return mux
+	// Other websites open in the user's browser can send requests here too.
+	// Those that could change something are refused, since an input starts
+	// agents.
+	return http.NewCrossOriginProtection().Handler(mux)
 }
 
 func (s *server) root(w http.ResponseWriter, r *http.Request) {

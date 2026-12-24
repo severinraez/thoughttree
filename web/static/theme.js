@@ -1,5 +1,5 @@
 "use strict";
-// Light or dark mode: what the user chose in the settings sidebar, or else
+// Light or dark mode: what the user chose in the settings, or else
 // what the operating system uses. It is set as data-theme on <html>, which
 // input.css goes by. The choice is kept in the browser, for all ideas.
 //

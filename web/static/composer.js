@@ -166,7 +166,7 @@ export function composeAll(root) {
     }
 }
 // composeInstructions sets up the editor of an idea's instructions in the
-// settings sidebar (settings.html): Markdown without images, which starts
+// settings (settings.html): Markdown without images, which starts
 // with the stored instructions (rendered in a template[data-initial]) and is
 // saved with its button or Ctrl+Enter, where Enter makes a new line. It keeps
 // its text after saving, and is not paused while the agents are reset. The
@@ -180,7 +180,7 @@ function composeInstructions(form) {
     const label = editor.dataset.placeholder ?? "";
     const quill = new Quill(editor, {
         theme: "bubble",
-        bounds: form.closest("aside") ?? document.body,
+        bounds: form.closest("[data-settings-scroll]") ?? document.body,
         placeholder: label,
         formats: ["bold", "italic", "code", "link", "list", "indent", "blockquote", "code-block"],
         modules: {
@@ -270,7 +270,7 @@ function composeInstructions(form) {
         void send();
     }, { capture: true });
 }
-// The cards with instructions for subagents in the settings sidebar
+// The cards with instructions for subagents in the settings
 // (settings.html, instructions-cards). They are replaced on updates, so the
 // listeners are on the document.
 // openCard puts the form of a card in its place.

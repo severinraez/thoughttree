@@ -59,45 +59,49 @@
      which updates leave alone: the key is shown only this once. Data:
      settingsView. */}}
 {{define "settings-cli"}}
-<section class="border-t border-stone-200 px-4 py-3" aria-labelledby="settings-cli-head">
-  <h3 id="settings-cli-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">CLI sessions</h3>
-  <p class="mt-1 text-xs text-stone-500">Let the Claude sessions you start yourself, in a terminal or your IDE, read and change this idea's memos. You see here that they exist and which memos they touched. Their transcripts stay with them.</p>
-  <form data-cli-start class="mt-2 flex items-center gap-2">
-    <input type="text" name="name" required maxlength="60" autocomplete="off" aria-label="Name of the new key" placeholder="Name the key, for example IDE" class="min-w-0 flex-1 rounded-md border border-stone-200 bg-surface px-2 py-1.5 text-sm placeholder:text-stone-400 focus-visible:outline-2 focus-visible:outline-emerald-500">
-    <button type="submit" data-cli-connect="/ideas/{{.IdeaID}}/settings/cli" class="shrink-0 cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900">Connect…</button>
-  </form>
-  <div data-cli-new hidden class="mt-3 rounded-md border border-emerald-300 bg-emerald-50 p-2.5 text-xs text-emerald-900">
-    <p>Run this once in the directory you want to connect. Each session you start there from then on shows up in this idea.</p>
-    <pre tabindex="0" class="mt-2 overflow-x-auto rounded border border-emerald-200 bg-surface p-2 text-[11px] leading-4 text-stone-700"><code data-cli-command></code></pre>
-    <div class="mt-2 flex items-center gap-3">
-      <button type="button" data-cli-copy class="cursor-pointer rounded-md bg-emerald-600 px-2.5 py-1 font-medium text-white hover:bg-emerald-700 dark:hover:bg-emerald-500">Copy</button>
-      <button type="button" data-cli-done class="cursor-pointer text-emerald-800 hover:underline">Done</button>
-    </div>
-    <p class="mt-2">The key in it is shown only now. If the directory is connected already, run <code class="text-[11px]">claude mcp remove --scope local thoughttree-cli</code> first.</p>
+<section data-settings-chapter="CLI sessions" aria-labelledby="settings-cli-head" class="{{template "settings-chapter-class"}}">
+  <div>
+    <h3 id="settings-cli-head" class="text-sm font-semibold text-stone-900">CLI sessions</h3>
+    <p class="mt-1 text-xs text-stone-500">Let the Claude sessions you start yourself, in a terminal or your IDE, read and change this idea's memos. You see here that they exist and which memos they touched. Their transcripts stay with them.</p>
   </div>
-  <p data-cli-notice role="status" hidden class="mt-2 text-xs break-words text-red-700"></p>
-  <div id="settings-cli-keys" data-live>
-    {{with .CLIKeys}}
-    <h4 class="mt-3 text-xs font-medium text-stone-600">Keys</h4>
-    <ul aria-label="Keys for CLI sessions" class="mt-1 divide-y divide-stone-100 border-t border-stone-100 text-xs">
-      {{range .}}
-      <li class="flex items-start gap-2 py-2">
-        <div class="min-w-0 flex-1">
-          {{with .Name}}<p class="font-medium break-words text-stone-700">{{.}}</p>{{end}}
-          <p class="break-all {{if and .Dir (not .Name)}}text-stone-700{{else}}text-stone-400{{end}}">{{or .Dir "Not used yet"}}</p>
-          <p class="mt-0.5 text-stone-400"><span title="{{.CreatedTime}}">added {{.Created}}</span>{{if eq .Sessions 1}} · 1 session connected{{else if .Sessions}} · {{.Sessions}} sessions connected{{end}}</p>
-        </div>
-        <form data-stay method="post" action="{{.RenameAction}}" data-prompt="Name of this key. Its sessions go by it.">
-          <input type="hidden" name="name" value="{{.Name}}">
-          <button type="submit" class="cursor-pointer text-stone-400 hover:text-blue-700">Rename</button>
-        </form>
-        <form data-stay method="post" action="{{.RevokeAction}}" data-confirm="Revoke {{with .Name}}the key “{{.}}”{{else}}this key{{end}}? Sessions that use it lose access to this idea at once{{if .Dir}}, and new ones in {{.Dir}} can't connect{{end}}.">
-          <button type="submit" class="cursor-pointer text-stone-400 hover:text-red-600 dark:hover:text-red-400">Revoke</button>
-        </form>
-      </li>
+  <div class="min-w-0">
+    <form data-cli-start class="flex items-center gap-2">
+      <input type="text" name="name" required maxlength="60" autocomplete="off" aria-label="Name of the new key" placeholder="Name the key, for example IDE" class="min-w-0 flex-1 rounded-md border border-stone-200 bg-surface px-2 py-1.5 text-sm placeholder:text-stone-400 focus-visible:outline-2 focus-visible:outline-emerald-500">
+      <button type="submit" data-cli-connect="/ideas/{{.IdeaID}}/settings/cli" class="shrink-0 cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900">Connect…</button>
+    </form>
+    <div data-cli-new hidden class="mt-3 rounded-md border border-emerald-300 bg-emerald-50 p-2.5 text-xs text-emerald-900">
+      <p>Run this once in the directory you want to connect. Each session you start there from then on shows up in this idea.</p>
+      <pre tabindex="0" class="mt-2 overflow-x-auto rounded border border-emerald-200 bg-surface p-2 text-[11px] leading-4 text-stone-700"><code data-cli-command></code></pre>
+      <div class="mt-2 flex items-center gap-3">
+        <button type="button" data-cli-copy class="cursor-pointer rounded-md bg-emerald-600 px-2.5 py-1 font-medium text-white hover:bg-emerald-700 dark:hover:bg-emerald-500">Copy</button>
+        <button type="button" data-cli-done class="cursor-pointer text-emerald-800 hover:underline">Done</button>
+      </div>
+      <p class="mt-2">The key in it is shown only now. If the directory is connected already, run <code class="text-[11px]">claude mcp remove --scope local thoughttree-cli</code> first.</p>
+    </div>
+    <p data-cli-notice role="status" hidden class="mt-2 text-xs break-words text-red-700"></p>
+    <div id="settings-cli-keys" data-live>
+      {{with .CLIKeys}}
+      <h4 class="mt-3 text-xs font-medium text-stone-600">Keys</h4>
+      <ul aria-label="Keys for CLI sessions" class="mt-1 divide-y divide-stone-100 border-t border-stone-100 text-xs">
+        {{range .}}
+        <li class="flex items-start gap-2 py-2">
+          <div class="min-w-0 flex-1">
+            {{with .Name}}<p class="font-medium break-words text-stone-700">{{.}}</p>{{end}}
+            <p class="break-all {{if and .Dir (not .Name)}}text-stone-700{{else}}text-stone-400{{end}}">{{or .Dir "Not used yet"}}</p>
+            <p class="mt-0.5 text-stone-400"><span title="{{.CreatedTime}}">added {{.Created}}</span>{{if eq .Sessions 1}} · 1 session connected{{else if .Sessions}} · {{.Sessions}} sessions connected{{end}}</p>
+          </div>
+          <form data-stay method="post" action="{{.RenameAction}}" data-prompt="Name of this key. Its sessions go by it.">
+            <input type="hidden" name="name" value="{{.Name}}">
+            <button type="submit" class="cursor-pointer text-stone-400 hover:text-blue-700">Rename</button>
+          </form>
+          <form data-stay method="post" action="{{.RevokeAction}}" data-confirm="Revoke {{with .Name}}the key “{{.}}”{{else}}this key{{end}}? Sessions that use it lose access to this idea at once{{if .Dir}}, and new ones in {{.Dir}} can't connect{{end}}.">
+            <button type="submit" class="cursor-pointer text-stone-400 hover:text-red-600 dark:hover:text-red-400">Revoke</button>
+          </form>
+        </li>
+        {{end}}
+      </ul>
       {{end}}
-    </ul>
-    {{end}}
+    </div>
   </div>
 </section>
 {{end}}

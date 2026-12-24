@@ -17,7 +17,7 @@ import (
 // maxInstructionsSize is how large the instructions form may be.
 const maxInstructionsSize = 1 << 20
 
-// settingsView is the settings sidebar of an idea: its title, the runners its
+// settingsView is the settings page of an idea: its title, the runners its
 // subagents may run on, how thoroughly its agents think, and the user's instructions for its control agent.
 type settingsView struct {
 	IdeaID string
@@ -41,7 +41,7 @@ type settingsView struct {
 	QuickReplies []string
 }
 
-// runnerSetting is one runner in the settings sidebar.
+// runnerSetting is one runner in the settings.
 type runnerSetting struct {
 	Name        string
 	Description string
@@ -56,8 +56,8 @@ type runnerSetting struct {
 	Versions    string // what it reported when it connected, for the tooltip
 }
 
-// instructionsCard is a text for the subagents on some runners in the settings
-// sidebar: how it is shown, and what its form starts with.
+// instructionsCard is a text for the subagents on some runners in the
+// settings: how it is shown, and what its form starts with.
 type instructionsCard struct {
 	IdeaID string
 	ID     string // empty for the form for a new one
@@ -100,7 +100,7 @@ func newInstructionsCards(idea store.Idea, cfg *runners.Config) (cards []instruc
 	return cards, card(store.SubagentInstructions{All: true})
 }
 
-// newSettingsView returns the settings sidebar of idea.
+// newSettingsView returns the settings page of idea.
 func newSettingsView(idea store.Idea, effort store.IdeaEffort, cfg *runners.Config, status func(string) runners.Status) settingsView {
 	v := settingsView{
 		IdeaID:         idea.ID,

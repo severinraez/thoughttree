@@ -1,101 +1,148 @@
-{{/* settings: the sidebar of the idea's settings: its name, the runners its
-     subagents may run on, how thoroughly its agents think, and the user's
-     instructions for its control agent and its subagents. It takes
-     the same place as the updates and archive sidebars; live.ts shows at
-     most one of them. The form of the name is live too, but an update only
+{{/* settings: the idea's settings, over the whole page below the header: its
+     name, the runners its subagents may run on, how thoroughly its agents
+     think, the user's instructions for its control agent and its subagents,
+     the keys for CLI sessions, and what applies to all ideas. All chapters are
+     on one page, with a list to jump to them; settings.ts shows and hides it.
+     The form of the name is live too, but an update only
      replaces it, with what is typed in it, once the stored name has changed.
      The runners are live (their states change); a change
      to a checkbox or radio is saved at once (live.ts). The instructions are
      a composer (composer.ts, data-composer="instructions") that updates
      leave alone, saved with its button. Data: settingsView. */}}
 {{define "settings"}}
-<aside id="settings" hidden aria-label="Idea settings"
-       class="absolute inset-y-0 right-0 z-30 flex w-96 max-w-[85vw] flex-col pb-(--bar-rise) border-l border-stone-200 bg-surface shadow-xl lg:static lg:shadow-none [&[hidden]]:hidden">
-  <div class="flex h-10 shrink-0 items-center justify-between border-b border-stone-200 pr-2 pl-4">
-    <h2 class="text-sm font-medium">Settings</h2>
-    <button type="button" data-sidebar-toggle="settings" aria-label="Hide the settings" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
+<div id="settings" hidden role="dialog" aria-label="Settings" class="fixed inset-x-0 top-12 bottom-0 z-[60] flex flex-col bg-surface [&[hidden]]:hidden">
+  <div class="flex h-10 shrink-0 items-center gap-1 border-b border-stone-200 pr-2 pl-4">
+    <h2 class="mr-auto text-sm font-medium">Settings</h2>
+    <kbd class="font-sans text-xs text-stone-400">Esc</kbd>
+    <button type="button" data-settings-close aria-label="Close the settings" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
   </div>
-  <div class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
-    <section class="border-b border-stone-200 px-4 py-3" aria-labelledby="settings-title-head">
-      <h3 id="settings-title-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Name</h3>
-      <form id="settings-title-form" data-live data-stay method="post" action="/ideas/{{.IdeaID}}/settings/title" class="mt-2 flex items-center gap-2">
-        <input type="text" id="settings-title" name="title" value="{{.Title}}" required maxlength="80" autocomplete="off" aria-labelledby="settings-title-head" class="min-w-0 flex-1 rounded-md border border-stone-200 bg-surface px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-emerald-500">
-        <button type="submit" id="settings-title-save" class="shrink-0 cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900">Rename</button>
-      </form>
-    </section>
-    <section class="border-b border-stone-200 px-4 py-3" aria-labelledby="settings-runners-head">
-      <h3 id="settings-runners-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Runners</h3>
-      {{if .Runners}}
-        <p class="mt-1 text-xs text-stone-500">Where this idea's subagents may run. The control agent picks one for each; it starts on the default unless told otherwise. Changes apply at once.</p>
-        {{template "settings-runners" .}}
-        <p id="settings-runners-notice" role="status" hidden class="mt-2 text-xs break-words text-red-700"></p>
-      {{else}}
-        <p class="mt-1 text-xs text-stone-500">Subagents run on this machine (<span class="font-medium text-stone-700">host</span>). To let them run elsewhere, such as in a VM, define runners in <code class="text-[11px]">~/.config/thoughttree/runners.json</code>.</p>
-      {{end}}
-    </section>
-    <section class="border-b border-stone-200 px-4 py-3" aria-labelledby="settings-effort-head">
-      <h3 id="settings-effort-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Effort</h3>
-      <p class="mt-1 text-xs text-stone-500">How thoroughly agents think. More effort takes longer and uses up your limits faster. Applies from each agent's next turn.</p>
-      <form id="settings-effort-form" data-live data-settings-effort method="post" action="/ideas/{{.IdeaID}}/settings/effort">
-        <p id="settings-effort-subagent" class="mt-3 text-xs font-medium text-stone-800">Subagents</p>
-        {{template "settings-effort" .SubagentEffort}}
-        <p class="mt-1 text-[11px] text-stone-400">Unless another level was chosen for an agent.</p>
-        <p id="settings-effort-control" class="mt-3 text-xs font-medium text-stone-800">Control agent</p>
-        {{template "settings-effort" .ControlEffort}}
-        <p class="mt-1 text-[11px] text-stone-400">It only passes work on, so medium is usually enough.</p>
-      </form>
-      <p id="settings-effort-notice" role="status" hidden class="mt-2 text-xs break-words text-red-700"></p>
-    </section>
-    <section class="px-4 py-3" aria-labelledby="settings-instructions-head">
-      <h3 id="settings-instructions-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Instructions</h3>
-      <p class="mt-1 text-xs text-stone-500">Standing guidance for the agents. They get a change with their next message.</p>
-      <h4 class="mt-3 text-xs font-medium text-stone-800">Control agent</h4>
-      <form id="settings-instructions" method="post" action="/ideas/{{.IdeaID}}/settings/instructions" enctype="multipart/form-data" data-composer="instructions" class="group/instructions mt-1">
-        <template data-initial>{{.Instructions}}</template>
-        {{template "instructions-editor" "For example: put tasks that change code on devvm, research on host."}}
-        {{/* Shows only while there is something to save or to say. It must not
-             go when the editor loses the focus: what is below would move away
-             under the mouse. */}}
-        <div class="mt-2 hidden items-center justify-end gap-3 group-has-[[type=submit]:enabled]/instructions:flex group-has-[[data-notice]:not([hidden])]/instructions:flex">
-          <p data-notice role="status" hidden class="mr-auto text-xs break-words text-red-700 data-saved:text-emerald-700"></p>
-          <span class="text-xs text-stone-400">Ctrl+Enter</span>
-          {{template "instructions-save"}}
-        </div>
-      </form>
-      <h4 class="mt-4 text-xs font-medium text-stone-800">Subagents</h4>
-      {{template "instructions-cards" .}}
-    </section>
-    {{template "settings-cli" .}}
-    <section class="border-t border-stone-200 px-4 py-3" aria-labelledby="settings-replies-head">
-      <h3 id="settings-replies-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Quick replies</h3>
-      <p class="mt-1 text-xs text-stone-500">For all ideas, one per line. The menu next to a memo's send button offers them.</p>
-      {{/* Live like the name: replaced only once the stored replies change. */}}
-      <form id="settings-replies-form" data-live data-stay data-saved="settings-replies-notice" method="post" action="/settings/quick-replies" class="mt-2">
-        <textarea id="settings-replies" name="replies" rows="3" autocomplete="off" aria-labelledby="settings-replies-head" class="block w-full rounded-md border border-stone-200 bg-surface px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-emerald-500">{{range $i, $r := .QuickReplies}}{{if $i}}{{"\n"}}{{end}}{{$r}}{{end}}</textarea>
-        <div class="mt-2 flex justify-end">
-          <button type="submit" id="settings-replies-save" class="shrink-0 cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900">Save</button>
-        </div>
-      </form>
-      <p id="settings-replies-notice" role="status" hidden class="text-xs text-emerald-700">Saved.</p>
-    </section>
-    {{/* theme.ts ticks the one chosen and keeps the choice in the browser. */}}
-    <section class="border-t border-stone-200 px-4 py-3" aria-labelledby="settings-theme-head">
-      <h3 id="settings-theme-head" class="text-xs font-semibold tracking-wide text-stone-500 uppercase">Appearance</h3>
-      <p class="mt-1 text-xs text-stone-500">For all ideas, in this browser. System follows your operating system.</p>
-      <div role="radiogroup" aria-labelledby="settings-theme-head" class="mt-2 flex rounded-md border border-stone-200 bg-stone-50 p-0.5 text-sm">
-        {{template "theme-option" "System"}}
-        {{template "theme-option" "Light"}}
-        {{template "theme-option" "Dark"}}
+  <div class="flex min-h-0 flex-1 flex-col md:flex-row">
+    <nav aria-label="Chapters of the settings" class="flex shrink-0 overflow-x-auto border-b border-stone-200 px-2 max-md:[scrollbar-width:none] md:w-52 md:flex-col md:overflow-x-visible md:overflow-y-auto md:border-r md:border-b-0 md:px-0 md:py-4">
+      <p class="hidden px-5 pb-1 text-xs text-stone-500 md:block">This idea</p>
+      {{template "settings-jump" "Name"}}
+      {{template "settings-jump" "Runners"}}
+      {{template "settings-jump" "Effort"}}
+      {{template "settings-jump" "Instructions"}}
+      {{template "settings-jump" "CLI sessions"}}
+      <p class="hidden px-5 pt-5 pb-1 text-xs text-stone-500 md:block">All ideas</p>
+      {{template "settings-jump" "Quick replies"}}
+      {{template "settings-jump" "Appearance"}}
+    </nav>
+    {{/* It can have the focus, so that the keys scroll it. */}}
+    <div data-settings-scroll tabindex="-1" class="relative min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 outline-none md:px-10">
+      <div class="max-w-250 divide-y divide-stone-200">
+        <section data-settings-chapter="Name" aria-labelledby="settings-title-head" class="{{template "settings-chapter-class"}}">
+          <h3 id="settings-title-head" class="text-sm font-semibold text-stone-900">Name</h3>
+          <form id="settings-title-form" data-live data-stay method="post" action="/ideas/{{.IdeaID}}/settings/title" class="flex min-w-0 items-center gap-2">
+            <input type="text" id="settings-title" name="title" value="{{.Title}}" required maxlength="80" autocomplete="off" aria-labelledby="settings-title-head" class="min-w-0 flex-1 rounded-md border border-stone-200 bg-surface px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-emerald-500">
+            <button type="submit" id="settings-title-save" class="shrink-0 cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900">Rename</button>
+          </form>
+        </section>
+        <section data-settings-chapter="Runners" aria-labelledby="settings-runners-head" class="{{template "settings-chapter-class"}}">
+          <div>
+            <h3 id="settings-runners-head" class="text-sm font-semibold text-stone-900">Runners</h3>
+            <p class="mt-1 text-xs text-stone-500">Where this idea's subagents may run.{{if .Runners}} The control agent picks one for each; it starts on the default unless told otherwise. Changes apply at once.{{end}}</p>
+          </div>
+          <div class="min-w-0">
+            {{if .Runners}}
+              {{template "settings-runners" .}}
+              <p id="settings-runners-notice" role="status" hidden class="mt-2 text-xs break-words text-red-700"></p>
+            {{else}}
+              <p class="text-xs text-stone-500">Subagents run on this machine (<span class="font-medium text-stone-700">host</span>). To let them run elsewhere, such as in a VM, define runners in <code class="text-[11px]">~/.config/thoughttree/runners.json</code>.</p>
+            {{end}}
+          </div>
+        </section>
+        <section data-settings-chapter="Effort" aria-labelledby="settings-effort-head" class="{{template "settings-chapter-class"}}">
+          <div>
+            <h3 id="settings-effort-head" class="text-sm font-semibold text-stone-900">Effort</h3>
+            <p class="mt-1 text-xs text-stone-500">How thoroughly agents think. More effort takes longer and uses up your limits faster. Applies from each agent's next turn.</p>
+          </div>
+          <div class="min-w-0">
+            <form id="settings-effort-form" data-live data-settings-effort method="post" action="/ideas/{{.IdeaID}}/settings/effort">
+              <p id="settings-effort-subagent" class="text-xs font-medium text-stone-800">Subagents</p>
+              {{template "settings-effort" .SubagentEffort}}
+              <p class="mt-1 text-[11px] text-stone-400">Unless another level was chosen for an agent.</p>
+              <p id="settings-effort-control" class="mt-3 text-xs font-medium text-stone-800">Control agent</p>
+              {{template "settings-effort" .ControlEffort}}
+              <p class="mt-1 text-[11px] text-stone-400">It only passes work on, so medium is usually enough.</p>
+            </form>
+            <p id="settings-effort-notice" role="status" hidden class="mt-2 text-xs break-words text-red-700"></p>
+          </div>
+        </section>
+        <section data-settings-chapter="Instructions" aria-labelledby="settings-instructions-head" class="{{template "settings-chapter-class"}}">
+          <div>
+            <h3 id="settings-instructions-head" class="text-sm font-semibold text-stone-900">Instructions</h3>
+            <p class="mt-1 text-xs text-stone-500">Standing guidance for the agents. They get a change with their next message.</p>
+          </div>
+          <div class="min-w-0">
+            <h4 class="text-xs font-medium text-stone-800">Control agent</h4>
+            <form id="settings-instructions" method="post" action="/ideas/{{.IdeaID}}/settings/instructions" enctype="multipart/form-data" data-composer="instructions" class="group/instructions mt-1">
+              <template data-initial>{{.Instructions}}</template>
+              {{template "instructions-editor" "For example: put tasks that change code on devvm, research on host."}}
+              {{/* Shows only while there is something to save or to say. It must not
+                   go when the editor loses the focus: what is below would move away
+                   under the mouse. */}}
+              <div class="mt-2 hidden items-center justify-end gap-3 group-has-[[type=submit]:enabled]/instructions:flex group-has-[[data-notice]:not([hidden])]/instructions:flex">
+                <p data-notice role="status" hidden class="mr-auto text-xs break-words text-red-700 data-saved:text-emerald-700"></p>
+                <span class="text-xs text-stone-400">Ctrl+Enter</span>
+                {{template "instructions-save"}}
+              </div>
+            </form>
+            <h4 class="mt-4 text-xs font-medium text-stone-800">Subagents</h4>
+            {{template "instructions-cards" .}}
+          </div>
+        </section>
+        {{template "settings-cli" .}}
+        <section data-settings-chapter="Quick replies" aria-labelledby="settings-replies-head" class="{{template "settings-chapter-class"}}">
+          <div>
+            <h3 id="settings-replies-head" class="text-sm font-semibold text-stone-900">Quick replies</h3>
+            <p class="mt-1 text-xs text-stone-500">For all ideas, one per line. The menu next to a memo's send button offers them.</p>
+          </div>
+          <div class="min-w-0">
+            {{/* Live like the name: replaced only once the stored replies change. */}}
+            <form id="settings-replies-form" data-live data-stay data-saved="settings-replies-notice" method="post" action="/settings/quick-replies">
+              <textarea id="settings-replies" name="replies" rows="3" autocomplete="off" aria-labelledby="settings-replies-head" class="block w-full rounded-md border border-stone-200 bg-surface px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-emerald-500">{{range $i, $r := .QuickReplies}}{{if $i}}{{"\n"}}{{end}}{{$r}}{{end}}</textarea>
+              <div class="mt-2 flex justify-end">
+                <button type="submit" id="settings-replies-save" class="shrink-0 cursor-pointer rounded-md border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-50 hover:text-stone-900">Save</button>
+              </div>
+            </form>
+            <p id="settings-replies-notice" role="status" hidden class="text-xs text-emerald-700">Saved.</p>
+          </div>
+        </section>
+        {{/* theme.ts ticks the one chosen and keeps the choice in the browser. */}}
+        <section data-settings-chapter="Appearance" aria-labelledby="settings-theme-head" class="{{template "settings-chapter-class"}}">
+          <div>
+            <h3 id="settings-theme-head" class="text-sm font-semibold text-stone-900">Appearance</h3>
+            <p class="mt-1 text-xs text-stone-500">For all ideas, in this browser. System follows your operating system.</p>
+          </div>
+          <div class="min-w-0">
+            <div role="radiogroup" aria-labelledby="settings-theme-head" class="flex rounded-md border border-stone-200 bg-stone-50 p-0.5 text-sm">
+              {{template "theme-option" "System"}}
+              {{template "theme-option" "Light"}}
+              {{template "theme-option" "Dark"}}
+            </div>
+            {{/* trail.ts ticks it and keeps the choice in the browser. */}}
+            <label class="mt-3 flex cursor-pointer items-start gap-2 text-sm text-stone-700">
+              <input type="checkbox" data-trail-option checked autocomplete="off" class="mt-0.5 size-3.5 shrink-0 cursor-pointer accent-emerald-600">
+              <span>Show the trail of followed links
+                <span class="block text-xs text-stone-500">Under the header, to go back to any memo or chapter you came through.</span></span>
+            </label>
+          </div>
+        </section>
       </div>
-      {{/* trail.ts ticks it and keeps the choice in the browser. */}}
-      <label class="mt-3 flex cursor-pointer items-start gap-2 text-sm text-stone-700">
-        <input type="checkbox" data-trail-option checked autocomplete="off" class="mt-0.5 size-3.5 shrink-0 cursor-pointer accent-emerald-600">
-        <span>Show the trail of followed links
-          <span class="block text-xs text-stone-500">Under the header, to go back to any memo or chapter you came through.</span></span>
-      </label>
-    </section>
+    </div>
   </div>
-</aside>
+</div>
+{{end}}
+
+{{/* settings-chapter-class: a chapter's heading and explanation on the left,
+     and the settings on the right, or below them in a narrow window. */}}
+{{define "settings-chapter-class"}}grid gap-x-10 gap-y-3 py-6 lg:grid-cols-[16rem_minmax(0,1fr)]{{end}}
+
+{{/* settings-jump: the button in the list that goes to a chapter; settings.ts
+     marks the one the user is at. Data: the chapter's name. */}}
+{{define "settings-jump"}}
+<button type="button" data-settings-jump="{{.}}" class="shrink-0 cursor-pointer border-b-2 border-transparent px-3 py-2 text-left text-sm whitespace-nowrap text-stone-600 hover:text-stone-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500 aria-[current]:border-emerald-500 aria-[current]:font-medium aria-[current]:text-emerald-800 md:border-b-0 md:border-l-3 md:px-4 md:py-1.5">{{.}}</button>
 {{end}}
 
 {{define "instructions-editor"}}
@@ -106,16 +153,16 @@
 
 {{define "instructions-save"}}<button type="submit" disabled class="cursor-pointer rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 dark:hover:bg-emerald-500 disabled:cursor-default disabled:bg-stone-300">Save</button>{{end}}
 
-{{/* instructions-cards: the user's instructions for subagents, one card for
-     each text, and the button to add one. The buttons with data-card-edit open
+{{/* instructions-cards: the user's instructions for subagents, one row for
+     each text ("card" in names), and the button to add one. The buttons with data-card-edit open
      the form in the template next to them in the place of the card
      (composer.ts). The list is live, except while a form is open in it. Data:
      settingsView. */}}
 {{define "instructions-cards"}}
 <div id="settings-cards" data-live>
   {{range .Cards}}
-  <div data-card="{{.ID}}" class="mt-1.5">
-    <div data-card-view class="rounded-md border border-stone-200 bg-stone-50 px-2.5 py-2">
+  <div data-card="{{.ID}}" class="border-b border-stone-200 py-2.5">
+    <div data-card-view>
       <div class="flex items-start gap-2">
         <div class="flex min-w-0 flex-1 flex-wrap gap-1">
           {{if .Pick}}
@@ -129,7 +176,7 @@
     {{template "card-form" .}}
   </div>
   {{end}}
-  <div data-card class="mt-1.5">
+  <div data-card class="pt-2.5">
     <div data-card-view>
       <button type="button" data-card-edit class="cursor-pointer rounded text-xs font-medium text-emerald-700 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-500">+ Add instructions</button>
     </div>
@@ -152,7 +199,7 @@
      disabled. Data: instructionsCard. */}}
 {{define "card-form"}}
 <template data-card-form>
-  <form method="post" action="/ideas/{{.IdeaID}}/settings/subagent-instructions{{with .ID}}/{{.}}{{end}}" enctype="multipart/form-data" data-composer="instructions" data-card-editor class="rounded-md border border-stone-200 bg-surface p-2.5">
+  <form method="post" action="/ideas/{{.IdeaID}}/settings/subagent-instructions{{with .ID}}/{{.}}{{end}}" enctype="multipart/form-data" data-composer="instructions" data-card-editor>
     <template data-initial>{{.Text}}</template>
     {{if .Pick}}
     <fieldset class="mb-2 text-xs text-stone-800">
@@ -202,15 +249,15 @@
 {{end}}
 
 {{/* settings-runners: the form of the runners, one row each: allowed,
-     default, colour, name, state and description. A runner the idea allows
+     default, colour, name, state and description, and what it is for. A runner the idea allows
      that is no longer configured shows greyed out: it can be unticked, not
      made the default. Data: settingsView. */}}
 {{define "settings-runners"}}
-<form id="settings-runners-form" data-live data-settings-runners method="post" action="/ideas/{{.IdeaID}}/settings/runners" class="mt-3">
+<form id="settings-runners-form" data-live data-settings-runners method="post" action="/ideas/{{.IdeaID}}/settings/runners">
   <input type="hidden" name="runners" value="1">
   <table class="w-full text-xs">
     <thead class="text-left text-[11px] text-stone-400">
-      <tr><th class="w-12 pb-1 font-normal">Allowed</th><th class="w-12 pb-1 font-normal">Default</th><th class="pb-1 font-normal">Runner</th></tr>
+      <tr><th class="w-12 pb-1 font-normal">Allowed</th><th class="w-12 pb-1 font-normal">Default</th><th class="pb-1 font-normal">Runner</th><th class="hidden w-1/3 pb-1 pl-3 font-normal sm:table-cell">For</th></tr>
     </thead>
     <tbody class="align-top">
     {{range .Runners}}
@@ -232,9 +279,10 @@
             {{template "runner-state" .}}
           </div>
           {{with .Description}}<p class="mt-0.5 text-stone-500">{{.}}</p>{{end}}
-          {{with .UseFor}}<p class="mt-0.5 text-stone-400">For: {{.}}</p>{{end}}
+          {{with .UseFor}}<p class="mt-0.5 text-stone-400 sm:hidden">For: {{.}}</p>{{end}}
           {{with .Err}}<p class="mt-0.5 break-words text-red-700">{{.}}</p>{{end}}
         </td>
+        <td class="hidden py-2 pl-3 text-stone-500 sm:table-cell">{{.UseFor}}</td>
       </tr>
     {{end}}
     </tbody>
@@ -261,12 +309,13 @@
 {{- end}}
 {{- end}}
 
-{{/* settings-toggle: the button in the header that shows or hides the
-     sidebar; live.ts marks it pressed while the sidebar is open. */}}
+{{/* settings-toggle: the button in the header, next to those of the sidebars,
+     but not joined to them, that shows or hides the
+     settings; settings.ts marks it pressed while they are open. */}}
 {{define "settings-toggle"}}
-<button type="button" id="settings-toggle" data-sidebar-toggle="settings" aria-controls="settings" title="Name, runners, effort and instructions for this idea"
-        class="-ml-px cursor-pointer border border-stone-200 bg-surface px-3 py-1.5 text-sm text-stone-600 in-data-label:border-amber-500 first:ml-0 first:rounded-l-md last:rounded-r-md hover:bg-stone-50 hover:text-stone-900 focus-visible:z-20 aria-pressed:z-10 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
-  Settings
+<button type="button" id="settings-toggle" data-settings-toggle aria-controls="settings" aria-label="Settings" title="Settings: name, runners, effort and instructions for this idea, and more"
+        class="flex size-8.5 shrink-0 cursor-pointer items-center justify-center rounded-md border border-stone-200 bg-surface text-stone-600 in-data-label:border-amber-500 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
+  <svg viewBox="0 0 24 24" class="size-4 fill-none stroke-current" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.8L10.5 2.1L13.5 2.1L13.7 4.8L15.9 5.7L17.9 4.0L20.0 6.1L18.3 8.1L19.2 10.3L21.9 10.5L21.9 13.5L19.2 13.7L18.3 15.9L20.0 17.9L17.9 20.0L15.9 18.3L13.7 19.2L13.5 21.9L10.5 21.9L10.3 19.2L8.1 18.3L6.1 20.0L4.0 17.9L5.7 15.9L4.8 13.7L2.1 13.5L2.1 10.5L4.8 10.3L5.7 8.1L4.0 6.1L6.1 4.0L8.1 5.7z"/><circle cx="12" cy="12" r="3.2"/></svg>
 </button>
 {{end}}
 
