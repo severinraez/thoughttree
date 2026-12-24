@@ -277,18 +277,18 @@ Decisions made for the first version. Where they differ from the sections above,
 - `app`: the orchestrator. Owns sessions, mailboxes, limits, prompts, rotation, and an event broker for live updates. Uses `agents`, `store` and `layout`.
 - `mcpserver`: the MCP server over HTTP (`/mcp`), authenticated per agent by bearer token. Calls `app`.
 - `web`: the UI. Defines the `web.Backend` interface it needs; `*app.App` satisfies it.
-- `main`: flags and wiring. One HTTP server serves `/mcp` (with `/mcp/files/`) and the UI.
+- `main`: flags and wiring. One HTTP server serves `/mcp` (with `/mcp/files/`) and the UI. The UI refuses requests from other websites that could change something (`http.CrossOriginProtection`).
 
 ### Flags
 
 - `-ideas <dir>` (required): the ideas directory. Warn if it lies inside `-workdir`.
 - `-workdir <dir>` (default `.`): the directory subagents work in.
 - `-addr` (default `localhost:8080`).
-- `-launcher <path>` (default `scripts/nagent`): runs `claude` for subagents inside a nono sandbox scoped to the workdir: `nagent <workdir> <claude args...>`. Empty means plain `claude` (no sandbox). The control agent always runs plain `claude`: it has no built-in tools. Not used if `runners.json` gives the runner `host` a `claude` command.
+- `-launcher <path>` (default `scripts/nagent`; if given, the app does not offer the setup, see `-runners`): runs `claude` for subagents inside a nono sandbox scoped to the workdir: `nagent <workdir> <claude args...>`. Empty means plain `claude` with its tools approved and no sandbox, for when the app itself runs in one. The control agent always runs plain `claude`: it has no built-in tools. Not used if `runners.json` gives the runner `host` a `claude` command.
 - `-read-dir <dir>` (repeatable): a directory subagents may read but not write. Passed to them as `--add-dir`, named in their system prompt, and given to the launcher as `NONO_READ_DIRS` (colon-separated). The sandbox enforces read-only.
 - `-max-subagents` (default 10), `-rotate-at` (default 250000).
 - `-warm-handover-after` (default 55m; 0 turns it off), `-warm-handover-min` (default 50000 tokens of context).
-- `-runners <file>` (default `~/.config/thoughttree/runners.json`): the runners subagents can run on besides this machine (see Runners). A missing file means only `host`, and so does a default file the app may not read, as in the sandbox of `nthoughttree`; warnings about start/stop/connect paths inside a VM share are logged at start.
+- `-runners <file>` (default `~/.config/thoughttree/runners.json`): the runners subagents can run on besides this machine (see Runners). If the file is missing, the app asks once in the terminal whether to write one that runs `host` in claude's auto mode (`setup.go`). After a no, or without a terminal, it explains how to write the file and exits with status 1. It never changes an existing file. With `-launcher` it doesn't ask, and a missing file means only `host`; so does a default file the app may not read, as in the sandbox of `nthoughttree`; warnings about start/stop/connect paths inside a VM share are logged at start.
 - `-migrate-to N`: migrate the ideas directory to schema version N and exit without starting the app (see Schema migrations). It still takes `-addr` first. `-force` lets a migration down lose data; it is only valid with `-migrate-to`.
 
 ### Storage layout

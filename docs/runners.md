@@ -11,6 +11,11 @@ Runners are configured in `~/.config/thoughttree/runners.json`. It must lie
 outside every repository, share and ideas directory, because the app runs
 the commands it names on the host. The same goes for the `start` script.
 
+If the file is missing when you start the app in a terminal, the app offers to
+write one with a single runner, `host`, in claude's auto mode and without a
+sandbox. It never changes a file that exists. It doesn't ask if `-launcher` is
+given.
+
 ## Example
 
 ```json
@@ -90,8 +95,9 @@ Three optional fields, for runners of both types:
   agent's prompt, not passed as `--add-dir`: auto mode doesn't check Write and
   Edit in such directories.
 - **`host` without `claude`** is started with the app's `-launcher` (by default
-  `scripts/nagent`), with the tools approved. With `claude`, `-launcher` is not
-  used. Other runners of this type need `claude`.
+  `scripts/nagent`, looked up in the directory you start the app in), with the
+  tools approved. With `claude`, `-launcher` is not used. Other runners of this
+  type need `claude`.
 - Auto mode inside the sandbox: `"claude": ["~/dev/thoughttree/scripts/nagent",
   "{workdir}", "--permission-mode", "auto"]` with `"approve_tools": false`.
 - The control agent always runs plain claude, whatever `host` says.

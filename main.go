@@ -45,6 +45,9 @@ func main() {
 		return
 	}
 	if err := run(); err != nil {
+		if errors.Is(err, errNotSetUp) {
+			os.Exit(1) // setUp has said what to do
+		}
 		log.Fatal(err)
 	}
 }
@@ -68,7 +71,7 @@ func run() error {
 	ideas := flag.String("ideas", "", "directory that holds the ideas, one folder per idea (required; created if missing)")
 	workdir := flag.String("workdir", ".", "directory subagents work in")
 	addr := flag.String("addr", "localhost:8080", "address to listen on")
-	launcher := flag.String("launcher", "scripts/nagent", "program that runs claude for subagents in a sandbox, called as `launcher <workdir> <claude args...>`; empty runs plain claude. Not used if the runners file gives the runner host a claude command")
+	launcher := flag.String("launcher", "scripts/nagent", "program that runs claude for subagents in a sandbox, called as `launcher <workdir> <claude args...>`; empty runs plain claude with its tools approved, which is only safe if the app itself runs in a sandbox. Not used if the runners file gives the runner host a claude command")
 	maxSubagents := flag.Int("max-subagents", app.DefaultMaxSubagents, "maximum number of subagents running at once")
 	rotateAt := flag.Int("rotate-at", app.DefaultRotateAt, "context size in tokens at which the control agent hands over to a new one")
 	warmAfter := flag.Duration("warm-handover-after", app.DefaultWarmHandoverAfter, "how long the control agent may be idle before it hands over while its prompt cache is still warm; 0 turns warm handovers off")
@@ -89,9 +92,11 @@ func run() error {
 		readDirs = append(readDirs, d)
 		return nil
 	})
-	runnersFile := flag.String("runners", "", "the runners file, which defines where subagents can run besides this machine; empty means ~/.config/thoughttree/runners.json. A missing file means only this machine")
+	runnersFile := flag.String("runners", "", "the runners file, which defines where subagents can run besides this machine; empty means ~/.config/thoughttree/runners.json. If the file is missing and -launcher is not given, the app offers to set it up")
 	force := flag.Bool("force", false, "with -migrate-to: let a migration down lose data it cannot convert")
 	flag.Parse()
+	given := map[string]bool{} // the flags on the command line
+	flag.Visit(func(f *flag.Flag) { given[f.Name] = true })
 
 	if *ideas == "" {
 		return errors.New("-ideas is required")
@@ -115,6 +120,18 @@ func run() error {
 	}
 	if within(ideasDir, workDir) {
 		log.Printf("warning: the ideas directory %s lies inside the workdir %s, so subagents can change ideas directly", ideasDir, workDir)
+	}
+
+	// With -launcher, the user has already said how agents run.
+	if !given["launcher"] {
+		path, err := runnersPath(*runnersFile)
+		if err != nil {
+			return err
+		}
+		s := setup{path: path, workDir: workDir, workDirSet: given["workdir"], terminal: onTerminal()}
+		if err := setUp(s, os.Stdin, os.Stderr); err != nil {
+			return err
+		}
 	}
 
 	mcpURL, err := mcpURL(*addr)
@@ -225,7 +242,7 @@ func launcherCommand(cfg *runners.Config, launcher, workDir string) ([]string, e
 		return nil, err
 	}
 	if _, err := os.Stat(path); err != nil {
-		return nil, fmt.Errorf("-launcher: %w (use -launcher '' to run subagents without a sandbox)", err)
+		return nil, fmt.Errorf("-launcher: %w (start the app in the thoughttree repository, or give the runner host a claude command in runners.json, see docs/runners.md)", err)
 	}
 	return []string{path, workDir}, nil
 }
