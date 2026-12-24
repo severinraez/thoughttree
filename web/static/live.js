@@ -54,6 +54,7 @@ const live = (() => {
         events.addEventListener("open", schedule);
     }
     document.addEventListener("visibilitychange", () => listen(!document.hidden));
+    document.addEventListener("live:refresh", schedule);
     listen(!document.hidden);
     function hold() {
         holds++;
@@ -115,7 +116,9 @@ const live = (() => {
         for (const el of document.querySelectorAll("[data-live]")) {
             const next = doc.getElementById(el.id);
             // Leave what has not changed alone, with its selection and animations.
-            if (next && !el.isEqualNode(next))
+            // So is what the user writes in: see composer.ts, which asks for a
+            // refresh once it is done.
+            if (next && !el.isEqualNode(next) && !el.querySelector("[data-card-editor]"))
                 replace(el, next);
         }
         for (const next of nextCanvas.querySelectorAll("[data-memo]")) {

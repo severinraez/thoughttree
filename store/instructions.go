@@ -12,10 +12,11 @@ import (
 )
 
 // Instructions are what an agent's session is told besides its messages: the
-// app's addition to its system prompt, and the app's tools. claude keeps those
-// the session started with.
+// app's addition to its system prompt, what the user adds to that for
+// subagents, and the app's tools. claude keeps those the session started with.
 type Instructions struct {
 	Prompt string    `json:"prompt"`
+	User   string    `json:"user,omitempty"`
 	Tools  []ToolDoc `json:"tools,omitempty"` // by name
 }
 

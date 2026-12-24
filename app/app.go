@@ -182,6 +182,10 @@ type agent struct {
 	cfg   agents.Config
 	sess  Session
 
+	// cfg.AppendSystemPrompt is prompt, the app's part, followed by user,
+	// the user's instructions for subagents (see useInstructionsLocked).
+	prompt, user string
+
 	active     bool               // a mailbox goroutine is running for it
 	cancelCall context.CancelFunc // cancels the running turn
 	cancelled  bool               // the running turn was cancelled, not cut off by Close
@@ -690,7 +694,7 @@ func (a *App) register(rec store.AgentRecord) (*agent, error) {
 	if rec.Role == store.RoleSubagent {
 		cfg.OnInput = func(in agents.Input) { a.setInput(ag, in) }
 	}
-	ag.cfg = cfg
+	ag.cfg, ag.prompt = cfg, cfg.AppendSystemPrompt
 	a.agents[key(rec.IdeaID, rec.ID)] = ag
 	a.tokens[token] = ag
 	return ag, nil
@@ -931,6 +935,7 @@ func (a *App) mailbox(ag *agent) {
 		ag.rec.Blocked = nil
 		a.saveLocked(ag)
 		a.useEffortLocked(ag)
+		a.useInstructionsLocked(ag)
 		if ag.sess == nil && ag.rec.SessionID != "" {
 			ag.sess = a.starter.Resume(ag.cfg, ag.rec.SessionID)
 		}

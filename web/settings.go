@@ -29,6 +29,10 @@ type settingsView struct {
 	// Instructions is the idea's instructions, rendered, for the editor to
 	// start with.
 	Instructions template.HTML
+	// Cards are the user's instructions for subagents, those for all runners
+	// first, and NewCard is the form for more.
+	Cards   []instructionsCard
+	NewCard instructionsCard
 	// The effort levels of the subagents and of the control agent.
 	SubagentEffort, ControlEffort effortView
 	// CLIKeys are the keys for the user's CLI sessions, the latest first.
@@ -52,6 +56,50 @@ type runnerSetting struct {
 	Versions    string // what it reported when it connected, for the tooltip
 }
 
+// instructionsCard is a text for the subagents on some runners in the settings
+// sidebar: how it is shown, and what its form starts with.
+type instructionsCard struct {
+	IdeaID string
+	ID     string // empty for the form for a new one
+	Text   template.HTML
+	All    bool
+	// Pick says whether the card shows its runners: not if there is only host.
+	Pick bool
+	// Runners are the configured runners, and any other the text is for.
+	Runners []cardRunner
+}
+
+// cardRunner is a runner in an instructionsCard.
+type cardRunner struct {
+	Name       string
+	Color      runners.Color
+	Configured bool
+	On         bool // the text names it
+}
+
+// newInstructionsCards returns the cards of the idea's instructions for
+// subagents, and the form for a new one.
+func newInstructionsCards(idea store.Idea, cfg *runners.Config) (cards []instructionsCard, add instructionsCard) {
+	ins := idea.SortedSubagentInstructions()
+	pick := len(cfg.Runners()) > 1 || slices.ContainsFunc(ins, func(in store.SubagentInstructions) bool { return !in.All })
+	card := func(in store.SubagentInstructions) instructionsCard {
+		c := instructionsCard{IdeaID: idea.ID, ID: in.ID, Text: renderMarkdown(in.Text), All: in.All, Pick: pick}
+		for _, r := range cfg.Runners() {
+			c.Runners = append(c.Runners, cardRunner{Name: r.Name, Color: r.Color, Configured: true, On: slices.Contains(in.Runners, r.Name)})
+		}
+		for _, name := range in.Runners {
+			if _, ok := cfg.Get(name); !ok {
+				c.Runners = append(c.Runners, cardRunner{Name: name, Color: unconfigured, On: true})
+			}
+		}
+		return c
+	}
+	for _, in := range ins {
+		cards = append(cards, card(in))
+	}
+	return cards, card(store.SubagentInstructions{All: true})
+}
+
 // newSettingsView returns the settings sidebar of idea.
 func newSettingsView(idea store.Idea, effort store.IdeaEffort, cfg *runners.Config, status func(string) runners.Status) settingsView {
 	v := settingsView{
@@ -61,6 +109,7 @@ func newSettingsView(idea store.Idea, effort store.IdeaEffort, cfg *runners.Conf
 		SubagentEffort: newEffortView(store.RoleSubagent, effort.Subagent),
 		ControlEffort:  newEffortView(store.RoleControl, effort.Control),
 	}
+	v.Cards, v.NewCard = newInstructionsCards(idea, cfg)
 	allowed := idea.Runners.AllowedOrHost()
 	def := idea.Runners.DefaultOrHost()
 	for _, r := range cfg.Runners() {
@@ -158,13 +207,46 @@ func (s *server) setRunners(w http.ResponseWriter, r *http.Request) {
 // setInstructions stores the idea's instructions, the Markdown in the field
 // "text"; empty removes them.
 func (s *server) setInstructions(w http.ResponseWriter, r *http.Request) {
+	text, ok := formInstructions(w, r)
+	if !ok {
+		return
+	}
+	if err := s.b.SetIdeaInstructions(r.PathValue("id"), text); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// formInstructions reads the form of an instructions editor and returns its
+// text. If it can't be read, it answers the request, and ok is false.
+func formInstructions(w http.ResponseWriter, r *http.Request) (text string, ok bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxInstructionsSize)
 	if err := r.ParseMultipartForm(maxInstructionsSize); err != nil && !errors.Is(err, http.ErrNotMultipart) {
 		http.Error(w, "The instructions could not be read: are they too long?", http.StatusBadRequest)
+		return "", false
+	}
+	return strings.ReplaceAll(r.FormValue("text"), "\r\n", "\n"), true
+}
+
+// setSubagentInstructions stores the instructions for subagents that the path
+// names, or new ones: the Markdown in the field "text", for all runners if the
+// field "all" is set, or else for those in the fields "runners".
+func (s *server) setSubagentInstructions(w http.ResponseWriter, r *http.Request) {
+	text, ok := formInstructions(w, r)
+	if !ok {
 		return
 	}
-	text := strings.ReplaceAll(r.FormValue("text"), "\r\n", "\n")
-	if err := s.b.SetIdeaInstructions(r.PathValue("id"), text); err != nil {
+	in := store.SubagentInstructions{ID: r.PathValue("card"), All: r.FormValue("all") != "", Runners: r.Form["runners"], Text: text}
+	if err := s.b.SetSubagentInstructions(r.PathValue("id"), in); err != nil {
+		s.failRunners(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) deleteSubagentInstructions(w http.ResponseWriter, r *http.Request) {
+	if err := s.b.DeleteSubagentInstructions(r.PathValue("id"), r.PathValue("card")); err != nil {
 		s.fail(w, err)
 		return
 	}
