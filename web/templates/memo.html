@@ -5,20 +5,13 @@
 <article id="{{.ID}}" data-memo class="memo-pos group/memo flex flex-col rounded-lg border bg-surface shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}} data-unread:border-violet-400 data-unread:ring-2 data-unread:ring-violet-200"
          style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-resize="/ideas/{{.IdeaID}}/memos/{{.ID}}/size" data-link-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/link" data-unlink-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/unlink"{{if .Working}} data-working{{end}} data-see="/ideas/{{.IdeaID}}/memos/{{.ID}}/seen"{{if .Look}} data-look{{end}}{{with .Unread}} data-unread="{{.Version}}"{{end}}>
   {{/* The header is the handle to drag the memo by; see live.ts. */}}
-  <header id="head-{{.ID}}" data-live data-drag class="relative flex cursor-grab touch-none select-none shrink-0 border-b border-stone-100 px-4 pt-2.5 {{if .Status}}pb-4.5{{else}}pb-2.5 group-data-unread/memo:pb-4.5{{end}}">
+  <header id="head-{{.ID}}" data-live data-drag class="relative flex cursor-grab touch-none select-none shrink-0 border-b border-stone-100 px-4 pt-2.5 {{if .Status}}pb-4.5{{else}}pb-2.5 group-data-unread/memo:pb-4.5 group-data-working/memo:pb-4.5{{end}}">
     {{/* The user's marks, as ribbons in the margin left of the title, so that
          they show without hovering the memo: the bookmark, and "have a look"
          right of it. Each keeps its place without the other. */}}
     {{if .Bookmarked}}<span data-bookmark-mark title="Bookmarked: Reset layout puts it at the top left" class="absolute -top-px left-0.5 text-emerald-600"><span class="sr-only">Bookmarked</span><svg viewBox="0 0 6 14" class="h-3.5 w-1.5 rounded-tl-xs fill-current" aria-hidden="true"><path d="M0 0h6v14L3 11 0 14z"/></svg></span>{{end}}
     {{if .Look}}<span data-look-mark title="Have a look: you marked this memo to come back to" class="absolute -top-px left-[9px] text-pink-600"><span class="sr-only">Have a look</span><svg viewBox="0 0 6 14" class="h-3.5 w-1.5 fill-current" aria-hidden="true"><path d="M0 0h6v14L3 11 0 14z"/></svg></span>{{end}}
     <h2 class="line-clamp-2 h-10 min-w-0 flex-1 text-sm font-semibold wrap-break-word" title="{{.Title}}">{{.Title}}</h2>
-    {{/* It stands on the second line, below the buttons. */}}
-    {{if .Working}}
-      <span class="ml-3 flex shrink-0 items-center gap-1.5 self-end text-xs/5 text-sky-700">
-        <span class="size-1.5 animate-pulse rounded-full bg-sky-500"></span>
-        working
-      </span>
-    {{end}}
     {{/* The buttons lie over the end of the title's first line while the memo
          is hovered; see input.css. */}}
     <div class="memo-actions">
@@ -90,15 +83,17 @@
     </button>
     </div>
     {{/* The pills, centred together on the line below the header: what the
-         agent said the memo is when it last wrote it, and the unread mark. The
+         agent said the memo is when it last wrote it, with a dot while an agent
+         is at work, and the unread mark. The
          text scrolls behind them, an enlarged image (data-zoom) too, but the
          copy menu opens over them. In a narrow memo the status is cut off. The
          element is there without pills too,
          since live.ts takes only the mark out, with data-unread above, when
          the memo is clicked. */}}
     <div class="pointer-events-none absolute inset-x-2 bottom-0 z-[25] flex translate-y-1/2 justify-center gap-1 whitespace-nowrap *:pointer-events-auto">
-    {{with .Status}}<span title="Status: {{memoStatus .}}" class="min-w-0 truncate rounded-full border px-2 py-px text-xs font-medium {{if eq . "answer"}}border-emerald-200 bg-emerald-50 text-emerald-700{{else if eq . "built"}}border-teal-200 bg-teal-50 text-teal-700{{else}}border-amber-200 bg-amber-100 text-amber-800{{end}}">{{memoStatus .}}</span>{{end}}
-    {{with .Unread}}<span data-unread-mark title="An agent wrote this. Click the memo to mark it as seen." class="flex shrink-0 items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-2 py-px text-xs font-medium text-violet-700"><span class="size-1.5 rounded-full bg-violet-500"></span>{{.Label}}</span>{{end}}
+    {{if .Status}}<span title="Status: {{memoStatus .Status}}.{{if .Working}} The dot means that an agent is working on this memo.{{end}}" class="flex min-w-0 items-center gap-1.5 rounded-full border px-2 py-px text-xs font-medium {{if eq .Status "answer"}}border-emerald-200 bg-emerald-50 text-emerald-700{{else if eq .Status "built"}}border-teal-200 bg-teal-50 text-teal-700{{else}}border-amber-200 bg-amber-100 text-amber-800{{end}}">{{if .Working}}{{template "working-dot"}}{{end}}<span class="min-w-0 truncate">{{memoStatus .Status}}</span>{{if .Working}}<span class="sr-only">, an agent is working on it</span>{{end}}</span>
+    {{- else if .Working}}{{template "working-pill" "An agent is working on this memo. It has no status yet."}}{{end}}
+    {{with .Unread}}<span data-unread-mark title="An agent wrote this. Click the memo to mark it as seen." class="shrink-0 rounded-full border border-violet-200 bg-violet-50 px-2 py-px text-xs font-medium text-violet-700">{{.Label}}</span>{{end}}
     </div>
   </header>
 
@@ -112,14 +107,14 @@
   {{/* The memo's text. The agent's questions for the user (data-asked)
        come first in it, so that they flow into the columns with the content.
        live.ts leaves them out of the contents and of what is copied. With a
-       pill, which hangs into the text, it starts lower. For the unread mark
-       that follows from data-unread, so that live.ts need not change it. */}}
-  <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 {{if .Status}}pt-6{{else}}pt-3 group-data-unread/memo:pt-6{{end}} pb-3">
+       pill, which hangs into the text, it starts lower. For the unread mark and "working"
+       that follows from the attributes, so that the text need not change. */}}
+  <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 {{if .Status}}pt-6{{else}}pt-3 group-data-unread/memo:pt-6 group-data-working/memo:pt-6{{end}} pb-3">
     {{- if .Questions}}
     {{/* A band behind the text, from the header down: it takes back the
          padding above, which the heading then has instead. */}}
-    <section data-asked class="mb-3 bg-amber-50 {{if .Status}}-mt-6{{else}}-mt-3 group-data-unread/memo:-mt-6{{end}}">
-      <h2 class="{{if .Status}}pt-3{{else}}group-data-unread/memo:pt-3{{end}}">Questions for you</h2>
+    <section data-asked class="mb-3 bg-amber-50 {{if .Status}}-mt-6{{else}}-mt-3 group-data-unread/memo:-mt-6 group-data-working/memo:-mt-6{{end}}">
+      <h2 class="{{if .Status}}pt-3{{else}}group-data-unread/memo:pt-3 group-data-working/memo:pt-3{{end}}">Questions for you</h2>
       {{/* A single question has no number. */}}
       <div data-questions class="prose prose-sm prose-stone max-w-none">
         {{- if eq (len .Questions) 1}}<div data-question>{{template "question" index .Questions 0}}</div>
@@ -407,16 +402,15 @@
      data-memo and can't be moved. Data: placeholderView. */}}
 {{define "placeholder"}}
 <article id="{{.ID}}" data-new-memo aria-label="Placeholder for a new memo" class="memo-pos flex flex-col rounded-lg border-2 border-dashed bg-surface {{if .Working}}border-sky-300{{else}}border-stone-300{{end}}" style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}">
-  <header class="flex shrink-0 border-b border-stone-100 px-4 pt-2.5 pb-2.5">
+  <header class="relative flex shrink-0 border-b border-stone-100 px-4 pt-2.5 pb-4.5">
     <h2 class="h-10 min-w-0 flex-1 text-sm font-semibold text-stone-500">New memo</h2>
-    {{if .Working}}
-      <span class="ml-3 flex shrink-0 items-center gap-1.5 self-end text-xs/5 text-sky-700"><span class="size-1.5 animate-pulse rounded-full bg-sky-500"></span>working</span>
-    {{else}}
-      <span title="The agent that has this input is suspended" class="ml-3 shrink-0 self-end text-xs/5 text-stone-500">paused</span>
-    {{end}}
+    <div class="absolute inset-x-4 bottom-0 flex translate-y-1/2 justify-center">
+      {{if .Working}}{{template "working-pill" "An agent is working on your input. Its memo will appear here."}}
+      {{else}}<span title="The agent that has this input is suspended" class="rounded-full border border-stone-200 bg-stone-100 px-2 py-px text-xs font-medium text-stone-600">paused</span>{{end}}
+    </div>
   </header>
   {{with .Input}}
-  <div class="px-4 py-3 text-xs">
+  <div class="px-4 pt-5 pb-3 text-xs">
     <p class="mb-1 font-medium text-stone-700">Your input</p>
     <div class="rounded-md bg-amber-50 px-2 py-1.5 text-amber-900">
       <div class="input-text prose prose-stone line-clamp-4 max-w-none text-xs leading-5 break-words text-amber-900">{{.Text}}</div>
@@ -426,3 +420,11 @@
   {{end}}
 </article>
 {{end}}
+
+{{/* working-dot: stands in a pill while an agent is at work. The pill's title
+     explains it. */}}
+{{define "working-dot"}}<span data-working-dot class="size-1.5 shrink-0 animate-pulse rounded-full bg-current motion-reduce:animate-none"></span>{{end}}
+
+{{/* working-pill: in place of the status where there is none yet. Data: what
+     it says when hovered. */}}
+{{define "working-pill"}}<span title="{{.}}" class="flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-px text-xs font-medium text-emerald-700">{{template "working-dot"}}working</span>{{end}}
