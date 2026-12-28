@@ -28,7 +28,7 @@ func TestUnreadMemos(t *testing.T) {
 		`data-see="/ideas/i1/memos/m1/seen">`,
 		`data-see="/ideas/i1/memos/m2/seen" data-unread="2">`,
 		`data-see="/ideas/i1/memos/m3/seen" data-unread="4">`,
-		"</span>new 2 h ago</span>", "</span>updated 3 min ago</span>",
+		">new 2 h ago</span>", ">updated 3 min ago</span>",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)

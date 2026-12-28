@@ -48,3 +48,36 @@ func TestPlaceholderOnPage(t *testing.T) {
 		}
 	}
 }
+
+// While an agent is at work on a memo, its status has a dot. Without a status
+// there is a pill for that. The unread mark has no dot.
+func TestWorkingPill(t *testing.T) {
+	b := houseBackend() // an agent is at work on m2
+	b.unread = store.Unread{"m2": {Version: 1}}
+	h := Handler(b)
+	head := func() string {
+		page := get(t, h, "/ideas/i1").Body.String()
+		_, s, _ := strings.Cut(page, `<header id="head-m2"`)
+		s, _, _ = strings.Cut(s, "</header>")
+		return s
+	}
+	s := head()
+	if !strings.Contains(s, `title="Status: waiting for you. The dot means that an agent is working on this memo."`) || strings.Count(s, "data-working-dot") != 1 {
+		t.Errorf("no dot in the status:\n%s", s)
+	}
+	if !strings.Contains(s, "data-unread-mark") || strings.Contains(s, "bg-violet-500") {
+		t.Errorf("the unread mark is missing or has a dot:\n%s", s)
+	}
+	for i := range b.memos["i1"] {
+		b.memos["i1"][i].Status = ""
+	}
+	if s := head(); !strings.Contains(s, "It has no status yet") || strings.Count(s, "data-working-dot") != 1 {
+		t.Errorf("no pill without a status:\n%s", s)
+	}
+	for i := range b.agents["i1"] {
+		b.agents["i1"][i].Status = store.StatusIdle
+	}
+	if s := head(); strings.Contains(s, "data-working-dot") {
+		t.Errorf("a dot without an agent at work:\n%s", s)
+	}
+}
