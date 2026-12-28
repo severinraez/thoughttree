@@ -88,7 +88,7 @@ The token identifies the calling agent, so the app knows who made each call and 
   - Lifecycle: `finish_work`
 - **Subagents:**
   - Query: `get_idea`, `get_memo`, `search_memos`, `get_image`
-  - Memos: `create_memo`, `update_memo`, `edit_memo`, with two required fields more than the control agent's: `status` (answer, built, waiting for user, which the page shows as "waiting for you"; a memo that lays out options to choose from is waiting for user too) and `summary` (two or three sentences), and the optional `questions`. Linking happens through `link_to`; archiving stays with the control agent.
+  - Memos: `create_memo`, `update_memo`, `edit_memo`, with two required fields more than the control agent's: `status` (answer, built, waiting for user; a memo that lays out options to choose from is waiting for user too; the page calls answer "agent replied" and waiting for user "waiting for you", see `memoStatus` in `web/view.go`) and `summary` (two or three sentences), and the optional `questions`. Linking happens through `link_to`; archiving stays with the control agent.
   - Images and files: `add_image`, `add_file`, `get_file` (see Files)
   - Helpers: `list_helper_changes` (see Helpers and skills)
 - **CLI sessions** (the user's own): `get_idea`, `get_memo`, `search_memos`, `get_image`, `create_memo`, `update_memo`, `edit_memo`, `add_image`, `add_file`, `get_file` (see CLI sessions)
