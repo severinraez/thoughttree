@@ -58,6 +58,7 @@ type ideaPage struct {
 	Padding      int          // the least distance of a memo from the canvas's top and left edge
 	LinkY        int          // where links meet cards, below their top
 	Runner       runnerSelect // the runner select of the idea composer
+	FilePlaces   []filePlace  // where the files that memos link to can be opened; empty if only on this machine
 }
 
 // setRunners gives the idea composer and every memo's composer its runner
@@ -343,7 +344,7 @@ const (
 	canvasPadding = 40
 )
 
-func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, frames store.Layout, unread store.Unread, files fileInfo, agents []store.AgentRecord, budget func(role string) int, now time.Time) ideaPage {
+func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, frames store.Layout, unread store.Unread, files fileInfo, fileLinks runners.FileLinkTransform, agents []store.AgentRecord, budget func(role string) int, now time.Time) ideaPage {
 	p := ideaPage{
 		Ideas:      ideas,
 		Idea:       idea,
@@ -369,7 +370,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 	for _, m := range memos {
 		byID[m.ID] = m
 	}
-	refs := textRefs{refsOf(memos), files}
+	refs := textRefs{refsOf(memos), files, fileLinks}
 
 	working := map[string]bool{}
 	users := map[string][]string{} // agent memo → the agents that list it
@@ -555,7 +556,9 @@ var (
 // of highlighted code (highlight.go).
 func newSanitizer() *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
-	// Links to source code (sourcelink.go), which open a file in the Zed editor. Zed's other
+	// The paths of links to source code (sourcelink.go).
+	p.AllowAttrs(filePathAttr).Matching(regexp.MustCompile(`^/`)).OnElements("a")
+	// Links that a text itself has to files in the Zed editor. Zed's other
 	// links do more, such as connect to a host or install an extension.
 	p.AllowURLSchemeWithCustomPolicy("zed", func(u *url.URL) bool {
 		return u.Host == "file" && u.User == nil && strings.HasPrefix(u.Path, "/")
@@ -582,10 +585,12 @@ func newSanitizer() *bluemonday.Policy {
 
 // renderMarkdown turns Markdown into sanitized HTML.
 func renderMarkdown(src string) template.HTML {
-	return render(src)
+	return render(src, "")
 }
 
-func render(src string, opts ...parser.ParseOption) template.HTML {
+// render is renderMarkdown with options for the parser. fileLinks makes the
+// URLs of links to source code; empty means the default.
+func render(src string, fileLinks runners.FileLinkTransform, opts ...parser.ParseOption) template.HTML {
 	if src == "" {
 		return ""
 	}
@@ -594,7 +599,7 @@ func render(src string, opts ...parser.ParseOption) template.HTML {
 		log.Printf("web: render markdown: %v", err)
 		return template.HTML(template.HTMLEscapeString(src))
 	}
-	return template.HTML(sanitizer.SanitizeBytes(buf.Bytes()))
+	return template.HTML(openFileLinks(string(sanitizer.SanitizeBytes(buf.Bytes())), fileLinks))
 }
 
 // navData is the data for the "header" template.

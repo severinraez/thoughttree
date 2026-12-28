@@ -73,6 +73,10 @@ type Runner struct {
 	// path there. Empty means the same path as the app's working directory.
 	// Always empty for host runners.
 	Workdir string
+	// FileLinkTransform makes the URL that opens a file on an ssh runner.
+	// Empty means that the user can't choose to open links there, and always
+	// for host runners, whose files Config.FileLinkTransform opens.
+	FileLinkTransform FileLinkTransform
 	// ApproveTools says that the built-in tools an agent is given run
 	// without a permission check. In a sandbox without auto mode they need
 	// that, since nobody can answer claude's questions. In auto mode it
@@ -127,6 +131,8 @@ type NewIdea struct {
 type Config struct {
 	runners []*Runner // host first, then file order
 	NewIdea NewIdea
+	// FileLinkTransform makes the URL that opens a file on this machine.
+	FileLinkTransform FileLinkTransform
 }
 
 // DefaultPath returns ~/.config/thoughttree/runners.json, or the same under
@@ -181,6 +187,8 @@ func Parse(data []byte, home string) (*Config, error) {
 // file and fileRunner mirror the JSON. Runners are read separately, to keep
 // their order.
 type file struct {
+	FileLinkTransform FileLinkTransform `json:"fileLinkTransform"`
+
 	Runners json.RawMessage `json:"runners"`
 	NewIdea *struct {
 		Allowed []string `json:"allowed"`
@@ -202,6 +210,8 @@ type fileRunner struct {
 	Start       []string `json:"start"`
 	Stop        []string `json:"stop"`
 	Connect     []string `json:"connect"`
+
+	FileLinkTransform FileLinkTransform `json:"fileLinkTransform"`
 }
 
 // setHelpers sets r's limits for helpers and skills from fr.
@@ -240,7 +250,13 @@ func parse(data []byte, home string) (*Config, error) {
 		return nil, fmt.Errorf("runners: %w", err)
 	}
 
-	c := &Config{}
+	c := &Config{FileLinkTransform: DefaultFileLinkTransform}
+	if f.FileLinkTransform != "" {
+		if err := f.FileLinkTransform.check(); err != nil {
+			return nil, err
+		}
+		c.FileLinkTransform = f.FileLinkTransform
+	}
 	host := &Runner{Name: HostName, Type: TypeHost, Description: hostDescription, ApproveTools: true}
 	if err := setHelpers(host, fileRunner{}); err != nil {
 		return nil, err
@@ -349,6 +365,9 @@ func checkHostFields(name string, fr fileRunner) error {
 	if fr.Workdir != nil {
 		return fmt.Errorf("runner %q: workdir is only for type %q; agents on this machine work in the app's -workdir", name, TypeSSH)
 	}
+	if fr.FileLinkTransform != "" {
+		return fmt.Errorf("runner %q: fileLinkTransform is only for type %q; the one next to \"runners\" is for files on this machine", name, TypeSSH)
+	}
 	return nil
 }
 
@@ -413,6 +432,11 @@ func newSSH(name string, fr fileRunner, home string) (*Runner, error) {
 		}
 		workdir = path.Clean(*fr.Workdir)
 	}
+	if fr.FileLinkTransform != "" {
+		if err := fr.FileLinkTransform.check(); err != nil {
+			return nil, fmt.Errorf("runner %q: %w", name, err)
+		}
+	}
 	r := &Runner{
 		Name:        name,
 		Type:        TypeSSH,
@@ -425,6 +449,8 @@ func newSSH(name string, fr fileRunner, home string) (*Runner, error) {
 		Connect:     expandAll(fr.Connect, home),
 
 		ApproveTools: true,
+
+		FileLinkTransform: fr.FileLinkTransform,
 	}
 	if err := setHelpers(r, fr); err != nil {
 		return nil, err

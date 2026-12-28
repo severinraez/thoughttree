@@ -14,6 +14,7 @@ import (
 	"github.com/yuin/goldmark/util"
 
 	"github.com/severinraez/thoughttree/internal/chapter"
+	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -32,10 +33,12 @@ const refTitleLen = 40
 type memoRefs map[string]memoRef
 
 // textRefs is what a text may refer to that is shown as chips: the idea's
-// memos, and files (filechip.go).
+// memos, and files (filechip.go). It also has what makes the URLs of links to
+// source code (sourcelink.go).
 type textRefs struct {
-	memos memoRefs
-	files fileInfo // nil leaves links to files as they are
+	memos     memoRefs
+	files     fileInfo                  // nil leaves links to files as they are
+	fileLinks runners.FileLinkTransform // empty means the default
 }
 
 // refsOf returns the memos as memoRefs, archived ones included.
@@ -270,5 +273,5 @@ func renderMarkdownRefs(src string, refs textRefs) template.HTML {
 	ctx := parser.NewContext()
 	ctx.Set(refsKey, refs.memos)
 	ctx.Set(filesKey, refs.files)
-	return render(src, parser.WithContext(ctx))
+	return render(src, refs.fileLinks, parser.WithContext(ctx))
 }

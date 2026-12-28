@@ -161,7 +161,7 @@ func renderMemo(id, content string, questions []string, refs textRefs) (c templa
 		ctx.Set(filesKey, refs.files)
 		ctx.Set(linkedKey, &linked)
 		ctx.Set(chaptersKey, cs)
-		return render(src, parser.WithContext(ctx))
+		return render(src, refs.fileLinks, parser.WithContext(ctx))
 	}
 	c = part(content)
 	cs.filled = true // also if there is no content

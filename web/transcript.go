@@ -129,9 +129,9 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		if refs.memos == nil {
 			memos, err := s.b.Memos(ideaID)
 			if err != nil {
-				return textRefs{files: s.b.FileInfo}
+				return textRefs{files: s.b.FileInfo, fileLinks: s.b.RunnerConfig().FileLinkTransform}
 			}
-			refs = textRefs{refsOf(memos), s.b.FileInfo}
+			refs = textRefs{refsOf(memos), s.b.FileInfo, s.b.RunnerConfig().FileLinkTransform}
 		}
 		return refs
 	}
