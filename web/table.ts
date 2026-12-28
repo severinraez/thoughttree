@@ -1,25 +1,25 @@
-// Wide tables: in a maximised memo, a table that cannot be made as narrow as
-// the text is put in a box of its own (data-table), in the middle of the memo
-// like the text, but wider: as wide as the table would like to be, up to the
-// width of the memo. The user can change the width with the ruler at the right
-// edge of the box. It is kept in the browser, by the memo and the table's
-// head. A table that is still wider than its box scrolls sideways in it, with
-// a scrollbar that stays in view at the bottom of the memo (data-table-bar).
+// Wide tables: while a memo's text is in a single column, a table that would
+// like to be wider than it is put in a box of its own (data-table). It is as
+// wide as the table without wrapping, up to the width of the memo, and grows
+// first to the right and then to the left (input.css). In a maximised memo the
+// user can change the width with the ruler at the right edge of the box. It is
+// kept in the browser, by the memo and the table's head. A table that is still
+// wider than its box scrolls sideways in it, with a scrollbar that stays in view
+// at the bottom of the memo (data-table-bar).
 //
 // live.ts lays the tables out with the rest of the memo, and puts those of a
-// fetched page in the same boxes, so that the text compares equal. In a memo
-// that is not maximised, and in columns, tables have no box.
+// fetched page in the same boxes, so that the text compares equal. In columns,
+// and in lists and quotes, tables have no box.
 
 const margin = 16; // on either side of the widest box; the ruler is in it
 const keyStep = 40; // by how much an arrow key changes the width
 const whole = 1e6; // stored for a table as wide as the memo, whatever its size
 
-const boxSelector = ":scope > [data-table]";
-
 interface Table {
   table: HTMLTableElement;
   key: string; // its head, and how many tables with the same come before it
   most: number; // how wide it is without wrapping
+  least: boolean; // it cannot be as narrow as the text
 }
 
 // The widths chosen in all ideas, the one changed last at the end, by the page, the
@@ -63,7 +63,8 @@ const tablesOf = (content: Element) =>
 const boxOf = (table: Element) => table.closest<HTMLElement>("[data-table]");
 const part = (box: Element, name: string) => box.querySelector<HTMLElement>(`:scope > [${name}]`)!;
 
-// wideTables returns the tables of the text that cannot be as narrow as it.
+// wideTables returns the tables of the text that are wider than it without
+// wrapping.
 // The text must be in a single column.
 export function wideTables(content: HTMLElement): Table[] {
   const text = textWidth(content);
@@ -78,9 +79,8 @@ export function wideTables(content: HTMLElement): Table[] {
     const top = boxOf(table) ?? table;
     const hidden = top.hidden;
     top.hidden = false;
-    if (measure(table, "min-content") > text + 1) {
-      wide.push({ table, key: `${head} ${n}`, most: measure(table, "max-content") });
-    }
+    const most = measure(table, "max-content") + 1; // it is rounded, and must not wrap
+    if (most > text + 1) wide.push({ table, key: `${head} ${n}`, most, least: measure(table, "min-content") > text + 1 });
     top.hidden = hidden;
   }
   return wide;
@@ -191,12 +191,6 @@ export function keepSideScroll(root: Element): (root: Element) => void {
   };
 }
 
-// tablesReach returns how far left of the text its widest table goes.
-export function tablesReach(content: HTMLElement): number {
-  const text = textWidth(content);
-  return Math.max(0, ...[...content.querySelectorAll<HTMLElement>(boxSelector)].map((b) => (b.offsetWidth - text) / 2));
-}
-
 // stripTables takes the tables out of their boxes in a copy of a memo's text.
 export function stripTables(copy: ParentNode): void {
   for (const box of copy.querySelectorAll("[data-table]")) box.replaceWith(...box.querySelectorAll("table"));
@@ -217,8 +211,9 @@ function choose(box: HTMLElement, keep: boolean): void {
 const rulerAt = (target: EventTarget | null) =>
   target instanceof Element ? target.closest<HTMLElement>("[data-table-ruler]") : null;
 
-// The box is centred, so it grows on both sides: twice as much as the ruler
-// moves, which stays under the pointer.
+// The box grows to the left once it is at the right edge, where the pointer has
+// no more room. So it grows twice as much as the pointer moves: from the width
+// of the text, the pointer is at the right edge when the box is as wide as the memo.
 document.addEventListener("pointerdown", (e) => {
   const ruler = rulerAt(e.target);
   const box = ruler && boxOf(ruler);
