@@ -34,19 +34,19 @@ func TestWallpaper(t *testing.T) {
 	h := Handler(b)
 	const on = `data-on class="wallpaper absolute inset-0"`
 	page := get(t, h, "/ideas/i1").Body.String()
-	if strings.Contains(page, on) || strings.Contains(page, `id="wallpaper-dim"`) {
+	if strings.Contains(page, on) || strings.Contains(page, `id="wallpaper-brightness"`) {
 		t.Error("the page shows a wallpaper, but there is none")
 	}
 
 	if w := uploadWallpaper(t, h, "sea & sky.png", []byte("pixels")); w.Code != http.StatusNoContent {
 		t.Fatalf("upload: %d %s", w.Code, w.Body)
 	}
-	if w := post(t, h, "/settings/wallpaper", url.Values{"name": {"0000000a.png"}, "dim": {"25"}}); w.Code != http.StatusNoContent {
+	if w := post(t, h, "/settings/wallpaper", url.Values{"name": {"0000000a.png"}, "brightness": {"-25"}}); w.Code != http.StatusNoContent {
 		t.Fatalf("choose: %d %s", w.Code, w.Body)
 	}
 	page = get(t, h, "/ideas/i1").Body.String()
 	for _, want := range []string{
-		on + ` style="--wallpaper: url('/wallpapers/0000000a.png'); --wallpaper-dim: 25%"`,
+		on + ` style="--wallpaper: url('/wallpapers/0000000a.png'); --wallpaper-brightness: -25"`,
 		"Delete sea &amp; sky.png",
 		`value="0000000a.png" checked`,
 	} {
@@ -82,7 +82,7 @@ func TestWallpaper(t *testing.T) {
 		}
 	}
 	if w := post(t, h, "/settings/wallpaper", url.Values{"name": {""}}); w.Code != http.StatusBadRequest {
-		t.Errorf("choose without a dimming: %d", w.Code)
+		t.Errorf("choose without a brightness: %d", w.Code)
 	}
 	if w := post(t, h, "/settings/wallpapers/0000000a.png/delete", nil); w.Code != http.StatusNoContent {
 		t.Errorf("delete: %d", w.Code)

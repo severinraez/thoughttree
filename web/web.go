@@ -87,11 +87,11 @@ type Backend interface {
 	// the name of the user's file, and chooses it. It returns
 	// store.ErrWallpaperType or store.ErrWallpaperSize if it refuses the
 	// image. SetWallpaper chooses one, "" for the dots, and how much it is
-	// darkened, in percent. RepeatWallpaper sets whether one is repeated at its
+	// brightened or, if negative, darkened, in percent. RepeatWallpaper sets whether one is repeated at its
 	// own size or fills the window.
 	Wallpapers() (store.Wallpapers, error)
 	AddWallpaper(title string, data []byte) error
-	SetWallpaper(name string, dim int) error
+	SetWallpaper(name string, brightness int) error
 	RepeatWallpaper(name string, on bool) error
 	DeleteWallpaper(name string) error
 	WallpaperImage(name string) (store.Image, error)
@@ -246,7 +246,7 @@ func WithLabel(label string) Option {
 //	POST /ideas/{id}/settings/instructions set the instructions (form field "text", Markdown)
 //	POST /ideas/{id}/settings/effort       set the effort of the control agent or the subagents (form fields "role", "effort")
 //	GET  /wallpapers/{name}                the image of a wallpaper
-//	POST /settings/wallpaper               choose the wallpaper (form fields "name", empty for the dots, and "dim", in percent)
+//	POST /settings/wallpaper               choose the wallpaper (form fields "name", empty for the dots, and "brightness", in percent, negative to darken it)
 //	POST /settings/wallpapers              add a wallpaper and choose it (form field "image")
 //	POST /settings/wallpapers/{name}/repeat repeat a wallpaper, or fill the window with it (form field "repeat", "true" or "false")
 //	POST /settings/wallpapers/{name}/delete delete a wallpaper

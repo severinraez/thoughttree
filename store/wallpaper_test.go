@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/gif"
 	"image/png"
+	"os"
 	"testing"
 )
 
@@ -17,11 +18,11 @@ func TestWallpapers(t *testing.T) {
 	if err := errors.Join(png.Encode(&pngData, img), gif.Encode(&gifData, img, nil)); err != nil {
 		t.Fatal(err)
 	}
-	want := func(current string, dim, images int) {
+	want := func(current string, brightness, images int) {
 		t.Helper()
 		w, err := s.Wallpapers()
-		if err != nil || w.Current != current || w.Dim != dim || len(w.Images) != images {
-			t.Errorf("Wallpapers = %+v, %v; want current %q, dim %d, %d images", w, err, current, dim, images)
+		if err != nil || w.Current != current || w.Brightness != brightness || len(w.Images) != images {
+			t.Errorf("Wallpapers = %+v, %v; want current %q, brightness %d, %d images", w, err, current, brightness, images)
 		}
 	}
 	want("", 0, 0)
@@ -40,11 +41,13 @@ func TestWallpapers(t *testing.T) {
 		t.Errorf("WallpaperImage = %s, %d bytes, %v", got.Type, len(got.Data), err)
 	}
 
+	s.SetWallpaper(a.Name, -200)
+	want(a.Name, -MaxWallpaperBrightness, 2)
 	if changed, err := s.SetWallpaper(a.Name, 200); !changed || err != nil {
 		t.Errorf("SetWallpaper = %v, %v", changed, err)
 	}
-	want(a.Name, MaxWallpaperDim, 2)
-	if changed, err := s.SetWallpaper(a.Name, MaxWallpaperDim); changed || err != nil {
+	want(a.Name, MaxWallpaperBrightness, 2)
+	if changed, err := s.SetWallpaper(a.Name, MaxWallpaperBrightness); changed || err != nil {
 		t.Errorf("SetWallpaper again = %v, %v; want no change", changed, err)
 	}
 	repeats := func(want bool) {
@@ -62,7 +65,7 @@ func TestWallpapers(t *testing.T) {
 	}
 	s.SetWallpaper(b.Name, 0) // each image has its own choice
 	repeats(false)
-	s.SetWallpaper(a.Name, MaxWallpaperDim)
+	s.SetWallpaper(a.Name, MaxWallpaperBrightness)
 	repeats(true)
 	if _, err := s.RepeatWallpaper("00000000.png", true); !errors.Is(err, ErrNotFound) {
 		t.Errorf("RepeatWallpaper of an unknown one: %v", err)
@@ -74,11 +77,11 @@ func TestWallpapers(t *testing.T) {
 	if err := s.DeleteWallpaper(b.Name); err != nil { // not the one shown
 		t.Error(err)
 	}
-	want(a.Name, MaxWallpaperDim, 1)
+	want(a.Name, MaxWallpaperBrightness, 1)
 	if err := s.DeleteWallpaper(a.Name); err != nil {
 		t.Error(err)
 	}
-	want("", MaxWallpaperDim, 0)
+	want("", MaxWallpaperBrightness, 0)
 	if _, err := s.WallpaperImage(a.Name); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the image of a deleted wallpaper: %v", err)
 	}
@@ -107,5 +110,28 @@ func TestWallpapers(t *testing.T) {
 	// The files in the ideas directory are not taken for an idea.
 	if ideas, err := s.Ideas(); err != nil || len(ideas) != 0 {
 		t.Errorf("Ideas = %v, %v; want none", ideas, err)
+	}
+}
+
+// The file from before wallpapers could be brightened says how much they are
+// darkened.
+func TestWallpapersDim(t *testing.T) {
+	s := openTest(t)
+	old := `{"current": "0000000a.png", "dim": 35, "images": [{"name": "0000000a.png", "title": "a", "repeat": true}]}`
+	if err := os.WriteFile(s.wallpapersFile(), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := func(brightness int) {
+		t.Helper()
+		if w, err := s.Wallpapers(); err != nil || w.Brightness != brightness || !w.Repeats() {
+			t.Errorf("Wallpapers = %+v, %v; want brightness %d, repeated", w, err, brightness)
+		}
+	}
+	want(-35)
+	for _, b := range []int{20, 0} { // the old value does not come back
+		if _, err := s.SetWallpaper("0000000a.png", b); err != nil {
+			t.Fatal(err)
+		}
+		want(b)
 	}
 }

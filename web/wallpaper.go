@@ -40,14 +40,15 @@ func (s *server) addWallpaper(w http.ResponseWriter, r *http.Request) {
 }
 
 // setWallpaper chooses the wallpaper of all ideas (form field "name", empty for
-// the dots) and how much it is darkened ("dim", in percent).
+// the dots) and how much it is brightened ("brightness", in percent, negative to
+// darken it).
 func (s *server) setWallpaper(w http.ResponseWriter, r *http.Request) {
-	dim, err := strconv.Atoi(r.FormValue("dim"))
+	brightness, err := strconv.Atoi(r.FormValue("brightness"))
 	if err != nil {
-		http.Error(w, "The dimming is not a number.", http.StatusBadRequest)
+		http.Error(w, "The brightness is not a number.", http.StatusBadRequest)
 		return
 	}
-	if err := s.b.SetWallpaper(r.FormValue("name"), dim); err != nil {
+	if err := s.b.SetWallpaper(r.FormValue("name"), brightness); err != nil {
 		s.failWallpaper(w, err)
 		return
 	}

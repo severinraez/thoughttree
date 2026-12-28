@@ -41,8 +41,8 @@ func (f *fakeBackend) AddWallpaper(title string, data []byte) error {
 	return nil
 }
 
-func (f *fakeBackend) SetWallpaper(name string, dim int) error {
-	f.wallpapers.Current, f.wallpapers.Dim = name, dim
+func (f *fakeBackend) SetWallpaper(name string, brightness int) error {
+	f.wallpapers.Current, f.wallpapers.Brightness = name, brightness
 	return nil
 }
 

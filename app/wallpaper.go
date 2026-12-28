@@ -30,9 +30,9 @@ func (a *App) AddWallpaper(title string, data []byte) error {
 }
 
 // SetWallpaper chooses the wallpaper of all ideas, "" for the dots, and how
-// much it is darkened, in percent.
-func (a *App) SetWallpaper(name string, dim int) error {
-	changed, err := a.st.SetWallpaper(name, dim)
+// much it is brightened or, if negative, darkened, in percent.
+func (a *App) SetWallpaper(name string, brightness int) error {
+	changed, err := a.st.SetWallpaper(name, brightness)
 	if err != nil {
 		return fmt.Errorf("app: set wallpaper: %w", err)
 	}

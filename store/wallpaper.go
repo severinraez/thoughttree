@@ -14,8 +14,9 @@ const (
 	// MaxWallpaperSize is how many bytes a wallpaper may have: more than an
 	// image in a memo, as large photos exceed that.
 	MaxWallpaperSize = 10 << 20
-	// MaxWallpaperDim is the most a wallpaper can be darkened, in percent.
-	MaxWallpaperDim = 80
+	// MaxWallpaperBrightness is the most a wallpaper can be brightened or, if
+	// negative, darkened, in percent.
+	MaxWallpaperBrightness = 80
 )
 
 var (
@@ -34,9 +35,11 @@ func WallpaperTypes() []string {
 // Wallpapers are the images the user uploaded to show behind the memos, and
 // the choice among them. They are the same for all ideas.
 type Wallpapers struct {
-	Current string      `json:"current,omitempty"` // name of the one shown; empty for the dots
-	Dim     int         `json:"dim,omitempty"`     // how much it is darkened, in percent
-	Images  []Wallpaper `json:"images"`            // the oldest first
+	Current string `json:"current,omitempty"` // name of the one shown; empty for the dots
+	// Brightness is how much it is brightened or, if negative, darkened, in
+	// percent; 0 leaves it as it is.
+	Brightness int         `json:"brightness,omitempty"`
+	Images     []Wallpaper `json:"images"` // the oldest first
 }
 
 // Wallpaper is an uploaded image.
@@ -99,8 +102,8 @@ func (s *Store) AddWallpaper(title string, data []byte) (Wallpaper, error) {
 }
 
 // SetWallpaper chooses the wallpaper to show, "" for the dots, and how much it
-// is darkened. It reports whether anything changed.
-func (s *Store) SetWallpaper(name string, dim int) (bool, error) {
+// is brightened (see Wallpapers.Brightness). It reports whether anything changed.
+func (s *Store) SetWallpaper(name string, brightness int) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	w, err := s.wallpapers()
@@ -110,11 +113,11 @@ func (s *Store) SetWallpaper(name string, dim int) (bool, error) {
 	if _, ok := w.Get(name); !ok && name != "" {
 		return false, notFound("wallpaper", name, fs.ErrNotExist)
 	}
-	dim = min(max(dim, 0), MaxWallpaperDim)
-	if w.Current == name && w.Dim == dim {
+	brightness = min(max(brightness, -MaxWallpaperBrightness), MaxWallpaperBrightness)
+	if w.Current == name && w.Brightness == brightness {
 		return false, nil
 	}
-	w.Current, w.Dim = name, dim
+	w.Current, w.Brightness = name, brightness
 	return true, writeJSON(s.wallpapersFile(), w)
 }
 
@@ -183,11 +186,20 @@ func (s *Store) WallpaperImage(name string) (Image, error) {
 
 // wallpapers reads the wallpapers. The caller holds s.mu.
 func (s *Store) wallpapers() (Wallpapers, error) {
-	var w Wallpapers
+	var w struct {
+		Wallpapers
+		// Until a wallpaper could be brightened too, the file had this instead
+		// of the brightness: how much it is darkened. The next change to the
+		// wallpapers replaces it.
+		Dim int `json:"dim"`
+	}
 	if err := readJSON(s.wallpapersFile(), &w); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return Wallpapers{}, err
 	}
-	return w, nil
+	if w.Dim != 0 {
+		w.Brightness = -w.Dim
+	}
+	return w.Wallpapers, nil
 }
 
 func (s *Store) wallpapersFile() string { return filepath.Join(s.dir, "wallpapers.json") }

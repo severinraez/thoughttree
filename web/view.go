@@ -609,9 +609,9 @@ var funcs = template.FuncMap{
 	"imageTypes":   func() string { return strings.Join(store.ImageTypes(), ",") },
 	"maxImageSize": func() int { return store.MaxImageSize },
 	// What a wallpaper may be, for its chapter in the settings.
-	"wallpaperTypes":   func() string { return strings.Join(store.WallpaperTypes(), ",") },
-	"maxWallpaperSize": func() int { return store.MaxWallpaperSize },
-	"maxWallpaperDim":  func() int { return store.MaxWallpaperDim },
+	"wallpaperTypes":         func() string { return strings.Join(store.WallpaperTypes(), ",") },
+	"maxWallpaperSize":       func() int { return store.MaxWallpaperSize },
+	"maxWallpaperBrightness": func() int { return store.MaxWallpaperBrightness },
 
 	"maxFiles":    func() int { return maxAttachments },
 	"maxFileSize": func() int { return store.MaxFileSize },

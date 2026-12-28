@@ -1,5 +1,5 @@
 // The wallpaper in the settings (settings.html, "Wallpaper"): choosing one, its
-// scaling, how much it is dimmed, uploading an image and deleting one. Each is saved at once;
+// scaling, how bright it is, uploading an image and deleting one. Each is saved at once;
 // the update that follows redraws the form and what is behind the memos. The
 // form is replaced on updates, so the listeners are on the chapter.
 //
@@ -72,7 +72,7 @@ export function startWallpaper(hold: () => (() => void) | undefined): void {
     }
   });
 
-  // An image chosen adds the dimming and the preview below, which may be out of
+  // An image chosen adds the brightness and the preview below, which may be out of
   // view, as this is the last chapter.
   let chosen = false;
   document.addEventListener("live:refreshed", () => {
@@ -80,20 +80,20 @@ export function startWallpaper(hold: () => (() => void) | undefined): void {
     chosen = false;
   });
 
-  // preview shows the dimming while the slider moves, also behind the memos.
+  // preview shows the brightness while the slider moves, also behind the memos.
   function preview(): void {
-    const dim = chapter!.querySelector<HTMLInputElement>("input[name=dim]");
-    if (!dim) return;
-    const level = chapter!.querySelector("[data-wallpaper-dim]");
-    if (level) level.textContent = `${dim.value}%`;
-    for (const el of document.querySelectorAll<HTMLElement>(".wallpaper")) el.style.setProperty("--wallpaper-dim", `${dim.value}%`);
+    const slider = chapter!.querySelector<HTMLInputElement>("input[type=range]");
+    if (!slider) return;
+    const level = chapter!.querySelector("[data-wallpaper-brightness]");
+    if (level) level.textContent = `${Number(slider.value) > 0 ? "+" : ""}${slider.value}%`;
+    for (const el of document.querySelectorAll<HTMLElement>(".wallpaper")) el.style.setProperty("--wallpaper-brightness", slider.value);
   }
   chapter.addEventListener("input", (e) => {
-    if (e.target instanceof HTMLInputElement && e.target.name === "dim") preview();
+    if (e.target instanceof HTMLInputElement && e.target.type === "range") preview();
   });
   // An update must not take away the slider while it is dragged.
   chapter.addEventListener("pointerdown", (e) => {
-    if (!(e.target instanceof HTMLInputElement) || e.target.name !== "dim") return;
+    if (!(e.target instanceof HTMLInputElement) || e.target.type !== "range") return;
     const release = hold();
     const stop = new AbortController();
     for (const type of ["pointerup", "pointercancel", "blur"]) {
