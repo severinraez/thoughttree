@@ -46,6 +46,16 @@ func (f *fakeBackend) SetWallpaper(name string, dim int) error {
 	return nil
 }
 
+func (f *fakeBackend) RepeatWallpaper(name string, on bool) error {
+	for i := range f.wallpapers.Images {
+		if f.wallpapers.Images[i].Name == name {
+			f.wallpapers.Images[i].Repeat = on
+			return nil
+		}
+	}
+	return store.ErrNotFound
+}
+
 func (f *fakeBackend) DeleteWallpaper(name string) error {
 	if _, ok := f.wallpapers.Get(name); !ok {
 		return store.ErrNotFound

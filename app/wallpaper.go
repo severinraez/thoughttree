@@ -42,6 +42,19 @@ func (a *App) SetWallpaper(name string, dim int) error {
 	return nil
 }
 
+// RepeatWallpaper sets whether a wallpaper is repeated at its own size or fills
+// the window.
+func (a *App) RepeatWallpaper(name string, on bool) error {
+	changed, err := a.st.RepeatWallpaper(name, on)
+	if err != nil {
+		return fmt.Errorf("app: repeat wallpaper: %w", err)
+	}
+	if changed {
+		a.events.publishAll()
+	}
+	return nil
+}
+
 // DeleteWallpaper removes an uploaded wallpaper.
 func (a *App) DeleteWallpaper(name string) error {
 	if err := a.st.DeleteWallpaper(name); err != nil {

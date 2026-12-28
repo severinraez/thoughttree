@@ -47,6 +47,26 @@ func TestWallpapers(t *testing.T) {
 	if changed, err := s.SetWallpaper(a.Name, MaxWallpaperDim); changed || err != nil {
 		t.Errorf("SetWallpaper again = %v, %v; want no change", changed, err)
 	}
+	repeats := func(want bool) {
+		t.Helper()
+		if w, err := s.Wallpapers(); err != nil || w.Repeats() != want {
+			t.Errorf("Repeats = %v, %v; want %v", w.Repeats(), err, want)
+		}
+	}
+	repeats(false)
+	for _, want := range []bool{true, false} { // the second time nothing changes
+		if changed, err := s.RepeatWallpaper(a.Name, true); changed != want || err != nil {
+			t.Errorf("RepeatWallpaper = %v, %v; want %v", changed, err, want)
+		}
+		repeats(true)
+	}
+	s.SetWallpaper(b.Name, 0) // each image has its own choice
+	repeats(false)
+	s.SetWallpaper(a.Name, MaxWallpaperDim)
+	repeats(true)
+	if _, err := s.RepeatWallpaper("00000000.png", true); !errors.Is(err, ErrNotFound) {
+		t.Errorf("RepeatWallpaper of an unknown one: %v", err)
+	}
 	if _, err := s.SetWallpaper("00000000.png", 0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("SetWallpaper of an unknown one: %v", err)
 	}

@@ -261,14 +261,18 @@
 }
 /* The user's wallpaper, behind the canvas and in the preview of the settings.
    Black in front of it dims it: as much as the user chose, and more in dark
-   mode. It fills the box and stays where it is when the canvas scrolls or
+   mode. It fills the box, or is repeated at its own size, and stays where it is when the canvas scrolls or
    zooms. */
 .wallpaper {
   --night: linear-gradient(transparent 0 0);
+  --fit: center / cover no-repeat;
   background:
     var(--night),
     linear-gradient(rgb(0 0 0 / var(--wallpaper-dim, 0%)) 0 0),
-    var(--wallpaper) center / cover no-repeat;
+    var(--wallpaper) var(--fit);
+}
+.wallpaper[data-repeat] {
+  --fit: 0 0 / auto repeat;
 }
 [data-theme="dark"] .wallpaper {
   --night: linear-gradient(rgb(0 0 0 / 35%) 0 0);

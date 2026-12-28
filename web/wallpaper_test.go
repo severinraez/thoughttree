@@ -54,6 +54,20 @@ func TestWallpaper(t *testing.T) {
 			t.Errorf("the page lacks %s", want)
 		}
 	}
+	const repeated = `data-on data-repeat class="wallpaper`
+	if strings.Contains(page, repeated) {
+		t.Error("the wallpaper is repeated from the start")
+	}
+	if w := post(t, h, "/settings/wallpapers/0000000a.png/repeat", url.Values{"repeat": {"true"}}); w.Code != http.StatusNoContent {
+		t.Fatalf("repeat: %d %s", w.Code, w.Body)
+	}
+	if page = get(t, h, "/ideas/i1").Body.String(); !strings.Contains(page, repeated) || !strings.Contains(page, `value="true" checked`) {
+		t.Error("the wallpaper is not repeated")
+	}
+	if w := post(t, h, "/settings/wallpapers/0000000a.png/repeat", nil); w.Code != http.StatusBadRequest {
+		t.Errorf("repeat without a choice: %d", w.Code)
+	}
+
 	w := get(t, h, "/wallpapers/0000000a.png")
 	if w.Body.String() != "pixels" || w.Header().Get("Content-Type") != "image/png" || w.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Errorf("image: %d, %v", w.Code, w.Header())

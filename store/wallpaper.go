@@ -43,6 +43,15 @@ type Wallpapers struct {
 type Wallpaper struct {
 	Name  string `json:"name"`  // of its file: random, with the extension for its type
 	Title string `json:"title"` // what the user's file was called
+	// Repeat shows it at its own size, over and over, for patterns. Otherwise
+	// it fills the window. Each image keeps its own choice.
+	Repeat bool `json:"repeat,omitempty"`
+}
+
+// Repeats reports whether the wallpaper shown is repeated.
+func (w Wallpapers) Repeats() bool {
+	img, _ := w.Get(w.Current)
+	return img.Repeat
 }
 
 // Get returns the wallpaper with the given name.
@@ -106,6 +115,26 @@ func (s *Store) SetWallpaper(name string, dim int) (bool, error) {
 		return false, nil
 	}
 	w.Current, w.Dim = name, dim
+	return true, writeJSON(s.wallpapersFile(), w)
+}
+
+// RepeatWallpaper sets whether a wallpaper is repeated at its own size or fills
+// the window. It reports whether that changed.
+func (s *Store) RepeatWallpaper(name string, on bool) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w, err := s.wallpapers()
+	if err != nil {
+		return false, err
+	}
+	i := slices.IndexFunc(w.Images, func(img Wallpaper) bool { return img.Name == name })
+	if i < 0 {
+		return false, notFound("wallpaper", name, fs.ErrNotExist)
+	}
+	if w.Images[i].Repeat == on {
+		return false, nil
+	}
+	w.Images[i].Repeat = on
 	return true, writeJSON(s.wallpapersFile(), w)
 }
 

@@ -54,6 +54,21 @@ func (s *server) setWallpaper(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// repeatWallpaper sets whether a wallpaper is repeated (form field "repeat",
+// "true" or "false").
+func (s *server) repeatWallpaper(w http.ResponseWriter, r *http.Request) {
+	on, err := strconv.ParseBool(r.FormValue("repeat"))
+	if err != nil {
+		http.Error(w, "The scaling is unknown.", http.StatusBadRequest)
+		return
+	}
+	if err := s.b.RepeatWallpaper(r.PathValue("name"), on); err != nil {
+		s.failWallpaper(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *server) deleteWallpaper(w http.ResponseWriter, r *http.Request) {
 	if err := s.b.DeleteWallpaper(r.PathValue("name")); err != nil {
 		s.failWallpaper(w, err)

@@ -169,10 +169,17 @@
           <span class="mt-1.5 block">Upload…</span>
         </label>
       </div>
-      <p class="mt-2 text-xs text-stone-500">Or drop an image here. PNG, JPEG or WebP, at most 10 MB. It fills the window; what sticks out is cut off.</p>
+      <p class="mt-2 text-xs text-stone-500">Or drop an image here. PNG, JPEG or WebP, at most 10 MB.</p>
       {{range .Images}}{{if eq .Name $.Current}}
       <div class="mt-5 grid gap-x-7 gap-y-4 sm:grid-cols-[minmax(0,1fr)_18.75rem]">
         <div>
+          {{/* Each image has its own, so wallpaper.ts saves it apart from the rest. */}}
+          <p id="settings-wallpaper-scaling" class="text-xs font-medium text-stone-800">Scaling</p>
+          <div role="radiogroup" aria-labelledby="settings-wallpaper-scaling" data-wallpaper-repeat="/settings/wallpapers/{{.Name}}/repeat" class="mt-1 flex rounded-md border border-stone-200 bg-stone-50 p-0.5 text-sm">
+            <label class="{{template "wallpaper-scaling-class"}}"><input type="radio" id="wallpaper-fill" name="repeat" value="false" {{if not .Repeat}}checked{{end}} autocomplete="off" class="sr-only">Fill</label>
+            <label class="{{template "wallpaper-scaling-class"}}"><input type="radio" id="wallpaper-repeat" name="repeat" value="true" {{if .Repeat}}checked{{end}} autocomplete="off" class="sr-only">Repeat</label>
+          </div>
+          <p class="mt-1 mb-4 text-[11px] text-stone-400">{{if .Repeat}}Shows the image at its own size, over and over. For patterns.{{else}}Covers the window; what sticks out is cut off.{{end}}</p>
           <label for="wallpaper-dim" class="flex justify-between text-xs font-medium text-stone-800">Dim <span data-wallpaper-dim class="font-normal text-stone-500 tabular-nums">{{$.Dim}}%</span></label>
           <input type="range" id="wallpaper-dim" name="dim" min="0" max="{{maxWallpaperDim}}" step="5" value="{{$.Dim}}" autocomplete="off" class="mt-1 w-full cursor-pointer accent-emerald-600">
           <p class="mt-1 text-[11px] text-stone-400">Darkens a bright image. Dark mode dims it further.</p>
@@ -180,7 +187,9 @@
         </div>
         <div aria-hidden="true">
           <p class="text-xs font-medium text-stone-800">Preview</p>
-          <div class="wallpaper mt-1 flex h-47 flex-col justify-between overflow-hidden rounded-md border border-stone-200" style="--wallpaper: url('/wallpapers/{{.Name}}'); --wallpaper-dim: {{$.Dim}}%">
+          <div class="relative isolate mt-1 flex h-47 flex-col justify-between overflow-hidden rounded-md border border-stone-200">
+            {{/* As in a window five times the size, so that a pattern is in scale. */}}
+            <div {{if .Repeat}}data-repeat {{end}}class="wallpaper absolute top-0 left-0 -z-1 size-[500%] origin-top-left scale-20" style="--wallpaper: url('/wallpapers/{{.Name}}'); --wallpaper-dim: {{$.Dim}}%"></div>
             <div class="h-4.5 border-b border-stone-200 bg-surface"></div>
             <div class="flex flex-1 items-start gap-4 px-5 py-4">{{template "wallpaper-memo"}}{{template "wallpaper-memo"}}</div>
             <div class="h-5 border-t border-stone-200 bg-surface"></div>
@@ -196,6 +205,8 @@
 {{end}}
 
 {{define "wallpaper-choice-class"}}w-26 cursor-pointer text-center text-xs text-stone-500 hover:text-stone-900 has-checked:font-medium has-checked:text-emerald-800{{end}}
+
+{{define "wallpaper-scaling-class"}}flex-1 cursor-pointer rounded px-3 py-1 text-center text-stone-500 hover:text-stone-900 has-checked:bg-emerald-50 has-checked:font-medium has-checked:text-emerald-800 has-focus-visible:outline-2 has-focus-visible:outline-emerald-500{{end}}
 
 {{define "wallpaper-thumb-class"}}block h-16.5 w-full rounded-md border border-stone-200 outline-offset-2 outline-emerald-500 peer-checked:outline-2 peer-focus-visible:outline-3{{end}}
 

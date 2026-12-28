@@ -1,5 +1,5 @@
-// The wallpaper in the settings (settings.html, "Wallpaper"): choosing one, how
-// much it is dimmed, uploading an image and deleting one. Each is saved at once;
+// The wallpaper in the settings (settings.html, "Wallpaper"): choosing one, its
+// scaling, how much it is dimmed, uploading an image and deleting one. Each is saved at once;
 // the update that follows redraws the form and what is behind the memos. The
 // form is replaced on updates, so the listeners are on the chapter.
 //
@@ -59,9 +59,14 @@ export function startWallpaper(hold: () => (() => void) | undefined): void {
       return;
     }
     const form = formOf();
-    const body = new URLSearchParams(new FormData(form) as unknown as Record<string, string>);
-    const choice = e.target.type === "radio";
-    if (await post(form.action, body)) {
+    // The scaling belongs to the image shown; the rest is one choice for all.
+    const repeat = e.target.closest<HTMLElement>("[data-wallpaper-repeat]");
+    const url = repeat?.dataset.wallpaperRepeat ?? form.action;
+    const body = repeat
+      ? new URLSearchParams({ repeat: e.target.value })
+      : new URLSearchParams(new FormData(form) as unknown as Record<string, string>);
+    const choice = e.target.name === "name";
+    if (await post(url, body)) {
       chosen ||= choice;
     } else {
       form.reset();
