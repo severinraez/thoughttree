@@ -10,7 +10,7 @@ import { closeSettings, settingsOpen } from "./settings.js";
 import { prepareSorting, stripSorting } from "./sort.js";
 import { measureClips } from "./clip.js";
 import { prepareStarters } from "./starter.js";
-import { keepTableScroll, placeTables, prepareTables, stripTables, tablesReach, wideTables } from "./table.js";
+import { keepSideScroll, placeTables, prepareTables, stripTables, tablesReach, wideTables } from "./table.js";
 import { startTrail } from "./trail.js";
 import { startWallpaper } from "./wallpaper.js";
 // The measures of a memo's composer over its text, which are set on the memo
@@ -159,9 +159,9 @@ const live = (() => {
             if (i >= 0)
                 img.replaceWith(...images.splice(i, 1));
         }
-        const scrollTables = keepTableScroll(el);
+        const scrollSideways = keepSideScroll(el);
         el.replaceWith(copy);
-        scrollTables(copy);
+        scrollSideways(copy);
         for (const { id, ...position } of scrolled) {
             Object.assign(document.getElementById(id) ?? {}, position);
         }
@@ -1870,7 +1870,7 @@ document.addEventListener("click", async (e) => {
     }
     // rightOf returns where the text ends on the right, from the left of the
     // body: with all, also the inputs and chips below it, and what is wider than
-    // the text, such as tables, images and code.
+    // the text, such as tables and images.
     function rightOf(content, body, all) {
         const view = body.getBoundingClientRect();
         const scale = view.width / body.offsetWidth || 1; // the canvas may be zoomed
@@ -1879,7 +1879,7 @@ document.addEventListener("click", async (e) => {
         if (!all)
             return inner(content);
         // Flowing columns may have such parts out of view, further right.
-        const wide = content.scrollWidth > content.clientWidth ? [] : content.querySelectorAll("img, pre, [data-table]");
+        const wide = content.scrollWidth > content.clientWidth ? [] : content.querySelectorAll("img, [data-table]");
         return Math.max(...[...body.children].map(inner), ...[...wide].map(right));
     }
     const contents = new ResizeObserver((entries) => {

@@ -603,7 +603,7 @@ Each code block in a memo's text and in the inputs on a memo has a button in its
 
 - `copy.ts` adds the buttons in the browser, so the sanitizer and the Markdown of memos stay as they are. Like the diagrams and folds, they are added to a fetched page before it is compared, so a memo compares equal, and they are stripped when a memo is copied.
 - What is copied is the text of the `<code>`, so highlighting (spans) is left out.
-- A code block may be wider than the text, which then scrolls sideways (`prose-pre:w-max`). The button floats right with `position: sticky`, so it stays at the right edge of what is in view; negative margins keep the lines from making room for it.
+- A code block is as wide as the text and scrolls sideways on its own if its lines are longer; in columns they wrap instead. It is the `<code>` that scrolls, not the `<pre>`, so the button, which is placed in the corner of the `<pre>`, stays there. An update of the memo keeps how far its code blocks are scrolled.
 - Diagrams get none: they are images by then. One that Mermaid cannot draw stays code and has a button.
 
 A heading in a memo has a button behind its text that copies the URL of its chapter (`…/ideas/<idea>#<memo>/<chapter>`), shown and stripped the same way, also by `copy.ts`. A click on it does not fold the chapter.

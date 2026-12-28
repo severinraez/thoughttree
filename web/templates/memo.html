@@ -103,9 +103,8 @@
   </header>
 
   {{/* The body scrolls both ways, so that the horizontal scrollbar stays in
-       view at the bottom of the card. Nothing inside it may scroll sideways
-       on its own, except for code in an input; what isn't content sticks to
-       the left edge. */}}
+       view at the bottom of the card. Code blocks scroll sideways on
+       their own (input.css); what isn't content sticks to the left edge. */}}
   <div id="body-{{.ID}}" data-live data-scroll data-quotable class="min-h-0 flex-1 overflow-auto">
   {{/* live.ts flows the text into columns: see data-cols in input.css. In
        flowing columns it scrolls sideways itself; data-scroll keeps its place
@@ -115,7 +114,7 @@
        live.ts leaves them out of the contents and of what is copied. With a
        pill, which hangs into the text, it starts lower. For the unread mark
        that follows from data-unread, so that live.ts need not change it. */}}
-  <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 {{if .Status}}pt-6{{else}}pt-3 group-data-unread/memo:pt-6{{end}} pb-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">
+  <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 {{if .Status}}pt-6{{else}}pt-3 group-data-unread/memo:pt-6{{end}} pb-3">
     {{- if .Questions}}
     {{/* A band behind the text, from the header down: it takes back the
          padding above, which the heading then has instead. */}}
@@ -387,7 +386,7 @@
   </header>
   {{/* The content, shown only while the card is maximised. */}}
   <div id="body-{{.ID}}" data-live data-scroll class="hidden min-h-0 flex-1 overflow-auto bg-surface group-data-maximised/memo:block">
-    <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 py-3 prose-pre:w-max prose-pre:min-w-full prose-pre:overflow-visible">{{.Content}}</div>
+    <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 py-3">{{.Content}}</div>
     {{if or .Links .Files}}
       <div class="memo-text sticky left-0 flex flex-wrap gap-1 px-4 pb-2.5 text-sm">
         {{range .Links}}{{if not .Archived}}{{memoChip .}}{{end}}{{end}}

@@ -175,12 +175,20 @@ export function prepareTables(doc: Document): void {
   }
 }
 
-// keepTableScroll returns a function that scrolls the tables in the memo's
-// text, which may have been replaced since, sideways to where they are now.
-export function keepTableScroll(root: Element): (root: Element) => void {
-  const scrolls = (el: Element) => [...el.querySelectorAll("[data-table-scroll]")];
-  const lefts = scrolls(root).map((s) => s.scrollLeft);
-  return (next) => scrolls(next).forEach((s, i) => (s.scrollLeft = lefts[i] ?? 0));
+// keepSideScroll returns a function that scrolls the tables and code blocks in
+// the memo's text, which may have been replaced since, sideways to where they
+// are now.
+export function keepSideScroll(root: Element): (root: Element) => void {
+  const kept = ["[data-table-scroll]", "pre > code"].map((selector) => {
+    return { selector, lefts: [...root.querySelectorAll(selector)].map((s) => s.scrollLeft) };
+  });
+  return (next) => {
+    for (const { selector, lefts } of kept) {
+      next.querySelectorAll(selector).forEach((s, i) => {
+        if (lefts[i]) s.scrollLeft = lefts[i];
+      });
+    }
+  };
 }
 
 // tablesReach returns how far left of the text its widest table goes.

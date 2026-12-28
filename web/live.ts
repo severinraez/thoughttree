@@ -10,7 +10,7 @@ import { closeSettings, settingsOpen } from "./settings.js";
 import { prepareSorting, stripSorting } from "./sort.js";
 import { measureClips } from "./clip.js";
 import { prepareStarters } from "./starter.js";
-import { keepTableScroll, placeTables, prepareTables, stripTables, tablesReach, wideTables } from "./table.js";
+import { keepSideScroll, placeTables, prepareTables, stripTables, tablesReach, wideTables } from "./table.js";
 import { startTrail, type View } from "./trail.js";
 import { startWallpaper } from "./wallpaper.js";
 
@@ -160,9 +160,9 @@ const live = (() => {
       const i = images.findIndex((old) => old.isEqualNode(img));
       if (i >= 0) img.replaceWith(...images.splice(i, 1));
     }
-    const scrollTables = keepTableScroll(el);
+    const scrollSideways = keepSideScroll(el);
     el.replaceWith(copy);
-    scrollTables(copy);
+    scrollSideways(copy);
     for (const { id, ...position } of scrolled) {
       Object.assign(document.getElementById(id) ?? {}, position);
     }
@@ -1893,7 +1893,7 @@ document.addEventListener("click", async (e) => {
   }
   // rightOf returns where the text ends on the right, from the left of the
   // body: with all, also the inputs and chips below it, and what is wider than
-  // the text, such as tables, images and code.
+  // the text, such as tables and images.
   function rightOf(content: HTMLElement, body: HTMLElement, all: boolean): number {
     const view = body.getBoundingClientRect();
     const scale = view.width / body.offsetWidth || 1; // the canvas may be zoomed
@@ -1901,7 +1901,7 @@ document.addEventListener("click", async (e) => {
     const inner = (el: Element) => right(el) - (Number.parseFloat(getComputedStyle(el).paddingRight) || 0);
     if (!all) return inner(content);
     // Flowing columns may have such parts out of view, further right.
-    const wide = content.scrollWidth > content.clientWidth ? [] : content.querySelectorAll("img, pre, [data-table]");
+    const wide = content.scrollWidth > content.clientWidth ? [] : content.querySelectorAll("img, [data-table]");
     return Math.max(...[...body.children].map(inner), ...[...wide].map(right));
   }
   const contents = new ResizeObserver((entries) => {
