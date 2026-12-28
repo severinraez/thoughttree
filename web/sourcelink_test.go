@@ -11,7 +11,7 @@ import (
 )
 
 // Links to source code open the file in Zed by default. Links that a text has to
-// Zed itself stay as they are if they are to a file; no others get through.
+// Zed itself stay as they are.
 func TestSourceLinks(t *testing.T) {
 	for _, tt := range []struct{ name, markdown, html string }{
 		{"path", "[app/title.go:12](/home/me/shop/app/title.go:12:6)",
@@ -31,9 +31,9 @@ func TestSourceLinks(t *testing.T) {
 		{"whole file", "[a.go](zed://file/a.go)", `<a href="zed://file/a.go" rel="nofollow">a.go</a>`},
 		{"encoded path", "[a](zed://file/my%20dir/%28x%29%23.go:3:1)", `<a href="zed://file/my%20dir/%28x%29%23.go:3:1" rel="nofollow">a</a>`},
 		{"address alone", "<zed://file/a.go:1:2>", `<a href="zed://file/a.go:1:2" rel="nofollow">zed://file/a.go:1:2</a>`},
-		{"ssh", "[a](zed://ssh/host/a.go)", "a"},
-		{"extension", "[a](zed://extension/x)", "a"},
-		{"no path", "[a](zed://file)", "a"},
+		{"ssh", "[a](zed://ssh/root@host/a.go:1:2)", `<a href="zed://ssh/root@host/a.go:1:2" rel="nofollow">a</a>`},
+		{"extension", "[a](zed://extension/x)", `<a href="zed://extension/x" rel="nofollow">a</a>`},
+		{"script", "[a](javascript:x)", "a"},
 	} {
 		if got, want := string(renderMarkdown(tt.markdown)), "<p>"+tt.html+"</p>\n"; got != want {
 			t.Errorf("%s: %s\n got %q\nwant %q", tt.name, tt.markdown, got, want)

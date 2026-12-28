@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"html/template"
 	"log"
-	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -558,11 +557,8 @@ func newSanitizer() *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
 	// The paths of links to source code (sourcelink.go).
 	p.AllowAttrs(filePathAttr).Matching(regexp.MustCompile(`^/`)).OnElements("a")
-	// Links that a text itself has to files in the Zed editor. Zed's other
-	// links do more, such as connect to a host or install an extension.
-	p.AllowURLSchemeWithCustomPolicy("zed", func(u *url.URL) bool {
-		return u.Host == "file" && u.User == nil && strings.HasPrefix(u.Path, "/")
-	})
+	// Links that a text itself has to the Zed editor, whatever they do there.
+	p.AllowURLSchemes("zed")
 	// The chips of memo references (memoref.go).
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^memo-ref( memo-ref-archived)?( memo-ref-chapter| memo-ref-both| memo-ref-file)?$|^memo-copy memo-download$`)).OnElements("a")
 	p.AllowAttrs("data-jump", "data-archived-ref").Matching(regexp.MustCompile(`^[0-9a-f]{8}$`)).OnElements("a")
