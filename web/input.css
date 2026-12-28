@@ -663,7 +663,7 @@
   position: relative;
   --w: min(var(--table-w), var(--view-w) - 2rem);
   width: var(--w);
-  margin-inline: min(0px, calc(var(--view-w) - 1rem - var(--inset) - var(--w))) 0;
+  margin-inline: min(0px, max((var(--view-w) - var(--w)) / 2 - var(--inset), (var(--view-w) - 1rem - var(--inset) - var(--w)) * 1000)) 0;
   table {
     margin-block: 0;
   }
@@ -785,9 +785,10 @@
   --inset: max(var(--col-pad), (var(--view-w) - var(--text-w)) / 2);
 }
 /* Code blocks, images, diagrams and tables may be wider than the text: they
-   start at its left, reach to the right edge of the memo, but for a margin of
-   1rem, and then, if they are still wider, grow to the left, up to the whole
-   width. What is wider still scrolls, or is scaled down. --inset is how far the
+   start at its left and reach at most to the right edge of the memo, but for a
+   margin of 1rem. Wider ones are in the middle of the memo instead, up to its
+   whole width. What is wider still scrolls, or is scaled down. The factor makes
+   that a switch: what is too wide by any amount moves all the way. --inset is how far the
    text is from the left edge, --indent how far the part is in a list or a quote
    (wide.ts). Tables at the top level have boxes of their own ([data-table]). */
 .memo-pos > [data-scroll] {
@@ -795,7 +796,8 @@
 }
 .memo-content :where(pre:has(> code), [data-diagram-box], img:not(table img, [data-diagram-box] img), :is(li, blockquote) table) {
   max-width: calc(var(--view-w) - 2rem);
-  translate: min(0px, calc(var(--view-w) - 1rem - var(--inset) - var(--indent, 0px) - 100%));
+  --start: calc(var(--inset) + var(--indent, 0px));
+  translate: min(0px, max(var(--view-w) / 2 - var(--start) - 50%, (var(--view-w) - 1rem - var(--start) - 100%) * 1000));
 }
 .memo-content :where(pre:has(> code), [data-diagram-box], :is(li, blockquote) table) {
   width: max-content;

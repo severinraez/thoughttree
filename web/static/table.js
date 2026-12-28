@@ -1,7 +1,7 @@
 // Wide tables: while a memo's text is in a single column, a table that would
 // like to be wider than it is put in a box of its own (data-table). It is as
-// wide as the table without wrapping, up to the width of the memo, and grows
-// first to the right and then to the left (input.css). In a maximised memo the
+// wide as the table without wrapping, up to the width of the memo, and placed
+// like the other wide parts (input.css). In a maximised memo the
 // user can change the width with the ruler at the right edge of the box. It is
 // kept in the browser, by the memo and the table's head. A table that is still
 // wider than its box scrolls sideways in it, with a scrollbar that stays in view
@@ -196,9 +196,9 @@ function choose(box, keep) {
     memo.dispatchEvent(new Event("table:resized", { bubbles: true }));
 }
 const rulerAt = (target) => target instanceof Element ? target.closest("[data-table-ruler]") : null;
-// The box grows to the left once it is at the right edge, where the pointer has
-// no more room. So it grows twice as much as the pointer moves: from the width
-// of the text, the pointer is at the right edge when the box is as wide as the memo.
+// A wide box is in the middle, so it grows on both sides: twice as much as the
+// ruler moves, which stays under the pointer. While the box still grows to the
+// right only, the ruler runs ahead.
 document.addEventListener("pointerdown", (e) => {
     const ruler = rulerAt(e.target);
     const box = ruler && boxOf(ruler);

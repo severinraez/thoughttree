@@ -1,7 +1,7 @@
 // Wide parts of a memo's text: code blocks, images, diagrams and tables may be
 // wider than the text. Each starts at the left of the text and grows to the
-// right edge of the memo, and once it is there, to the left, up to the whole
-// width of the memo; input.css does that. It must know how far a part is
+// right edge of the memo; a wider one is in the middle of the memo, up to its
+// whole width. input.css does that. It must know how far a part is
 // indented, in a list or a quote, which is measured here (--indent). Tables at
 // the top level of the text have boxes for this (table.ts).
 
