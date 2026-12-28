@@ -33,7 +33,7 @@
             <path data-from="{{.From}}" data-to="{{.To}}" d="{{.D}}" data-hit/>
           {{end}}
         </svg>
-      {{else}}
+      {{else if not .Placeholders}}
         <div class="flex h-full min-h-96 flex-col items-center justify-center gap-3 p-8 text-center">
           {{if .Working}}
             <span class="flex items-center gap-2 text-sm text-sky-700">
@@ -47,6 +47,8 @@
         </div>
       {{end}}
       </div>
+      {{/* Below the memos, which the user can drag onto them. */}}
+      <div id="placeholders" data-live>{{range .Placeholders}}{{template "placeholder" .}}{{end}}</div>
       {{range .Memos}}{{template "memo" .}}{{end}}
     </div>
   </main>

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -460,6 +461,19 @@ func (r AgentRecord) Cancellable() bool { return r.Status == StatusRunning }
 // Has reports whether the agent has the user input with the given ID and is
 // not done with it: it works on it, or will once it gets to it.
 func (r AgentRecord) Has(inputID string) bool { return slices.Contains(r.OpenInputs(), inputID) }
+
+// PlaceholderID returns the ID of the placeholder on the canvas for the memo
+// that an input on the idea is expected to lead to. The idea's Layout has the
+// placeholder's frame under it, among those of the memos.
+func PlaceholderID(inputID string) string { return placeholderPrefix + inputID }
+
+// PlaceholderInput returns the input that the placeholder with the given ID is
+// for, and false if id is not the ID of a placeholder.
+func PlaceholderInput(id string) (inputID string, ok bool) {
+	return strings.CutPrefix(id, placeholderPrefix)
+}
+
+const placeholderPrefix = "new-" // no memo ID has a hyphen
 
 // OpenInputs returns the inputs that the agent has and is not done with: those
 // of the message it is working on, of those it read meanwhile and of those that
