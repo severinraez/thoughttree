@@ -42,7 +42,7 @@ func TestPlaceholderOnPage(t *testing.T) {
 	id := b.ideas[0].ID
 	b.layouts[id][store.PlaceholderID("in9")] = store.Frame{X: 800}
 	page := get(t, Handler(b), "/ideas/"+id).Body.String()
-	for _, want := range []string{`id="new-in9" data-placeholder`, "Compare roofs", "New memo"} {
+	for _, want := range []string{`id="new-in9" data-new-memo`, "Compare roofs", "New memo"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)
 		}

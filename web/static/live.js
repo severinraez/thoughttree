@@ -2981,7 +2981,7 @@ startWallpaper(() => live?.hold());
             rect.append(title);
             parts.push(rect);
         }
-        for (const card of canvas.querySelectorAll("[data-placeholder]")) {
+        for (const card of canvas.querySelectorAll("[data-new-memo]")) {
             const b = boxOf(canvas, card);
             const attrs = { x: b.x, y: b.y, width: b.w, height: b.h, rx: 2 / scale, "stroke-dasharray": "3 2" };
             const rect = el("rect", attrs, "fill-none stroke-sky-300");

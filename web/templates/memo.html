@@ -406,7 +406,7 @@
      expected to lead to, until it is there. It is no memo, so it lacks
      data-memo and can't be moved. Data: placeholderView. */}}
 {{define "placeholder"}}
-<article id="{{.ID}}" data-placeholder aria-label="Placeholder for a new memo" class="memo-pos flex flex-col rounded-lg border-2 border-dashed bg-surface {{if .Working}}border-sky-300{{else}}border-stone-300{{end}}" style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}">
+<article id="{{.ID}}" data-new-memo aria-label="Placeholder for a new memo" class="memo-pos flex flex-col rounded-lg border-2 border-dashed bg-surface {{if .Working}}border-sky-300{{else}}border-stone-300{{end}}" style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}">
   <header class="flex shrink-0 border-b border-stone-100 px-4 pt-2.5 pb-2.5">
     <h2 class="h-10 min-w-0 flex-1 text-sm font-semibold text-stone-500">New memo</h2>
     {{if .Working}}
