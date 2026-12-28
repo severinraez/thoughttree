@@ -16,7 +16,7 @@
 // View is what the window showed.
 export interface View {
   x: number; // of the canvas
-  y: number; // of the canvas, from the top of the window, as the trail's line moves it when it is turned on
+  y: number; // of the canvas's position 0, from the top of the window, as the trail's line moves it when it is turned on
   zoom: number;
   maximised?: string; // the memo's ID
   top: number; // how far the memo's text was scrolled
@@ -53,6 +53,8 @@ interface Store {
 
 export interface Page {
   zoom: () => number;
+  // canvasTop returns how far the canvas reaches up beyond position 0.
+  canvasTop: () => number;
   // dragged reports whether the last press moved a memo instead of clicking it.
   dragged: () => boolean;
   // visit goes to the memo, or the chapter of it, like a link.
@@ -152,7 +154,7 @@ export function startTrail(page: Page): Trail {
     const body = content?.parentElement?.closest<HTMLElement>("[data-scroll]");
     return {
       x: main!.scrollLeft,
-      y: main!.scrollTop - main!.getBoundingClientRect().top,
+      y: main!.scrollTop - page.canvasTop() * page.zoom() - main!.getBoundingClientRect().top,
       zoom: page.zoom(),
       maximised: maximised(),
       top: body?.scrollTop ?? 0,

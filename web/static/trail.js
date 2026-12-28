@@ -97,7 +97,7 @@ export function startTrail(page) {
         const body = content?.parentElement?.closest("[data-scroll]");
         return {
             x: main.scrollLeft,
-            y: main.scrollTop - main.getBoundingClientRect().top,
+            y: main.scrollTop - page.canvasTop() * page.zoom() - main.getBoundingClientRect().top,
             zoom: page.zoom(),
             maximised: maximised(),
             top: body?.scrollTop ?? 0,

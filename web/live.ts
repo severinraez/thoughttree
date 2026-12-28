@@ -114,7 +114,7 @@ const live = (() => {
 
     if (document.title !== doc.title) document.title = doc.title; // the idea was renamed
 
-    copyAttributes(canvas!, nextCanvas);
+    keepView(() => copyAttributes(canvas!, nextCanvas));
     for (const card of canvas!.querySelectorAll<HTMLElement>("[data-memo]")) {
       const next = doc.getElementById(card.id);
       if (next) copyAttributes(card, next);
@@ -143,6 +143,38 @@ const live = (() => {
     }
     document.dispatchEvent(new Event("live:refreshed"));
   }
+
+  // keepView lets change give the canvas another size, and keeps what is in view
+  // in its place in the window: it scrolls by as much as the canvas now begins
+  // higher up or further down. If the canvas no longer reaches as far as the
+  // view, it keeps the room that takes, until a refresh after the user has
+  // scrolled away. After fitCanvas, it takes just the size it is given.
+  function keepView(change: () => void): void {
+    const view = canvas!.closest<HTMLElement>("main")!;
+    const { scrollLeft, scrollTop, clientHeight } = view;
+    const height = () => Number.parseFloat(canvas!.style.getPropertyValue("--canvas-h")) || 0;
+    const topBefore = topOf(canvas!);
+    const heightBefore = height();
+    change();
+    if (fit || !canvas!.matches(".canvas")) {
+      fit = false;
+      return;
+    }
+    const z = zoom.level();
+    const top = Math.max(topOf(canvas!), Math.ceil(topBefore - scrollTop / z));
+    const to = scrollTop + (top - topBefore) * z;
+    const room = Math.min(heightBefore + topBefore - top, Math.ceil((to + clientHeight) / z) - top);
+    canvas!.style.setProperty("--canvas-top", `${top}px`);
+    canvas!.style.setProperty("--canvas-h", `${Math.max(height(), room)}px`);
+    if (Math.abs(view.scrollTop - to) >= 1) view.scrollTo({ left: scrollLeft, top: to, behavior: "instant" });
+  }
+
+  // fitCanvas has the next refresh keep no room that the memos don't need, for
+  // when the view is about to go elsewhere.
+  let fit = false;
+  const fitCanvas = () => {
+    fit = true;
+  };
 
   // replace puts a copy of next in the place of el, scrolled like el.
   function replace(el: HTMLElement, next: HTMLElement): void {
@@ -200,13 +232,17 @@ const live = (() => {
     for (const [name, value] of bar) if (value) (el as HTMLElement).style.setProperty(name, value);
   }
 
-  return { hold };
+  return { hold, fitCanvas };
 })();
 
 // Before the listeners for links, see trail.ts. What it is given is defined below.
 const trail = startTrail({
   zoom: () => zoom.level(),
   dragged: () => dragged,
+  canvasTop: () => {
+    const canvas = document.getElementById("canvas");
+    return canvas ? topOf(canvas) : 0;
+  },
   visit: (memo, chapter) => visit(memo, chapter),
   restore: (view, memo, chapter) => restore(view, memo, chapter),
 });
@@ -620,6 +656,12 @@ function redrawLinks(canvas: HTMLElement, memo?: HTMLElement): void {
   }
 }
 
+// topOf returns how far the canvas reaches up beyond position 0, from where
+// the places on it are counted: memos dragged up there have a negative --y.
+function topOf(canvas: HTMLElement): number {
+  return Number.parseFloat(canvas.style.getPropertyValue("--canvas-top")) || 0;
+}
+
 // A Box is the place of a memo card on the canvas, in its pixels.
 interface Box {
   x: number;
@@ -772,13 +814,26 @@ let dragged = false;
     };
   }
 
+  // growUp makes the canvas reach up to top, if it does not yet, and scrolls by
+  // as much, so that everything stays where it is in the window. A canvas that
+  // could not scroll that far gets more room at the bottom until the drop.
+  function growUp({ canvas, view }: Drag, top: number): void {
+    const by = top - topOf(canvas);
+    if (by <= 0) return;
+    const to = view.scrollTop + by * zoom.level();
+    const h = Math.max(prop(canvas, "--canvas-h"), Math.ceil((to + view.clientHeight) / zoom.level()) - top);
+    canvas.style.setProperty("--canvas-top", `${top}px`);
+    canvas.style.setProperty("--canvas-h", `${h}px`);
+    view.scrollTo({ left: view.scrollLeft, top: to, behavior: "instant" });
+  }
+
   // move puts the memo, or its corner, under the pointer. Its place on the
   // canvas also changes when the canvas scrolls below a pointer at rest.
   function move(d: Drag): void {
     const origin = d.canvas.getBoundingClientRect();
     const padding = Number(d.canvas.dataset.padding);
     const x = Math.round((d.x - origin.left) / zoom.level() - d.grabX);
-    const y = Math.round((d.y - origin.top) / zoom.level() - d.grabY);
+    const y = Math.round((d.y - origin.top) / zoom.level() - topOf(d.canvas) - d.grabY);
     if (d.resize) {
       const width = Math.max(Number(d.canvas.dataset.minW), x - prop(d.memo, "--x"));
       const height = Math.max(Number(d.canvas.dataset.minH), y - prop(d.memo, "--y"));
@@ -786,7 +841,8 @@ let dragged = false;
       d.memo.style.setProperty("--h", String(height));
     } else {
       d.memo.style.setProperty("--x", String(Math.max(padding, x)));
-      d.memo.style.setProperty("--y", String(Math.max(padding, y)));
+      d.memo.style.setProperty("--y", String(y));
+      growUp(d, padding - y);
     }
     // Make room; the server sets the final size.
     const right = prop(d.memo, "--x") + widthOf(d.memo);
@@ -986,9 +1042,15 @@ const toast = (() => {
   }
 
   // scrollAfterUpdate scrolls the canvas once the page shows the new layout:
-  // before, it may not be large enough.
-  function scrollAfterUpdate(view: HTMLElement, left: number, top: number): void {
-    document.addEventListener("live:refreshed", () => view.scrollTo({ left, top, behavior: "instant" }), { once: true });
+  // before, it may not be large enough. y counts from position 0 of the canvas,
+  // without it the canvas scrolls to its top.
+  function scrollAfterUpdate(view: HTMLElement, canvas: HTMLElement, left: number, y?: number): void {
+    live?.fitCanvas();
+    document.addEventListener(
+      "live:refreshed",
+      () => view.scrollTo({ left, top: y === undefined ? 0 : y + topOf(canvas) * zoom.level(), behavior: "instant" }),
+      { once: true },
+    );
     document.dispatchEvent(new Event("live:refresh"));
   }
 
@@ -1000,7 +1062,8 @@ const toast = (() => {
     const view = canvas?.parentElement;
     const { resetLayout, setLayout } = button.dataset;
     if (!canvas || !view || !resetLayout || !setLayout) return;
-    const { scrollLeft, scrollTop } = view;
+    const { scrollLeft } = view;
+    const y = view.scrollTop - topOf(canvas) * zoom.level();
     const fields = { heights: JSON.stringify(heightsOf(canvas)), width: String(widthOf(view)) };
     const res = await post(resetLayout, fields, "The layout could not be reset");
     if (!res) return;
@@ -1012,13 +1075,13 @@ const toast = (() => {
     }
     const before = await res.text();
     // The first memos, such as the bookmarked ones, are at the top left.
-    scrollAfterUpdate(view, 0, 0);
+    scrollAfterUpdate(view, canvas, 0);
     said = {
       text: "Layout reset",
       seconds: 15, // time to look around
       undo: async () => {
         if (!(await post(setLayout, { layout: before }, "The reset could not be undone"))) return false;
-        scrollAfterUpdate(view, scrollLeft, scrollTop);
+        scrollAfterUpdate(view, canvas, scrollLeft, y);
         return true;
       },
     };
@@ -1178,7 +1241,7 @@ const links = (() => {
     }
     const origin = canvas!.getBoundingClientRect();
     const x = (d.x - origin.left) / zoom.level();
-    const y = (d.y - origin.top) / zoom.level();
+    const y = (d.y - origin.top) / zoom.level() - topOf(canvas!);
     line.setAttribute("d", target ? connect(canvas!, d.source, target) : pathTo(boxOf(canvas!, d.source), x, y));
     preview.toggleAttribute("data-refused", refused);
     label.hidden = !under || under === d.source;
@@ -1187,7 +1250,7 @@ const links = (() => {
     label.classList.toggle("bg-stone-600", refused);
     label.classList.toggle("dark:bg-stone-300", refused);
     label.style.left = `${x + 16}px`;
-    label.style.top = `${y + 16}px`;
+    label.style.top = `${y + 16 + topOf(canvas!)}px`;
   }
 
   function scroll(): void {
@@ -1290,7 +1353,7 @@ const links = (() => {
     link = { from, to };
     const mid = path.getPointAtLength(path.getTotalLength() / 2);
     button.style.left = `${mid.x}px`;
-    button.style.top = `${mid.y}px`;
+    button.style.top = `${mid.y + topOf(canvas!)}px`;
     const a = document.getElementById(from);
     const b = document.getElementById(to);
     button.title = a && b ? `Unlink “${links.titleOf(a)}” and “${links.titleOf(b)}”` : "Unlink";
@@ -2402,6 +2465,7 @@ document.addEventListener("click", async (e) => {
 // goes to memos the same way, and back to what the window showed.
 const { showMemo, visit, restore } = (() => {
   const view = document.querySelector<HTMLElement>("main");
+  const canvas = document.getElementById("canvas");
   let flashing: number | undefined;
 
   function flash(memo: HTMLElement): void {
@@ -2454,7 +2518,8 @@ const { showMemo, visit, restore } = (() => {
       if (next?.matches("[data-memo]")) next.toggleAttribute("data-maximised", true);
     }
     if (to.zoom === zoom.level()) {
-      view.scrollTo({ left: to.x, top: to.y + view.getBoundingClientRect().top, behavior: "instant" });
+      const top = canvas ? topOf(canvas) * to.zoom : 0;
+      view.scrollTo({ left: to.x, top: to.y + top + view.getBoundingClientRect().top, behavior: "instant" });
     }
     if (!memo) return;
     memo.dispatchEvent(new Event("memo:raise", { bubbles: true }));
@@ -2723,7 +2788,7 @@ startWallpaper(() => live?.hold());
   showToggle();
 
   // How the minimap was drawn last: the size of a canvas pixel in it, and
-  // the frame of the view, in pixels of the canvas.
+  // the frame of the view, in pixels of the canvas, from its top edge.
   let scale = 1;
   let frame = { x: 0, y: 0, w: 0, h: 0 };
 
@@ -2747,7 +2812,8 @@ startWallpaper(() => live?.hold());
     scale = Math.min(maxW / w, maxH / h);
     svg.setAttribute("width", String(Math.round(w * scale)));
     svg.setAttribute("height", String(Math.round(h * scale)));
-    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    const top = topOf(canvas!);
+    svg.setAttribute("viewBox", `0 ${-top} ${w} ${h}`);
     frame = { x: view!.scrollLeft / z, y: view!.scrollTop / z, w: view!.clientWidth / z, h: view!.clientHeight / z };
 
     const parts: Element[] = [];
@@ -2773,7 +2839,7 @@ startWallpaper(() => live?.hold());
       parts.push(rect);
     }
     parts.push(
-      el("rect", { x: frame.x, y: frame.y, width: frame.w, height: frame.h }, "fill-emerald-500/10 stroke-emerald-600"),
+      el("rect", { x: frame.x, y: frame.y - top, width: frame.w, height: frame.h }, "fill-emerald-500/10 stroke-emerald-600"),
     );
     for (const part of parts) part.setAttribute("stroke-width", "1");
     svg.replaceChildren(...parts);

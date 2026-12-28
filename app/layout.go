@@ -10,12 +10,13 @@ import (
 // Layout returns the positions and sizes of the idea's memos.
 func (a *App) Layout(ideaID string) (store.Layout, error) { return a.st.Layout(ideaID) }
 
-// MoveMemo puts a memo at p on the canvas. The canvas has no negative
-// positions: a memo moved past its top or left edge goes to that edge.
+// MoveMemo puts a memo at p on the canvas. A memo moved past the left edge
+// goes to that edge. Upwards there is no edge: the canvas begins at its topmost
+// memo, which may be at a negative Y.
 func (a *App) MoveMemo(ideaID, memoID string, p store.Position) error {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
-	p = store.Position{X: max(p.X, 0), Y: max(p.Y, 0)}
+	p.X = max(p.X, 0)
 	if err := a.st.SetPosition(ideaID, memoID, p); err != nil {
 		return err
 	}
@@ -113,7 +114,7 @@ func (a *App) SetLayout(ideaID string, l store.Layout) error {
 	}
 	placed := store.Layout{}
 	for id, f := range l {
-		f.X, f.Y = max(f.X, 0), max(f.Y, 0)
+		f.X = max(f.X, 0)
 		if f.W != 0 || f.H != 0 { // else it was never resized
 			f.W, f.H = max(f.W, layout.MinWidth), max(f.H, layout.MinHeight)
 		}
