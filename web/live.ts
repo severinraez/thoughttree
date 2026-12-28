@@ -2319,13 +2319,16 @@ const shrinkTranscript = (() => {
         for (const el of [entries!, partial!, background!]) el.replaceChildren();
         none!.hidden = true;
         fresh = false;
-        ended = true;
+        setEnded(true);
       }
       // The list of the agent's memos stays scrolled as it is.
       const top = head!.querySelector("[data-tip-memos]")?.scrollTop ?? 0;
       const menu = openMenu();
+      const onFollow = document.activeElement?.matches("[data-tip-follow]");
       const focused = menu?.contains(document.activeElement) ? (document.activeElement as HTMLButtonElement).value : undefined;
       head!.innerHTML = e.data;
+      setEnded(ended); // on the new button
+      if (onFollow) head!.querySelector<HTMLElement>("[data-tip-follow]")?.focus({ preventScroll: true });
       tip!.hidden = false;
       if (full() && head!.querySelector("[data-no-transcript]")) maximise(false); // a CLI session
       const memos = head!.querySelector("[data-tip-memos]");
@@ -2440,9 +2443,9 @@ const shrinkTranscript = (() => {
   tip.addEventListener("submit", () => openMenu()?.hidePopover());
 
   // update changes the transcript and keeps its end in view, unless the user
-  // has scrolled up.
+  // has scrolled up, or maximised, turned that off.
   function update(change: () => void): void {
-    ended = atEnd();
+    if (!full()) ended = atEnd();
     change();
     none!.hidden = entries!.childElementCount > 0 || partial!.childElementCount > 0;
     layout();
@@ -2450,19 +2453,28 @@ const shrinkTranscript = (() => {
     placeMenu(); // the tooltip may have grown
   }
 
-  // Whether the end was in view when the transcript was last scrolled or changed.
+  // Whether the end is kept in view: if it was when the transcript was last
+  // scrolled or changed, or maximised, while the button for it (data-tip-follow)
+  // is on. That goes off when the user scrolls back, and on only with a click, or
+  // when another transcript is shown.
   let ended = true;
+  function setEnded(on: boolean): void {
+    ended = on;
+    head!.querySelector("[data-tip-follow]")?.setAttribute("aria-pressed", String(on));
+  }
   const full = () => tip!.hasAttribute("data-full");
   const inColumns = () => tip!.hasAttribute("data-columns");
   const flowing = () => tip!.hasAttribute("data-flow");
 
-  function atEnd(): boolean {
-    if (inColumns()) return body!.scrollWidth - restsAt(body!) - body!.clientWidth < 30;
-    return body!.scrollHeight - body!.scrollTop - body!.clientHeight < 30;
+  // toGo returns how far the end is from what is in view.
+  function toGo(): number {
+    if (inColumns()) return body!.scrollWidth - restsAt(body!) - body!.clientWidth;
+    return body!.scrollHeight - body!.scrollTop - body!.clientHeight;
   }
+  const atEnd = () => toGo() < 30;
   function toEnd(): void {
     if (!inColumns()) body!.scrollTop = body!.scrollHeight;
-    else if (body!.scrollWidth - restsAt(body!) - body!.clientWidth > 1) {
+    else if (toGo() > 1) {
       stopTurning();
       body!.scrollTo({ left: body!.scrollWidth, behavior: "instant" });
     }
@@ -2533,13 +2545,15 @@ const shrinkTranscript = (() => {
   function goTo({ end, first }: Place): void {
     if (end) toEnd();
     else if (first) scrollToEntry(first);
-    ended = end;
   }
   function keepPlace(change: () => void): void {
+    const was = full();
     const place = placeOf(atEnd());
+    if (!was) setEnded(place.end);
     stopTurning();
     change();
     goTo(place);
+    if (!full()) ended = place.end;
     showArrows();
   }
   // scrollToEntry scrolls to where the entry starts.
@@ -2573,6 +2587,9 @@ const shrinkTranscript = (() => {
     const arrow = e.target.closest<HTMLElement>("[data-cols-more]");
     if (e.target.closest("[data-tip-maximise]")) {
       maximise(!full());
+    } else if (e.target.closest("[data-tip-follow]")) {
+      setEnded(!ended);
+      if (ended) toEnd();
     } else if (e.target.closest("[data-tip-columns]")) {
       columnsOff = !columnsOff;
       try {
@@ -2585,9 +2602,15 @@ const shrinkTranscript = (() => {
     } else if (arrow) {
       // By as many columns as are in view.
       const cols = Number(body.style.getPropertyValue("--cols")) || 1;
-      turn(body, arrow.dataset.colsMore === "left" ? -cols : cols);
+      turnBy(arrow.dataset.colsMore === "left" ? -cols : cols);
     }
   });
+  // Turned to the left, the end is no longer kept in view from the start, so that an
+  // update does not stop it.
+  function turnBy(cols: number): void {
+    if (cols < 0) setEnded(false);
+    turn(body!, cols);
+  }
   // The left and right arrow keys turn the columns by one, except where they have
   // a use of their own.
   document.addEventListener("keydown", (e) => {
@@ -2597,28 +2620,32 @@ const shrinkTranscript = (() => {
     const table = e.target.closest("table");
     if (table && table.scrollWidth > table.clientWidth) return;
     e.preventDefault();
-    turn(body, e.key === "ArrowLeft" ? -1 : 1);
+    turnBy(e.key === "ArrowLeft" ? -1 : 1);
   });
   body.addEventListener(
     "scroll",
     () => {
-      ended = atEnd();
+      // While the end is kept in view, only the user scrolls away from it.
+      if (!full()) ended = atEnd();
+      else if (ended && toGo() > 2) setEnded(false);
       if (flowing()) showArrows();
     },
     { passive: true },
   );
   body.addEventListener("scrollend", (e) => e.target === body && settle(body, flowing()));
 
-  // What changes the length of a transcript in columns, other than an update: a
+  // What changes the length of a maximised transcript, other than an update: a
   // clip (clip.ts, whose listener runs first) or a folded message is opened or
   // closed, or an image is loaded. One that was closed may have started in a column
-  // further left.
+  // further left. If one that was opened pushes the end out of view, the user is
+  // reading it, so the end is no longer kept in view.
   function resized(clip?: Element | null): void {
-    if (!inColumns()) return;
+    if (!full()) return;
     layout();
     const at = clip?.getClientRects()[0];
-    if (clip && at && at.right < body!.getBoundingClientRect().left + 1) scrollToEntry(clip);
-    else if (!clip && ended) toEnd();
+    if (!clip && ended) toEnd();
+    else if (clip && ended && toGo() > 2) setEnded(false);
+    if (inColumns() && at && at.right < body!.getBoundingClientRect().left + 1) scrollToEntry(clip!);
     showArrows();
   }
   document.addEventListener("click", (e) => {
@@ -2632,11 +2659,9 @@ const shrinkTranscript = (() => {
   // transcript also when the head or the bars change.
   const sizes = new ResizeObserver(() => {
     if (!full()) return;
-    const end = ended;
     place();
-    if (end) toEnd();
+    if (ended) toEnd();
     else if (flowing()) body.scrollTo({ left: edge(body, restsAt(body)), behavior: "instant" });
-    ended = end;
     showArrows();
   });
   sizes.observe(canvas);

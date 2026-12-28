@@ -127,6 +127,11 @@
      on what it shows. Their colours when pointed at are added to it. */}}
 {{define "tip-action-class"}}flex h-6 cursor-pointer items-center rounded-md border bg-stone-50 px-2 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-emerald-500{{end}}
 
+{{/* follow-button: the button that keeps the end of a maximised transcript in
+     view while the agent works. live.ts handles it and says if it is on. The arrow
+     points to where the end is: down, or in columns to the right. */}}
+{{define "follow-button"}}<button type="button" data-tip-follow aria-pressed="true" title="Follow the output: keep the newest entries in view" aria-label="Follow the output" class="{{template "tip-action-class"}} not-group-data-full/tip:hidden border-stone-200 text-stone-500 hover:border-stone-300 hover:text-stone-900 aria-pressed:border-emerald-500 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-700"><svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5] group-data-columns/tip:-rotate-90" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg></button>{{end}}
+
 {{/* session-head: the top of the tooltip. Data: sessionHead. */}}
 {{define "session-head"}}
 {{with .Agent}}
@@ -137,6 +142,7 @@
   {{if and .Effort.Level (not .EffortMenu)}}<span title="Its effort: how thoroughly it thinks" class="shrink-0">{{.Effort.Level}}</span>{{end}}
   <span class="shrink-0 tabular-nums">{{tokens .Context.Used}} of {{tokens .Context.Budget}} context</span>
   <div class="ml-auto flex shrink-0 items-center gap-1.5">
+  {{template "follow-button"}}
   {{if .EffortMenu}}{{template "effort-menu" $}}{{end}}
   {{if .HandOver}}
     <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/handover"
