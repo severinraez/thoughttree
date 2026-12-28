@@ -53,7 +53,7 @@ func (a *App) ResetAgents(ideaID string) error {
 			continue
 		}
 		rec := &ag.rec
-		had := openInputs(ag)
+		had := ag.rec.OpenInputs()
 		defer func() { a.settleLocked(ag, had, store.InputStopped) }() // once all queues are cut
 		if rec.Role == store.RoleSubagent {
 			rec.Queue = nil
@@ -115,7 +115,7 @@ func (a *App) ForceCancelAgent(ideaID, agentID string) error {
 	ag.rec.Changes = nil // nobody is told
 	switch {
 	case ag.rec.Status == store.StatusSuspended:
-		had := openInputs(ag)
+		had := ag.rec.OpenInputs()
 		defer func() { a.settleLocked(ag, had, store.InputStopped) }()
 		ag.rec.Current, ag.rec.Read, ag.rec.Queue = nil, nil, nil
 		ag.rec.Status = store.StatusCancelled

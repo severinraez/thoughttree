@@ -117,7 +117,7 @@ type memoView struct {
 	Starters   []starterView
 	Inputs     []inputView
 	Earlier    int         // how many of Starters and Inputs are hidden behind "Show all"
-	Working    bool        // an agent is running on this memo
+	Working    bool        // an agent is at work on this memo, see setWorking
 	Unread     *unreadView // nil if the user has seen the memo
 	Links      []memoRef
 	Bookmarked bool            // "Reset layout" puts it at the top left
@@ -373,13 +373,9 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 	}
 	refs := textRefs{refsOf(memos), files, fileLinks}
 
-	working := map[string]bool{}
 	users := map[string][]string{} // agent memo → the agents that list it
 	editing := map[string]string{} // handover memo → the agent writing into it
 	for _, a := range agents {
-		if a.Status == store.StatusRunning && a.MemoID != "" {
-			working[a.MemoID] = true
-		}
 		name := agentName(a)
 		for _, id := range a.AgentMemos {
 			if !slices.Contains(users[id], name) {
@@ -399,10 +395,9 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		f, size := at(m.ID), layout.Size(frames[m.ID])
 		v := memoView{
 			ID: m.ID, IdeaID: idea.ID, Title: m.DisplayTitle(), X: f.X, Y: f.Y, W: size.W, H: f.H,
-			Status:  m.Status,
-			Inputs:  inputViews(m.Inputs, now, refs),
-			Working: working[m.ID] && !m.AgentMemo(),
-			Runner:  m.Runner,
+			Status: m.Status,
+			Inputs: inputViews(m.Inputs, now, refs),
+			Runner: m.Runner,
 		}
 		if m.AgentMemo() {
 			v.Kind, v.Version, v.UsedBy, v.Editing = m.Kind, m.Version, users[m.ID], editing[m.ID]

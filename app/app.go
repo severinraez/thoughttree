@@ -627,7 +627,7 @@ func (a *App) cancelLocked(ag *agent) bool {
 	if !ag.rec.Cancellable() {
 		return false
 	}
-	had := openInputs(ag)
+	had := ag.rec.OpenInputs()
 	ag.rec.Current, ag.rec.Read, ag.rec.Queue = nil, nil, nil
 	if ag.cancelCall != nil {
 		ag.cancelled = true

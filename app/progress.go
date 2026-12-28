@@ -34,18 +34,6 @@ func (a *App) inputProgressLocked(ideaID string, p store.InputProgress) {
 	}
 }
 
-// openInputs returns the inputs that ag has and is not done with.
-func openInputs(ag *agent) []string {
-	var ids []string
-	if ag.rec.Current != nil {
-		ids = append(ids, ag.rec.Current.Inputs...)
-	}
-	for _, m := range slices.Concat(ag.rec.Read, ag.rec.Queue) {
-		ids = append(ids, m.Inputs...)
-	}
-	return ids
-}
-
 // settleLocked records that ag finished with the inputs or stopped working
 // on them (outcome: store.InputFinished or store.InputStopped). It leaves
 // out those that an agent still has, and those that were finished before and

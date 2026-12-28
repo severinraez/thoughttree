@@ -178,7 +178,7 @@ func (a *App) LeaveStopped(ideaID, agentID string) error {
 	var subs []*agent
 	var told []string
 	for _, ag := range ags {
-		had := openInputs(ag)
+		had := ag.rec.OpenInputs()
 		defer func() { a.settleLocked(ag, had, store.InputStopped) }() // once all are left
 		if ag.rec.Role == store.RoleSubagent {
 			subs = append(subs, ag)

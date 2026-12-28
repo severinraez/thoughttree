@@ -46,8 +46,10 @@ type replyLine struct {
 type replies struct {
 	acts   map[string][]store.Activity // by input, the oldest first
 	ends   map[string]store.InputProgress
+	sent   map[string]bool      // the inputs whose progress is recorded
 	latest map[string]time.Time // when a memo last changed
 	refs   textRefs
+	memos  []store.Memo
 	agents []store.AgentRecord
 	byID   map[string]store.AgentRecord
 	cfg    *runners.Config // names the agents' runners
@@ -57,8 +59,8 @@ type replies struct {
 
 func newReplies(acts []store.Activity, progress []store.InputProgress, memos []store.Memo, agents []store.AgentRecord, cfg *runners.Config, unread store.Unread, files fileInfo, now time.Time) replies {
 	r := replies{
-		acts: map[string][]store.Activity{}, ends: map[string]store.InputProgress{}, latest: map[string]time.Time{},
-		refs: textRefs{refsOf(memos), files, cfg.FileLinkTransform}, agents: agents, byID: map[string]store.AgentRecord{}, cfg: cfg, unread: unread, now: now,
+		acts: map[string][]store.Activity{}, ends: map[string]store.InputProgress{}, sent: map[string]bool{}, latest: map[string]time.Time{},
+		refs: textRefs{refsOf(memos), files, cfg.FileLinkTransform}, memos: memos, agents: agents, byID: map[string]store.AgentRecord{}, cfg: cfg, unread: unread, now: now,
 	}
 	for _, a := range agents {
 		r.byID[a.ID] = a
@@ -73,6 +75,7 @@ func newReplies(acts []store.Activity, progress []store.InputProgress, memos []s
 		}
 	}
 	for _, p := range progress {
+		r.sent[p.InputID] = true
 		if p.Kind != store.InputSent {
 			r.ends[p.InputID] = p
 		}
@@ -107,7 +110,7 @@ func (r replies) to(inputID, here string) (v replyView, last time.Time) {
 		}
 	}
 	working := r.working(inputID)
-	pending := slices.ContainsFunc(r.agents, func(a store.AgentRecord) bool { return a.Has(inputID) }) // also with a suspended agent
+	pending := slices.ContainsFunc(r.agents, func(a store.AgentRecord) bool { return a.Has(inputID) }) && !r.background(inputID) // also with a suspended agent
 	for _, a := range working {
 		add(run{agentID: a.ID, role: a.Role}, true)
 	}
@@ -137,9 +140,25 @@ func (r replies) to(inputID, here string) (v replyView, last time.Time) {
 	return v, last
 }
 
+// background reports whether an agent that has the input now got it only as
+// background to another one, such as an earlier decision: the work on it had
+// ended before, or it is from before that was recorded. One that the control
+// agent was done with without any change to a memo doesn't count: it may pass
+// it on late, for example once fewer agents are running.
+func (r replies) background(inputID string) bool {
+	if !r.sent[inputID] {
+		return true
+	}
+	end := r.ends[inputID]
+	return end.Kind == store.InputFinished && (end.Role != store.RoleControl || len(r.acts[inputID]) > 0)
+}
+
 // working returns the agents that have the input and are at work. Once the
 // control agent has passed it on, it is no longer named.
 func (r replies) working(inputID string) []store.AgentRecord {
+	if r.background(inputID) {
+		return nil
+	}
 	var subs, control []store.AgentRecord
 	for _, a := range r.agents {
 		switch {
@@ -216,6 +235,38 @@ func (p *ideaPage) setReplies(r replies) {
 		for j := range m.Inputs {
 			m.Inputs[j].Reply, _ = r.to(m.Inputs[j].ID, m.ID)
 		}
+	}
+}
+
+// setWorking marks the memos that an agent is at work on: those with an input
+// that a running agent has and is not done with. An agent that has no such input
+// from any memo, but for example one on the idea, is at work on the memo it was
+// started for, if there is one.
+func (p *ideaPage) setWorking(r replies) {
+	on := map[string]string{} // the memo by input
+	for _, m := range r.memos {
+		for _, in := range m.Inputs {
+			on[in.ID] = m.ID
+		}
+	}
+	working := map[string]bool{}
+	for _, a := range r.agents {
+		if a.Status != store.StatusRunning {
+			continue
+		}
+		found := false
+		for _, id := range a.OpenInputs() {
+			if memo := on[id]; memo != "" && !r.background(id) {
+				working[memo], found = true, true
+			}
+		}
+		if !found && a.MemoID != "" {
+			working[a.MemoID] = true
+		}
+	}
+	for i := range p.Memos {
+		m := &p.Memos[i]
+		m.Working = working[m.ID] && m.Kind == ""
 	}
 }
 
