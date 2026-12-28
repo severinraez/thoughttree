@@ -94,9 +94,11 @@ type Options struct {
 	// of Port (if Port is not 0) and the remote command, and speaks the
 	// protocol over its stdin and stdout.
 	Connect []string
-	// Port is the app's port, forwarded to 127.0.0.1:Port on the runner.
-	// Zero forwards nothing.
-	Port int
+	// Port is the port on the runner's 127.0.0.1 where agents reach the app.
+	// It leads to AppPort on this machine's 127.0.0.1, which must serve only
+	// what agents need: everybody who can connect to Port gets there. Zero
+	// forwards nothing.
+	Port, AppPort int
 	// Binary is the file the start command copies to the runner. Empty
 	// means the running executable.
 	Binary string
@@ -115,9 +117,9 @@ type Options struct {
 }
 
 // OptionsFor returns the Options for an ssh runner from runners.json, with
-// the app's port.
-func OptionsFor(r *runners.Runner, port int) Options {
-	return Options{Name: r.Name, Claude: r.Claude, Start: r.Start, Stop: r.Stop, Connect: r.Connect, Port: port}
+// the port on the runner and the app's port that it leads to.
+func OptionsFor(r *runners.Runner, port, appPort int) Options {
+	return Options{Name: r.Name, Claude: r.Claude, Start: r.Start, Stop: r.Stop, Connect: r.Connect, Port: port, AppPort: appPort}
 }
 
 // Executor runs claude on one runner, bringing the runner up when needed.
@@ -411,8 +413,7 @@ func (e *Executor) connect(ctx context.Context, hash string) (*Conn, *link, erro
 	argv := append([]string{}, e.opts.Connect...)
 	argv = append(argv, "-o", "ExitOnForwardFailure=yes")
 	if e.opts.Port != 0 {
-		p := strconv.Itoa(e.opts.Port)
-		argv = append(argv, "-R", "127.0.0.1:"+p+":127.0.0.1:"+p)
+		argv = append(argv, "-R", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%d", e.opts.Port, e.opts.AppPort))
 	}
 	argv = append(argv, "~/"+RemotePath(hash)+" runner")
 

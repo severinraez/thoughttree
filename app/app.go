@@ -76,7 +76,8 @@ var subagentMCPTools = append(slices.Clone(queryTools),
 type Options struct {
 	// Store holds ideas, memos and agent records. Required.
 	Store *store.Store
-	// WorkDir is the directory subagents work in.
+	// WorkDir is the directory subagents work in, unless their runner has one
+	// of its own.
 	WorkDir string
 	// Launcher is the argv prefix that runs claude for subagents, for
 	// example a sandbox wrapper. Nil means plain claude. The control agent
@@ -756,6 +757,9 @@ func (a *App) config(rec store.AgentRecord, token string) (agents.Config, error)
 	}
 	if remote != nil {
 		cfg.Command = slices.Clone(remote.Claude)
+		if remote.Workdir != "" {
+			cfg.Dir = remote.Workdir
+		}
 		if ex := a.opts.Executors[remote.Name]; ex != nil {
 			cfg.Exec = ex
 		}

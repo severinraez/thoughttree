@@ -724,3 +724,25 @@ func TestStopRunner(t *testing.T) {
 		t.Errorf("Stop called %d times, want 1", ex.stops)
 	}
 }
+
+// Agents on a runner with a workdir work there; the others in the app's.
+func TestRunnerWorkdir(t *testing.T) {
+	cfg, err := runners.Parse([]byte(`{"runners": {
+		"vm": {"type": "ssh", "start": ["/s"], "connect": ["ssh", "vm"]},
+		"pod": {"type": "ssh", "start": ["/s"], "connect": ["ssh", "pod"], "workdir": "/root/melt/"}}}`), "/home/u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := newApp(t, Options{WorkDir: "/work", Runners: cfg})
+	for _, tc := range []struct{ role, runner, want string }{
+		{store.RoleSubagent, "pod", "/root/melt"},
+		{store.RoleSubagent, "vm", "/work"},
+		{store.RoleSubagent, "", "/work"},
+		{store.RoleControl, "", "/work"},
+	} {
+		c, err := a.config(store.AgentRecord{Role: tc.role, Runner: tc.runner}, "token")
+		if err != nil || c.Dir != tc.want {
+			t.Errorf("%s on %q works in %q, want %q (err %v)", tc.role, tc.runner, c.Dir, tc.want, err)
+		}
+	}
+}
