@@ -46,6 +46,7 @@ type replyLine struct {
 type replies struct {
 	acts   map[string][]store.Activity // by input, the oldest first
 	ends   map[string]store.InputProgress
+	of     map[string]string    // the input whose new memo an input that is worked on will share
 	sent   map[string]bool      // the inputs whose progress is recorded
 	latest map[string]time.Time // when a memo last changed
 	refs   textRefs
@@ -59,11 +60,18 @@ type replies struct {
 
 func newReplies(acts []store.Activity, progress []store.InputProgress, memos []store.Memo, agents []store.AgentRecord, cfg *runners.Config, unread store.Unread, files fileInfo, now time.Time) replies {
 	r := replies{
-		acts: map[string][]store.Activity{}, ends: map[string]store.InputProgress{}, sent: map[string]bool{}, latest: map[string]time.Time{},
+		acts: map[string][]store.Activity{}, ends: map[string]store.InputProgress{}, sent: map[string]bool{}, of: map[string]string{}, latest: map[string]time.Time{},
 		refs: textRefs{refsOf(memos), files, cfg.FileLinkTransform}, memos: memos, agents: agents, byID: map[string]store.AgentRecord{}, cfg: cfg, unread: unread, now: now,
 	}
 	for _, a := range agents {
 		r.byID[a.ID] = a
+		for _, m := range a.OpenMessages() {
+			for _, id := range m.Inputs {
+				if m.ResultOf != "" && m.ResultOf != id {
+					r.of[id] = m.ResultOf
+				}
+			}
+		}
 	}
 	for _, a := range acts {
 		if _, ok := r.refs.memos[a.MemoID]; !ok {
@@ -138,6 +146,30 @@ func (r replies) to(inputID, here string) (v replyView, last time.Time) {
 	}
 	v.When, v.Time = ago(r.now, last), fullTime(last)
 	return v, last
+}
+
+// shared returns the first of the inputs that will share a new memo with the
+// given one, or the input itself.
+func (r replies) shared(inputID string) string {
+	for range len(r.of) { // at most, should they go in a circle
+		next, ok := r.of[inputID]
+		if !ok {
+			break
+		}
+		inputID = next
+	}
+	return inputID
+}
+
+// createdFor returns the memo that was created for an input, "" if none was.
+func (r replies) createdFor(inputID string) string {
+	memo := ""
+	for _, a := range r.acts[inputID] {
+		if a.Kind == store.ActivityCreated {
+			memo = a.MemoID
+		}
+	}
+	return memo
 }
 
 // background reports whether an agent that has the input now got it only as
@@ -239,8 +271,8 @@ func (p *ideaPage) setReplies(r replies) {
 }
 
 // setWorking marks the memos that an agent is at work on: those with an input
-// that a running agent has and is not done with. An agent that has no such input
-// from any memo, but for example one on the idea, is at work on the memo it was
+// that a running agent has and is not done with, and those that the control agent
+// said the result goes into. An agent that has no such memo, but for example one on the idea, is at work on the memo it was
 // started for, if there is one.
 func (p *ideaPage) setWorking(r replies) {
 	on := map[string]string{} // the memo by input
@@ -257,6 +289,15 @@ func (p *ideaPage) setWorking(r replies) {
 		found := false
 		for _, id := range a.OpenInputs() {
 			if memo := on[id]; memo != "" && !r.background(id) {
+				working[memo], found = true, true
+			}
+		}
+		for _, msg := range a.OpenMessages() {
+			memo := msg.ResultMemo
+			if msg.ResultOf != "" {
+				memo = r.createdFor(r.shared(msg.ResultOf))
+			}
+			if memo != "" {
 				working[memo], found = true, true
 			}
 		}

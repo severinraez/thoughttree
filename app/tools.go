@@ -118,7 +118,7 @@ func (a *App) CreateMemoOfKind(c Caller, title, content, kind string, linkTo []s
 		return store.Memo{}, err
 	}
 	m := store.Memo{Title: title, Content: content, Status: r.Status, Kind: kind, Runner: a.callerRunner(c), Questions: cleanQuestions(r.Questions)}
-	m, err = a.createMemo(c.IdeaID, m, linkTo, note.Inputs)
+	m, err = a.createMemo(c.IdeaID, m, linkTo, a.withShared(c.IdeaID, note.Inputs))
 	if err != nil {
 		return m, err
 	}
@@ -389,6 +389,10 @@ type Spawn struct {
 	Note   string   // the control agent's text; the whole prompt if there are no inputs
 	Tools  []string // built-in tools, from SubagentTools
 	MemoID string   // the memo it concerns, if any
+	// ResultIn says where the result goes: ResultInNew, ResultInNone, the ID of
+	// a memo, or the ID of an input whose memo will hold this result too. Empty
+	// means that it is not known, which counts as new.
+	ResultIn string
 	// FromHandover is the ID of a handover memo the subagent branches off
 	// from: it shares the memo, with a State section of its own.
 	FromHandover string
@@ -475,6 +479,9 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 	if a.resetting[c.IdeaID] {
 		return "", errResettingTool
 	}
+	if msg.ResultMemo, msg.ResultOf, err = a.resultLocked(c.IdeaID, s.ResultIn); err != nil {
+		return "", err
+	}
 	if err := a.checkLimitLocked(); err != nil {
 		return "", err
 	}
@@ -506,6 +513,7 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 		}
 	}
 	a.enqueueLocked(ag, msg)
+	a.correctPlaceholdersLocked(c, msg, s.ResultIn)
 	return ag.rec.ID, nil
 }
 
@@ -561,6 +569,7 @@ type Send struct {
 	Note     string   // the control agent's text
 	Handover bool     // see SendToAgent
 	Stop     bool     // see StopAndSend; not together with Handover
+	ResultIn string   // see Spawn.ResultIn
 	// Effort is the effort level the agent has from its next turn on; empty
 	// leaves it as it is. If the agent reads the message while it works, it
 	// still answers it at its old level.
@@ -617,6 +626,9 @@ func (a *App) Send(c Caller, agentID string, s Send) (Delivery, error) {
 	if s.Stop && ag.handingOver() {
 		return 0, fmt.Errorf("agent %s is handing over, or will before it gets further messages, so it cannot be stopped for this one: nothing was sent. Send it without stop_running, or cancel the agent with cancel_agent if the user wants that", agentID)
 	}
+	if msg.ResultMemo, msg.ResultOf, err = a.resultLocked(c.IdeaID, s.ResultIn); err != nil {
+		return 0, err
+	}
 	if s.Effort != "" {
 		a.setEffortLocked(ag, s.Effort)
 	}
@@ -626,7 +638,9 @@ func (a *App) Send(c Caller, agentID string, s Send) (Delivery, error) {
 	}
 	msg.Stop = s.Stop
 	a.enqueueLocked(ag, msg)
-	return ag.deliveryLocked(worked), nil
+	delivery := ag.deliveryLocked(worked)
+	a.correctPlaceholdersLocked(c, msg, s.ResultIn)
+	return delivery, nil
 }
 
 // ListAgents returns the agent records of the caller's idea.

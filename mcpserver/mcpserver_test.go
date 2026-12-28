@@ -225,13 +225,13 @@ func TestControlTools(t *testing.T) {
 		t.Errorf("search_memos = %+v", found)
 	}
 
-	if res := call(t, cs, "spawn_agent", map[string]any{"task": "t", "note": "p", "tools": []string{"Agent"}}, nil); !res.IsError {
+	if res := call(t, cs, "spawn_agent", map[string]any{"result_in": "new", "task": "t", "note": "p", "tools": []string{"Agent"}}, nil); !res.IsError {
 		t.Error("spawn_agent with tool Agent succeeded")
 	}
 	var spawned struct {
 		AgentID string `json:"agent_id"`
 	}
-	call(t, cs, "spawn_agent", map[string]any{"task": "alternatives", "inputs": []string{ideaOut.Inputs[0].ID}, "note": "Research balcony alternatives.", "tools": []string{"WebSearch"}, "memo_id": child.MemoID}, &spawned)
+	call(t, cs, "spawn_agent", map[string]any{"result_in": "new", "task": "alternatives", "inputs": []string{ideaOut.Inputs[0].ID}, "note": "Research balcony alternatives.", "tools": []string{"WebSearch"}, "memo_id": child.MemoID}, &spawned)
 	if spawned.AgentID == "" {
 		t.Fatal("no agent ID")
 	}
@@ -314,7 +314,7 @@ func TestUpdateMemoConflict(t *testing.T) {
 func TestSubagentTools(t *testing.T) {
 	_, f, h, _ := setup(t)
 	control := connect(t, h, f.token(t, 0))
-	call(t, control, "spawn_agent", map[string]any{"task": "t", "note": "p"}, nil)
+	call(t, control, "spawn_agent", map[string]any{"result_in": "new", "task": "t", "note": "p"}, nil)
 
 	sub := connect(t, h, f.token(t, 1))
 	if got := toolNames(t, sub); !slices.Equal(got, []string{"add_file", "add_image", "create_memo", "edit_memo", "get_file", "get_idea", "get_image", "get_memo", "link_memos", "list_helper_changes", "search_memos", "update_memo"}) {
@@ -378,7 +378,7 @@ func TestUnknownToken(t *testing.T) {
 func TestGetImage(t *testing.T) {
 	a, f, h, idea := setup(t)
 	control := connect(t, h, f.token(t, 0))
-	call(t, control, "spawn_agent", map[string]any{"task": "t", "note": "p"}, nil)
+	call(t, control, "spawn_agent", map[string]any{"result_in": "new", "task": "t", "note": "p"}, nil)
 	sub := connect(t, h, f.token(t, 1))
 
 	var door bytes.Buffer

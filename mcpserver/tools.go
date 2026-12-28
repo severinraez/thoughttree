@@ -240,6 +240,7 @@ type spawnInput struct {
 	Note         string   `json:"note,omitempty" jsonschema:"your text for the subagent, after the inputs: context it cannot find itself and what to return. It does not see your conversation. Without inputs, this is the whole prompt"`
 	Tools        []string `json:"tools,omitempty" jsonschema:"built-in tools it may use: WebSearch, WebFetch, Read, Glob, Grep, Write, Edit, Bash"`
 	MemoID       string   `json:"memo_id,omitempty" jsonschema:"the memo the task concerns, if any"`
+	ResultIn     string   `json:"result_in" jsonschema:"where the result for the user goes, so that the page can show it: new for a new memo; the ID of an existing memo that will be updated; the ID of an earlier input whose memo is not there yet and will hold this result too, for example for an addition to it; or none if no memo will change, as for a mere merge. It is shown to the user only: also tell the agent in the note"`
 	FromHandover string   `json:"from_handover,omitempty" jsonschema:"ID of a handover memo to branch off from: the subagent shares it with the agents working with it, gets a State section in it, and starts with it"`
 	AgentMemos   []string `json:"agent_memos,omitempty" jsonschema:"IDs of further agent memos it should work with, such as another agent's notes"`
 	Runner       string   `json:"runner,omitempty" jsonschema:"the runner it runs on, which it keeps; see Runners in your prompt"`
@@ -255,6 +256,7 @@ type sendInput struct {
 	AgentID  string   `json:"agent_id" jsonschema:"the subagent to continue"`
 	Inputs   []string `json:"inputs,omitempty" jsonschema:"IDs of the user's inputs to pass on, from their headers ([input <id> on ...]) or from get_memo and get_idea: the current input, and earlier ones the subagent needs, such as decisions or answers to its questions. The app puts each into the prompt verbatim, with what it was written on; do not repeat their text in the note"`
 	Note     string   `json:"note,omitempty" jsonschema:"your text for the subagent, after the inputs: context it cannot find itself and what to return. It does not see your conversation. Without inputs, this is the whole prompt"`
+	ResultIn string   `json:"result_in" jsonschema:"where the result for the user goes, so that the page can show it: new for a new memo; the ID of an existing memo that will be updated; the ID of an earlier input whose memo is not there yet and will hold this result too, for example for an addition to it; or none if no memo will change, as for a mere merge. It is shown to the user only: also tell the agent in the note"`
 	Handover bool     `json:"handover,omitempty" jsonschema:"when the user asks for a handover with the request: the subagent first writes its handover for the message, then gets the message in a fresh session"`
 	Stop     bool     `json:"stop_running,omitempty" jsonschema:"only when the user asked for it: stop what the agent is running, also in the background, for this message. It can cut off a merge or a release halfway"`
 	Effort   string   `json:"effort,omitempty" jsonschema:"how thoroughly the agent thinks from its next turn on, from low to max; more takes longer and costs more. Only if the user or the idea's instructions ask for it; without it, the agent keeps its level. If the agent is working, it may still read this message at its old level"`
@@ -715,7 +717,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		if in.Stop && in.Handover {
 			return "", errors.New("give either handover or stop_running, not both")
 		}
-		d, err := a.Send(c, in.AgentID, app.Send{Inputs: in.Inputs, Note: in.Note, Handover: in.Handover, Stop: in.Stop, Effort: in.Effort})
+		d, err := a.Send(c, in.AgentID, app.Send{Inputs: in.Inputs, Note: in.Note, Handover: in.Handover, Stop: in.Stop, Effort: in.Effort, ResultIn: in.ResultIn})
 		if err != nil {
 			return "", err
 		}
@@ -842,7 +844,7 @@ func addSpawnTool(s *mcp.Server, a *app.App, allowed []string, def string) {
 			"Returns the agent ID at once; the subagent's result arrives later as a separate message, with the memos it changed, so end your turn instead of waiting. " +
 			"Refused when too many subagents are running: then wait for results or reuse an agent with send_to_agent." + runnerDoc,
 	}, tool(func(c app.Caller, in spawnInput) (spawnOutput, error) {
-		id, err := a.SpawnAgent(c, app.Spawn{Task: in.Task, Inputs: in.Inputs, Note: in.Note, Tools: in.Tools, MemoID: in.MemoID, FromHandover: in.FromHandover, AgentMemos: in.AgentMemos, Runner: in.Runner, Model: in.Model, Effort: in.Effort})
+		id, err := a.SpawnAgent(c, app.Spawn{Task: in.Task, Inputs: in.Inputs, Note: in.Note, Tools: in.Tools, MemoID: in.MemoID, ResultIn: in.ResultIn, FromHandover: in.FromHandover, AgentMemos: in.AgentMemos, Runner: in.Runner, Model: in.Model, Effort: in.Effort})
 		if err != nil {
 			return spawnOutput{}, err
 		}
