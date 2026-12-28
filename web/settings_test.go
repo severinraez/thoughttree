@@ -22,6 +22,53 @@ type settingsFake struct {
 	runnerStatus map[string]runners.Status // by runner
 	startRunners []store.IdeaRunners       // what each StartIdeaWithRunners got
 	quickReplies []string
+	wallpapers   store.Wallpapers
+	wallpaper    []byte // the image added last
+}
+
+func (f *fakeBackend) Wallpapers() (store.Wallpapers, error) { return f.wallpapers, nil }
+
+func (f *fakeBackend) AddWallpaper(title string, data []byte) error {
+	if len(data) > store.MaxWallpaperSize {
+		return store.ErrWallpaperSize
+	}
+	if string(data) == "bad" {
+		return store.ErrWallpaperType
+	}
+	f.wallpaper = data
+	f.wallpapers.Images = append(f.wallpapers.Images, store.Wallpaper{Name: "0000000a.png", Title: title})
+	f.wallpapers.Current = "0000000a.png"
+	return nil
+}
+
+func (f *fakeBackend) SetWallpaper(name string, dim int) error {
+	f.wallpapers.Current, f.wallpapers.Dim = name, dim
+	return nil
+}
+
+func (f *fakeBackend) RepeatWallpaper(name string, on bool) error {
+	for i := range f.wallpapers.Images {
+		if f.wallpapers.Images[i].Name == name {
+			f.wallpapers.Images[i].Repeat = on
+			return nil
+		}
+	}
+	return store.ErrNotFound
+}
+
+func (f *fakeBackend) DeleteWallpaper(name string) error {
+	if _, ok := f.wallpapers.Get(name); !ok {
+		return store.ErrNotFound
+	}
+	f.wallpapers = store.Wallpapers{}
+	return nil
+}
+
+func (f *fakeBackend) WallpaperImage(name string) (store.Image, error) {
+	if name != "0000000a.png" {
+		return store.Image{}, store.ErrNotFound
+	}
+	return store.Image{Type: "image/png", Data: f.wallpaper}, nil
 }
 
 func (f *fakeBackend) QuickReplies() ([]string, error) {
@@ -274,7 +321,7 @@ func TestSettingsChapters(t *testing.T) {
 		return ns
 	}
 	jumps, chapters := names("data-settings-jump"), names("data-settings-chapter")
-	if len(chapters) != 7 || !slices.Equal(jumps, chapters) {
+	if len(chapters) != 8 || !slices.Equal(jumps, chapters) {
 		t.Errorf("the list has %q, the page %q", jumps, chapters)
 	}
 }

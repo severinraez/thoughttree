@@ -1,0 +1,111 @@
+package store
+
+import (
+	"bytes"
+	"errors"
+	"image"
+	"image/color"
+	"image/gif"
+	"image/png"
+	"testing"
+)
+
+func TestWallpapers(t *testing.T) {
+	s := openTest(t)
+	var pngData, gifData bytes.Buffer
+	img := image.NewPaletted(image.Rect(0, 0, 2, 2), color.Palette{color.Black})
+	if err := errors.Join(png.Encode(&pngData, img), gif.Encode(&gifData, img, nil)); err != nil {
+		t.Fatal(err)
+	}
+	want := func(current string, dim, images int) {
+		t.Helper()
+		w, err := s.Wallpapers()
+		if err != nil || w.Current != current || w.Dim != dim || len(w.Images) != images {
+			t.Errorf("Wallpapers = %+v, %v; want current %q, dim %d, %d images", w, err, current, dim, images)
+		}
+	}
+	want("", 0, 0)
+
+	a, err := s.AddWallpaper("a.png", pngData.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(a.Name, 0, 1)
+	b, err := s.AddWallpaper("b.png", pngData.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(b.Name, 0, 2) // a new one is shown at once
+	if got, err := s.WallpaperImage(a.Name); err != nil || got.Type != "image/png" || !bytes.Equal(got.Data, pngData.Bytes()) {
+		t.Errorf("WallpaperImage = %s, %d bytes, %v", got.Type, len(got.Data), err)
+	}
+
+	if changed, err := s.SetWallpaper(a.Name, 200); !changed || err != nil {
+		t.Errorf("SetWallpaper = %v, %v", changed, err)
+	}
+	want(a.Name, MaxWallpaperDim, 2)
+	if changed, err := s.SetWallpaper(a.Name, MaxWallpaperDim); changed || err != nil {
+		t.Errorf("SetWallpaper again = %v, %v; want no change", changed, err)
+	}
+	repeats := func(want bool) {
+		t.Helper()
+		if w, err := s.Wallpapers(); err != nil || w.Repeats() != want {
+			t.Errorf("Repeats = %v, %v; want %v", w.Repeats(), err, want)
+		}
+	}
+	repeats(false)
+	for _, want := range []bool{true, false} { // the second time nothing changes
+		if changed, err := s.RepeatWallpaper(a.Name, true); changed != want || err != nil {
+			t.Errorf("RepeatWallpaper = %v, %v; want %v", changed, err, want)
+		}
+		repeats(true)
+	}
+	s.SetWallpaper(b.Name, 0) // each image has its own choice
+	repeats(false)
+	s.SetWallpaper(a.Name, MaxWallpaperDim)
+	repeats(true)
+	if _, err := s.RepeatWallpaper("00000000.png", true); !errors.Is(err, ErrNotFound) {
+		t.Errorf("RepeatWallpaper of an unknown one: %v", err)
+	}
+	if _, err := s.SetWallpaper("00000000.png", 0); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetWallpaper of an unknown one: %v", err)
+	}
+
+	if err := s.DeleteWallpaper(b.Name); err != nil { // not the one shown
+		t.Error(err)
+	}
+	want(a.Name, MaxWallpaperDim, 1)
+	if err := s.DeleteWallpaper(a.Name); err != nil {
+		t.Error(err)
+	}
+	want("", MaxWallpaperDim, 0)
+	if _, err := s.WallpaperImage(a.Name); !errors.Is(err, ErrNotFound) {
+		t.Errorf("the image of a deleted wallpaper: %v", err)
+	}
+
+	for _, name := range []string{"../wallpapers.json", "wallpapers.json", ""} {
+		if _, err := s.WallpaperImage(name); !errors.Is(err, ErrNotFound) {
+			t.Errorf("WallpaperImage(%q): %v", name, err)
+		}
+	}
+	if err := s.DeleteWallpaper("../schema.json"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("DeleteWallpaper of another file: %v", err)
+	}
+	for _, data := range [][]byte{gifData.Bytes(), []byte("<svg/>")} {
+		if _, err := s.AddWallpaper("x", data); !errors.Is(err, ErrWallpaperType) {
+			t.Errorf("AddWallpaper of a wrong type: %v", err)
+		}
+	}
+	// Larger than an image in a memo may be, and then too large.
+	if _, err := s.AddWallpaper("x", append(pngData.Bytes(), make([]byte, MaxImageSize)...)); err != nil {
+		t.Errorf("AddWallpaper of more than MaxImageSize: %v", err)
+	}
+	if _, err := s.AddWallpaper("x", make([]byte, MaxWallpaperSize+1)); !errors.Is(err, ErrWallpaperSize) {
+		t.Errorf("AddWallpaper of too large an image: %v", err)
+	}
+
+	// The files in the ideas directory are not taken for an idea.
+	if ideas, err := s.Ideas(); err != nil || len(ideas) != 0 {
+		t.Errorf("Ideas = %v, %v; want none", ideas, err)
+	}
+}

@@ -45,6 +45,7 @@ type ideaPage struct {
 	Updates      updatesView
 	Archive      archiveView
 	Settings     settingsView
+	Wallpapers   store.Wallpapers
 	Resetting    bool // the agents are being reset
 	ResetWaiting int  // agents the reset waits for
 	Prunable     int  // idle agents that "Prune idle" would drop
@@ -607,8 +608,13 @@ var funcs = template.FuncMap{
 	// What a message may have as images, for composer.ts.
 	"imageTypes":   func() string { return strings.Join(store.ImageTypes(), ",") },
 	"maxImageSize": func() int { return store.MaxImageSize },
-	"maxFiles":     func() int { return maxAttachments },
-	"maxFileSize":  func() int { return store.MaxFileSize },
+	// What a wallpaper may be, for wallpaper.ts.
+	"wallpaperTypes":   func() string { return strings.Join(store.WallpaperTypes(), ",") },
+	"maxWallpaperSize": func() int { return store.MaxWallpaperSize },
+	"maxWallpaperDim":  func() int { return store.MaxWallpaperDim },
+
+	"maxFiles":    func() int { return maxAttachments },
+	"maxFileSize": func() int { return store.MaxFileSize },
 
 	// The editors of the new-idea page, of the session bar and of a memo card.
 	"editor": func(placeholder string) editorView { return editorView{Placeholder: placeholder, TextWidth: "16rem"} },

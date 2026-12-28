@@ -54,6 +54,11 @@ func imageExt(data []byte) (string, error) {
 	if len(data) > MaxImageSize {
 		return "", ErrImageSize
 	}
+	return imageFormat(data)
+}
+
+// imageFormat is imageExt for an image of any size.
+func imageFormat(data []byte) (string, error) {
 	// The standard library cannot read WebP, so only the start of the file is
 	// checked: "RIFF", a size, "WEBP" and the name of the first chunk.
 	if len(data) > 16 && string(data[:4]) == "RIFF" && string(data[8:15]) == "WEBPVP8" {

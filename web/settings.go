@@ -39,6 +39,8 @@ type settingsView struct {
 	CLIKeys []cliKeyView
 	// QuickReplies are the quick replies, which all ideas share.
 	QuickReplies []string
+	// Wallpapers are the images to show behind the memos of all ideas.
+	Wallpapers store.Wallpapers
 }
 
 // runnerSetting is one runner in the settings.
