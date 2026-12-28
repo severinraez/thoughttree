@@ -14,6 +14,8 @@
 // The memo's text is data-live, so live.ts calls prepareChapters on the fetched
 // page too, as it does for folds: the highlight does not make a memo differ.
 
+import { nextOf, previousOf } from "./keep.js";
+
 type Chapter = { memo: string; slug: string };
 
 let pointed: Chapter | undefined; // by the pointer or the focus
@@ -96,7 +98,7 @@ function columnsOf(heading: HTMLElement): Column[] {
         columns.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
       }
     }
-    el = el.nextElementSibling;
+    el = nextOf(el);
   } while (el && level(el) > level(heading) && !el.matches(boxesSelector));
   return columns;
 }
@@ -104,7 +106,7 @@ function columnsOf(heading: HTMLElement): Column[] {
 // sectionOf returns the collapsed heading in view that hides the heading.
 function sectionOf(heading: HTMLElement): HTMLElement {
   let el: Element | null = heading;
-  while (el && (el.getClientRects().length === 0 || level(el) === 7)) el = el.previousElementSibling;
+  while (el && (el.getClientRects().length === 0 || level(el) === 7)) el = previousOf(el);
   return el instanceof HTMLElement ? el : heading;
 }
 
