@@ -151,7 +151,11 @@ type Backend interface {
 	// with bookmarked ones first, then the last updated. heights has the heights
 	// of the cards without a set size, by memo ID, as far as they are known.
 	// columns is how many columns of cards fit into the window; 0 if unknown.
-	ResetLayout(ideaID string, columns int, heights map[string]int) error
+	// It returns the layout before, or nil if that was the same.
+	ResetLayout(ideaID string, columns int, heights map[string]int) (before store.Layout, err error)
+	// SetLayout goes back to a layout that ResetLayout returned. Memos that are
+	// not in it are placed like new ones.
+	SetLayout(ideaID string, l store.Layout) error
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	// Transcript returns what happened in the agent's session from offset on,
 	// the entry being written (nil if none) and the offset to continue from.
@@ -235,7 +239,8 @@ func WithLabel(label string) Option {
 //	POST /ideas/{id}/cli/{session}/rename  name a CLI session (form field "name")
 //	POST /ideas/{id}/cli/{session}/remove  remove a closed CLI session
 //	POST /ideas/{id}/cli/remove            remove all closed CLI sessions
-//	POST /ideas/{id}/layout/reset          drop all sizes and place all memos automatically
+//	POST /ideas/{id}/layout/reset          drop all sizes and place all memos automatically; answers with the layout before, as JSON
+//	POST /ideas/{id}/layout                go back to such a layout (form field "layout", JSON)
 //	POST /ideas/{id}/agents/{agent}/cancel cancel an agent
 //	POST /ideas/{id}/agents/{agent}/force-cancel end an agent at once during a reset
 //	POST /ideas/{id}/agents/{agent}/effort set an agent's effort (form field "effort", empty for the idea's)
@@ -305,6 +310,7 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/cli/{session}/remove", s.removeCLI)
 	mux.HandleFunc("POST /ideas/{id}/cli/remove", s.removeCLI)
 	mux.HandleFunc("POST /ideas/{id}/layout/reset", s.resetLayout)
+	mux.HandleFunc("POST /ideas/{id}/layout", s.setLayout)
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/cancel", s.onAgent(b.CancelAgent))
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/force-cancel", s.onAgent(b.ForceCancelAgent))
 	mux.HandleFunc("POST /ideas/{id}/agents/{agent}/handover", s.onAgent(b.HandOver))
@@ -616,8 +622,9 @@ func (s *server) link(change func(ideaID, a, b string) error) http.HandlerFunc {
 
 // resetLayout lays out the memos anew. The field "heights" has the heights of
 // the cards as a JSON object, by memo ID, and "width" how many pixels of the
-// canvas the window shows side by side. live.ts fills them in; they are empty
-// without the script.
+// canvas the window shows side by side; both may be missing. It answers with the
+// layout before as JSON, which setLayout takes to undo the reset, or without
+// content if the memos already lay like this. The change event moves the cards.
 func (s *server) resetLayout(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var heights map[string]int
@@ -636,11 +643,38 @@ func (s *server) resetLayout(w http.ResponseWriter, r *http.Request) {
 		}
 		columns = layout.Fit(width - 2*canvasPadding)
 	}
-	if err := s.b.ResetLayout(id, columns, heights); err != nil {
+	before, err := s.b.ResetLayout(id, columns, heights)
+	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	http.Redirect(w, r, ideaURL(id), http.StatusSeeOther)
+	if before == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(before); err != nil {
+		log.Printf("web: send the layout before the reset: %v", err)
+	}
+}
+
+// setLayout undoes a reset of the layout: the field "layout" has what
+// resetLayout answered. Like move, it answers without a page.
+func (s *server) setLayout(w http.ResponseWriter, r *http.Request) {
+	var l store.Layout
+	if err := json.Unmarshal([]byte(r.FormValue("layout")), &l); err != nil {
+		http.Error(w, "layout: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if l == nil { // JSON null
+		http.Error(w, "layout: missing", http.StatusBadRequest)
+		return
+	}
+	if err := s.b.SetLayout(r.PathValue("id"), l); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // onAgent returns a handler that does something with the agent in the path and

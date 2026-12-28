@@ -219,35 +219,6 @@ document.addEventListener("submit", (e) => {
   if (question && !confirm(question)) e.preventDefault();
 });
 
-// "Reset layout" (data-reset-layout) tells the server how high the cards are,
-// so that it leaves no more room between them than it takes, and how much of the
-// canvas the window shows side by side, so that it puts nothing further right. The sizes the user
-// gave memos are dropped, so what counts is the height without them.
-document.addEventListener("submit", (e) => {
-  const canvas = document.getElementById("canvas");
-  if (e.defaultPrevented || !canvas) return;
-  if (!(e.target instanceof HTMLFormElement) || e.target.dataset.resetLayout === undefined) return;
-  const heights: Record<string, number> = {};
-  for (const memo of canvas.querySelectorAll<HTMLElement>("[data-memo]:not([data-agent-memo])")) {
-    // A copy, so that the memo keeps its size should the request fail.
-    const card = memo.cloneNode(true) as HTMLElement;
-    card.style.removeProperty("--h");
-    card.style.setProperty("--w", canvas.dataset.cardW ?? "");
-    card.style.visibility = "hidden";
-    // A card of the default width has one column.
-    for (const name of ["data-maximised", "data-cols", "data-cols-flow", "data-wide"]) card.removeAttribute(name);
-    canvas.append(card);
-    heights[memo.id] = card.offsetHeight;
-    card.remove();
-  }
-  e.target.querySelector<HTMLInputElement>("input[name=heights]")!.value = JSON.stringify(heights);
-  const view = canvas.parentElement!;
-  view.style.overflowY = "scroll"; // the canvas may need the scrollbar afterwards
-  const width = Math.floor(view.clientWidth / zoom.level());
-  view.style.overflowY = "";
-  e.target.querySelector<HTMLInputElement>("input[name=width]")!.value = String(width);
-});
-
 // Forms with data-prompt ask for the value of their hidden field.
 document.addEventListener("submit", (e) => {
   const form = e.target;
@@ -900,6 +871,164 @@ let dragged = false;
   document.addEventListener("scroll", () => drag && move(drag), true);
 })();
 
+// The toast at the bottom of the canvas says what was just done and offers to
+// undo it. There is one, so what is said last replaces what was there. Live
+// updates leave it alone.
+const toast = (() => {
+  const el = document.createElement("div");
+  el.id = "toast";
+  el.setAttribute("role", "status");
+  el.hidden = true;
+  el.className =
+    "absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-4 rounded-lg bg-stone-800 px-4 py-2.5 text-sm text-surface shadow-lg";
+  el.innerHTML = `<div><p data-text></p><p data-note class="text-xs text-stone-400"></p></div>
+    <button type="button" data-undo class="cursor-pointer rounded-md px-2 py-1 font-semibold text-emerald-300 hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-emerald-500">Undo</button>`;
+  document.getElementById("canvas-tools")?.parentElement?.append(el);
+  const text = el.querySelector<HTMLElement>("[data-text]")!;
+  const note = el.querySelector<HTMLElement>("[data-note]")!;
+  const button = el.querySelector<HTMLButtonElement>("[data-undo]")!;
+
+  interface Message {
+    text: string;
+    note?: string;
+    seconds: number;
+    // undo reports whether it worked. If not, the toast stays, to try again.
+    undo?: () => Promise<boolean>;
+  }
+  let shown: Message | undefined;
+  let hiding: number | undefined;
+
+  function hide(): void {
+    shown = undefined;
+    el.hidden = true;
+  }
+
+  // wait hides the toast after the seconds its message has, counted from now.
+  function wait(): void {
+    clearTimeout(hiding);
+    if (shown) hiding = window.setTimeout(hide, shown.seconds * 1000);
+  }
+
+  function say(message: Message): void {
+    shown = message;
+    text.textContent = message.text;
+    note.textContent = message.note ?? "";
+    note.hidden = !message.note;
+    button.hidden = !message.undo;
+    button.disabled = false;
+    el.hidden = false;
+    wait();
+  }
+
+  button.addEventListener("click", async () => {
+    const message = shown;
+    if (!message?.undo) return;
+    clearTimeout(hiding);
+    button.disabled = true;
+    const undone = await message.undo();
+    if (shown !== message) return; // something else was said meanwhile
+    button.disabled = false;
+    if (undone) hide();
+    else wait();
+  });
+
+  return { say, wait, shows: (message: Message | undefined) => message !== undefined && shown === message };
+})();
+
+// "Reset layout" (data-reset-layout) arranges the memos at once; the toast
+// offers to go back to how they lay before, which the server answers with. The
+// update that follows moves the cards.
+(() => {
+  // heightsOf returns how high the cards are, by memo ID, so that the server
+  // leaves no more room between them than it takes. The sizes the user gave
+  // memos are dropped, so what counts is the height without them.
+  function heightsOf(canvas: HTMLElement): Record<string, number> {
+    const heights: Record<string, number> = {};
+    for (const memo of canvas.querySelectorAll<HTMLElement>("[data-memo]:not([data-agent-memo])")) {
+      // A copy, so that the memo keeps its size should the request fail.
+      const card = memo.cloneNode(true) as HTMLElement;
+      card.style.removeProperty("--h");
+      card.style.setProperty("--w", canvas.dataset.cardW ?? "");
+      card.style.visibility = "hidden";
+      // A card of the default width has one column.
+      for (const name of ["data-maximised", "data-cols", "data-cols-flow", "data-wide"]) card.removeAttribute(name);
+      canvas.append(card);
+      heights[memo.id] = card.offsetHeight;
+      card.remove();
+    }
+    return heights;
+  }
+
+  // widthOf returns how much of the canvas the window shows side by side, so
+  // that the server puts nothing further right.
+  function widthOf(view: HTMLElement): number {
+    view.style.overflowY = "scroll"; // the canvas may need the scrollbar afterwards
+    const width = Math.floor(view.clientWidth / zoom.level());
+    view.style.overflowY = "";
+    return width;
+  }
+
+  // post sends fields to url and returns the answer. If that fails, it says so
+  // and returns undefined.
+  async function post(url: string, fields: Record<string, string>, failed: string): Promise<Response | undefined> {
+    try {
+      const res = await fetch(url, { method: "POST", body: new URLSearchParams(fields) });
+      if (res.ok) return res;
+      alert(`${failed}: ${(await res.text()).trim()}`);
+    } catch {
+      alert(`${failed}: the server cannot be reached.`);
+    }
+    return undefined;
+  }
+
+  // scrollAfterUpdate scrolls the canvas once the page shows the new layout:
+  // before, it may not be large enough.
+  function scrollAfterUpdate(view: HTMLElement, left: number, top: number): void {
+    document.addEventListener("live:refreshed", () => view.scrollTo({ left, top, behavior: "instant" }), { once: true });
+    document.dispatchEvent(new Event("live:refresh"));
+  }
+
+  let busy = false;
+  let said: Parameters<typeof toast.say>[0] | undefined; // of the last reset that changed something
+
+  async function reset(button: HTMLElement): Promise<void> {
+    const canvas = document.getElementById("canvas");
+    const view = canvas?.parentElement;
+    const { resetLayout, setLayout } = button.dataset;
+    if (!canvas || !view || !resetLayout || !setLayout) return;
+    const { scrollLeft, scrollTop } = view;
+    const fields = { heights: JSON.stringify(heightsOf(canvas)), width: String(widthOf(view)) };
+    const res = await post(resetLayout, fields, "The layout could not be reset");
+    if (!res) return;
+    if (res.status === 204) {
+      // Nothing moved. After a second click, the first can still be undone.
+      if (toast.shows(said)) toast.wait();
+      else toast.say({ text: "The memos are already arranged", seconds: 4 });
+      return;
+    }
+    const before = await res.text();
+    // The first memos, such as the bookmarked ones, are at the top left.
+    scrollAfterUpdate(view, 0, 0);
+    said = {
+      text: "Layout reset",
+      seconds: 15, // time to look around
+      undo: async () => {
+        if (!(await post(setLayout, { layout: before }, "The reset could not be undone"))) return false;
+        scrollAfterUpdate(view, scrollLeft, scrollTop);
+        return true;
+      },
+    };
+    toast.say(said);
+  }
+
+  document.addEventListener("click", (e) => {
+    const button = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-reset-layout]") : null;
+    if (!button || busy) return;
+    busy = true;
+    void reset(button).finally(() => (busy = false));
+  });
+})();
+
 // Linking and unlinking memos. The server stores the change and tells the
 // control agent with its next prompt; the update that follows draws the link
 // and the chips, or takes them away. A toast offers to undo the change.
@@ -907,8 +1036,8 @@ const links = (() => {
   const titleOf = (memo: HTMLElement) => memo.querySelector("h2")?.textContent?.trim() ?? memo.id;
 
   // post links (linked) or unlinks memos a and b, and says so in a toast with
-  // an Undo button, unless it is the undo itself.
-  async function post(a: HTMLElement, b: HTMLElement, linked: boolean, undo = false): Promise<void> {
+  // an Undo button, unless it is the undo itself. It reports whether it worked.
+  async function post(a: HTMLElement, b: HTMLElement, linked: boolean, undo = false): Promise<boolean> {
     const what = linked ? "linked" : "unlinked";
     try {
       const res = await fetch((linked ? a.dataset.linkUrl : a.dataset.unlinkUrl) ?? "", {
@@ -917,48 +1046,25 @@ const links = (() => {
       });
       if (!res.ok) {
         alert(`The memos could not be ${what}: ${(await res.text()).trim()}`);
-        return;
+        return false;
       }
     } catch {
       alert(`The memos could not be ${what}: the server cannot be reached.`);
-      return;
+      return false;
     }
-    if (undo) {
-      toast.hidden = true;
-      return;
-    }
+    if (undo) return true;
     if (linked) {
       // The memo it went to flashes, like one shown from the updates sidebar.
       b.toggleAttribute("data-flash", true);
       window.setTimeout(() => b.removeAttribute("data-flash"), 1600);
     }
-    say(`${linked ? "Linked" : "Unlinked"} “${titleOf(a)}” and “${titleOf(b)}”`, () => void post(a, b, !linked, true));
-  }
-
-  // The toast, at the bottom of the canvas; live updates leave it alone.
-  const toast = document.createElement("div");
-  toast.id = "link-toast";
-  toast.setAttribute("role", "status");
-  toast.hidden = true;
-  toast.className =
-    "absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-4 rounded-lg bg-stone-800 px-4 py-2.5 text-sm text-surface shadow-lg";
-  toast.innerHTML = `<div><p data-text></p><p class="text-xs text-stone-400">The control agent hears of it with its next message.</p></div>
-    <button type="button" data-undo class="cursor-pointer rounded-md px-2 py-1 font-semibold text-emerald-300 hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-emerald-500">Undo</button>`;
-  document.getElementById("canvas-tools")?.parentElement?.append(toast);
-  let hiding: number | undefined;
-  let undoing: (() => void) | undefined;
-  toast.querySelector("[data-undo]")?.addEventListener("click", () => {
-    undoing?.();
-    undoing = undefined;
-  });
-
-  function say(text: string, undo: () => void): void {
-    const p = toast.querySelector("[data-text]");
-    if (p) p.textContent = text;
-    undoing = undo;
-    toast.hidden = false;
-    clearTimeout(hiding);
-    hiding = window.setTimeout(() => (toast.hidden = true), 8000);
+    toast.say({
+      text: `${linked ? "Linked" : "Unlinked"} “${titleOf(a)}” and “${titleOf(b)}”`,
+      note: "The control agent hears of it with its next message.",
+      seconds: 8,
+      undo: () => post(a, b, !linked, true),
+    });
+    return true;
   }
 
   // linked returns the memos linked to memo, as the canvas draws them.

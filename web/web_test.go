@@ -396,10 +396,20 @@ func (f *fakeBackend) MarkLook(ideaID, memoID string, on bool) error {
 	return nil
 }
 
-func (f *fakeBackend) ResetLayout(ideaID string, columns int, heights map[string]int) error {
+func (f *fakeBackend) ResetLayout(ideaID string, columns int, heights map[string]int) (store.Layout, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reset = append(f.reset, fmt.Sprintf("%s %d %v", ideaID, columns, heights))
+	if heights == nil {
+		return nil, nil
+	}
+	return store.Layout{"m1": {X: 5, Y: 6, W: 500, H: 600}}, nil
+}
+
+func (f *fakeBackend) SetLayout(ideaID string, l store.Layout) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reset = append(f.reset, fmt.Sprintf("%s to %v", ideaID, l))
 	return nil
 }
 
@@ -520,7 +530,8 @@ func TestIdeaPage(t *testing.T) {
 		`data-move="/ideas/i1/memos/m3/position"`,
 		`data-resize="/ideas/i1/memos/m3/size"`,
 		`data-from="m1" data-to="m3"`,
-		`action="/ideas/i1/layout/reset"`,
+		`data-reset-layout="/ideas/i1/layout/reset"`,
+		`data-set-layout="/ideas/i1/layout"`,
 		`id="zoom-reset"`,
 		`aria-label="Reset zoom"`, // these two buttons show only an icon
 		`aria-label="Reset layout"`,
@@ -689,7 +700,7 @@ func TestComposers(t *testing.T) {
 		count := 0
 		for _, form := range strings.Split(body, "<form")[1:] {
 			form, _, _ = strings.Cut(form, "</form>")
-			if strings.Contains(form, "/layout/reset") || strings.Contains(form, "/agents/reset") || strings.Contains(form, "/settings/") {
+			if strings.Contains(form, "/agents/reset") || strings.Contains(form, "/settings/") {
 				continue
 			}
 			count++
@@ -777,10 +788,20 @@ func TestResizedMemo(t *testing.T) {
 func TestResetLayout(t *testing.T) {
 	b := houseBackend()
 	h := Handler(b)
-	for _, form := range []url.Values{nil, {"heights": {`{"m1":170,"m2":440}`}, "width": {"1905"}}} {
-		w := post(t, h, "/ideas/i1/layout/reset", form)
-		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/ideas/i1" {
-			t.Errorf("%v: got %d to %q", form, w.Code, w.Header().Get("Location"))
+	if w := post(t, h, "/ideas/i1/layout/reset", nil); w.Code != http.StatusNoContent {
+		t.Errorf("nothing changed: got %d", w.Code)
+	}
+	w := post(t, h, "/ideas/i1/layout/reset", url.Values{"heights": {`{"m1":170,"m2":440}`}, "width": {"1905"}})
+	if w.Code != http.StatusOK {
+		t.Errorf("got %d", w.Code)
+	}
+	// The answer undoes the reset.
+	if w := post(t, h, "/ideas/i1/layout", url.Values{"layout": {w.Body.String()}}); w.Code != http.StatusNoContent {
+		t.Errorf("undo: got %d", w.Code)
+	}
+	for _, bad := range []string{"", "null", "wide"} {
+		if w := post(t, h, "/ideas/i1/layout", url.Values{"layout": {bad}}); w.Code != http.StatusBadRequest {
+			t.Errorf("bad layout %q: got %d", bad, w.Code)
 		}
 	}
 	if w := post(t, h, "/ideas/i1/layout/reset", url.Values{"heights": {"high"}}); w.Code != http.StatusBadRequest {
@@ -789,7 +810,7 @@ func TestResetLayout(t *testing.T) {
 	if w := post(t, h, "/ideas/i1/layout/reset", url.Values{"width": {"wide"}}); w.Code != http.StatusBadRequest {
 		t.Errorf("bad width: got %d", w.Code)
 	}
-	if want := []string{"i1 0 map[]", "i1 4 map[m1:170 m2:440]"}; !slices.Equal(b.reset, want) {
+	if want := []string{"i1 0 map[]", "i1 4 map[m1:170 m2:440]", "i1 to map[m1:{5 6 500 600}]"}; !slices.Equal(b.reset, want) {
 		t.Errorf("reset %q; want %q", b.reset, want)
 	}
 }
