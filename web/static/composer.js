@@ -3,6 +3,7 @@
 import { plainFileChip } from "./copy.js";
 import { toMarkdown } from "./markdown.js";
 import { resetRunner } from "./runner.js";
+import { stripKeep } from "./keep.js";
 import { stripTables } from "./table.js";
 // Claude sees nothing more in an image with a longer edge than this.
 const maxImageEdge = 1568;
@@ -978,6 +979,7 @@ function quoteHTML(range) {
     const div = document.createElement("div");
     div.append(range.cloneContents());
     stripTables(div);
+    stripKeep(div);
     for (const button of div.querySelectorAll("[data-reply-question]"))
         button.remove();
     // The chip of a memo or a chapter is quoted as a link with the memo's ID,

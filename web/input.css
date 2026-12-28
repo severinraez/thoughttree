@@ -663,7 +663,7 @@
 /* A table wider than the text, in its box (table.ts), --table-w wide and placed
    like the other wide parts. The margins are those of prose for the table, and
    lose to the other rules for the first and last element. */
-.memo-content > [data-table] {
+:is(.memo-content, [data-keep]) > [data-table] {
   position: relative;
   --w: min(var(--table-w), var(--view-w) - 2rem);
   width: var(--w);
@@ -672,10 +672,10 @@
     margin-block: 0;
   }
 }
-:where(.memo-content > [data-table]:not(:first-child)) {
+:where(.memo-content > [data-table]:not(:first-child), [data-keep] > [data-table]) {
   margin-top: 1.5rem;
 }
-:where(.memo-content > [data-table]:not(:last-child)) {
+:where(.memo-content > [data-table]:not(:last-child), [data-keep]:not(:last-child) > [data-table]) {
   margin-bottom: 1.5rem;
 }
 /* The table's own scrollbar would be at its end, far below what is in view for
@@ -859,12 +859,23 @@
     max-width: 100%;
     overflow-x: auto;
   }
-  :where(pre, img, figure, table, blockquote) {
+  :where(pre, img, figure, table, blockquote, [data-keep]) {
     break-inside: avoid;
   }
+  /* Headings elsewhere, as in lists; Firefox ignores this. */
   :where(h1, h2, h3, h4, h5, h6) {
     break-after: avoid;
   }
+}
+
+/* The box of a heading and what follows it (keep.ts) changes nothing but where
+   columns break: its first and last element have the margins they would have
+   without it. */
+:is([data-keep]:first-child, hr + [data-keep], .memo-content > [data-asked] + [data-keep]) > :first-child {
+  margin-top: 0;
+}
+[data-keep]:last-child > :last-child {
+  margin-bottom: 0;
 }
 
 /* Text too long for the columns that fit (data-cols-flow): the columns are as
@@ -873,8 +884,9 @@
    that no column shows in part, with its scrollbar under the columns; live.ts
    lets the scrolling come to rest at the edge of a column. The wheel still
    scrolls down. A
-   memo without a set height takes the most it may have. A table higher than
-   a column scrolls on its own too. */
+   memo without a set height takes the most it may have. Pictures and tables
+   cannot break: they are at most as high as a column, less the room for the
+   headings above them in a box (data-keep). A higher table scrolls on its own. */
 .memo-pos[data-cols-flow]:not([data-columns-off], [style*="--h:"], [data-maximised]) {
   height: var(--card-h);
 }
@@ -885,10 +897,19 @@
   overflow-y: hidden;
   overscroll-behavior-x: contain;
   column-fill: auto;
+  container-type: size; /* for cqh, the height of a column with the scrollbar */
+  --bar-h: max(var(--scrollbar, 0px), var(--scrollbar, 0px) / var(--zoom, 1));
 
+  img {
+    width: auto;
+    max-height: var(--part-h, calc(100cqh - var(--bar-h)));
+  }
   :where(table) {
-    max-height: 100%;
+    max-height: var(--part-h, calc(100cqh - var(--bar-h)));
     overflow: auto;
+  }
+  [data-keep] > * {
+    --part-h: calc(100cqh - var(--bar-h) - 10rem);
   }
 }
 
@@ -984,7 +1005,8 @@
 .memo-content:has(> [data-chapter-boxes]) {
   position: relative;
 }
-.memo-content:has(> [data-chapter-boxes]) > :nth-last-child(2) {
+.memo-content:has(> [data-chapter-boxes]) > :nth-last-child(2),
+.memo-content:has(> [data-chapter-boxes]) > [data-keep]:nth-last-child(2) > :last-child {
   margin-bottom: 0; /* as the prose styles have it for the last one */
 }
 [data-chapter-boxes] {

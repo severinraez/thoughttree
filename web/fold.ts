@@ -11,7 +11,9 @@
 // So that it compares equal while nothing but the folds differ, live.ts calls
 // prepareFolds on the fetched page too, as it does for diagrams.
 
-const headingSelector = ":scope > :is(h1, h2, h3, h4, h5, h6)";
+import { elementsOf, previousOf } from "./keep.js";
+
+const headingTags = "h1, h2, h3, h4, h5, h6";
 
 const chevron =
   '<svg viewBox="0 0 16 16" class="fill-none stroke-current stroke-2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
@@ -69,7 +71,7 @@ function keysOf(headings: HTMLElement[]): string[] {
 function apply(content: HTMLElement): void {
   const memo = memoOf(content);
   if (!memo) return;
-  const headings = [...content.querySelectorAll<HTMLElement>(headingSelector)];
+  const headings = elementsOf(content).filter((el): el is HTMLElement => el.matches(headingTags));
   const set = foldsOf(memo.id);
   const keys = keysOf(headings);
   headings.forEach((h, i) => {
@@ -92,9 +94,9 @@ function apply(content: HTMLElement): void {
   // Walk the text with the headings it is in: an element is hidden while
   // any of them is collapsed.
   const open: { level: number; collapsed: boolean }[] = [];
-  for (const el of content.children) {
+  for (const el of elementsOf(content)) {
     if (el.matches("[data-asked], [data-chapter-boxes]")) continue;
-    const isHeading = el instanceof HTMLElement && el.hasAttribute("data-fold") && el.parentElement === content;
+    const isHeading = el.hasAttribute("data-fold");
     if (isHeading) {
       while (open.length && open.at(-1)!.level >= level(el)) open.pop();
     }
@@ -113,7 +115,7 @@ export function prepareFolds(root: ParentNode): void {
 function toggleFold(heading: HTMLElement): boolean {
   const memo = memoOf(heading);
   const key = heading.dataset.fold;
-  const content = heading.parentElement;
+  const content = heading.closest<HTMLElement>("[data-content]");
   if (!memo || key === undefined || !content) return false;
   const set = foldsOf(memo.id);
   if (!set.delete(key)) set.add(key);
@@ -133,13 +135,12 @@ export function unfoldTo(el: HTMLElement): boolean {
   const content = el.closest<HTMLElement>("[data-content]");
   const memo = content && memoOf(content);
   if (!content || !memo) return false;
-  let top = el;
-  while (top.parentElement && top.parentElement !== content) top = top.parentElement;
-  if (top.parentElement !== content || !top.hidden) return false;
+  const top = elementsOf(content).find((e) => e.contains(el));
+  if (!(top instanceof HTMLElement) || !top.hidden) return false;
   const set = foldsOf(memo.id);
   // The headings before it that it is in, nearest first.
   let below = top === el && el.dataset.fold !== undefined ? level(el) : 7;
-  for (let h = top.previousElementSibling; h && below > 1; h = h.previousElementSibling) {
+  for (let h = previousOf(top); h && below > 1; h = previousOf(h)) {
     if (!(h instanceof HTMLElement) || h.dataset.fold === undefined || level(h) >= below) continue;
     below = level(h);
     set.delete(h.dataset.fold);

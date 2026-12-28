@@ -5,6 +5,7 @@ import { composeAll, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
 import { prepareFileLinks, stripFileLinks } from "./filelink.js";
+import { prepareKeep, stripKeep } from "./keep.js";
 import { prepareFolds, stripFolds, unfold, unfoldTo } from "./fold.js";
 import { closeSettings, settingsOpen } from "./settings.js";
 import { prepareSorting, stripSorting } from "./sort.js";
@@ -98,11 +99,12 @@ const live = (() => {
     if (before !== held) return; // held since: the page may be out of date
     const nextCanvas = doc.getElementById("canvas");
     if (!nextCanvas) return;
-    // Diagrams already drawn, headings folded, the chapter highlighted, code
+    // Diagrams already drawn, headings in boxes and folded, the chapter highlighted, code
     // blocks with their copy buttons, tables sorted and wide ones in their boxes,
     // long starters with their "Show all", links to source code as the user
     // chose, so that the memos with them compare equal.
     showDiagrams(doc);
+    prepareKeep(doc);
     prepareFolds(doc);
     prepareChapters(doc);
     prepareCopyButtons(doc);
@@ -257,6 +259,7 @@ const trail = startTrail({
 });
 
 showDiagrams(document);
+prepareKeep(document);
 prepareFolds(document);
 prepareCopyButtons(document);
 prepareSorting(document);
@@ -3149,6 +3152,7 @@ startWallpaper(() => live?.hold());
       // Links to the memo's own chapters are of no use outside of it.
       for (const a of content.querySelectorAll("a[data-to-chapter]:not([data-jump])")) (a.closest(".memo-chip") ?? a).replaceWith(...a.childNodes);
       content.querySelector("[data-chapter-boxes]")?.remove();
+      stripKeep(content);
       stripFolds(content); // all of it, also what is collapsed
       stripCopyButtons(content);
       stripFileLinks(content);

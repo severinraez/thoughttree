@@ -11,6 +11,8 @@
 // fetched page in the same boxes, so that the text compares equal. In columns,
 // and in lists and quotes, tables have no box.
 
+import { elementsOf } from "./keep.js";
+
 const margin = 16; // on either side of the widest box; the ruler is in it
 const keyStep = 40; // by how much an arrow key changes the width
 const whole = 1e6; // stored for a table as wide as the memo, whatever its size
@@ -59,7 +61,9 @@ function remember(key: string, width: number | undefined): void {
 
 // tablesOf returns the tables at the top level of the text, in a box or not.
 const tablesOf = (content: Element) =>
-  [...content.querySelectorAll<HTMLTableElement>(":scope > table, :scope > [data-table] > [data-table-scroll] > table")];
+  elementsOf(content)
+    .map((el) => (el.matches("[data-table]") ? el.querySelector(":scope > [data-table-scroll] > table") : el))
+    .filter((el) => el instanceof Element && el.matches("table")) as HTMLTableElement[];
 const boxOf = (table: Element) => table.closest<HTMLElement>("[data-table]");
 const part = (box: Element, name: string) => box.querySelector<HTMLElement>(`:scope > [${name}]`)!;
 

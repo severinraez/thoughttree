@@ -13,6 +13,7 @@
 //
 // The memo's text is data-live, so live.ts calls prepareChapters on the fetched
 // page too, as it does for folds: the highlight does not make a memo differ.
+import { nextOf, previousOf } from "./keep.js";
 let pointed; // by the pointer or the focus
 let reached; // by a click, for a moment
 let leaving;
@@ -86,7 +87,7 @@ function columnsOf(heading) {
                 columns.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
             }
         }
-        el = el.nextElementSibling;
+        el = nextOf(el);
     } while (el && level(el) > level(heading) && !el.matches(boxesSelector));
     return columns;
 }
@@ -94,7 +95,7 @@ function columnsOf(heading) {
 function sectionOf(heading) {
     let el = heading;
     while (el && (el.getClientRects().length === 0 || level(el) === 7))
-        el = el.previousElementSibling;
+        el = previousOf(el);
     return el instanceof HTMLElement ? el : heading;
 }
 // chapterInView reports whether some of the chapter is in view in the memo's body.
