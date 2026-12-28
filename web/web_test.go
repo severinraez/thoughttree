@@ -537,6 +537,8 @@ func TestIdeaPage(t *testing.T) {
 		`aria-label="Reset zoom"`, // these two buttons show only an icon
 		`aria-label="Reset layout"`,
 		"Maximise memo",
+		"Maximise transcript",
+		"Show the transcript in one column",
 		`data-archive="/ideas/i1/memos/m3/archive"`,
 		"waiting for you",   // m2's status, not as agents name it
 		"Questions for you", // and its questions

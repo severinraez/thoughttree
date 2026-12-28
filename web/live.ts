@@ -1,6 +1,7 @@
 // The idea page: live updates, the canvas with its memos, and the session bar
 // with its transcripts.
 import { chapterInView, flashChapter, headingOf, prepareChapters } from "./chapter.js";
+import { edge, placeArrows, restsAt, settle, step, stopTurning, turn } from "./columns.js";
 import { composeAll, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
@@ -1815,7 +1816,7 @@ document.addEventListener("click", async (e) => {
   const tocWidth = 224; // the most the contents take, in pixels
   const tocLeast = 144; // the least, left of the text
   const tocMargin = 12;
-  const moreWidth = 20; // of a triangle beside flowing columns, as in input.css and memo.html
+  const moreWidth = 20; // of a triangle beside flowing columns, as in columns.ts
   const topSize = 28; // of the button back to the top, as in memo.html
   const topMargin = 8;
   const topGap = 12; // below the button, to the composer
@@ -1994,40 +1995,14 @@ document.addEventListener("click", async (e) => {
 
   const flowing = (memo: Element) => memo.matches("[data-cols-flow]:not([data-columns-off])");
 
-  // In flowing columns, the text scrolls sideways itself. step returns how
-  // far apart its columns are, edge the scroll position nearest to x that
-  // starts with a whole column (or ends with one, at the end).
-  function step(content: HTMLElement): number {
-    const style = getComputedStyle(content);
-    const cols = Number(content.closest("[data-memo]")?.getAttribute("data-cols")) || 1;
-    const gap = Number.parseFloat(style.columnGap) || 0;
-    const width = content.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
-    return (width + gap) / cols;
-  }
-  function edge(content: HTMLElement, x: number): number {
-    const by = step(content);
-    const end = content.scrollWidth - content.clientWidth;
-    return Math.max(0, Math.min(end, by > 0 ? Math.round(x / by) * by : x));
-  }
-
-  // showMore shows a triangle (data-cols-more) on either side of the text if
-  // there are more columns in that direction. It stands halfway up the columns,
-  // outside the text, and moves with it when that is scrolled up to see the
-  // inputs below it.
+  // showMore shows the triangles beside flowing columns. They stand halfway up the
+  // columns, outside the text, and move with it when that is scrolled up to see
+  // the inputs below it.
   function showMore(memo: HTMLElement): void {
     const p = parts(memo);
     if (!p) return;
-    const { content, body } = p;
-    const middle = content.clientHeight / 2 - body.scrollTop;
-    const end = content.scrollWidth - content.clientWidth;
-    for (const arrow of memo.querySelectorAll<HTMLElement>("[data-cols-more]")) {
-      const left = arrow.dataset.colsMore === "left";
-      const more = left ? content.scrollLeft > 1 : content.scrollLeft < end - 1;
-      arrow.hidden = !flowing(memo) || !more || middle < 24; // half its height
-      if (arrow.hidden) continue;
-      arrow.style.top = `${body.offsetTop + middle}px`;
-      arrow.style.left = `${left ? content.offsetLeft - moreWidth : content.offsetLeft + content.offsetWidth}px`;
-    }
+    const middle = p.content.clientHeight / 2 - p.body.scrollTop;
+    placeArrows(memo, p.content, p.body.offsetTop + middle, flowing(memo) && middle >= 24); // half their height
   }
 
   // showTop shows the button back to the top (data-to-top) once the text is
@@ -2108,24 +2083,13 @@ document.addEventListener("click", async (e) => {
     { capture: true, passive: true },
   );
 
-  // turn scrolls flowing columns by a number of them, to the left if it is
-  // negative. While they are still moving it counts from where they will come
-  // to rest, so that none is lost when a key is pressed quickly.
-  let turning: { content: HTMLElement; to: number } | undefined;
-  function turn(content: HTMLElement, cols: number): void {
-    const from = turning?.content === content ? turning.to : content.scrollLeft;
-    const to = edge(content, from + cols * step(content));
-    // Without a way to go there is no scrollend.
-    turning = Math.abs(to - content.scrollLeft) > 1 ? { content, to } : undefined;
-    content.scrollTo({ left: to, behavior: "smooth" });
-  }
-
   // The left and right arrow keys turn the columns of a maximised memo by one,
   // except where they have a use of their own: in a field, a menu, the
   // transcript, or a table that scrolls sideways.
   document.addEventListener("keydown", (e) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (document.querySelector("#session-tip[data-full]")) return; // it covers the memo
     const memo = document.querySelector<HTMLElement>("[data-memo][data-maximised]");
     const content = memo && flowing(memo) ? parts(memo)?.content : undefined;
     if (!memo || !content || !(e.target instanceof Element)) return;
@@ -2215,7 +2179,7 @@ document.addEventListener("click", async (e) => {
     if (e.target.closest("[data-to-top] button")) {
       const content = memo.querySelector<HTMLElement>("[data-content]");
       const body = content?.parentElement?.closest<HTMLElement>("[data-scroll]");
-      turning = undefined; // the arrow keys count from the start again
+      stopTurning(); // the arrow keys count from the start again
       body?.scrollTo({ top: 0, behavior: "smooth" });
       content?.scrollTo({ left: 0, behavior: "smooth" });
       return;
@@ -2259,11 +2223,8 @@ document.addEventListener("click", async (e) => {
     "scrollend",
     (e) => {
       const content = e.target instanceof HTMLElement && e.target.matches("[data-content]") ? e.target : null;
-      if (turning?.content === content) turning = undefined;
       const memo = content?.closest("[data-memo]");
-      if (!content || !memo || !flowing(memo)) return;
-      const to = edge(content, content.scrollLeft);
-      if (Math.abs(to - content.scrollLeft) > 1) content.scrollTo({ left: to, behavior: "smooth" });
+      if (content && memo) settle(content, flowing(memo));
     },
     true,
   );
@@ -2295,7 +2256,15 @@ document.addEventListener("click", async (e) => {
 // streams the agent's transcript. A click pins the tooltip. The circles are
 // replaced when the page updates, so the listeners are on the document and a
 // circle is remembered by its ID.
-(() => {
+//
+// Maximised (data-full), the tooltip covers the canvas, as a maximised memo does,
+// until its button or Escape shrinks it again, or something shows a memo, which it
+// would cover (shrinkTranscript). It then stays open when the user clicks
+// elsewhere, and a click on another circle shows that agent in it. Its transcript
+// is in columns like a memo's text: as few as it needs, side by side as many as
+// fit, and more to the right (data-flow). It fills them one after the other, so
+// that what is there stays in place while more is added at the end.
+const shrinkTranscript = (() => {
   const tip = document.getElementById("session-tip");
   const head = tip?.querySelector<HTMLElement>("[data-tip-head]");
   const body = tip?.querySelector<HTMLElement>("[data-tip-body]");
@@ -2304,7 +2273,8 @@ document.addEventListener("click", async (e) => {
   const none = tip?.querySelector<HTMLElement>("[data-tip-none]");
   const background = tip?.querySelector<HTMLElement>("[data-tip-background]");
   const bar = tip?.querySelector<HTMLElement>("[data-tip-bar]");
-  if (!tip || !head || !body || !entries || !partial || !none || !background || !bar) return;
+  const canvas = document.querySelector<HTMLElement>("main")?.parentElement;
+  if (!tip || !head || !body || !entries || !partial || !none || !background || !bar || !canvas) return () => {};
 
   let shown = ""; // ID of the circle whose transcript is shown
   let url = ""; // of the transcript shown: the agent's, or one of its helpers'
@@ -2323,7 +2293,13 @@ document.addEventListener("click", async (e) => {
     clearTimeout(hiding);
     hiding = undefined;
     if (shown !== circle.id) {
-      hide();
+      if (full()) {
+        // It stays, with what it showed, until the other transcript is there.
+        cards = [];
+        bar!.replaceChildren();
+      } else {
+        hide();
+      }
       shown = circle.id;
       load(helper || (circle.dataset.session ?? ""));
     } else if (helper && helper !== url) {
@@ -2343,6 +2319,7 @@ document.addEventListener("click", async (e) => {
         for (const el of [entries!, partial!, background!]) el.replaceChildren();
         none!.hidden = true;
         fresh = false;
+        ended = true;
       }
       // The list of the agent's memos stays scrolled as it is.
       const top = head!.querySelector("[data-tip-memos]")?.scrollTop ?? 0;
@@ -2350,6 +2327,7 @@ document.addEventListener("click", async (e) => {
       const focused = menu?.contains(document.activeElement) ? (document.activeElement as HTMLButtonElement).value : undefined;
       head!.innerHTML = e.data;
       tip!.hidden = false;
+      if (full() && head!.querySelector("[data-no-transcript]")) maximise(false); // a CLI session
       const memos = head!.querySelector("[data-tip-memos]");
       if (memos) memos.scrollTop = top;
       place();
@@ -2402,6 +2380,7 @@ document.addEventListener("click", async (e) => {
     shown = url = "";
     cards = [];
     pin(false);
+    maximise(false);
     tip!.hidden = true;
     for (const el of [head!, entries!, partial!, background!, bar!]) el.replaceChildren();
     none!.hidden = true;
@@ -2422,10 +2401,21 @@ document.addEventListener("click", async (e) => {
     tip!.toggleAttribute("data-pinned", on);
   }
 
-  // place puts the tooltip above its circle, inside the window.
+  // place puts the tooltip above its circle, inside the window, or maximised over
+  // the canvas.
   function place(): void {
     const circle = document.getElementById(shown);
     if (!circle || tip!.hidden) return;
+    if (full()) {
+      const over = canvas!.getBoundingClientRect();
+      tip!.style.left = `${over.left + 4}px`; // the margin of a maximised memo
+      tip!.style.top = `${over.top + 4}px`;
+      tip!.style.right = `${document.documentElement.clientWidth - over.right + 4}px`;
+      tip!.style.bottom = `${window.innerHeight - over.bottom + 4}px`;
+      layout();
+      placeMenu();
+      return;
+    }
     const at = circle.getBoundingClientRect();
     const left = at.left + at.width / 2 - tip!.offsetWidth / 2;
     tip!.style.left = `${Math.max(8, Math.min(left, window.innerWidth - tip!.offsetWidth - 8))}px`;
@@ -2452,12 +2442,205 @@ document.addEventListener("click", async (e) => {
   // update changes the transcript and keeps its end in view, unless the user
   // has scrolled up.
   function update(change: () => void): void {
-    const atEnd = body!.scrollHeight - body!.scrollTop - body!.clientHeight < 30;
+    ended = atEnd();
     change();
     none!.hidden = entries!.childElementCount > 0 || partial!.childElementCount > 0;
-    if (atEnd) body!.scrollTop = body!.scrollHeight;
+    layout();
+    if (ended) toEnd();
     placeMenu(); // the tooltip may have grown
   }
+
+  // Whether the end was in view when the transcript was last scrolled or changed.
+  let ended = true;
+  const full = () => tip!.hasAttribute("data-full");
+  const inColumns = () => tip!.hasAttribute("data-columns");
+  const flowing = () => tip!.hasAttribute("data-flow");
+
+  function atEnd(): boolean {
+    if (inColumns()) return body!.scrollWidth - restsAt(body!) - body!.clientWidth < 30;
+    return body!.scrollHeight - body!.scrollTop - body!.clientHeight < 30;
+  }
+  function toEnd(): void {
+    if (!inColumns()) body!.scrollTop = body!.scrollHeight;
+    else if (body!.scrollWidth - restsAt(body!) - body!.clientWidth > 1) {
+      stopTurning();
+      body!.scrollTo({ left: body!.scrollWidth, behavior: "instant" });
+    }
+  }
+
+  // One choice for all agents, kept in the browser: they come and go.
+  const columnsKey = "transcript-columns-off";
+  let columnsOff = false;
+  try {
+    columnsOff = localStorage.getItem(columnsKey) !== null;
+  } catch {
+    // Storage is off: the choice lasts until the page is left.
+  }
+
+  // layout puts a maximised transcript into columns, unless the user turned them
+  // off or there is room for one only.
+  function layout(): void {
+    const style = getComputedStyle(body!);
+    const px = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
+    const by = px("--col-w") + px("--col-gap");
+    // The room for the triangles is always left free, so that all columns have
+    // the same width whether there are more or not.
+    const room = full() ? Math.floor((tip!.clientWidth - 2 * px("--col-side") - 2 * px("--col-pad") + px("--col-gap")) / by) : 1;
+    tip!.toggleAttribute("data-cols-room", room > 1);
+    tip!.toggleAttribute("data-columns-off", columnsOff);
+    const columns = room > 1 && !columnsOff;
+    // It scrolls the other way then, so the place in it is found again below.
+    const place = columns !== inColumns() ? placeOf(ended) : undefined;
+    if (place) {
+      stopTurning();
+      tip!.toggleAttribute("data-columns", columns);
+      body!.scrollTo({ left: 0, top: 0, behavior: "instant" });
+    }
+    let flow = false;
+    if (columns) {
+      if (!body!.style.getPropertyValue("--cols")) body!.style.setProperty("--cols", String(room));
+      // The number needed is seen from where the last entry ends.
+      const last = [partial!, entries!, none!].find((el) => el.childNodes.length > 0 && el.getClientRects().length > 0);
+      const text = last?.lastElementChild ?? last;
+      const start = body!.getBoundingClientRect().left + px("--col-pad") - body!.scrollLeft;
+      const needed = text ? Math.max(1, Math.ceil((text.getBoundingClientRect().right - start - 1) / by)) : 1;
+      flow = needed > room;
+      const cols = String(Math.min(needed, room));
+      if (body!.style.getPropertyValue("--cols") !== cols) body!.style.setProperty("--cols", cols);
+    } else {
+      body!.style.removeProperty("--cols");
+    }
+    tip!.toggleAttribute("data-flow", flow);
+    if (place) goTo(place);
+    showArrows();
+  }
+  const showArrows = () => placeArrows(tip!, body!, body!.offsetTop + body!.clientHeight / 2, flowing());
+
+  // placeOf returns what of the transcript is in view: its end, or the first
+  // entry. goTo shows that again once the transcript is laid out in another way.
+  interface Place {
+    end: boolean;
+    first?: Element;
+  }
+  function placeOf(end: boolean): Place {
+    const view = body!.getBoundingClientRect();
+    const first = [...entries!.children].find((entry) => {
+      const at = entry.getBoundingClientRect();
+      return inColumns() ? at.right > view.left + 1 : at.bottom > view.top + 1;
+    });
+    return { end, first };
+  }
+  function goTo({ end, first }: Place): void {
+    if (end) toEnd();
+    else if (first) scrollToEntry(first);
+    ended = end;
+  }
+  function keepPlace(change: () => void): void {
+    const place = placeOf(atEnd());
+    stopTurning();
+    change();
+    goTo(place);
+    showArrows();
+  }
+  // scrollToEntry scrolls to where the entry starts.
+  function scrollToEntry(entry: Element): void {
+    const at = entry.getClientRects()[0];
+    const view = body!.getBoundingClientRect();
+    if (!at) return;
+    if (inColumns()) {
+      const pad = Number.parseFloat(getComputedStyle(body!).paddingLeft);
+      body!.scrollTo({ left: edge(body!, body!.scrollLeft + at.left - view.left - pad), behavior: "instant" });
+    } else {
+      body!.scrollTo({ top: body!.scrollTop + at.top - view.top - 10, behavior: "instant" });
+    }
+  }
+
+  // maximise maximises the tooltip or shrinks it. What it covers can't be used.
+  function maximise(on: boolean): void {
+    if (on === full()) return;
+    keepPlace(() => {
+      tip!.toggleAttribute("data-full", on);
+      canvas!.inert = on;
+      if (on) return place();
+      for (const side of ["left", "top", "right", "bottom"]) tip!.style.removeProperty(side);
+      layout();
+      place();
+    });
+  }
+
+  tip.addEventListener("click", (e) => {
+    if (!(e.target instanceof Element)) return;
+    const arrow = e.target.closest<HTMLElement>("[data-cols-more]");
+    if (e.target.closest("[data-tip-maximise]")) {
+      maximise(!full());
+    } else if (e.target.closest("[data-tip-columns]")) {
+      columnsOff = !columnsOff;
+      try {
+        if (columnsOff) localStorage.setItem(columnsKey, "");
+        else localStorage.removeItem(columnsKey);
+      } catch {
+        // As above.
+      }
+      keepPlace(layout);
+    } else if (arrow) {
+      // By as many columns as are in view.
+      const cols = Number(body.style.getPropertyValue("--cols")) || 1;
+      turn(body, arrow.dataset.colsMore === "left" ? -cols : cols);
+    }
+  });
+  // The left and right arrow keys turn the columns by one, except where they have
+  // a use of their own.
+  document.addEventListener("keydown", (e) => {
+    if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || !flowing()) return;
+    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (!(e.target instanceof Element) || typing(e) || e.target.closest("input, select, textarea, [popover], [role=menu]")) return;
+    const table = e.target.closest("table");
+    if (table && table.scrollWidth > table.clientWidth) return;
+    e.preventDefault();
+    turn(body, e.key === "ArrowLeft" ? -1 : 1);
+  });
+  body.addEventListener(
+    "scroll",
+    () => {
+      ended = atEnd();
+      if (flowing()) showArrows();
+    },
+    { passive: true },
+  );
+  body.addEventListener("scrollend", (e) => e.target === body && settle(body, flowing()));
+
+  // What changes the length of a transcript in columns, other than an update: a
+  // clip (clip.ts, whose listener runs first) or a folded message is opened or
+  // closed, or an image is loaded. One that was closed may have started in a column
+  // further left.
+  function resized(clip?: Element | null): void {
+    if (!inColumns()) return;
+    layout();
+    const at = clip?.getClientRects()[0];
+    if (clip && at && at.right < body!.getBoundingClientRect().left + 1) scrollToEntry(clip);
+    else if (!clip && ended) toEnd();
+    showArrows();
+  }
+  document.addEventListener("click", (e) => {
+    const toggle = e.target instanceof Element ? e.target.closest("[data-clip-toggle]") : null;
+    if (toggle && inTip(toggle)) resized(toggle.closest("[data-clip]"));
+  });
+  body.addEventListener("toggle", (e) => e.target instanceof HTMLDetailsElement && resized(e.target), true);
+  body.addEventListener("load", () => resized(), true);
+
+  // The canvas gets another size with the window and the sidebars, and the
+  // transcript also when the head or the bars change.
+  const sizes = new ResizeObserver(() => {
+    if (!full()) return;
+    const end = ended;
+    place();
+    if (end) toEnd();
+    else if (flowing()) body.scrollTo({ left: edge(body, restsAt(body)), behavior: "instant" });
+    ended = end;
+    showArrows();
+  });
+  sizes.observe(canvas);
+  sizes.observe(body);
 
   // append adds entries and puts results into their calls, which may have
   // been made in parallel.
@@ -2532,11 +2715,12 @@ document.addEventListener("click", async (e) => {
     const circle = circleAt(e.target);
     if (circle) {
       const unpin = pinned && shown === circle.id;
+      if (unpin) maximise(false);
       show(circle);
       pin(!unpin);
     } else if (inTip(e.target)) {
       pin(true); // reading, for example opening a result
-    } else if (shown) {
+    } else if (shown && !full()) {
       hide();
     }
   });
@@ -2551,15 +2735,17 @@ document.addEventListener("click", async (e) => {
   document.addEventListener("keydown", (e) => {
     tabbed = e.key === "Tab";
     // With the menu open, Escape closes only that, which the browser does.
-    if (e.key === "Escape" && shown && !openMenu()) hide();
+    if (e.key !== "Escape" || !shown || openMenu()) return;
+    if (full()) maximise(false);
+    else hide();
   });
   window.addEventListener("resize", place);
   // A hidden page gives up the transcript stream, for the same reason as the
   // live updates (see live above), and opens it again when it is shown.
-  let away: { id: string; url: string; pinned: boolean } | undefined;
+  let away: { id: string; url: string; pinned: boolean; full: boolean } | undefined;
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
-      if (shown) away = { id: shown, url, pinned };
+      if (shown) away = { id: shown, url, pinned, full: full() };
       hide();
       return;
     }
@@ -2567,6 +2753,7 @@ document.addEventListener("click", async (e) => {
     if (circle && away!.pinned) {
       show(circle, away!.url);
       pin(true);
+      maximise(away!.full);
     }
     away = undefined;
   });
@@ -2575,6 +2762,7 @@ document.addEventListener("click", async (e) => {
     if (shown && !document.getElementById(shown)) hide();
     place();
   });
+  return () => maximise(false);
 })();
 
 // Showing a memo from its chip (memoChip in memoref.go, marked data-jump), or
@@ -2599,6 +2787,7 @@ const { showMemo, visit, restore } = (() => {
 
   function showMemo(memo: HTMLElement): void {
     if (!view) return;
+    shrinkTranscript();
     const open = document.querySelector("[data-maximised]");
     if (open && open !== memo) open.toggleAttribute("data-maximised", false);
     const box = view.getBoundingClientRect();
@@ -2613,6 +2802,7 @@ const { showMemo, visit, restore } = (() => {
 
   // visit goes to the memo, or the chapter of it, from the link, if there is one.
   function visit(memo: HTMLElement, slug?: string, link?: HTMLElement): void {
+    shrinkTranscript();
     // While a memo is maximised, a memo chip (memoChip in memoref.go)
     // maximises the memo it links to in its place. In an agent's tooltip, the
     // chip of an agent memo always does, and that of a chapter of one anywhere,
@@ -2632,6 +2822,7 @@ const { showMemo, visit, restore } = (() => {
   // restore shows what the window showed, and marks the memo, or its chapter.
   function restore(to: View, memo?: HTMLElement, slug?: string): void {
     if (!view) return;
+    shrinkTranscript();
     const open = document.querySelector("[data-maximised]");
     const next = to.maximised ? document.getElementById(to.maximised) : null;
     if (open !== next) {
