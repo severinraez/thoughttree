@@ -260,7 +260,8 @@
   isolation: isolate; /* the z-index of the memos, which live.ts sets, stays inside */
 }
 /* The user's wallpaper, behind the canvas and in the preview of the settings.
-   Black in front of it dims it: as much as the user chose, and more in dark
+   Black or white in front of it makes it darker or brighter: as much as the
+   user chose (--wallpaper-brightness, -100 to 100), and darker in dark
    mode. It fills the box, or is repeated at its own size, and stays where it is when the canvas scrolls or
    zooms. */
 .wallpaper {
@@ -268,7 +269,8 @@
   --fit: center / cover no-repeat;
   background:
     var(--night),
-    linear-gradient(rgb(0 0 0 / var(--wallpaper-dim, 0%)) 0 0),
+    linear-gradient(rgb(0 0 0 / calc(var(--wallpaper-brightness, 0) * -1%)) 0 0),
+    linear-gradient(rgb(255 255 255 / calc(var(--wallpaper-brightness, 0) * 1%)) 0 0),
     var(--wallpaper) var(--fit);
 }
 .wallpaper[data-repeat] {
@@ -276,6 +278,34 @@
 }
 [data-theme="dark"] .wallpaper {
   --night: linear-gradient(rgb(0 0 0 / 35%) 0 0);
+}
+/* A slider whose default is in the middle, marked by a tick. Browsers would
+   fill the track from the left, as if it started there. */
+.slider-middle {
+  appearance: none;
+  height: 1rem;
+  border-radius: 0.25rem;
+  background:
+    linear-gradient(var(--color-stone-400) 0 0) center / 2px 0.75rem no-repeat,
+    linear-gradient(var(--color-stone-300) 0 0) center / 100% 0.25rem no-repeat;
+}
+.slider-middle:focus-visible {
+  outline: 2px solid var(--color-emerald-500);
+  outline-offset: 2px;
+}
+.slider-middle::-webkit-slider-thumb {
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--color-emerald-600);
+}
+.slider-middle::-moz-range-thumb {
+  width: 1rem;
+  height: 1rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-emerald-600);
 }
 .wallpaper-dots {
   background: radial-gradient(var(--color-stone-300) 1px, transparent 1px) 0 0 / 12px 12px var(--color-page);

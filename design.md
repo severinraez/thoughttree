@@ -361,9 +361,9 @@ func (s *Store) SetArchiveToldAt(ideaID string, t time.Time) error    // up to w
 func (s *Store) RenameIdea(ideaID, title string) (bool, error)         // false if unchanged; refuses an empty title
 func (s *Store) QuickReplies() ([]string, error)                      // of all ideas; DefaultQuickReplies until they are set
 func (s *Store) SetQuickReplies(replies []string) (bool, error)       // stored as given; false if unchanged
-func (s *Store) Wallpapers() (Wallpapers, error)                      // of all ideas: the uploaded images, the one shown and how much it is dimmed
+func (s *Store) Wallpapers() (Wallpapers, error)                      // of all ideas: the uploaded images, the one shown and its brightness
 func (s *Store) AddWallpaper(title string, data []byte) (Wallpaper, error) // and shows it; ErrWallpaperType or ErrWallpaperSize if refused
-func (s *Store) SetWallpaper(name string, dim int) (bool, error)      // "" for the dots; false if unchanged
+func (s *Store) SetWallpaper(name string, brightness int) (bool, error) // "" for the dots; false if unchanged
 func (s *Store) RepeatWallpaper(name string, on bool) (bool, error)   // repeated at its own size, or filling the window; false if unchanged
 func (s *Store) DeleteWallpaper(name string) error                    // the dots come back if it was shown
 func (s *Store) WallpaperImage(name string) (Image, error)            // media type and data
@@ -509,7 +509,7 @@ Dragging an empty part of the canvas pans it, as far as it scrolls.
 
 - `#wallpaper` lies behind the canvas and the sidebars, not on the canvas: it neither scrolls nor zooms, and keeps its size when a sidebar opens. It is `data-live`, and `input.css` goes by its `data-on` for what changes on the canvas: no dots, and links that are darker with a light edge (`data-edge`, a second path below each), or the reverse in dark mode, so that they show on any image.
 - "Scaling" is "Fill" (it covers the window, and what sticks out is cut off) or "Repeat" (at its own size, over and over, for patterns). Each image keeps its own, so switching between a photo and a pattern needs one click. The user wanted no other scaling. The preview draws a window five times its size, so that a pattern is in scale.
-- "Dim" puts black over the image, 0 to 80%; dark mode adds 35% of its own. The settings cover the memos, so they have a small preview.
+- "Brightness" is one slider from -80 to 80% with the default in the middle (the user's decision). It puts black or white over the image; white, unlike a filter that multiplies, also brightens dark images. Dark mode puts 35% black over that. The file used to have `dim` (how much black) instead, which is still read. The settings cover the memos, so they have a small preview.
 - PNG, JPEG or WebP, up to 10 MB (`store.MaxWallpaperSize`), more than an image in a memo may have. GIFs are refused, as they can move, and SVGs, as they can hold scripts. The app goes by the content, not by the name, so an image without an extension is fine. An uploaded image is shown at once. Deleting the one shown brings back the dots.
 
 The canvas zooms from 25% to 200%, with the buttons next to "Reset layout" or with Ctrl and the wheel (or a pinch on a touchpad) around the pointer; "Reset zoom" goes back to 100%. These two buttons show only an icon; hovering shows what they do. Only the canvas zooms, with the CSS property `zoom`, not the bars. Stored positions do not depend on it. The level is a matter of the browser: `live.ts` keeps it in `localStorage` for each idea.
@@ -833,7 +833,7 @@ type Backend interface {
 	SetQuickReplies(replies []string) error                   // leaves out empty ones and repetitions
 	Wallpapers() (store.Wallpapers, error)                    // of all ideas
 	AddWallpaper(title string, data []byte) error             // and shows it
-	SetWallpaper(name string, dim int) error                  // "" for the dots
+	SetWallpaper(name string, brightness int) error           // "" for the dots
 	RepeatWallpaper(name string, on bool) error               // or fill the window with it
 	DeleteWallpaper(name string) error
 	WallpaperImage(name string) (store.Image, error)
@@ -856,7 +856,7 @@ Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas
 
 Quick replies: `POST /settings/quick-replies` (`replies`, one per line).
 
-Wallpaper: `GET /wallpapers/{name}`, `POST /settings/wallpaper` (`name`, empty for the dots, and `dim`, in percent), `POST /settings/wallpapers` (`image`, a file), `POST /settings/wallpapers/{name}/repeat` (`repeat`, `true` or `false`), `POST /settings/wallpapers/{name}/delete`.
+Wallpaper: `GET /wallpapers/{name}`, `POST /settings/wallpaper` (`name`, empty for the dots, and `brightness`, in percent, negative to darken it), `POST /settings/wallpapers` (`image`, a file), `POST /settings/wallpapers/{name}/repeat` (`repeat`, `true` or `false`), `POST /settings/wallpapers/{name}/delete`.
 
 CLI sessions: `POST /ideas/{id}/settings/cli` (`name`; answers with the command, as text), `POST /ideas/{id}/settings/cli/{key}/rename` (`name`), `POST /ideas/{id}/settings/cli/{key}/revoke`, `GET /ideas/{id}/cli/{session}` (server-sent events with the tooltip), `POST /ideas/{id}/cli/{session}/rename` (`name`), `POST /ideas/{id}/cli/{session}/remove`, `POST /ideas/{id}/cli/remove` (all closed ones).
 
