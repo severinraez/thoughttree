@@ -82,6 +82,17 @@ type Backend interface {
 	// leaves out empty ones and repetitions.
 	QuickReplies() ([]string, error)
 	SetQuickReplies(replies []string) error
+	// Wallpapers returns the images to show behind the memos, and the choice
+	// among them; they are the same for all ideas. AddWallpaper adds one, with
+	// the name of the user's file, and chooses it. It returns
+	// store.ErrWallpaperType or store.ErrWallpaperSize if it refuses the
+	// image. SetWallpaper chooses one, "" for the dots, and how much it is
+	// darkened, in percent.
+	Wallpapers() (store.Wallpapers, error)
+	AddWallpaper(title string, data []byte) error
+	SetWallpaper(name string, dim int) error
+	DeleteWallpaper(name string) error
+	WallpaperImage(name string) (store.Image, error)
 	// IdeaEffort returns the effort levels of the idea's control agent and of
 	// its subagents for which none was chosen.
 	IdeaEffort(ideaID string) (store.IdeaEffort, error)
@@ -232,6 +243,10 @@ func WithLabel(label string) Option {
 //	POST /ideas/{id}/settings/runners      set the allowed runners (form fields "allowed", one each, and "default")
 //	POST /ideas/{id}/settings/instructions set the instructions (form field "text", Markdown)
 //	POST /ideas/{id}/settings/effort       set the effort of the control agent or the subagents (form fields "role", "effort")
+//	GET  /wallpapers/{name}                the image of a wallpaper
+//	POST /settings/wallpaper               choose the wallpaper (form fields "name", empty for the dots, and "dim", in percent)
+//	POST /settings/wallpapers              add a wallpaper and choose it (form field "image")
+//	POST /settings/wallpapers/{name}/delete delete a wallpaper
 //	POST /ideas/{id}/settings/cli          make a key for CLI sessions (form field "name"); answers with the command to use it, as text
 //	POST /ideas/{id}/settings/cli/{key}/rename name a key for CLI sessions (form field "name")
 //	POST /ideas/{id}/settings/cli/{key}/revoke revoke a key for CLI sessions
@@ -302,6 +317,10 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/settings/subagent-instructions/{card}/delete", s.deleteSubagentInstructions)
 	mux.HandleFunc("POST /ideas/{id}/settings/effort", s.setEffort)
 	mux.HandleFunc("POST /settings/quick-replies", s.setQuickReplies)
+	mux.HandleFunc("GET /wallpapers/{name}", s.wallpaper)
+	mux.HandleFunc("POST /settings/wallpaper", s.setWallpaper)
+	mux.HandleFunc("POST /settings/wallpapers", s.addWallpaper)
+	mux.HandleFunc("POST /settings/wallpapers/{name}/delete", s.deleteWallpaper)
 	mux.HandleFunc("POST /ideas/{id}/settings/cli", s.addCLIKey)
 	mux.HandleFunc("POST /ideas/{id}/settings/cli/{key}/rename", s.renameCLIKey)
 	mux.HandleFunc("POST /ideas/{id}/settings/cli/{key}/revoke", s.revokeCLIKey)
@@ -468,6 +487,11 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.setQuickReplies(quick)
+	if p.Wallpapers, err = s.b.Wallpapers(); err != nil {
+		s.fail(w, err)
+		return
+	}
+	p.Settings.Wallpapers = p.Wallpapers
 	if rs, err := s.b.IdeaRunnerStates(id); err != nil {
 		log.Printf("web: runners of idea %s: %v", id, err)
 	} else {

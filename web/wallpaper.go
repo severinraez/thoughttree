@@ -1,0 +1,91 @@
+package web
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/severinraez/thoughttree/store"
+)
+
+// addWallpaper stores the image in the field "image" as a wallpaper of all
+// ideas, and shows it.
+func (s *server) addWallpaper(w http.ResponseWriter, r *http.Request) {
+	// Some room for the rest of the form.
+	r.Body = http.MaxBytesReader(w, r.Body, store.MaxWallpaperSize+1<<16)
+	f, head, err := r.FormFile("image")
+	if err != nil {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			s.failWallpaper(w, store.ErrWallpaperSize)
+			return
+		}
+		http.Error(w, "The image could not be read.", http.StatusBadRequest)
+		return
+	}
+	defer f.Close()
+	data, err := io.ReadAll(f)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if err := s.b.AddWallpaper(head.Filename, data); err != nil {
+		s.failWallpaper(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// setWallpaper chooses the wallpaper of all ideas (form field "name", empty for
+// the dots) and how much it is darkened ("dim", in percent).
+func (s *server) setWallpaper(w http.ResponseWriter, r *http.Request) {
+	dim, err := strconv.Atoi(r.FormValue("dim"))
+	if err != nil {
+		http.Error(w, "The dimming is not a number.", http.StatusBadRequest)
+		return
+	}
+	if err := s.b.SetWallpaper(r.FormValue("name"), dim); err != nil {
+		s.failWallpaper(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) deleteWallpaper(w http.ResponseWriter, r *http.Request) {
+	if err := s.b.DeleteWallpaper(r.PathValue("name")); err != nil {
+		s.failWallpaper(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) wallpaper(w http.ResponseWriter, r *http.Request) {
+	img, err := s.b.WallpaperImage(r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", img.Type)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// What a name stands for never changes.
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(img.Data))
+}
+
+// failWallpaper answers an error about a wallpaper with a sentence for the
+// settings.
+func (s *server) failWallpaper(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrWallpaperType):
+		http.Error(w, "This is not a PNG, JPEG or WebP image.", http.StatusUnsupportedMediaType)
+	case errors.Is(err, store.ErrWallpaperSize):
+		http.Error(w, fmt.Sprintf("The image is larger than %d MB.", store.MaxWallpaperSize>>20), http.StatusRequestEntityTooLarge)
+	case errors.Is(err, store.ErrNotFound):
+		http.Error(w, "This image was deleted.", http.StatusNotFound)
+	default:
+		s.fail(w, err)
+	}
+}

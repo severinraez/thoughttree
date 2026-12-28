@@ -195,8 +195,9 @@ The browser scripts are TypeScript (settings and the list of files in `web/tscon
 - `table.ts`: the width of wide tables in a maximised memo, see [Memo layout](#memo-layout).
 - `sort.ts`: sorts the tables in memos, see [Memo layout](#memo-layout).
 - `trail.ts`: the trail of followed links and the browser's history, see The trail under [Memo activity](#memo-activity).
+- `wallpaper.ts`: the wallpaper in the settings, see [Memo layout](#memo-layout).
 - `clip.ts`: the *Show all* of long inputs, results, notes, thoughts and tool calls in transcripts, see [Sessions and transcripts](#sessions-and-transcripts).
-- `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts`, `diagram.ts`, `chapter.ts`, `copy.ts`, `table.ts`, `sort.ts`, `trail.ts` and `clip.ts`.
+- `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts`, `diagram.ts`, `chapter.ts`, `copy.ts`, `table.ts`, `sort.ts`, `trail.ts`, `clip.ts` and `wallpaper.ts`.
 - `quill.d.ts`: types for the parts of Quill in use, written by hand.
 
 How they are built and loaded:
@@ -297,6 +298,8 @@ Decisions made for the first version. Where they differ from the sections above,
 ```
 <ideas>/schema.json
 <ideas>/quick-replies.json                                      (the quick replies of all ideas; missing: the default)
+<ideas>/wallpapers.json                                         (the wallpaper of all ideas and the images to choose from; missing: the dots)
+<ideas>/wallpapers/<image-id>.<png|jpeg|webp>
 <ideas>/.migrations/backup-v<from>-to-v<to>-<time>/
 <ideas>/<idea-id>/idea.json
 <ideas>/<idea-id>/layout.json
@@ -358,6 +361,11 @@ func (s *Store) SetArchiveToldAt(ideaID string, t time.Time) error    // up to w
 func (s *Store) RenameIdea(ideaID, title string) (bool, error)         // false if unchanged; refuses an empty title
 func (s *Store) QuickReplies() ([]string, error)                      // of all ideas; DefaultQuickReplies until they are set
 func (s *Store) SetQuickReplies(replies []string) (bool, error)       // stored as given; false if unchanged
+func (s *Store) Wallpapers() (Wallpapers, error)                      // of all ideas: the uploaded images, the one shown and how much it is dimmed
+func (s *Store) AddWallpaper(title string, data []byte) (Wallpaper, error) // and shows it; ErrWallpaperType or ErrWallpaperSize if refused
+func (s *Store) SetWallpaper(name string, dim int) (bool, error)      // "" for the dots; false if unchanged
+func (s *Store) DeleteWallpaper(name string) error                    // the dots come back if it was shown
+func (s *Store) WallpaperImage(name string) (Image, error)            // media type and data
 func (s *Store) SetIdeaRunners(ideaID string, r IdeaRunners) (bool, error) // allowed runners and default, stored unchecked; false if unchanged
 func (s *Store) SetIdeaInstructions(ideaID, instructions string) (bool, error) // the user's Markdown for the control agent; false if unchanged
 func (s *Store) SetSubagentInstructions(ideaID string, in SubagentInstructions) (bool, error) // the user's Markdown for the subagents on some or all runners; without an ID it is added
@@ -495,6 +503,12 @@ While a table in a memo's text is hovered, a button above its right corner, or i
 A click on a column's header in a table (`sort.ts`), or Enter or Space on it, sorts the table by that column: ascending, descending, and then in the order of the text again. A column without a header text can't be sorted. A column of numbers with the same unit is sorted by value, dates by day, all else as text; empty cells and dashes come last in both directions, and equal values keep their order. The order lasts until the page is left. It is applied to a fetched page before it is compared, an enlarged table shares it, and a copied memo has its tables in the order of the text.
 
 Dragging an empty part of the canvas pans it, as far as it scrolls.
+
+**The wallpaper:** the user can upload images in the settings ("Wallpaper") and show one of them instead of the canvas's dots. It is the same for all ideas and always fills the window between header and footer, which stay solid (the user's decisions). It is kept in the ideas directory, not in the browser, so every browser shows it and a page has it from the start.
+
+- `#wallpaper` lies behind the canvas and the sidebars, not on the canvas: it neither scrolls nor zooms, and keeps its size when a sidebar opens. It is `data-live`, and `input.css` goes by its `data-on` for what changes on the canvas: no dots, and links that are darker with a light edge (`data-edge`, a second path below each), or the reverse in dark mode, so that they show on any image.
+- "Dim" puts black over the image, 0 to 80%; dark mode adds 35% of its own. The settings cover the memos, so they have a small preview.
+- PNG, JPEG or WebP, up to 10 MB (`store.MaxWallpaperSize`), more than an image in a memo may have. GIFs are refused, as they can move, and SVGs, as they can hold scripts. An uploaded image is shown at once. Deleting the one shown brings back the dots.
 
 The canvas zooms from 25% to 200%, with the buttons next to "Reset layout" or with Ctrl and the wheel (or a pinch on a touchpad) around the pointer; "Reset zoom" goes back to 100%. These two buttons show only an icon; hovering shows what they do. Only the canvas zooms, with the CSS property `zoom`, not the bars. Stored positions do not depend on it. The level is a matter of the browser: `live.ts` keeps it in `localStorage` for each idea.
 
@@ -815,6 +829,11 @@ type Backend interface {
 	RenameIdea(ideaID, title string) error                    // refuses an empty title
 	QuickReplies() ([]string, error)                          // of all ideas
 	SetQuickReplies(replies []string) error                   // leaves out empty ones and repetitions
+	Wallpapers() (store.Wallpapers, error)                    // of all ideas
+	AddWallpaper(title string, data []byte) error             // and shows it
+	SetWallpaper(name string, dim int) error                  // "" for the dots
+	DeleteWallpaper(name string) error
+	WallpaperImage(name string) (store.Image, error)
 	ResetLayout(ideaID string, columns int, heights map[string]int) (before store.Layout, err error) // drops all sizes and places all memos automatically; before is nil if nothing changed
 	SetLayout(ideaID string, l store.Layout) error            // undoes ResetLayout
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
@@ -833,6 +852,8 @@ func Handler(b Backend) http.Handler
 Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `GET /ideas/{id}/files/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/memos/{memo}/archive`, `POST /ideas/{id}/memos/{memo}/unarchive`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/layout`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/prune`, `POST /ideas/{id}/agents/{agent}/prune`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/agents/{agent}/helpers/{helper}/transcript`, `POST /ideas/{id}/agents/{agent}/helpers/{helper}/stop`, `GET /ideas/{id}/events`, `GET /static/`.
 
 Quick replies: `POST /settings/quick-replies` (`replies`, one per line).
+
+Wallpaper: `GET /wallpapers/{name}`, `POST /settings/wallpaper` (`name`, empty for the dots, and `dim`, in percent), `POST /settings/wallpapers` (`image`, a file), `POST /settings/wallpapers/{name}/delete`.
 
 CLI sessions: `POST /ideas/{id}/settings/cli` (`name`; answers with the command, as text), `POST /ideas/{id}/settings/cli/{key}/rename` (`name`), `POST /ideas/{id}/settings/cli/{key}/revoke`, `GET /ideas/{id}/cli/{session}` (server-sent events with the tooltip), `POST /ideas/{id}/cli/{session}/rename` (`name`), `POST /ideas/{id}/cli/{session}/remove`, `POST /ideas/{id}/cli/remove` (all closed ones).
 

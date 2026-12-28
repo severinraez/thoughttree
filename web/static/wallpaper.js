@@ -1,0 +1,124 @@
+// The wallpaper in the settings (settings.html, "Wallpaper"): choosing one, how
+// much it is dimmed, uploading an image and deleting one. Each is saved at once;
+// the update that follows redraws the form and what is behind the memos. The
+// form is replaced on updates, so the listeners are on the chapter.
+//
+// hold stops the live updates until the function it returns is called.
+export function startWallpaper(hold) {
+    const chapter = document.querySelector('[data-settings-chapter="Wallpaper"]');
+    const notice = document.getElementById("settings-wallpaper-notice");
+    if (!chapter || !notice)
+        return;
+    const formOf = () => chapter.querySelector("form");
+    function say(text) {
+        notice.textContent = text;
+        notice.hidden = text === "";
+    }
+    // post reports whether it worked, and says why if not.
+    async function post(url, body) {
+        say("");
+        try {
+            const res = await fetch(url, { method: "POST", body });
+            if (res.ok)
+                return true;
+            say((await res.text()).trim() || `Not saved: ${res.statusText}`);
+        }
+        catch {
+            say("Could not reach the app. The change was not saved.");
+        }
+        return false;
+    }
+    async function upload(files) {
+        const file = files?.[0];
+        if (!file)
+            return;
+        // The app checks both too, but a browser may not show its answer if it
+        // refuses the image before it has all of it.
+        const { types = "", maxSize = "0" } = chapter.dataset;
+        if (!types.split(",").includes(file.type)) {
+            say("This is not a PNG, JPEG or WebP image.");
+            return;
+        }
+        if (file.size > Number(maxSize)) {
+            say(`The image is larger than ${Number(maxSize) >> 20} MB.`);
+            return;
+        }
+        const body = new FormData();
+        body.set("image", file);
+        const label = chapter.querySelector("[data-wallpaper-upload]");
+        label?.toggleAttribute("data-busy", true);
+        chosen = await post(chapter.dataset.uploadUrl, body);
+        label?.removeAttribute("data-busy");
+    }
+    chapter.addEventListener("change", async (e) => {
+        if (!(e.target instanceof HTMLInputElement))
+            return;
+        if (e.target.type === "file") {
+            const input = e.target;
+            await upload(input.files);
+            input.value = ""; // so that the same file can be chosen again
+            return;
+        }
+        const form = formOf();
+        const body = new URLSearchParams(new FormData(form));
+        const choice = e.target.type === "radio";
+        if (await post(form.action, body)) {
+            chosen ||= choice;
+        }
+        else {
+            form.reset();
+            preview();
+        }
+    });
+    // An image chosen adds the dimming and the preview below, which may be out of
+    // view, as this is the last chapter.
+    let chosen = false;
+    document.addEventListener("live:refreshed", () => {
+        if (chosen)
+            formOf().scrollIntoView({ block: "nearest" });
+        chosen = false;
+    });
+    // preview shows the dimming while the slider moves, also behind the memos.
+    function preview() {
+        const dim = chapter.querySelector("input[name=dim]");
+        if (!dim)
+            return;
+        const level = chapter.querySelector("[data-wallpaper-dim]");
+        if (level)
+            level.textContent = `${dim.value}%`;
+        for (const el of document.querySelectorAll(".wallpaper"))
+            el.style.setProperty("--wallpaper-dim", `${dim.value}%`);
+    }
+    chapter.addEventListener("input", (e) => {
+        if (e.target instanceof HTMLInputElement && e.target.name === "dim")
+            preview();
+    });
+    // An update must not take away the slider while it is dragged.
+    chapter.addEventListener("pointerdown", (e) => {
+        if (!(e.target instanceof HTMLInputElement) || e.target.name !== "dim")
+            return;
+        const release = hold();
+        const stop = new AbortController();
+        for (const type of ["pointerup", "pointercancel", "blur"]) {
+            window.addEventListener(type, () => (stop.abort(), release?.()), { signal: stop.signal });
+        }
+    });
+    chapter.addEventListener("click", (e) => {
+        const button = e.target instanceof Element ? e.target.closest("[data-wallpaper-delete]") : null;
+        if (button && confirm(`Delete the wallpaper “${button.dataset.title}”?`))
+            void post(button.dataset.wallpaperDelete, "");
+    });
+    // Here a file is a wallpaper, so nobody else gets the event.
+    for (const type of ["dragenter", "dragover", "dragleave", "drop"]) {
+        chapter.addEventListener(type, (e) => {
+            if (!e.dataTransfer?.types.includes("Files"))
+                return;
+            e.preventDefault();
+            e.stopPropagation();
+            const left = type === "dragleave" && !(e.relatedTarget instanceof Node && chapter.contains(e.relatedTarget));
+            chapter.toggleAttribute("data-file-over", type !== "drop" && !left);
+            if (type === "drop")
+                void upload(e.dataTransfer.files);
+        });
+    }
+}

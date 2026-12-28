@@ -259,6 +259,52 @@
   user-select: none;
   isolation: isolate; /* the z-index of the memos, which live.ts sets, stays inside */
 }
+/* The user's wallpaper, behind the canvas and in the preview of the settings.
+   Black in front of it dims it: as much as the user chose, and more in dark
+   mode. It fills the box and stays where it is when the canvas scrolls or
+   zooms. */
+.wallpaper {
+  --night: linear-gradient(transparent 0 0);
+  background:
+    var(--night),
+    linear-gradient(rgb(0 0 0 / var(--wallpaper-dim, 0%)) 0 0),
+    var(--wallpaper) center / cover no-repeat;
+}
+[data-theme="dark"] .wallpaper {
+  --night: linear-gradient(rgb(0 0 0 / 35%) 0 0);
+}
+.wallpaper-dots {
+  background: radial-gradient(var(--color-stone-300) 1px, transparent 1px) 0 0 / 12px 12px var(--color-page);
+}
+/* On a wallpaper there are no dots, and what lies straight on it must show on
+   any image: the links are darker (light in dark mode) with an edge in the
+   opposite colour, and the notes of an idea without memos get a panel. */
+.canvas-links path[data-edge] {
+  display: none;
+}
+#wallpaper[data-on] ~ div {
+  .canvas {
+    background-image: none;
+  }
+  .canvas-links path[data-edge] {
+    display: inline;
+    fill: none;
+    stroke: var(--color-surface);
+    stroke-opacity: 0.7;
+    stroke-width: 4;
+  }
+  .canvas-links path.link:not([data-hot]) {
+    stroke: var(--color-stone-600);
+  }
+  .canvas-links path.link.stroke-blue-300:not([data-hot]) {
+    stroke: var(--color-blue-500);
+  }
+  #canvas:not(.canvas) #backdrop > div > * {
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    padding: 0.5rem 0.75rem;
+  }
+}
 [data-panning],
 [data-panning] .canvas {
   cursor: grabbing;

@@ -11,6 +11,7 @@ import { measureClips } from "./clip.js";
 import { prepareStarters } from "./starter.js";
 import { keepTableScroll, placeTables, prepareTables, stripTables, tablesReach, wideTables } from "./table.js";
 import { startTrail, type View } from "./trail.js";
+import { startWallpaper } from "./wallpaper.js";
 
 // The measures of a memo's composer over its text, which are set on the memo
 // further below. The server does not know them, so updates keep them.
@@ -2662,6 +2663,8 @@ document.addEventListener("change", async (e) => {
   notice.textContent = problem;
   notice.hidden = problem === "";
 });
+
+startWallpaper(() => live?.hold());
 
 // The minimap, at the top right of the canvas: the whole canvas in small, with
 // its memos and links, and the part the view shows as a frame. Pressing it

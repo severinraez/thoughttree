@@ -26,6 +26,7 @@
       <p class="hidden px-5 pt-5 pb-1 text-xs text-stone-500 md:block">All ideas</p>
       {{template "settings-jump" "Quick replies"}}
       {{template "settings-jump" "Appearance"}}
+      {{template "settings-jump" "Wallpaper"}}
     </nav>
     {{/* It can have the focus, so that the keys scroll it. */}}
     <div data-settings-scroll tabindex="-1" class="relative min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 outline-none md:px-10">
@@ -128,11 +129,77 @@
             </label>
           </div>
         </section>
+        {{template "settings-wallpaper" .Wallpapers}}
       </div>
     </div>
   </div>
 </div>
 {{end}}
+
+{{/* settings-wallpaper: the image behind the memos: the dots, those uploaded,
+     and a field for another, which may also be dropped anywhere on the chapter.
+     With an image, also how much it is dimmed, and a small picture of the
+     result, as the settings cover the memos. wallpaper.ts saves every change at
+     once. Data: store.Wallpapers. */}}
+{{define "settings-wallpaper"}}
+<section data-settings-chapter="Wallpaper" data-upload-url="/settings/wallpapers" data-types="{{wallpaperTypes}}" data-max-size="{{maxWallpaperSize}}" aria-labelledby="settings-wallpaper-head" class="group/wallpaper {{template "settings-chapter-class"}}">
+  <div>
+    <h3 id="settings-wallpaper-head" class="text-sm font-semibold text-stone-900">Wallpaper</h3>
+    <p class="mt-1 text-xs text-stone-500">Behind the memos, in place of the dots. For all ideas, in every browser. Changes apply at once.</p>
+  </div>
+  <div class="min-w-0">
+    <form id="settings-wallpaper" data-live method="post" action="/settings/wallpaper">
+      <div role="radiogroup" aria-labelledby="settings-wallpaper-head" class="flex flex-wrap gap-3.5">
+        <label class="{{template "wallpaper-choice-class"}}">
+          <input type="radio" id="wallpaper-dots" name="name" value="" {{if not .Current}}checked{{end}} autocomplete="off" class="peer sr-only">
+          <span class="wallpaper-dots {{template "wallpaper-thumb-class"}}"></span>
+          <span class="mt-1.5 block truncate">Dots</span>
+        </label>
+        {{range .Images}}
+        <label title="{{.Title}}" class="{{template "wallpaper-choice-class"}}">
+          <input type="radio" id="wallpaper-{{.Name}}" name="name" value="{{.Name}}" {{if eq .Name $.Current}}checked{{end}} autocomplete="off" class="peer sr-only">
+          <img src="/wallpapers/{{.Name}}" alt="" loading="lazy" class="object-cover {{template "wallpaper-thumb-class"}}">
+          <span class="mt-1.5 block truncate">{{.Title}}</span>
+        </label>
+        {{end}}
+        <label data-wallpaper-upload class="w-26 cursor-pointer text-center text-xs text-stone-500 hover:text-stone-900 data-busy:pointer-events-none data-busy:animate-pulse">
+          {{/* Without a name, so that it is not part of the form. */}}
+          <input type="file" id="wallpaper-file" accept="{{wallpaperTypes}}" class="peer sr-only">
+          <span class="flex h-16.5 items-center justify-center rounded-md border-2 border-dashed border-stone-300 text-xl text-stone-400 group-data-file-over/wallpaper:border-emerald-500 group-data-file-over/wallpaper:bg-emerald-50 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-emerald-500" aria-hidden="true">+</span>
+          <span class="mt-1.5 block">Upload…</span>
+        </label>
+      </div>
+      <p class="mt-2 text-xs text-stone-500">Or drop an image here. PNG, JPEG or WebP, at most 10 MB. It fills the window; what sticks out is cut off.</p>
+      {{range .Images}}{{if eq .Name $.Current}}
+      <div class="mt-5 grid gap-x-7 gap-y-4 sm:grid-cols-[minmax(0,1fr)_18.75rem]">
+        <div>
+          <label for="wallpaper-dim" class="flex justify-between text-xs font-medium text-stone-800">Dim <span data-wallpaper-dim class="font-normal text-stone-500 tabular-nums">{{$.Dim}}%</span></label>
+          <input type="range" id="wallpaper-dim" name="dim" min="0" max="{{maxWallpaperDim}}" step="5" value="{{$.Dim}}" autocomplete="off" class="mt-1 w-full cursor-pointer accent-emerald-600">
+          <p class="mt-1 text-[11px] text-stone-400">Darkens a bright image. Dark mode dims it further.</p>
+          <button type="button" data-wallpaper-delete="/settings/wallpapers/{{.Name}}/delete" data-title="{{.Title}}" class="mt-4 max-w-full cursor-pointer truncate rounded text-xs text-red-700 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-500">Delete {{.Title}}</button>
+        </div>
+        <div aria-hidden="true">
+          <p class="text-xs font-medium text-stone-800">Preview</p>
+          <div class="wallpaper mt-1 flex h-47 flex-col justify-between overflow-hidden rounded-md border border-stone-200" style="--wallpaper: url('/wallpapers/{{.Name}}'); --wallpaper-dim: {{$.Dim}}%">
+            <div class="h-4.5 border-b border-stone-200 bg-surface"></div>
+            <div class="flex flex-1 items-start gap-4 px-5 py-4">{{template "wallpaper-memo"}}{{template "wallpaper-memo"}}</div>
+            <div class="h-5 border-t border-stone-200 bg-surface"></div>
+          </div>
+        </div>
+      </div>
+      {{end}}{{end}}
+      {{if not .Current}}<input type="hidden" name="dim" value="{{.Dim}}">{{end}}
+    </form>
+    <p id="settings-wallpaper-notice" role="status" hidden class="mt-2 text-xs break-words text-red-700"></p>
+  </div>
+</section>
+{{end}}
+
+{{define "wallpaper-choice-class"}}w-26 cursor-pointer text-center text-xs text-stone-500 hover:text-stone-900 has-checked:font-medium has-checked:text-emerald-800{{end}}
+
+{{define "wallpaper-thumb-class"}}block h-16.5 w-full rounded-md border border-stone-200 outline-offset-2 outline-emerald-500 peer-checked:outline-2 peer-focus-visible:outline-3{{end}}
+
+{{define "wallpaper-memo"}}<div class="w-22 space-y-1.5 rounded bg-surface p-2 pb-6 shadow"><div class="h-1 w-3/5 rounded-full bg-stone-700"></div><div class="h-0.5 bg-stone-300"></div><div class="h-0.5 w-4/5 bg-stone-300"></div></div>{{end}}
 
 {{/* settings-chapter-class: a chapter's heading and explanation on the left,
      and the settings on the right, or below them in a narrow window. */}}
