@@ -10,8 +10,8 @@ import (
 type placeholderView struct {
 	ID      string
 	X, Y, W int
-	Input   inputView
-	Working bool // an agent is at work on the input; else its agent is suspended
+	Inputs  []inputView // the first one, and those whose result goes into the same memo
+	Working bool        // an agent is at work on one of them; else their agents are suspended
 }
 
 // setPlaceholders adds the placeholders that frames has a place for. The app
@@ -24,8 +24,13 @@ func (p *ideaPage) setPlaceholders(idea store.Idea, frames store.Layout, r repli
 			continue
 		}
 		size := layout.Size(f)
-		v := placeholderView{ID: id, X: f.X + canvasPadding, Y: f.Y + canvasPadding, W: size.W,
-			Input: inputViews([]store.Input{in}, r.now, r.refs)[0], Working: len(r.working(in.ID)) > 0}
+		v := placeholderView{ID: id, X: f.X + canvasPadding, Y: f.Y + canvasPadding, W: size.W}
+		for _, other := range idea.Inputs {
+			if other.ID == in.ID || r.shared(other.ID) == in.ID {
+				v.Inputs = append(v.Inputs, inputViews([]store.Input{other}, r.now, r.refs)...)
+				v.Working = v.Working || len(r.working(other.ID)) > 0
+			}
+		}
 		p.Placeholders = append(p.Placeholders, v)
 		p.Width = max(p.Width, v.X+size.W+2*canvasPadding)
 		p.Height = max(p.Height, v.Y+size.H+2*canvasPadding)

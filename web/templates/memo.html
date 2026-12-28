@@ -409,15 +409,17 @@
       {{else}}<span title="The agent that has this input is suspended" class="rounded-full border border-stone-200 bg-stone-100 px-2 py-px text-xs font-medium text-stone-600">paused</span>{{end}}
     </div>
   </header>
-  {{with .Input}}
-  <div class="px-4 pt-5 pb-3 text-xs">
-    <p class="mb-1 font-medium text-stone-700">Your input</p>
-    <div class="rounded-md bg-amber-50 px-2 py-1.5 text-amber-900">
-      <div class="input-text prose prose-stone line-clamp-4 max-w-none text-xs leading-5 break-words text-amber-900">{{.Text}}</div>
+  <div class="min-h-0 space-y-2 overflow-y-auto px-4 pt-5 pb-3 text-xs">
+    <p class="mb-1 font-medium text-stone-700">Your input{{if gt (len .Inputs) 1}}s{{end}}</p>
+    {{range .Inputs}}
+    <div>
+      <div class="rounded-md bg-amber-50 px-2 py-1.5 text-amber-900">
+        <div class="input-text prose prose-stone line-clamp-4 max-w-none text-xs leading-5 break-words text-amber-900">{{.Text}}</div>
+      </div>
+      <p class="mt-0.5 text-stone-400"><time title="{{.Time}}">asked {{.When}}</time></p>
     </div>
-    <p class="mt-0.5 text-stone-400"><time title="{{.Time}}">asked {{.When}}</time></p>
+    {{end}}
   </div>
-  {{end}}
 </article>
 {{end}}
 

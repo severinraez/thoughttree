@@ -25,7 +25,7 @@ func TestPlaceholders(t *testing.T) {
 		t.Fatalf("%d placeholders, want 2", len(p.Placeholders))
 	}
 	a, b := p.Placeholders[0], p.Placeholders[1]
-	if a.ID != "new-a" || a.X != 1240 || !a.Working || !strings.Contains(string(a.Input.Text), "<em>roof</em>") {
+	if a.ID != "new-a" || a.X != 1240 || !a.Working || !strings.Contains(string(a.Inputs[0].Text), "<em>roof</em>") {
 		t.Errorf("first placeholder: %+v", a)
 	}
 	if b.ID != "new-b" || b.Working {
@@ -79,5 +79,33 @@ func TestWorkingPill(t *testing.T) {
 	}
 	if s := head(); strings.Contains(s, "data-working-dot") {
 		t.Errorf("a dot without an agent at work:\n%s", s)
+	}
+}
+
+// Inputs that will share a memo share a placeholder, and the memo that a result
+// goes into shows that an agent is at work.
+func TestResultInOnPage(t *testing.T) {
+	now := time.Now()
+	idea := store.Idea{ID: "i1", Inputs: []store.Input{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}, {ID: "e"}}}
+	memos := []store.Memo{{ID: "m1"}, {ID: "m2"}, {ID: "m3"}}
+	var progress []store.InputProgress
+	for _, in := range idea.Inputs {
+		progress = append(progress, store.InputProgress{InputID: in.ID, Kind: store.InputSent})
+	}
+	acts := []store.Activity{{MemoID: "m2", Kind: store.ActivityCreated, Inputs: []string{"d"}}}
+	agents := []store.AgentRecord{{ID: "s", Role: store.RoleSubagent, Status: store.StatusRunning, MemoID: "m3",
+		Current: &store.Message{Inputs: []string{"a"}},
+		Read:    []store.Message{{Inputs: []string{"b"}, ResultOf: "a"}, {Inputs: []string{"c"}, ResultMemo: "m1"}},
+		Queue:   []store.Message{{Inputs: []string{"e"}, ResultOf: "d"}}, // whose memo was created meanwhile
+	}}
+	r := newReplies(acts, progress, memos, agents, runners.Default(), nil, nil, now)
+	p := ideaPage{Memos: []memoView{{ID: "m1"}, {ID: "m2"}, {ID: "m3"}}}
+	p.setPlaceholders(idea, store.Layout{store.PlaceholderID("a"): {}}, r)
+	p.setWorking(r)
+	if len(p.Placeholders) != 1 || len(p.Placeholders[0].Inputs) != 2 || p.Placeholders[0].Inputs[1].ID != "b" {
+		t.Errorf("placeholders: %+v", p.Placeholders)
+	}
+	if !p.Memos[0].Working || !p.Memos[1].Working || p.Memos[2].Working {
+		t.Errorf("working: %v %v %v", p.Memos[0].Working, p.Memos[1].Working, p.Memos[2].Working)
 	}
 }

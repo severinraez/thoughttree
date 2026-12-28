@@ -132,3 +132,120 @@ func TestNoPlaceholderForInputOnMemo(t *testing.T) {
 	}
 	sub.answer("done")
 }
+
+// The control agent says where the result of an input goes when it passes it on.
+func TestResultInCorrectsPlaceholders(t *testing.T) {
+	a, f := newApp(t, Options{})
+	c, first, sub, sc := passInput(t, a, f)
+	at, _ := placeholder(t, a, c.IdeaID, first)
+	doors, err := a.CreateMemo(c, "doors", "", nil, forInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// pass has the user write on the idea and the control agent pass it on.
+	pass := func(in string, more ...string) string {
+		t.Helper()
+		if err := a.Input(c.IdeaID, "", "", "more", nil); err != nil {
+			t.Fatal(err)
+		}
+		ctl := f.next(t)
+		idea, err := a.Idea(c.IdeaID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := idea.Inputs[len(idea.Inputs)-1].ID
+		if _, ok := placeholder(t, a, c.IdeaID, id); !ok {
+			t.Fatal("no placeholder at first")
+		}
+		if _, err := a.Send(c, sc.AgentID, Send{Inputs: append(more, id), ResultIn: in}); err != nil {
+			t.Fatal(err)
+		}
+		ctl.answer("ok")
+		waitStatus(t, a, c.IdeaID, c.AgentID, store.StatusIdle)
+		return id
+	}
+	has := func(id string) bool { _, ok := placeholder(t, a, c.IdeaID, id); return ok }
+
+	if id := pass(ResultInNew); !has(id) {
+		t.Error("new: the placeholder is gone")
+	}
+	if id := pass(ResultInNone); has(id) {
+		t.Error("none: the placeholder is still there")
+	}
+	// The first input is only background here.
+	if id := pass(doors.ID, first); has(id) || !has(first) {
+		t.Errorf("a memo: placeholder %v, that of the background input %v", has(id), has(first))
+	}
+	added := pass(first)
+	if has(added) || !has(first) {
+		t.Errorf("another input: placeholder %v, that of the other %v", has(added), has(first))
+	}
+	again := pass(added) // joins the first one too
+	if has(again) || !has(first) {
+		t.Errorf("an addition to an addition: placeholder %v, that of the first %v", has(again), has(first))
+	}
+	for _, in := range []string{"nope", sc.AgentID} {
+		if _, err := a.Send(c, sc.AgentID, Send{Note: "x", ResultIn: in}); err == nil {
+			t.Errorf("result_in %q was accepted", in)
+		}
+	}
+	// The agent names only the addition it read last.
+	m, err := a.CreateMemo(sc, "new", "", nil, forInput(again))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := frameOf(t, a, c.IdeaID, m.ID); got != at || has(first) {
+		t.Errorf("the memo is at %v, want %v; placeholder %v", got, at, has(first))
+	}
+	sub.answer("done")
+}
+
+// The control agent ended its turn before it passed the input on, so its
+// placeholder went.
+func TestPlaceholderComesBack(t *testing.T) {
+	a, f := newApp(t, Options{})
+	idea, err := a.StartIdea("idea", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := idea.Inputs[0].ID
+	ctl := f.next(t)
+	c := ctl.caller(t, a)
+	ctl.answer("too many agents are running")
+	waitStatus(t, a, c.IdeaID, c.AgentID, store.StatusIdle)
+	if _, ok := placeholder(t, a, idea.ID, id); ok {
+		t.Fatal("the placeholder is still there")
+	}
+	if _, err := a.SpawnAgent(c, Spawn{Task: "work", Inputs: []string{id}, ResultIn: ResultInNew}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := placeholder(t, a, idea.ID, id); !ok {
+		t.Error("the placeholder did not come back")
+	}
+	f.next(t).answer("done")
+}
+
+// The work on the first input fails, that on an addition to it goes on.
+func TestPlaceholderPassesOn(t *testing.T) {
+	a, f := newApp(t, Options{})
+	c, first, sub, _ := passInput(t, a, f)
+	at, _ := placeholder(t, a, c.IdeaID, first)
+	if err := a.Input(c.IdeaID, "", "", "more", nil); err != nil {
+		t.Fatal(err)
+	}
+	ctl := f.next(t)
+	idea, _ := a.Idea(c.IdeaID)
+	added := idea.Inputs[1].ID
+	if _, err := a.SpawnAgent(c, Spawn{Task: "more", Inputs: []string{added}, ResultIn: first}); err != nil {
+		t.Fatal(err)
+	}
+	ctl.answer("ok")
+	other := f.next(t)
+	sc := sub.caller(t, a)
+	sub.answer("no memo")
+	waitStatus(t, a, c.IdeaID, sc.AgentID, store.StatusFinished)
+	if got, ok := placeholder(t, a, c.IdeaID, added); !ok || got != at {
+		t.Errorf("the addition's placeholder is at %v, %v, want %v", got, ok, at)
+	}
+	other.answer("done")
+}

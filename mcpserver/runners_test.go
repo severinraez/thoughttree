@@ -114,7 +114,7 @@ func TestSpawnRunnerEnumPerIdea(t *testing.T) {
 	if len(listed.Agents) == 0 || listed.Agents[0].Runner != "host" {
 		t.Errorf("list_agents: %+v", listed.Agents)
 	}
-	if res := call(t, cs, "spawn_agent", map[string]any{"task": "t", "note": "p", "runner": "nope"}, nil); !res.IsError {
+	if res := call(t, cs, "spawn_agent", map[string]any{"result_in": "new", "task": "t", "note": "p", "runner": "nope"}, nil); !res.IsError {
 		t.Error("spawn_agent on a runner outside the enum succeeded")
 	}
 

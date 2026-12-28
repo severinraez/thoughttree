@@ -22,7 +22,7 @@ func TestEffort(t *testing.T) {
 		t.Errorf("effort enum = %v", got)
 	}
 	var out spawnOutput
-	call(t, cs, "spawn_agent", map[string]any{"task": "t", "note": "p", "effort": "high"}, &out)
+	call(t, cs, "spawn_agent", map[string]any{"result_in": "new", "task": "t", "note": "p", "effort": "high"}, &out)
 	if err := a.SetIdeaEffort(idea.ID, store.RoleControl, "low"); err != nil {
 		t.Fatal(err)
 	}
@@ -38,10 +38,10 @@ func TestEffort(t *testing.T) {
 	if m := levels(); m["subagent"] != "high" || m["control"] != "low" {
 		t.Errorf("levels = %v", m)
 	}
-	if res := call(t, cs, "send_to_agent", map[string]any{"agent_id": out.AgentID, "note": "p", "effort": "nope"}, nil); !res.IsError {
+	if res := call(t, cs, "send_to_agent", map[string]any{"result_in": "new", "agent_id": out.AgentID, "note": "p", "effort": "nope"}, nil); !res.IsError {
 		t.Error("send_to_agent with an unknown effort succeeded")
 	}
-	call(t, cs, "send_to_agent", map[string]any{"agent_id": out.AgentID, "note": "p", "effort": "max"}, nil)
+	call(t, cs, "send_to_agent", map[string]any{"result_in": "new", "agent_id": out.AgentID, "note": "p", "effort": "max"}, nil)
 	if m := levels(); m["subagent"] != "max" {
 		t.Errorf("levels after send_to_agent = %v", m)
 	}
@@ -60,11 +60,11 @@ func TestSpawnModel(t *testing.T) {
 	if d, _ := spawnParam(t, cs, "model")["description"].(string); !strings.HasSuffix(d, "default opus") {
 		t.Errorf("model description = %q", d)
 	}
-	if res := call(t, cs, "spawn_agent", map[string]any{"task": "t", "note": "p", "model": "nope"}, nil); !res.IsError {
+	if res := call(t, cs, "spawn_agent", map[string]any{"result_in": "new", "task": "t", "note": "p", "model": "nope"}, nil); !res.IsError {
 		t.Error("spawn_agent with a model outside the enum succeeded")
 	}
 	var out spawnOutput
-	call(t, cs, "spawn_agent", map[string]any{"task": "t", "note": "p", "model": "sonnet"}, &out)
+	call(t, cs, "spawn_agent", map[string]any{"result_in": "new", "task": "t", "note": "p", "model": "sonnet"}, &out)
 	var listed listAgentsOutput
 	call(t, cs, "list_agents", nil, &listed)
 	models := map[string]string{}
