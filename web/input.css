@@ -626,21 +626,12 @@
     user-select: text;
   }
   > [data-scroll] {
-    container-type: inline-size; /* for the width of images */
     overscroll-behavior: contain;
   }
   /* Text stays in a column of a readable width, in the middle. */
   .memo-text {
     max-width: none;
     padding-inline: max(1.5rem, calc((100% - var(--text-w)) / 2));
-  }
-  /* An image starts at the left of the column. One wider than the column is
-     centred on it, up to the width of the memo. The :where keeps this below
-     the rule for images in columns, which must win over it. */
-  .memo-text.prose > :where(p) :where(img) {
-    display: block;
-    max-width: calc(100cqw - 2rem);
-    translate: min(0px, calc(min(var(--text-w), 100cqw - 3rem) / 2 - 50%));
   }
 }
 /* The tables of a memo's text, in the memo and enlarged: every other row has a
@@ -665,13 +656,14 @@
     }
   }
 }
-/* A table wider than the text of a maximised memo, in its box (table.ts): in
-   the middle like the text, --table-w wide. The margins are those of prose for
-   the table, and lose to the other rules for the first and last element. */
+/* A table wider than the text, in its box (table.ts), --table-w wide and placed
+   like the other wide parts. The margins are those of prose for the table, and
+   lose to the other rules for the first and last element. */
 .memo-content > [data-table] {
   position: relative;
-  width: var(--table-w);
-  margin-inline: calc((100% - var(--table-w)) / 2);
+  --w: min(var(--table-w), var(--view-w) - 2rem);
+  width: var(--w);
+  margin-inline: min(0px, max((var(--view-w) - var(--w)) / 2 - var(--inset), (var(--view-w) - 1rem - var(--inset) - var(--w)) * 1000)) 0;
   table {
     margin-block: 0;
   }
@@ -700,6 +692,9 @@
   > div {
     height: 1px;
   }
+}
+.memo-pos:not([data-maximised]) [data-table-ruler] {
+  display: none !important; /* a card is resized itself */
 }
 /* The ruler is as high as the table, in the margin right of it. Its handle is
    halfway up the memo, or as close to that as the table goes. */
@@ -760,14 +755,59 @@
   inherits: true;
   initial-value: 0px;
 }
+@property --view-w {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --inset {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 .memo-content {
   --col-w: 65ch; /* as wide as a single column: the measure of prose */
   --col-gap: 2rem;
   --col-pad: 1rem; /* px-4 */
+  /* The width of the memo without its scrollbar, which cqw includes and Chrome
+     does not zoom. It is left out also while there is none: if the parts grew
+     then, that could bring it back, and so on. */
+  --view-w: calc(100cqw - var(--scrollbar, 0px) / var(--zoom, 1));
+  --inset: calc(max(0px, (var(--view-w) - var(--col-w)) / 2) + var(--col-pad));
+}
+.memo-pos[data-columns-off]:not([data-maximised]) .memo-content {
+  --inset: var(--col-pad); /* not in the middle */
 }
 .memo-pos[data-maximised] .memo-content {
   --col-w: var(--text-w);
   --col-pad: 1.5rem;
+  --view-w: calc(100cqw - var(--scrollbar, 0px));
+  --inset: max(var(--col-pad), (var(--view-w) - var(--text-w)) / 2);
+}
+/* Code blocks, images, diagrams and tables may be wider than the text: they
+   start at its left and reach at most to the right edge of the memo, but for a
+   margin of 1rem. Wider ones are in the middle of the memo instead, up to its
+   whole width. What is wider still scrolls, or is scaled down. The factor makes
+   that a switch: what is too wide by any amount moves all the way. --inset is how far the
+   text is from the left edge, --indent how far the part is in a list or a quote
+   (wide.ts). Tables at the top level have boxes of their own ([data-table]). */
+.memo-pos > [data-scroll] {
+  container-type: inline-size; /* for cqw, the width of the memo */
+}
+.memo-content :where(pre:has(> code), [data-diagram-box], img:not(table img, [data-diagram-box] img), :is(li, blockquote) table) {
+  max-width: calc(var(--view-w) - 2rem);
+  --start: calc(var(--inset) + var(--indent, 0px));
+  translate: min(0px, max(var(--view-w) / 2 - var(--start) - 50%, (var(--view-w) - 1rem - var(--start) - 100%) * 1000));
+}
+.memo-content :where(pre:has(> code), [data-diagram-box], :is(li, blockquote) table) {
+  width: max-content;
+}
+.memo-content :where(pre:has(> code), :is(li, blockquote) table) {
+  min-width: 100%;
+}
+.memo-content :where(:is(li, blockquote) table) {
+  display: block;
+  overflow-x: auto;
 }
 .memo-pos[data-cols]:not([data-columns-off]) .memo-content {
   margin-inline: auto;
@@ -787,14 +827,25 @@
   padding-inline: var(--col-pad);
 
   /* Nothing may be wider than its column. Code wraps instead. */
-  :where(pre) {
+  :where(pre, table, [data-diagram-box]) {
     width: auto;
     min-width: 0;
+    max-width: 100%;
+    translate: none;
+  }
+  :where([data-diagram-box]) {
+    width: fit-content;
+  }
+  :where(pre) {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  /* A box that scrolls cannot break across columns, as long code must. */
+  pre > code {
+    overflow-x: visible;
+  }
   img {
-    /* also over the rule for images in a maximised memo */
+    /* also over the rule for wide parts */
     max-width: 100%;
     translate: none;
   }
@@ -956,19 +1007,36 @@
   border-top-right-radius: 0;
 }
 
+/* A code block that cannot be as wide as its lines scrolls sideways on its own.
+   It is the <code> that scrolls, with the padding of the
+   block, so that the copy button in the <pre> stays in its corner. */
+:is(.memo-content, .input-text) pre:has(> code) {
+  --code-pad: 0.6666667em 1em; /* as the prose styles have it */
+  position: relative;
+  overflow: visible;
+  padding: 0;
+  > code {
+    display: block;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding: var(--code-pad);
+    border-radius: inherit;
+    color-scheme: dark; /* for the scrollbar, as the background is always dark */
+  }
+}
+.input-text pre:has(> code) {
+  --code-pad: 0.375rem 0.5rem;
+}
+
 /* Copy buttons of code blocks (copy.ts): in the top right corner of the
    block, shown while it is hovered or the button focused, and always where
    there is no hover. A check shows for a moment once the code is copied.
-   A block may be wider than the text and scroll sideways with it, so the
-   button floats right and sticks to the right edge of what is in view. Its
-   negative margins take it out of the flow: the lines don't make room for
-   it, and it is laid over the end of the first one. Its colours are written
-   out, as code is on a dark background in light mode too. */
+   The lines don't make room for it: it is laid over the end of the first one,
+   and stays there while the code scrolls. Its colours are written out, as code is on a dark background in light mode too. */
 [data-copy-code] {
-  position: sticky;
+  position: absolute;
+  top: 0.25rem;
   right: 0.25rem;
-  float: right;
-  margin: -0.5rem -0.5rem -1.5rem -1.5rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1359,10 +1427,6 @@ main:has([data-maximised]) ~ #minimap {
 .input-text :where(h1, h2, h3, h4, h5, h6) {
   margin-block: 0.25rem;
   font-size: inherit;
-}
-
-.input-text :where(pre) {
-  padding: 0.375rem 0.5rem;
 }
 
 .input-text :where(img) {

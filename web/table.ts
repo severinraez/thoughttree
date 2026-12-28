@@ -1,25 +1,25 @@
-// Wide tables: in a maximised memo, a table that cannot be made as narrow as
-// the text is put in a box of its own (data-table), in the middle of the memo
-// like the text, but wider: as wide as the table would like to be, up to the
-// width of the memo. The user can change the width with the ruler at the right
-// edge of the box. It is kept in the browser, by the memo and the table's
-// head. A table that is still wider than its box scrolls sideways in it, with
-// a scrollbar that stays in view at the bottom of the memo (data-table-bar).
+// Wide tables: while a memo's text is in a single column, a table that would
+// like to be wider than it is put in a box of its own (data-table). It is as
+// wide as the table without wrapping, up to the width of the memo, and placed
+// like the other wide parts (input.css). In a maximised memo the
+// user can change the width with the ruler at the right edge of the box. It is
+// kept in the browser, by the memo and the table's head. A table that is still
+// wider than its box scrolls sideways in it, with a scrollbar that stays in view
+// at the bottom of the memo (data-table-bar).
 //
 // live.ts lays the tables out with the rest of the memo, and puts those of a
-// fetched page in the same boxes, so that the text compares equal. In a memo
-// that is not maximised, and in columns, tables have no box.
+// fetched page in the same boxes, so that the text compares equal. In columns,
+// and in lists and quotes, tables have no box.
 
 const margin = 16; // on either side of the widest box; the ruler is in it
 const keyStep = 40; // by how much an arrow key changes the width
 const whole = 1e6; // stored for a table as wide as the memo, whatever its size
 
-const boxSelector = ":scope > [data-table]";
-
 interface Table {
   table: HTMLTableElement;
   key: string; // its head, and how many tables with the same come before it
   most: number; // how wide it is without wrapping
+  least: boolean; // it cannot be as narrow as the text
 }
 
 // The widths chosen in all ideas, the one changed last at the end, by the page, the
@@ -63,7 +63,8 @@ const tablesOf = (content: Element) =>
 const boxOf = (table: Element) => table.closest<HTMLElement>("[data-table]");
 const part = (box: Element, name: string) => box.querySelector<HTMLElement>(`:scope > [${name}]`)!;
 
-// wideTables returns the tables of the text that cannot be as narrow as it.
+// wideTables returns the tables of the text that are wider than it without
+// wrapping.
 // The text must be in a single column.
 export function wideTables(content: HTMLElement): Table[] {
   const text = textWidth(content);
@@ -78,9 +79,8 @@ export function wideTables(content: HTMLElement): Table[] {
     const top = boxOf(table) ?? table;
     const hidden = top.hidden;
     top.hidden = false;
-    if (measure(table, "min-content") > text + 1) {
-      wide.push({ table, key: `${head} ${n}`, most: measure(table, "max-content") });
-    }
+    const most = measure(table, "max-content") + 1; // it is rounded, and must not wrap
+    if (most > text + 1) wide.push({ table, key: `${head} ${n}`, most, least: measure(table, "min-content") > text + 1 });
     top.hidden = hidden;
   }
   return wide;
@@ -175,18 +175,20 @@ export function prepareTables(doc: Document): void {
   }
 }
 
-// keepTableScroll returns a function that scrolls the tables in the memo's
-// text, which may have been replaced since, sideways to where they are now.
-export function keepTableScroll(root: Element): (root: Element) => void {
-  const scrolls = (el: Element) => [...el.querySelectorAll("[data-table-scroll]")];
-  const lefts = scrolls(root).map((s) => s.scrollLeft);
-  return (next) => scrolls(next).forEach((s, i) => (s.scrollLeft = lefts[i] ?? 0));
-}
-
-// tablesReach returns how far left of the text its widest table goes.
-export function tablesReach(content: HTMLElement): number {
-  const text = textWidth(content);
-  return Math.max(0, ...[...content.querySelectorAll<HTMLElement>(boxSelector)].map((b) => (b.offsetWidth - text) / 2));
+// keepSideScroll returns a function that scrolls the tables and code blocks in
+// the memo's text, which may have been replaced since, sideways to where they
+// are now.
+export function keepSideScroll(root: Element): (root: Element) => void {
+  const kept = ["[data-table-scroll]", "pre > code"].map((selector) => {
+    return { selector, lefts: [...root.querySelectorAll(selector)].map((s) => s.scrollLeft) };
+  });
+  return (next) => {
+    for (const { selector, lefts } of kept) {
+      next.querySelectorAll(selector).forEach((s, i) => {
+        if (lefts[i]) s.scrollLeft = lefts[i];
+      });
+    }
+  };
 }
 
 // stripTables takes the tables out of their boxes in a copy of a memo's text.
@@ -209,8 +211,9 @@ function choose(box: HTMLElement, keep: boolean): void {
 const rulerAt = (target: EventTarget | null) =>
   target instanceof Element ? target.closest<HTMLElement>("[data-table-ruler]") : null;
 
-// The box is centred, so it grows on both sides: twice as much as the ruler
-// moves, which stays under the pointer.
+// A wide box is in the middle, so it grows on both sides: twice as much as the
+// ruler moves, which stays under the pointer. While the box still grows to the
+// right only, the ruler runs ahead.
 document.addEventListener("pointerdown", (e) => {
   const ruler = rulerAt(e.target);
   const box = ruler && boxOf(ruler);

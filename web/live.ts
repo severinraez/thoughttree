@@ -10,9 +10,10 @@ import { closeSettings, settingsOpen } from "./settings.js";
 import { prepareSorting, stripSorting } from "./sort.js";
 import { measureClips } from "./clip.js";
 import { prepareStarters } from "./starter.js";
-import { keepTableScroll, placeTables, prepareTables, stripTables, tablesReach, wideTables } from "./table.js";
+import { keepSideScroll, placeTables, prepareTables, stripTables, wideTables } from "./table.js";
 import { startTrail, type View } from "./trail.js";
 import { startWallpaper } from "./wallpaper.js";
+import { placeWide, prepareWide, stripWide, wideParts, wideReach } from "./wide.js";
 
 // The measures of a memo's composer over its text, which are set on the memo
 // further below. The server does not know them, so updates keep them.
@@ -107,6 +108,7 @@ const live = (() => {
     prepareCopyButtons(doc);
     prepareSorting(doc);
     prepareTables(doc);
+    prepareWide(doc);
     prepareStarters(doc);
     prepareFileLinks(doc);
 
@@ -160,9 +162,9 @@ const live = (() => {
       const i = images.findIndex((old) => old.isEqualNode(img));
       if (i >= 0) img.replaceWith(...images.splice(i, 1));
     }
-    const scrollTables = keepTableScroll(el);
+    const scrollSideways = keepSideScroll(el);
     el.replaceWith(copy);
-    scrollTables(copy);
+    scrollSideways(copy);
     for (const { id, ...position } of scrolled) {
       Object.assign(document.getElementById(id) ?? {}, position);
     }
@@ -1704,9 +1706,14 @@ document.addEventListener("click", async (e) => {
 
   function layout(memo: HTMLElement): void {
     const p = parts(memo);
-    if (!p) return showTop(memo); // an agent memo
+    if (!p) {
+      const content = memo.querySelector<HTMLElement>("[data-content]");
+      if (content) placeWide(content);
+      return showTop(memo); // an agent memo
+    }
     const changed = done.get(memo)?.content !== p.content;
     done.set(memo, { content: p.content, size: sizeOf(memo) });
+    placeWide(p.content);
     columns(memo, p.content, p.body);
     if (changed) fill(memo, p.content, p.toc);
     place(memo, p.content, p.body, p.toc);
@@ -1723,9 +1730,11 @@ document.addEventListener("click", async (e) => {
   function columns(memo: HTMLElement, content: HTMLElement, body: HTMLElement): void {
     memo.toggleAttribute("data-cols-flow", false);
     memo.setAttribute("data-cols", "1");
-    const wide = memo.hasAttribute("data-maximised") ? wideTables(content) : [];
-    memo.toggleAttribute("data-wide", wide.length > 0);
-    memo.toggleAttribute("data-columns-off", wide.length > 0 ? !columnsOn.get(memo) : columnsOff.get(memo));
+    const wide = wideTables(content);
+    // One that cannot be as narrow as a column turns them off by default.
+    const tooWide = memo.hasAttribute("data-maximised") && wide.some((t) => t.least);
+    memo.toggleAttribute("data-wide", tooWide);
+    memo.toggleAttribute("data-columns-off", tooWide ? !columnsOn.get(memo) : columnsOff.get(memo));
 
     const style = getComputedStyle(content);
     const gap = px(style, "--col-gap");
@@ -1733,7 +1742,7 @@ document.addEventListener("click", async (e) => {
     const room = Math.min(most, Math.max(1, Math.floor((width + gap) / (px(style, "--col-w") + gap))));
     memo.toggleAttribute("data-cols-room", room > 1);
     const single = room < 2 || memo.hasAttribute("data-columns-off");
-    placeTables(memo, content, body, single ? wide : []);
+    placeTables(memo, content, body, wide);
     if (single) return;
 
     // The height the body can have. A memo without a set height grows with
@@ -1747,10 +1756,12 @@ document.addEventListener("click", async (e) => {
     let height = content.offsetHeight;
     while (height > space && cols < room) {
       memo.setAttribute("data-cols", String(cols + 1));
+      if (cols === 1) placeTables(memo, content, body, []); // they stay in their column
       const next = content.offsetHeight;
       if (next >= height) {
         // No better, for example for a single long image.
         memo.setAttribute("data-cols", String(cols));
+        if (cols === 1) placeTables(memo, content, body, wide);
         return;
       }
       cols++;
@@ -1793,8 +1804,8 @@ document.addEventListener("click", async (e) => {
     toc.hidden = !open;
     if (!open) return;
     const text = content.offsetLeft + Number.parseFloat(getComputedStyle(content).paddingLeft);
-    // A wide table would run into them there.
-    const reach = tablesReach(content);
+    // A wide table, image or code block would run into them there.
+    const reach = wideReach(content);
     // Where the contents end if they are left of the text: also left of the
     // triangle beside flowing columns.
     const end = flowing(memo) ? content.offsetLeft - moreWidth : text - tocMargin;
@@ -1901,7 +1912,7 @@ document.addEventListener("click", async (e) => {
     const inner = (el: Element) => right(el) - (Number.parseFloat(getComputedStyle(el).paddingRight) || 0);
     if (!all) return inner(content);
     // Flowing columns may have such parts out of view, further right.
-    const wide = content.scrollWidth > content.clientWidth ? [] : content.querySelectorAll("img, pre, [data-table]");
+    const wide = content.scrollWidth > content.clientWidth ? [] : content.querySelectorAll(wideParts);
     return Math.max(...[...body.children].map(inner), ...[...wide].map(right));
   }
   const contents = new ResizeObserver((entries) => {
@@ -2969,6 +2980,7 @@ startWallpaper(() => live?.hold());
       stripCopyButtons(content);
       stripFileLinks(content);
       stripTables(content);
+      stripWide(content);
       stripSorting(content);
       stripDiagramButtons(content);
       doc.append(title, ...content.childNodes);
