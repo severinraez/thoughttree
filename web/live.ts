@@ -1748,6 +1748,8 @@ document.addEventListener("click", async (e) => {
   const moreWidth = 20; // of a triangle beside flowing columns, as in input.css and memo.html
   const topSize = 28; // of the button back to the top, as in memo.html
   const topMargin = 8;
+  const topGap = 12; // below the button, to the composer
+  const bandHeight = 4 + topSize + topGap; // the 4 above it as in memo.html
   // What each memo was laid out for: its text element and its size.
   const done = new WeakMap<HTMLElement, { content: Element; size: string }>();
 
@@ -1977,7 +1979,7 @@ document.addEventListener("click", async (e) => {
     if (composer) bottom = Math.min(bottom, composer.offsetTop);
     // Above the scrollbar of the columns.
     if (flowing(memo) && !down) bottom = Math.min(bottom, body.offsetTop + content.clientHeight - body.scrollTop);
-    const y = bottom - topSize - topMargin;
+    let y = bottom - topSize - topGap;
     // A long draft may leave no room.
     top.hidden = !(down || across) || y < body.offsetTop;
     const corner = body.clientWidth - topSize - topMargin;
@@ -1985,11 +1987,12 @@ document.addEventListener("click", async (e) => {
     // button, so that its end does not move while it is scrolled.
     const far = body.scrollHeight - body.clientHeight > from;
     const reach = far ? rightOf(content, body, true) : 0;
-    memo.style.setProperty("--top-cover", reach > corner ? `${topSize + topMargin}px` : "0px");
+    memo.style.setProperty("--top-cover", reach > corner ? `${bandHeight}px` : "0px");
     if (top.hidden) return;
     // Flowing columns always have room beside them, for the triangles.
     const band = down && reach > corner;
     const text = down ? reach : rightOf(content, body, false);
+    if (band) y = bottom - bandHeight;
     top.toggleAttribute("data-band", band);
     top.toggleAttribute("data-sideways", !down);
     top.style.top = `${y}px`;
