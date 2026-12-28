@@ -576,7 +576,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 	}
 	check("move a resized memo", store.Layout{
 		ids[0]: {X: 10, Y: 20, W: 500, H: 900}, ids[1]: {X: 0, Y: 50, W: layout.MinWidth, H: layout.MinHeight}})
-	if err := a.ResetLayout(idea.ID, 0, nil); err != nil {
+	if _, err := a.ResetLayout(idea.ID, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	check("reset", store.Layout{ids[0]: {X: 400, Y: 0}, ids[1]: {X: 0, Y: 0}})
@@ -587,7 +587,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 	if _, err := st.ArchiveMemo(idea.ID, archived.ID, store.ArchivedByUser); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.ResetLayout(idea.ID, 0, nil); err != nil {
+	if _, err := a.ResetLayout(idea.ID, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	check("reset leaves out archived memos", store.Layout{ids[0]: {X: 400, Y: 0}, ids[1]: {X: 0, Y: 0}})
@@ -596,7 +596,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("a bookmark moves nothing yet", store.Layout{ids[0]: {X: 400, Y: 0}, ids[1]: {X: 0, Y: 0}})
-	if err := a.ResetLayout(idea.ID, 0, nil); err != nil {
+	if _, err := a.ResetLayout(idea.ID, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	check("reset with a bookmark", store.Layout{ids[0]: {X: 0, Y: 0}, ids[1]: {X: 400, Y: 0}})
@@ -607,8 +607,78 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 	if err := a.ResizeMemo(idea.ID, "nope0000", store.Size{}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("resize a missing memo: %v", err)
 	}
-	if err := a.ResetLayout("nope0000", 0, nil); !errors.Is(err, store.ErrNotFound) {
+	if _, err := a.ResetLayout("nope0000", 0, nil); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("reset a missing idea: %v", err)
+	}
+}
+
+// SetLayout goes back to what ResetLayout returned, also if memos were created
+// or archived in between.
+func TestUndoResetLayout(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	idea, err := st.CreateIdea("idea")
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(title string) string {
+		t.Helper()
+		m, err := st.CreateMemo(idea.ID, store.Memo{Title: title})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.ID
+	}
+	kept, gone := create("kept"), create("gone")
+	a, _ := newApp(t, Options{Store: st})
+	own := store.Layout{kept: {X: 700, Y: 300, W: 500, H: 900}, gone: {X: 50, Y: 60}}
+	if err := st.SetLayout(idea.ID, own); err != nil {
+		t.Fatal(err)
+	}
+
+	before, err := a.ResetLayout(idea.ID, 0, nil)
+	if err != nil || !maps.Equal(before, own) {
+		t.Fatalf("reset returned %v, %v; want %v", before, err, own)
+	}
+	if again, err := a.ResetLayout(idea.ID, 0, nil); err != nil || again != nil {
+		t.Errorf("reset that changes nothing returned %v, %v; want nil", again, err)
+	}
+	if err := a.SetLayout(idea.ID, before); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := a.Layout(idea.ID); err != nil || !maps.Equal(l, own) {
+		t.Errorf("undone: layout = %v, %v; want %v", l, err, own)
+	}
+
+	if _, err := a.ResetLayout(idea.ID, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ArchiveMemo(idea.ID, gone); err != nil {
+		t.Fatal(err)
+	}
+	added := create("added")
+	before["nope0000"] = store.Frame{X: 1}
+	if err := a.SetLayout(idea.ID, before); err != nil {
+		t.Fatal(err)
+	}
+	l, err := a.Layout(idea.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := l[added]; !ok || len(l) != 2 || l[kept] != own[kept] {
+		t.Errorf("undone after changes: layout = %v; want %s as before and %s placed", l, kept, added)
+	}
+
+	if err := a.SetLayout(idea.ID, store.Layout{kept: {X: -5, Y: -5, W: 1, H: 1}, added: {X: 900}}); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := a.Layout(idea.ID); err != nil || l[kept] != (store.Frame{W: layout.MinWidth, H: layout.MinHeight}) {
+		t.Errorf("out of bounds: layout = %v, %v", l, err)
+	}
+	if err := a.SetLayout("nope0000", nil); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("missing idea: %v", err)
 	}
 }
 
@@ -900,7 +970,7 @@ func TestPlaceAfterReset(t *testing.T) {
 	}
 	root, other := create("root"), create("other")
 	heights := map[string]int{root.ID: 200, other.ID: 200}
-	if err := a.ResetLayout(idea.ID, 1, heights); err != nil {
+	if _, err := a.ResetLayout(idea.ID, 1, heights); err != nil {
 		t.Fatal(err)
 	}
 	child := create("child", root.ID)

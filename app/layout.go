@@ -1,6 +1,8 @@
 package app
 
 import (
+	"maps"
+
 	"github.com/severinraez/thoughttree/layout"
 	"github.com/severinraez/thoughttree/store"
 )
@@ -58,17 +60,25 @@ func (a *App) BookmarkMemo(ideaID, memoID string, on bool) error {
 // that is not in it gets room for the highest card. columns is how many columns
 // of cards fit into the window, or 0 if that is not known. Both are kept to
 // place new memos with (see layout.Rings and layout.PlaceNew).
-func (a *App) ResetLayout(ideaID string, columns int, heights map[string]int) error {
+//
+// It returns the layout the memos had before, for SetLayout to undo the reset,
+// or nil if they already lay like this.
+func (a *App) ResetLayout(ideaID string, columns int, heights map[string]int) (before store.Layout, err error) {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
 	memos, err := a.st.Memos(ideaID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	bookmarks, err := a.st.Bookmarks(ideaID)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	before, err = a.st.Layout(ideaID)
+	if err != nil {
+		return nil, err
+	}
+	keepLive(before, memos)
 	d := store.Drawn{Columns: columns, Cards: map[string]store.DrawnCard{}}
 	for _, m := range memos {
 		if h, ok := heights[m.ID]; ok {
@@ -76,14 +86,60 @@ func (a *App) ResetLayout(ideaID string, columns int, heights map[string]int) er
 		}
 	}
 	if err := a.st.SetDrawn(ideaID, d); err != nil {
-		return err
+		return nil, err
 	}
 	heights, columns = drawn(d, memos)
-	if err := a.st.SetLayout(ideaID, layout.Rings(memos, bookmarks, heights, columns)); err != nil {
+	after := layout.Rings(memos, bookmarks, heights, columns)
+	if err := a.st.SetLayout(ideaID, after); err != nil {
+		return nil, err
+	}
+	a.events.publish(ideaID)
+	if maps.Equal(before, after) {
+		return nil, nil
+	}
+	return before, nil
+}
+
+// SetLayout puts the idea's memos where l has them, in the sizes it gives
+// them, to undo ResetLayout. Memos may have come and gone since l was current:
+// those that are missing from it are placed like new ones, and those that are
+// archived or don't exist are left out.
+func (a *App) SetLayout(ideaID string, l store.Layout) error {
+	a.layoutMu.Lock()
+	defer a.layoutMu.Unlock()
+	memos, err := a.st.Memos(ideaID)
+	if err != nil {
+		return err
+	}
+	placed := store.Layout{}
+	for id, f := range l {
+		f.X, f.Y = max(f.X, 0), max(f.Y, 0)
+		if f.W != 0 || f.H != 0 { // else it was never resized
+			f.W, f.H = max(f.W, layout.MinWidth), max(f.H, layout.MinHeight)
+		}
+		placed[id] = f
+	}
+	keepLive(placed, memos)
+	d, err := a.st.Drawn(ideaID)
+	if err != nil {
+		return err
+	}
+	heights, columns := drawn(d, memos)
+	layout.PlaceMissing(placed, memos, heights, columns)
+	if err := a.st.SetLayout(ideaID, placed); err != nil {
 		return err
 	}
 	a.events.publish(ideaID)
 	return nil
+}
+
+// keepLive removes from l all but the memos that are not archived.
+func keepLive(l store.Layout, memos []store.Memo) {
+	live := map[string]bool{}
+	for _, m := range memos {
+		live[m.ID] = !m.Archived()
+	}
+	maps.DeleteFunc(l, func(id string, _ store.Frame) bool { return !live[id] })
 }
 
 // drawn returns from d the heights of the cards of the memos whose content is
