@@ -195,7 +195,7 @@ The browser scripts are TypeScript (settings and the list of files in `web/tscon
 - `table.ts`: the width of wide tables in a maximised memo, see [Memo layout](#memo-layout).
 - `sort.ts`: sorts the tables in memos, see [Memo layout](#memo-layout).
 - `trail.ts`: the trail of followed links and the browser's history, see The trail under [Memo activity](#memo-activity).
-- `clip.ts`: the *Show all* of long inputs, results and tool calls in transcripts, see [Sessions and transcripts](#sessions-and-transcripts).
+- `clip.ts`: the *Show all* of long inputs, results, notes, thoughts and tool calls in transcripts, see [Sessions and transcripts](#sessions-and-transcripts).
 - `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts`, `diagram.ts`, `chapter.ts`, `copy.ts`, `table.ts`, `sort.ts`, `trail.ts` and `clip.ts`.
 - `quill.d.ts`: types for the parts of Quill in use, written by hand.
 
@@ -749,10 +749,11 @@ A bar at the bottom shows the idea's agents as circles: the current control agen
 - **Messages to an agent** show as boxes in the colours that inputs and answers have on memos, each with a line above it that says who it is from: the user's inputs on amber ("You on" and the memo's chip), agents' results on green ("Result from" and the agent's chip, with the changed memos and their summaries), and the control agent's note on grey.
   - The transcript stores the message as the agent got it, one text. `web/prompt.go` takes it apart again by the headers that `app` writes, so a change to these formats must be made in both. Users paste such headers too, so it takes an input's header for one only if the text of the stored input follows it word for word.
   - Whatever it does not recognise, such as failures and the app's other notes, stays a folded green row with the raw text.
-- **Tool calls** are grey boxes below the line "Tool X called". Collapsed, a box has what the call is about (the task for `spawn_agent`, the receiver's chip for `send_to_agent`, else the main argument) and the user inputs it passes on by ID. *Show all* adds the rest of the call's input, without the inputs' IDs, and its result. The error of a failed call shows even when collapsed.
+- **Thoughts** are in white boxes with a grey border, below the line "Thought". While one is being written, the line says "Thinking…" and all of it shows.
+- **Tool calls** are in white boxes too, below the line "Tool X called". Collapsed, a box has what the call is about (the task for `spawn_agent`, the receiver's chip for `send_to_agent`, else the main argument) and the user inputs it passes on by ID. *Show all* adds the rest of the call's input, without the inputs' IDs, and its result. The error of a failed call shows even when collapsed.
   - `live.ts` moves each result into its call by the call's ID, as parallel calls finish in any order.
   - The line says ", still running" while the agent runs, the call has no result and no later step has begun.
-- **Show all:** inputs, results and notes longer than about four lines are cut in the browser (`clip.ts`), never on the server. The button is always at the lower left.
+- **Show all:** inputs, results, notes and thoughts longer than about four lines are cut in the browser (`clip.ts`), never on the server. The button is always at the lower left.
 - Next to the input field, two rings show the account's 5-hour and weekly usage limits: amber from 80% on, red when used up. Pointing at them shows when they reset, how much of their time has passed, and the weekly limits of single models. `app` reads the limits (`agents.ReadLimits`) when a page starts listening for changes and then every minute, but not while no page is open. If that fails, the last reading stays for 10 minutes, then the rings disappear.
 - Before the rings, a small graph shows how many output tokens all agents of the idea together produce per minute: a bar for each of the last 60 minutes of the clock, the running one lighter, and as a number the last 60 seconds. Pointing at it shows it larger, with the value of each minute, the busiest one and the sum. In a narrow window the bar shows only the number.
   - `app` remembers every finished API call for an hour, with its start, its end and all four token counts (`app/rate.go`), so that the graph could count something else. This is only in memory: the graph starts empty after a restart.

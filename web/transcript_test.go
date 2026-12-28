@@ -77,6 +77,7 @@ func TestTranscript(t *testing.T) {
 		"/agents/a3/cancel",
 		"event: entries\nid: 6\n",
 		"Find prices",
+		">Thought</p>",
 		"<em>see</em>",
 		"balcony &lt;b&gt;price&lt;/b&gt;",
 		">get_idea<",
