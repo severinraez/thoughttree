@@ -144,7 +144,7 @@ func (a *App) handoverMemoLocked(ag *agent) (store.Memo, error) {
 			}
 			return m, nil
 		}
-		m, err := a.createMemo(rec.IdeaID, store.Memo{Title: "control agent", Kind: store.KindHandover, Content: handoverTemplate(controlState)}, nil)
+		m, err := a.createMemo(rec.IdeaID, store.Memo{Title: "control agent", Kind: store.KindHandover, Content: handoverTemplate(controlState)}, nil, nil)
 		if err != nil {
 			return store.Memo{}, err
 		}
@@ -165,7 +165,7 @@ func (a *App) handoverMemoLocked(ag *agent) (store.Memo, error) {
 		title = task.Title
 		links = []string{task.ID}
 	}
-	m, err := a.createMemo(rec.IdeaID, store.Memo{Title: title, Kind: store.KindHandover, Content: handoverTemplate(rec.ID), Runner: rec.Runner}, links)
+	m, err := a.createMemo(rec.IdeaID, store.Memo{Title: title, Kind: store.KindHandover, Content: handoverTemplate(rec.ID), Runner: rec.Runner}, links, nil)
 	if err != nil {
 		return store.Memo{}, err
 	}

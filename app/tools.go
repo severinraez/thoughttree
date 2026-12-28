@@ -118,7 +118,7 @@ func (a *App) CreateMemoOfKind(c Caller, title, content, kind string, linkTo []s
 		return store.Memo{}, err
 	}
 	m := store.Memo{Title: title, Content: content, Status: r.Status, Kind: kind, Runner: a.callerRunner(c), Questions: cleanQuestions(r.Questions)}
-	m, err = a.createMemo(c.IdeaID, m, linkTo)
+	m, err = a.createMemo(c.IdeaID, m, linkTo, note.Inputs)
 	if err != nil {
 		return m, err
 	}
@@ -136,9 +136,10 @@ func (a *App) CreateMemoOfKind(c Caller, title, content, kind string, linkTo []s
 }
 
 // createMemo stores m as a new memo, places it and links it to the memos in
-// linkTo, which must exist and not be archived. It takes a.layoutMu, so the
+// linkTo, which must exist and not be archived. It replaces the placeholders for
+// inputs, those it is created for. It takes a.layoutMu, so the
 // caller may hold a.mu but not a.layoutMu.
-func (a *App) createMemo(ideaID string, m store.Memo, linkTo []string) (store.Memo, error) {
+func (a *App) createMemo(ideaID string, m store.Memo, linkTo, inputs []string) (store.Memo, error) {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
 	memos, err := a.st.Memos(ideaID)
@@ -158,7 +159,7 @@ func (a *App) createMemo(ideaID string, m store.Memo, linkTo []string) (store.Me
 	if err != nil {
 		return store.Memo{}, err
 	}
-	if err := a.place(ideaID, m, linkTo); err != nil {
+	if err := a.place(ideaID, m, linkTo, inputs); err != nil {
 		return m, err
 	}
 	for _, id := range linkTo {
@@ -176,8 +177,9 @@ func (a *App) createMemo(ideaID string, m store.Memo, linkTo []string) (store.Me
 
 // place puts a new memo on the canvas, near the memos in links, which it is
 // about to be linked to. Groups of memos that are in its way move down (see
-// layout.PlaceNew). The caller holds a.layoutMu.
-func (a *App) place(ideaID string, m store.Memo, links []string) error {
+// layout.PlaceNew). Without links it takes the place of the placeholder for one
+// of inputs, if there is one. The caller holds a.layoutMu.
+func (a *App) place(ideaID string, m store.Memo, links, inputs []string) error {
 	l, err := a.st.Layout(ideaID)
 	if err != nil {
 		return err
@@ -191,7 +193,12 @@ func (a *App) place(ideaID string, m store.Memo, links []string) error {
 		return err
 	}
 	heights, columns := drawn(d, memos)
-	layout.PlaceNew(l, memos, m, links, heights, columns)
+	p, reserved := takePlaceholders(l, inputs)
+	if reserved && len(links) == 0 {
+		l[m.ID] = store.Frame{X: p.X, Y: p.Y}
+	} else {
+		layout.PlaceNew(l, withPlaceholders(memos, l), m, links, heights, columns)
+	}
 	return a.st.SetLayout(ideaID, l)
 }
 

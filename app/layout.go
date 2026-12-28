@@ -80,6 +80,7 @@ func (a *App) ResetLayout(ideaID string, keepSizes bool, columns int, heights ma
 	if err != nil {
 		return nil, err
 	}
+	memos = withPlaceholders(memos, before)
 	keepLive(before, memos)
 	d := store.Drawn{Columns: columns, Cards: map[string]store.DrawnCard{}}
 	for _, m := range memos {
@@ -118,6 +119,11 @@ func (a *App) SetLayout(ideaID string, l store.Layout) error {
 	if err != nil {
 		return err
 	}
+	current, err := a.st.Layout(ideaID)
+	if err != nil {
+		return err
+	}
+	memos = withPlaceholders(memos, current)
 	placed := store.Layout{}
 	for id, f := range l {
 		if f.W != 0 || f.H != 0 { // else it was never resized
@@ -189,7 +195,7 @@ func (a *App) placeMissing(ideaID string, l store.Layout) error {
 	}
 	heights, columns := drawn(d, memos)
 	before := len(l)
-	layout.PlaceMissing(l, memos, heights, columns)
+	layout.PlaceMissing(l, withPlaceholders(memos, l), heights, columns)
 	if len(l) == before {
 		return nil
 	}

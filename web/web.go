@@ -464,6 +464,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	replies := newReplies(acts, progress, memos, withCLI(agents, cli), s.b.RunnerConfig(), unread, s.b.FileInfo, now)
 	p.setReplies(replies)
 	p.setWorking(replies)
+	p.setPlaceholders(idea, frames, replies)
 	p.setStarters(idea, memos, acts, replies)
 	p.hideEarlier()
 	p.Updates = newUpdatesView(idea, acts, memos, replies)
