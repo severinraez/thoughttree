@@ -31,13 +31,11 @@ export function startWallpaper(hold: () => (() => void) | undefined): void {
   async function upload(files: FileList | null | undefined): Promise<void> {
     const file = files?.[0];
     if (!file) return;
-    // The app checks both too, but a browser may not show its answer if it
-    // refuses the image before it has all of it.
-    const { types = "", maxSize = "0" } = chapter!.dataset;
-    if (!types.split(",").includes(file.type)) {
-      say("This is not a PNG, JPEG or WebP image.");
-      return;
-    }
+    // The app checks the size too, but a browser may not show its answer if it
+    // refuses the image before it has all of it. The type is left to the app,
+    // which goes by the content: file.type is only a guess from the file's
+    // name, and empty for an image without an extension.
+    const { maxSize = "0" } = chapter!.dataset;
     if (file.size > Number(maxSize)) {
       say(`The image is larger than ${Number(maxSize) >> 20} MB.`);
       return;

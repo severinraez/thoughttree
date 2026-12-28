@@ -608,7 +608,7 @@ var funcs = template.FuncMap{
 	// What a message may have as images, for composer.ts.
 	"imageTypes":   func() string { return strings.Join(store.ImageTypes(), ",") },
 	"maxImageSize": func() int { return store.MaxImageSize },
-	// What a wallpaper may be, for wallpaper.ts.
+	// What a wallpaper may be, for its chapter in the settings.
 	"wallpaperTypes":   func() string { return strings.Join(store.WallpaperTypes(), ",") },
 	"maxWallpaperSize": func() int { return store.MaxWallpaperSize },
 	"maxWallpaperDim":  func() int { return store.MaxWallpaperDim },
