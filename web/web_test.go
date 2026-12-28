@@ -538,7 +538,7 @@ func TestIdeaPage(t *testing.T) {
 		`aria-label="Reset layout"`,
 		"Maximise memo",
 		`data-archive="/ideas/i1/memos/m3/archive"`,
-		"waiting for you",   // m2's status
+		"waiting for you",   // m2's status, not as agents name it
 		"Questions for you", // and its questions
 		"<ol><li data-question><div data-question-text><p>Which <strong>floor</strong>?</p>",
 		"<p>A roof?</p>",

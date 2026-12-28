@@ -351,13 +351,12 @@ type Message struct {
 // Memo statuses a subagent reports when it writes a memo.
 const (
 	MemoAnswer         = "answer"           // it answers the question
-	MemoOptions        = "options"          // it lays out options for the user to choose from
 	MemoBuilt          = "built"            // something was built, as the memo describes
-	MemoWaitingForUser = "waiting for user" // the work waits for the user's answer
+	MemoWaitingForUser = "waiting for user" // the user has to answer or choose before the work goes on
 )
 
 // MemoStatuses are the memo statuses, in the order they are documented.
-var MemoStatuses = []string{MemoAnswer, MemoOptions, MemoBuilt, MemoWaitingForUser}
+var MemoStatuses = []string{MemoAnswer, MemoBuilt, MemoWaitingForUser}
 
 // MemoChange is a memo a subagent created or updated during a turn, with what
 // it said about the memo. Several changes to one memo are kept as one: the

@@ -97,7 +97,7 @@
          since live.ts takes only the mark out, with data-unread above, when
          the memo is clicked. */}}
     <div class="pointer-events-none absolute inset-x-2 bottom-0 z-[25] flex translate-y-1/2 justify-center gap-1 whitespace-nowrap *:pointer-events-auto">
-    {{with .Status}}<span title="Status: {{.}}" class="min-w-0 truncate rounded-full border px-2 py-px text-xs font-medium {{if eq . "answer"}}border-emerald-200 bg-emerald-50 text-emerald-700{{else if eq . "options"}}border-sky-200 bg-sky-50 text-sky-700{{else if eq . "built"}}border-teal-200 bg-teal-50 text-teal-700{{else}}border-amber-200 bg-amber-100 text-amber-800{{end}}">{{if eq . "waiting for user"}}waiting for your answer{{else}}{{.}}{{end}}</span>{{end}}
+    {{with .Status}}<span title="Status: {{memoStatus .}}" class="min-w-0 truncate rounded-full border px-2 py-px text-xs font-medium {{if eq . "answer"}}border-emerald-200 bg-emerald-50 text-emerald-700{{else if eq . "built"}}border-teal-200 bg-teal-50 text-teal-700{{else}}border-amber-200 bg-amber-100 text-amber-800{{end}}">{{memoStatus .}}</span>{{end}}
     {{with .Unread}}<span data-unread-mark title="An agent wrote this. Click the memo to mark it as seen." class="flex shrink-0 items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-2 py-px text-xs font-medium text-violet-700"><span class="size-1.5 rounded-full bg-violet-500"></span>{{.Label}}</span>{{end}}
     </div>
   </header>

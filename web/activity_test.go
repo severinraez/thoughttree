@@ -14,7 +14,7 @@ func TestGroupActivities(t *testing.T) {
 	t0 := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	at := func(min int) time.Time { return t0.Add(time.Duration(min) * time.Minute) }
 	acts := []store.Activity{
-		{Time: at(0), MemoID: "m1", Kind: store.ActivityCreated, AgentID: "a2", Role: store.RoleSubagent, Status: store.MemoOptions},
+		{Time: at(0), MemoID: "m1", Kind: store.ActivityCreated, AgentID: "a2", Role: store.RoleSubagent, Status: store.MemoBuilt},
 		{Time: at(1), MemoID: "m1", Kind: store.ActivityUpdated, AgentID: "a2", Role: store.RoleSubagent, Status: store.MemoWaitingForUser, Questions: true},
 		{Time: at(2), MemoID: "m2", Kind: store.ActivityUpdated, AgentID: "a1", Role: store.RoleControl},
 		{Time: at(3), MemoID: "m1", Kind: store.ActivityUpdated, AgentID: "a2", Role: store.RoleSubagent, Status: store.MemoAnswer},
@@ -172,13 +172,15 @@ func TestPageShowsUpdates(t *testing.T) {
 
 func TestSessionHeadListsMemos(t *testing.T) {
 	b := houseBackend()
-	b.activities = []store.Activity{{Time: time.Now(), MemoID: "m3", Kind: store.ActivityUpdated, AgentID: "a3", Role: store.RoleSubagent}}
+	b.activities = []store.Activity{
+		{Time: time.Now(), MemoID: "m3", Kind: store.ActivityUpdated, AgentID: "a3", Role: store.RoleSubagent, Status: store.MemoAnswer},
+	}
 	s := &server{b: b, now: time.Now, tmpl: template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))}
 	h, err := s.sessionHead("i1", "a3", []string{"m1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"data-tip-memos", ">started for<", ">updated<", ">read<", `data-jump="m3"`, `data-jump="m1"`, `data-jump="m2"`} {
+	for _, want := range []string{"data-tip-memos", ">started for<", ">updated<", ">read<", ">agent replied<", `data-jump="m3"`, `data-jump="m1"`, `data-jump="m2"`} {
 		if !strings.Contains(h, want) {
 			t.Errorf("head lacks %q:\n%s", want, h)
 		}

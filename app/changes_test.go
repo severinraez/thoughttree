@@ -44,7 +44,7 @@ func TestSubagentMemoChangesReachControlAgentAtEndOfTurn(t *testing.T) {
 		t.Error("empty summary accepted")
 	}
 
-	created, err := a.CreateMemo(sc, "Answer", "draft", []string{root.ID}, MemoReport{Minor: true, Status: store.MemoOptions, Summary: "first"})
+	created, err := a.CreateMemo(sc, "Answer", "draft", []string{root.ID}, MemoReport{Minor: true, Status: store.MemoBuilt, Summary: "first"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -605,6 +605,8 @@ type navData struct {
 }
 
 var funcs = template.FuncMap{
+	"memoStatus": memoStatus,
+
 	// What a message may have as images, for composer.ts.
 	"imageTypes":   func() string { return strings.Join(store.ImageTypes(), ",") },
 	"maxImageSize": func() int { return store.MaxImageSize },
@@ -656,4 +658,16 @@ func formatTokens(n int) string {
 	default:
 		return fmt.Sprint(n)
 	}
+}
+
+// memoStatus returns what the page calls the status of a memo. The names in
+// store are written for agents.
+func memoStatus(status string) string {
+	switch status {
+	case store.MemoAnswer:
+		return "agent replied"
+	case store.MemoWaitingForUser:
+		return "waiting for you"
+	}
+	return status
 }
