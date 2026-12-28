@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -68,6 +69,10 @@ type Runner struct {
 	// the working directory. It is nil only for the runner "host" if
 	// runners.json gives it no command: then the app's launcher applies.
 	Claude []string
+	// Workdir is the directory agents work in on an ssh runner, an absolute
+	// path there. Empty means the same path as the app's working directory.
+	// Always empty for host runners.
+	Workdir string
 	// ApproveTools says that the built-in tools an agent is given run
 	// without a permission check. In a sandbox without auto mode they need
 	// that, since nobody can answer claude's questions. In auto mode it
@@ -189,6 +194,7 @@ type fileRunner struct {
 	UseFor      string   `json:"use_for"`
 	Color       string   `json:"color"`
 	Claude      []string `json:"claude"`
+	Workdir     *string  `json:"workdir"`
 	Approve     *bool    `json:"approve_tools"`
 	MaxHelpers  *int     `json:"max_helpers"`
 	MaxDepth    *int     `json:"max_helper_depth"`
@@ -340,6 +346,9 @@ func checkHostFields(name string, fr fileRunner) error {
 	if fr.Start != nil || fr.Stop != nil || fr.Connect != nil {
 		return fmt.Errorf("runner %q: start, stop and connect are only for type %q", name, TypeSSH)
 	}
+	if fr.Workdir != nil {
+		return fmt.Errorf("runner %q: workdir is only for type %q; agents on this machine work in the app's -workdir", name, TypeSSH)
+	}
 	return nil
 }
 
@@ -396,9 +405,18 @@ func newSSH(name string, fr fileRunner, home string) (*Runner, error) {
 	if len(claude) == 0 || claude[0] == "" {
 		return nil, fmt.Errorf("runner %q: claude has an empty command", name)
 	}
+	workdir := ""
+	if fr.Workdir != nil {
+		// ~ would have to be the home there, which the app doesn't know.
+		if !path.IsAbs(*fr.Workdir) {
+			return nil, fmt.Errorf("runner %q: workdir %q is not an absolute path on the runner", name, *fr.Workdir)
+		}
+		workdir = path.Clean(*fr.Workdir)
+	}
 	r := &Runner{
 		Name:        name,
 		Type:        TypeSSH,
+		Workdir:     workdir,
 		Description: fr.Description,
 		UseFor:      fr.UseFor,
 		Claude:      slices.Clone(claude),

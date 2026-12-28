@@ -53,6 +53,22 @@ given.
 }
 ```
 
+## Fields of an `ssh` runner
+
+| Field | Meaning | If left out |
+|---|---|---|
+| `start` | command on the host that brings the runner up, see [The start script](#the-start-script) | required |
+| `connect` | command on the host that reaches it, such as `ssh` | required |
+| `stop` | command on the host that shuts it down | nothing to stop |
+| `claude` | command that starts claude, on the runner | `claude` |
+| `workdir` | absolute path of the directory agents work in, on the runner | the same path as the app's `-workdir` |
+
+- **Set `workdir` if the runner has files of its own**, for example a pod with
+  its own clones. A VM that shares the host's directory under the same path
+  doesn't need it. The directory must exist on the runner. `~` isn't expanded.
+- claude stores sessions by working directory, so agents that exist already
+  can't go on after you change `workdir`; start new ones.
+
 ## Helpers and skills
 
 Three optional fields, for runners of both types:
@@ -165,11 +181,18 @@ stateDiagram-v2
    `started` on its stdout means it started the machine; everything else
    goes to the app log.
 2. **Connect.** The app runs `connect` with
-   `-o ExitOnForwardFailure=yes -R 127.0.0.1:<port>:127.0.0.1:<port>
+   `-o ExitOnForwardFailure=yes -R 127.0.0.1:<port>:127.0.0.1:<agents port>
    '~/.cache/thoughttree/runner-<hash> runner'` appended (ssh accepts
    options after the destination), and waits up to 60 s for the runner's
    hello. The connect process gets its own process group and is signalled
    when the app dies. Its stderr goes to the app log.
+
+   `<port>` is the app's port (`-addr`). `<agents port>` is a second one,
+   which the app opens at start if there are `ssh` runners. It serves only
+   `/mcp`, which needs an agent's token, and the one-time links for files
+   below it, **not the web UI**, which has no login: every program on the
+   runner can connect to the tunnel, and maybe others too (Tailscale in a pod
+   passes on ports that listen on `127.0.0.1`).
 3. **Drop.** If the connection ends, running agents on the runner fail, the
    runner goes back to *stopped*, and the next spawn runs `start` and
    `connect` again. The agents' error says `connection to the runner lost`,

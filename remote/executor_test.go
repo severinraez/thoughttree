@@ -113,6 +113,7 @@ func (v *vm) options(port int) Options {
 		Stop:    []string{filepath.Join(v.dir, "stop"), "now"},
 		Connect: []string{filepath.Join(v.dir, "connect"), "dev@vm"},
 		Port:    port,
+		AppPort: 18200,
 		Log:     tl.logf,
 	}
 }
@@ -189,7 +190,7 @@ func TestExecutorTurn(t *testing.T) {
 		t.Errorf("start got %q, want %q", starts[0], want)
 	}
 	connects := v.lines("connect.log")
-	wantConnect := "dev@vm -o ExitOnForwardFailure=yes -R 127.0.0.1:18123:127.0.0.1:18123 ~/.cache/thoughttree/runner-" + hash.hash + " runner"
+	wantConnect := "dev@vm -o ExitOnForwardFailure=yes -R 127.0.0.1:18123:127.0.0.1:18200 ~/.cache/thoughttree/runner-" + hash.hash + " runner"
 	if len(connects) != 1 || connects[0] != wantConnect {
 		t.Errorf("connect got %q, want once %q", connects, wantConnect)
 	}

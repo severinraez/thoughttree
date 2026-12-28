@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -138,14 +139,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	// The executors tell the app when a runner's state changes; the app
-	// comes later.
-	var theApp atomic.Pointer[app.App]
-	runnerCfg, executors, err := loadRunners(*runnersFile, *addr, func() {
-		if a := theApp.Load(); a != nil {
-			a.RunnersChanged()
-		}
-	})
+	runnerCfg, err := loadRunners(*runnersFile)
 	if err != nil {
 		return err
 	}
@@ -160,6 +154,27 @@ func run() error {
 		return err
 	}
 	defer ln.Close()
+	// Agents on ssh runners come in through a port of their own, which has no
+	// web UI: that has no login, and others may reach the runner's end of the
+	// tunnel.
+	var agentsLn net.Listener // nil without ssh runners
+	if hasSSH(runnerCfg) {
+		if agentsLn, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+			return fmt.Errorf("the port for agents on ssh runners: %w", err)
+		}
+		defer agentsLn.Close()
+	}
+	// The executors tell the app when a runner's state changes; the app
+	// comes later.
+	var theApp atomic.Pointer[app.App]
+	executors, err := newExecutors(runnerCfg, *addr, agentsLn, func() {
+		if a := theApp.Load(); a != nil {
+			a.RunnersChanged()
+		}
+	})
+	if err != nil {
+		return err
+	}
 	st, err := store.Open(ideasDir)
 	if err != nil {
 		return err
@@ -197,12 +212,18 @@ func run() error {
 	// of open pages and CLI sessions, which otherwise last until the client goes.
 	reqCtx, endStreams := context.WithCancel(context.Background())
 	defer endStreams()
-	srv := &http.Server{Handler: mux, BaseContext: func(net.Listener) context.Context { return reqCtx }}
+	base := func(net.Listener) context.Context { return reqCtx }
+	srv := &http.Server{Handler: mux, BaseContext: base}
+	agentsSrv := &http.Server{Handler: mcpHandler, BaseContext: base} // only what is below /mcp
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	errc := make(chan error, 1)
+	errc := make(chan error, 2)
 	go func() { errc <- srv.Serve(ln) }()
+	if agentsLn != nil {
+		go func() { errc <- agentsSrv.Serve(agentsLn) }()
+		log.Printf("agents on ssh runners reach the app through %s, which serves only /mcp", agentsLn.Addr())
+	}
 	log.Printf("ideas in %s, subagents work in %s", ideasDir, workDir)
 	if len(readDirs) > 0 {
 		log.Printf("subagents may also read %s", strings.Join(readDirs, ", "))
@@ -223,9 +244,11 @@ func run() error {
 	endStreams()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("closing the connections that are still busy: %v", err)
-		srv.Close()
+	for _, s := range []*http.Server{srv, agentsSrv} {
+		if err := s.Shutdown(shutdownCtx); err != nil {
+			log.Printf("closing the connections that are still busy: %v", err)
+			s.Close()
+		}
 	}
 	return nil
 }
@@ -266,16 +289,15 @@ func checkHostRunner(r *runners.Runner) error {
 }
 
 // loadRunners reads the runners file at path, or at the default path if path
-// is empty, logs what it defines and the warnings about it, and returns the
-// executors of the ssh runners. Their connections forward the
-// port of addr, the app's address; onChange is called when a runner's state
-// changes. A default file that may not be read counts as missing.
-func loadRunners(path, addr string, onChange func()) (*runners.Config, map[string]app.RunnerExecutor, error) {
+// is empty, checks the commands of the host runners, and logs what the file
+// defines and the warnings about it. A default file that may not be read
+// counts as missing.
+func loadRunners(path string) (*runners.Config, error) {
 	byDefault := path == ""
 	if byDefault {
 		var err error
 		if path, err = runners.DefaultPath(); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 	cfg, err := runners.Load(path)
@@ -286,40 +308,60 @@ func loadRunners(path, addr string, onChange func()) (*runners.Config, map[strin
 		cfg, err = runners.Default(), nil
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		for _, w := range cfg.Warnings(runners.MeltShares, home) {
 			log.Printf("warning: %s", w)
 		}
 	}
-	_, p, err := net.SplitHostPort(addr)
-	if err != nil {
-		return nil, nil, fmt.Errorf("-addr: %w", err)
-	}
-	port, err := strconv.Atoi(p)
-	if err != nil {
-		return nil, nil, fmt.Errorf("-addr: port %q: %w", p, err)
-	}
-	executors := map[string]app.RunnerExecutor{}
 	var names []string
 	for _, r := range cfg.Runners() {
 		names = append(names, r.Name)
-		if r.Type != runners.TypeSSH {
+		if r.Type == runners.TypeHost {
 			if err := checkHostRunner(r); err != nil {
-				return nil, nil, err
+				return nil, err
 			}
-			continue
 		}
-		opts := remote.OptionsFor(r, port)
-		opts.Log = log.Printf
-		opts.OnChange = onChange
-		executors[r.Name] = runnerExecutor{remote.NewExecutor(opts)}
 	}
 	if len(names) > 1 {
 		log.Printf("runners from %s: %s", path, strings.Join(names, ", "))
 	}
-	return cfg, executors, nil
+	return cfg, nil
+}
+
+func hasSSH(cfg *runners.Config) bool {
+	return slices.ContainsFunc(cfg.Runners(), func(r *runners.Runner) bool { return r.Type == runners.TypeSSH })
+}
+
+// newExecutors returns the executors of cfg's ssh runners. Their connections
+// forward the port of addr, the app's address, on the runner to agentsLn here;
+// agentsLn may be nil if there are no ssh runners. onChange is called when a
+// runner's state changes.
+func newExecutors(cfg *runners.Config, addr string, agentsLn net.Listener, onChange func()) (map[string]app.RunnerExecutor, error) {
+	executors := map[string]app.RunnerExecutor{}
+	if !hasSSH(cfg) {
+		return executors, nil
+	}
+	_, p, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, fmt.Errorf("-addr: %w", err)
+	}
+	port, err := strconv.Atoi(p)
+	if err != nil {
+		return nil, fmt.Errorf("-addr: port %q: %w", p, err)
+	}
+	agentsPort := agentsLn.Addr().(*net.TCPAddr).Port
+	for _, r := range cfg.Runners() {
+		if r.Type != runners.TypeSSH {
+			continue
+		}
+		opts := remote.OptionsFor(r, port, agentsPort)
+		opts.Log = log.Printf
+		opts.OnChange = onChange
+		executors[r.Name] = runnerExecutor{remote.NewExecutor(opts)}
+	}
+	return executors, nil
 }
 
 // runnerExecutor adapts *remote.Executor to app.RunnerExecutor, whose
