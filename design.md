@@ -482,6 +482,17 @@ The canvas grows in all four directions with the memos dragged there. To the lef
 
 "Reset layout" works at once, without asking (the user's decision). The canvas then scrolls to the top left, and the toast offers Undo for 15 seconds, longer than for links, as one has to look around first. `ResetLayout` returns the layout before, the page keeps it, and Undo posts it to `POST /ideas/{id}/layout` (`SetLayout`) and scrolls back. So the server keeps nothing for it, and once the toast is gone, or the page is reloaded, the old layout is lost. Undo restores everything as it was: a memo moved since the reset goes back too, one created since is placed like a new one, and archived ones are left out. A reset that changes nothing returns nil: then the toast of a reset just before stays, so that a second click doesn't take away its Undo; otherwise it says that the memos are already arranged. There is one toast (`toast` in `live.ts`), so linking memos meanwhile replaces it.
 
+**Keeping the sizes:** "Reset layout, keep sizes" is a second way (`ResetLayout` with `keepSizes`, `layout.KeepSizes`), the user's design:
+
+1. For any two cards of a group, note which is left of and which above the other. Cards that lie diagonally keep both; of cards that overlap, the direction counts in which they overlap less.
+2. Neighbours in the same group get the same height (side by side) or width (above each other) if theirs differ by at most 30 pixels: the larger one. Cards that were never resized stay as they are, but others take their width.
+3. Each group is closed up: its cards go as far left and up as what was noted allows. As each pair has at least one relation, no cards overlap afterwards.
+4. The groups are ordered and moved together as in the other reset (`inOrder`, `pack`).
+
+Bookmarks only order the groups, as the order within them is the user's. A group may be wider than the window. A memo gets room for the agent memos stacked under it. A second reset can still move cards, as they have other neighbours after the first.
+
+An arrow next to the button opens a menu with both ways. The button does what was chosen last, and shows its icon. `live.ts` keeps the choice in `localStorage`, for all ideas together. The page has a button for each, of which `data-keep-sizes` on an element around them shows one, so that updates, which replace them, don't matter. The menu is outside of what they replace, so it stays open.
+
 The groups with bookmarked memos go first, the others follow by the latest `Updated` time of their memos, newest first. That is the time the cards show: links and archiving a linked memo count, inputs alone do not. Agent memos do not count, and do not join groups: a handover memo may link everything an agent worked on. Each belongs to the group of the first memo it links to. A group is laid out by itself, agent memos included, so that no card of another group is inside its bounding box. `pack` then moves the groups together, in order: each comes in at the right edge, below all before it, and goes up and left until others are in its way, but no higher than the top of the one before it. This takes more room than filling every gap, but keeps the order from top to bottom. The gaps between groups are the same as those between cards. Within a group, a row is as high as its highest card. The server does not know how high the browser draws a card, so `live.ts` measures the cards when the button is pressed and sends their heights with the form (`heights`); a card without one counts as 440 high. A card that grows later may therefore reach over the one below it, until the next reset. The form also has the `width` of the canvas that the window shows at the current zoom, from which `layout.Fit` gets the number of columns, so that the canvas need not scroll sideways. Another window or zoom changes nothing until the next reset.
 
 The columns and heights are kept in `drawn.json` (`store.Drawn`) to place new memos with, since agents create them when no browser may be open. A height counts only while the memo has the same `ContentVersion`; after that, and for new memos, a card counts as 440 high.
@@ -844,7 +855,7 @@ type Backend interface {
 	RepeatWallpaper(name string, on bool) error               // or fill the window with it
 	DeleteWallpaper(name string) error
 	WallpaperImage(name string) (store.Image, error)
-	ResetLayout(ideaID string, columns int, heights map[string]int) (before store.Layout, err error) // drops all sizes and places all memos automatically; before is nil if nothing changed
+	ResetLayout(ideaID string, keepSizes bool, columns int, heights map[string]int) (before store.Layout, err error) // places all memos automatically, and drops their sizes unless keepSizes; before is nil if nothing changed
 	SetLayout(ideaID string, l store.Layout) error            // undoes ResetLayout
 	Subscribe(ideaID string) (events <-chan struct{}, cancel func())
 	CLISessions(ideaID string) ([]store.CLISession, error)    // see CLI sessions; the oldest first

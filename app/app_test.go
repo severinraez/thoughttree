@@ -576,7 +576,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 	}
 	check("move a resized memo", store.Layout{
 		ids[0]: {X: 10, Y: 20, W: 500, H: 900}, ids[1]: {X: -20, Y: -50, W: layout.MinWidth, H: layout.MinHeight}})
-	if _, err := a.ResetLayout(idea.ID, 0, nil); err != nil {
+	if _, err := a.ResetLayout(idea.ID, false, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	check("reset", store.Layout{ids[0]: {X: 400, Y: 0}, ids[1]: {X: 0, Y: 0}})
@@ -587,7 +587,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 	if _, err := st.ArchiveMemo(idea.ID, archived.ID, store.ArchivedByUser); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.ResetLayout(idea.ID, 0, nil); err != nil {
+	if _, err := a.ResetLayout(idea.ID, false, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	check("reset leaves out archived memos", store.Layout{ids[0]: {X: 400, Y: 0}, ids[1]: {X: 0, Y: 0}})
@@ -596,7 +596,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("a bookmark moves nothing yet", store.Layout{ids[0]: {X: 400, Y: 0}, ids[1]: {X: 0, Y: 0}})
-	if _, err := a.ResetLayout(idea.ID, 0, nil); err != nil {
+	if _, err := a.ResetLayout(idea.ID, false, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	check("reset with a bookmark", store.Layout{ids[0]: {X: 0, Y: 0}, ids[1]: {X: 400, Y: 0}})
@@ -607,7 +607,7 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 	if err := a.ResizeMemo(idea.ID, "nope0000", store.Size{}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("resize a missing memo: %v", err)
 	}
-	if _, err := a.ResetLayout("nope0000", 0, nil); !errors.Is(err, store.ErrNotFound) {
+	if _, err := a.ResetLayout("nope0000", false, 0, nil); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("reset a missing idea: %v", err)
 	}
 }
@@ -638,11 +638,11 @@ func TestUndoResetLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	before, err := a.ResetLayout(idea.ID, 0, nil)
+	before, err := a.ResetLayout(idea.ID, false, 0, nil)
 	if err != nil || !maps.Equal(before, own) {
 		t.Fatalf("reset returned %v, %v; want %v", before, err, own)
 	}
-	if again, err := a.ResetLayout(idea.ID, 0, nil); err != nil || again != nil {
+	if again, err := a.ResetLayout(idea.ID, false, 0, nil); err != nil || again != nil {
 		t.Errorf("reset that changes nothing returned %v, %v; want nil", again, err)
 	}
 	if err := a.SetLayout(idea.ID, before); err != nil {
@@ -652,7 +652,7 @@ func TestUndoResetLayout(t *testing.T) {
 		t.Errorf("undone: layout = %v, %v; want %v", l, err, own)
 	}
 
-	if _, err := a.ResetLayout(idea.ID, 0, nil); err != nil {
+	if _, err := a.ResetLayout(idea.ID, false, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.ArchiveMemo(idea.ID, gone); err != nil {
@@ -970,7 +970,7 @@ func TestPlaceAfterReset(t *testing.T) {
 	}
 	root, other := create("root"), create("other")
 	heights := map[string]int{root.ID: 200, other.ID: 200}
-	if _, err := a.ResetLayout(idea.ID, 1, heights); err != nil {
+	if _, err := a.ResetLayout(idea.ID, false, 1, heights); err != nil {
 		t.Fatal(err)
 	}
 	child := create("child", root.ID)

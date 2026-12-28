@@ -61,10 +61,27 @@
           <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5 4.5 3.5v9M11 5l2-1.5v9M8 6.5v.01M8 10.5v.01"/></svg>
         </button>
       </div>
-      <button type="button" id="reset-layout" data-reset-layout="/ideas/{{.Idea.ID}}/layout/reset" data-set-layout="/ideas/{{.Idea.ID}}/layout" aria-label="Reset layout" title="Reset layout: arrange all memos automatically, bookmarked and last changed first" class="cursor-pointer rounded-md border border-stone-200 bg-surface px-3 py-2 text-stone-600 shadow-sm hover:bg-stone-50 hover:text-stone-900">
-        <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5h4v4h-4zM10.5 10.5h4v4h-4zM8.5 3.5h4v4M10.7 6l1.8 1.8L14.3 6M7.5 12.5h-4v-4M1.7 10l1.8-1.8L5.3 10"/></svg>
-      </button>
+      {{/* Two buttons, of which only the one for the action chosen last shows
+           (data-keep-sizes on an element around it). The menu is outside of
+           this part, which updates replace. */}}
+      <div id="reset-tools" role="group" aria-label="Arrange memos" class="flex items-stretch rounded-md border border-stone-200 bg-surface text-stone-600 shadow-sm">
+        <button type="button" id="reset-layout" data-reset-layout aria-label="Reset layout" title="Reset layout: arrange all memos automatically, bookmarked and last changed first" class="cursor-pointer px-3 py-2 hover:bg-stone-50 hover:text-stone-900 rounded-l-md in-data-keep-sizes:hidden">{{template "reset-icon"}}</button>
+        <button type="button" id="reset-layout-keep" data-reset-layout="keep" aria-label="Reset layout, keep sizes" title="Reset layout, keep sizes: move the memos together, in the sizes and the order you gave them" class="cursor-pointer px-3 py-2 hover:bg-stone-50 hover:text-stone-900 hidden rounded-l-md in-data-keep-sizes:block">{{template "keep-sizes-icon"}}</button>
+        <button type="button" id="reset-more" popovertarget="reset-menu" aria-haspopup="menu" aria-label="Ways to reset the layout" title="Ways to reset the layout" class="cursor-pointer rounded-r-md border-l border-stone-200 px-1 hover:bg-stone-50 hover:text-stone-900">
+          <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 9.5 8 6l3.5 3.5"/></svg>
+        </button>
+      </div>
     {{end}}
+  </div>
+  {{/* live.ts places this menu and remembers what was chosen. */}}
+  <div id="reset-menu" popover role="menu" aria-label="Ways to reset the layout" data-reset-url="/ideas/{{.Idea.ID}}/layout/reset" data-set-url="/ideas/{{.Idea.ID}}/layout"
+       class="fixed inset-auto m-0 w-72 rounded-lg border border-stone-200 bg-surface p-1 text-[13px] text-stone-900 shadow-xl">
+    <button type="button" role="menuitem" data-reset-layout autofocus class="flex w-full cursor-pointer items-start gap-2.5 rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100">
+      <span class="mt-0.5 text-stone-600">{{template "reset-icon"}}</span><span>Reset layout<span class="block text-[11px] text-stone-500">All cards go back to the standard size</span></span>
+    </button>
+    <button type="button" role="menuitem" data-reset-layout="keep" class="flex w-full cursor-pointer items-start gap-2.5 rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100">
+      <span class="mt-0.5 text-stone-600">{{template "keep-sizes-icon"}}</span><span>Reset layout, keep sizes<span class="block text-[11px] text-stone-500">Linked cards also stay in the order you gave them</span></span>
+    </button>
   </div>
   {{/* The minimap: live.ts draws it from the canvas and keeps it up to date,
        so updates leave it alone. It shows only while there are memos. */}}
@@ -97,3 +114,8 @@
 <script src="/static/quill/quill.js" defer></script>
 <script src="/static/live.js" type="module"></script>
 {{template "foot"}}{{end}}
+
+{{define "reset-icon"}}<svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5h4v4h-4zM10.5 10.5h4v4h-4zM8.5 3.5h4v4M10.7 6l1.8 1.8L14.3 6M7.5 12.5h-4v-4M1.7 10l1.8-1.8L5.3 10"/></svg>{{end}}
+
+{{/* keep-sizes-icon: cards of different sizes, close together. */}}
+{{define "keep-sizes-icon"}}<svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5h8v6h-8zM12.5 1.5h2v6h-2zM1.5 10.5h3v4h-3zM7.5 10.5h7v4h-7z"/></svg>{{end}}
