@@ -61,13 +61,13 @@ func TestMemoRefsSanitized(t *testing.T) {
 func TestMemoRefsInTranscript(t *testing.T) {
 	refs := textRefs{memos: memoRefs{"be42a04b": {ID: "be42a04b", Title: "Design"}}}
 	for _, kind := range []string{store.EntryText, store.EntryThinking} {
-		v := entryViewOf(store.TranscriptEntry{Kind: kind, Text: "see be42a04b"}, time.Now(), nil, refs)
+		v := entryRenderer{refs: refs}.view(store.TranscriptEntry{Kind: kind, Text: "see be42a04b"})
 		if !strings.Contains(string(v.HTML), `data-jump="be42a04b" class="memo-ref"`) {
 			t.Errorf("%s: no chip in %q", kind, v.HTML)
 		}
 	}
-	v := entryViewOf(store.TranscriptEntry{Kind: store.EntryToolUse, Tool: "mcp__thoughttree__get_memo",
-		Input: json.RawMessage(`{"memo_id":"be42a04b"}`)}, time.Now(), nil, refs)
+	v := entryRenderer{refs: refs}.view(store.TranscriptEntry{Kind: store.EntryToolUse, Tool: "mcp__thoughttree__get_memo",
+		Input: json.RawMessage(`{"memo_id":"be42a04b"}`)})
 	if strings.Contains(v.Input, "memo-ref") || !strings.Contains(v.Input, "be42a04b") {
 		t.Errorf("tool input: %q", v.Input)
 	}

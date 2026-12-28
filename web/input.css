@@ -1289,6 +1289,24 @@ main:has([data-maximised]) ~ #minimap {
   max-height: 10rem;
 }
 
+/* A quote is paler than the user's own words, as those are what counts. */
+.input-text :where(blockquote) {
+  padding-inline-start: 0.625rem;
+  border-inline-start: 2px solid currentColor;
+  color: inherit;
+  font-style: normal;
+  font-weight: 400;
+  opacity: 0.7;
+}
+.input-text :where(blockquote p)::before,
+.input-text :where(blockquote p)::after {
+  content: none;
+}
+.input-text :where(blockquote code) {
+  color: inherit;
+  font-weight: 500;
+}
+
 /* The menu of a send button (composer.ts places it) is as large as the window
    has things, whatever the zoom of the canvas. A maximised memo undoes the
    zoom itself. */
@@ -1589,7 +1607,8 @@ th[data-sort] {
 }
 /* An image in a clamped input must not fill it. */
 [data-row="input"] .input-text img,
-[data-starter]:not([data-open]) .input-text img {
+[data-starter]:not([data-open]) .input-text img,
+[data-clip]:not([data-open]) .input-text img {
   max-height: 3.75rem;
 }
 /* Around a chip at the bottom of a memo (memo.html): it continues the chip

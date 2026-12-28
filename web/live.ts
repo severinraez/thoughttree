@@ -7,6 +7,7 @@ import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
 import { prepareFolds, stripFolds, unfold, unfoldTo } from "./fold.js";
 import { closeSettings, settingsOpen } from "./settings.js";
 import { prepareSorting, stripSorting } from "./sort.js";
+import { measureClips } from "./clip.js";
 import { prepareStarters } from "./starter.js";
 import { keepTableScroll, placeTables, prepareTables, stripTables, tablesReach, wideTables } from "./table.js";
 import { startTrail, type View } from "./trail.js";
@@ -2164,14 +2165,23 @@ document.addEventListener("click", async (e) => {
     placeMenu(); // the tooltip may have grown
   }
 
-  // append adds entries and puts results below their calls, which may have
+  // append adds entries and puts results into their calls, which may have
   // been made in parallel.
   function append(html: string): void {
     entries!.insertAdjacentHTML("beforeend", html);
     for (const result of entries!.querySelectorAll<HTMLElement>(":scope > [data-result]")) {
       const id = CSS.escape(result.dataset.result ?? "");
-      entries!.querySelector(`:scope > [data-call="${id}"]`)?.append(result);
+      entries!.querySelector(`:scope > [data-call="${id}"] [data-result-slot]`)?.append(result);
     }
+    // A step starts once all calls of the one before have returned, so a call
+    // without a result before it was cut off.
+    const steps = entries!.querySelectorAll("[data-step]");
+    const last = steps[steps.length - 1];
+    for (const call of entries!.querySelectorAll<HTMLElement>(":scope > [data-waiting]")) {
+      const over = last && !call.contains(last) && call.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING;
+      if (over || call.querySelector("[data-result]")) delete call.dataset.waiting;
+    }
+    measureClips(entries!);
     placeCards();
   }
 

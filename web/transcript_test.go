@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/severinraez/thoughttree/agents"
+	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -80,10 +82,12 @@ func TestTranscript(t *testing.T) {
 		">get_idea<",
 		`data-call="t1"`,
 		`data-result="t1"`,
-		"Result, 4 lines: first second third",
+		">Result</span>",
 		"\ndata: third\n", // the whole result is there, and no line lacks "data:"
-		"Error, 1 line: nope",
-		">15:04:05</time>", // the result's time
+		">Error</span>",
+		">nope</pre>",
+		"data-failed",
+		"Jan 2 15:04:05</time>", // the result's time
 		`<span class="block">` + time.Now().Add(-25*time.Hour).Format("Jan 2") + "</span>", // the prompt is from yesterday
 		"event: partial\ndata: ",
 		"So **fa",
@@ -144,40 +148,48 @@ func TestEntryTime(t *testing.T) {
 }
 
 func TestPassedInputs(t *testing.T) {
-	long := strings.Repeat("abcd ", 30)
-	texts := map[string]string{"in1": "research alternatives\nand prices", "in2": long, "in3": "short"}
-	find := func(id string) (string, bool) { t, ok := texts[id]; return t, ok }
-
-	v := entryViewOf(store.TranscriptEntry{Kind: store.EntryToolUse, Tool: "mcp__thoughttree__spawn_agent",
-		Input: json.RawMessage(`{"task":"alternatives","inputs":["in1","in2","gone"],"note":"Return options."}`)}, time.Now(), find, textRefs{})
+	r := entryRenderer{
+		cfg:  &runners.Config{},
+		find: finder(placedInput{Input: store.Input{ID: "in1", Target: "Prices", Text: "research *alternatives*"}}),
+		agents: func() []store.AgentRecord {
+			return []store.AgentRecord{{ID: "a1", Task: "Balcony", Status: store.StatusRunning}}
+		},
+	}
+	v := r.view(store.TranscriptEntry{Kind: store.EntryToolUse, Tool: "mcp__thoughttree__spawn_agent",
+		Input: json.RawMessage(`{"task":"alternatives","inputs":["in1","gone"],"note":"Return options."}`)})
 	want := []passedInput{
-		{Short: "research alternatives …", Full: texts["in1"]},
-		{Short: strings.TrimSpace(long[:80]) + "…", Full: long},
-		{Short: "input gone (unknown)", Full: "input gone (unknown)"},
+		{Target: "Prices", Text: "<p>research <em>alternatives</em></p>\n"},
+		{Text: "<p>input gone (unknown)</p>\n"},
 	}
-	if len(v.Inputs) != len(want) {
-		t.Fatalf("inputs = %+v", v.Inputs)
+	if !slices.Equal(v.Inputs, want) {
+		t.Errorf("inputs = %+v, want %+v", v.Inputs, want)
 	}
-	for i := range want {
-		if v.Inputs[i] != want[i] {
-			t.Errorf("input %d = %+v, want %+v", i, v.Inputs[i], want[i])
-		}
-	}
-	if v.Arg != "alternatives" || strings.Contains(v.Input, "in1") || !strings.Contains(v.Input, "Return options.") {
-		t.Errorf("arg %q, input %q", v.Arg, v.Input)
+	if v.Task != "alternatives" || v.Receiver != nil || strings.Contains(v.Input, "in1") || !strings.Contains(v.Input, "Return options.") {
+		t.Errorf("spawn: %+v", v)
 	}
 
-	v = entryViewOf(store.TranscriptEntry{Kind: store.EntryToolUse, Tool: "mcp__thoughttree__send_to_agent",
-		Input: json.RawMessage(`{"agent_id":"a1","inputs":["in3"]}`)}, time.Now(), find, textRefs{})
-	if v.Arg != "a1" || len(v.Inputs) != 1 {
-		t.Errorf("send: arg %q, inputs %+v", v.Arg, v.Inputs)
+	v = r.view(store.TranscriptEntry{Kind: store.EntryToolUse, Tool: "mcp__thoughttree__send_to_agent",
+		Input: json.RawMessage(`{"agent_id":"a1","note":"Go on."}`)})
+	if c := v.Receiver; c == nil || c.Label != "Balcony" || !c.Known || c.Running || v.Task != "" || v.Inputs != nil {
+		t.Errorf("send: %+v, receiver %+v", v, v.Receiver)
 	}
 
 	// Other tools keep their inputs as they are.
-	v = entryViewOf(store.TranscriptEntry{Kind: store.EntryToolUse, Tool: "Bash",
-		Input: json.RawMessage(`{"command":"ls","inputs":["in3"]}`)}, time.Now(), find, textRefs{})
-	if v.Inputs != nil || !strings.Contains(v.Input, "in3") {
+	v = r.view(store.TranscriptEntry{Kind: store.EntryToolUse, Tool: "Bash", Input: json.RawMessage(`{"command":"ls","inputs":["in1"]}`)})
+	if v.Inputs != nil || v.Arg != "ls" || !strings.Contains(v.Input, "in1") {
 		t.Errorf("Bash: %+v", v)
+	}
+}
+
+// finder finds only the given inputs.
+func finder(ins ...placedInput) findInput {
+	return func(id string) (placedInput, bool) {
+		for _, in := range ins {
+			if in.ID == id {
+				return in, true
+			}
+		}
+		return placedInput{}, false
 	}
 }
 
