@@ -31,7 +31,8 @@ func inputHeader(in store.Input, m *store.Memo) string {
 const handoverFirstNote = `[the user ticked "Hand over first": the subagent you pass this input on to hands over first, so set handover: true on send_to_agent. A new agent needs no handover.]`
 
 // noteHeader introduces the control agent's own text in a prompt that
-// passes on user inputs.
+// passes on user inputs. web/prompt.go takes such prompts apart again for
+// the transcript, by this and the other headers.
 const noteHeader = "[note from the control agent]"
 
 // placedInput is a user input and the memo it was written on, nil for the

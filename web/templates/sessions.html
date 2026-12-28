@@ -167,7 +167,7 @@
      then starts lower. Data: the status string. Each class list is written out
      in full so the Tailwind CLI finds it. */}}
 {{define "tip-status"}}
-<div data-tip-status class="relative z-10 -mx-4 mt-4.5 mb-5 flex h-0 items-center justify-center border-t border-stone-200 last:-mb-3 last:border-t-0">
+<div data-tip-status {{if eq . "running"}}data-tip-busy{{end}} class="relative z-10 -mx-4 mt-4.5 mb-5 flex h-0 items-center justify-center border-t border-stone-200 last:-mb-3 last:border-t-0">
   <span {{if eq . "waiting for background"}}title="It has answered, and goes on once what it runs in the background is done. It still reads messages"{{end}} class="shrink-0 rounded-full border px-2 py-px text-xs font-medium whitespace-nowrap {{if or (eq . "running") (eq . "waiting for background")}}border-sky-200 bg-sky-50 text-sky-700{{else if or (eq . "finished") (eq . "connected")}}border-emerald-200 bg-emerald-50 text-emerald-700{{else if eq . "failed"}}border-red-200 bg-red-50 text-red-700{{else if eq . "suspended"}}border-amber-200 bg-amber-100 text-amber-800{{else}}border-stone-200 bg-stone-100 text-stone-600{{end}}">{{.}}</span>
 </div>
 {{end}}
@@ -259,10 +259,7 @@
 {{if eq .Kind "prompt"}}
 <div class="flex gap-2">
   {{template "entry-time" .}}
-  <details class="min-w-0 flex-1 rounded-md bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-900">
-    <summary class="cursor-pointer truncate">{{.Summary}}</summary>
-    <pre class="mt-1.5 max-h-72 overflow-auto font-sans break-words whitespace-pre-wrap">{{.Text}}</pre>
-  </details>
+  <div class="min-w-0 flex-1 space-y-2.5 text-xs">{{range .Parts}}{{template "prompt-part" .}}{{end}}</div>
 </div>
 {{else if eq .Kind "text"}}
 <div class="flex gap-2">
@@ -270,52 +267,72 @@
   <div class="prose prose-sm prose-stone max-w-none min-w-0 flex-1 break-words">{{.HTML}}</div>
 </div>
 {{else if eq .Kind "thinking"}}
-<div class="flex gap-2">
+{{/* Shown in full while it is being written, and cut once it is finished. */}}
+<div {{if not .Partial}}data-clip{{end}} class="group/clip flex gap-2 text-xs">
   {{template "entry-time" .}}
-  <div class="min-w-0 flex-1 border-l-2 border-stone-200 pl-2.5 text-stone-500 italic">
-    {{if .Partial}}<p class="animate-pulse text-xs motion-reduce:animate-none">Thinking…</p>{{end}}
-    <div class="prose prose-sm max-w-none break-words text-stone-500">{{.HTML}}</div>
-  </div>
-</div>
-{{else if eq .Kind "tool_use"}}
-<div data-call="{{.ToolID}}" {{if .Agent}}data-call-agent{{end}} class="group/call text-xs">
-  <div class="flex gap-2">
-    {{template "entry-time" .}}
-    {{if .Partial}}
-      <p class="min-w-0 flex-1 animate-pulse font-mono text-stone-500 motion-reduce:animate-none">{{.Tool}}…</p>
-    {{else}}
-      <div class="min-w-0 flex-1">
-        {{/* live.ts puts the card of the helper that the call started here,
-             which replaces a call of the Agent tool and its result. */}}
-        <div data-helper-slot class="not-group-data-carded/call:mb-1 empty:hidden"></div>
-        <details class="group-data-carded/call:hidden">
-          <summary class="cursor-pointer truncate font-mono"><span class="font-semibold text-sky-800">{{.Tool}}</span> <span class="text-stone-500">{{.Arg}}</span></summary>
-          <pre class="mt-1 max-h-72 overflow-auto rounded-md bg-stone-50 p-2 break-words whitespace-pre-wrap">{{.Input}}</pre>
-        </details>
-        {{range .Inputs}}
-          {{/* A user input passed on by its ID: shortened, all of it on hover. */}}
-          <div class="group/input mt-1 rounded-md bg-emerald-50 px-2 py-1 text-emerald-900">
-            <p class="truncate group-hover/input:hidden">{{.Short}}</p>
-            <pre class="hidden max-h-72 overflow-auto font-sans break-words whitespace-pre-wrap group-hover/input:block">{{.Full}}</pre>
-          </div>
-        {{end}}
+  <div class="min-w-0 flex-1">
+    <p class="font-medium text-stone-700 {{if .Partial}}animate-pulse motion-reduce:animate-none{{end}}">{{if .Partial}}Thinking…{{else}}Thought{{end}}</p>
+    {{if .HTML}}
+      <div class="mt-1 rounded-md border border-stone-200 bg-surface px-2 py-1.5">
+        <div {{if not .Partial}}data-clip-text{{end}} class="input-text prose prose-stone {{if not .Partial}}line-clamp-4{{end}} max-w-none text-xs leading-5 break-words text-stone-600 group-data-open/clip:line-clamp-none group-data-open/clip:overflow-x-auto">{{.HTML}}</div>
+        <button type="button" data-clip-toggle aria-expanded="false" class="{{template "clip-toggle-class"}} mt-1 hidden text-stone-700 group-data-long/clip:block">Show all</button>
       </div>
     {{end}}
   </div>
 </div>
-{{else if eq .Kind "tool_result"}}
-<div data-result="{{.ToolID}}" class="mt-1 flex gap-2 text-xs {{if .IsError}}text-red-700{{else}}text-stone-500 group-data-carded/call:hidden{{end}}">
+{{else if eq .Kind "tool_use"}}
+{{if .Partial}}
+<div class="flex gap-2 text-xs">
   {{template "entry-time" .}}
-  <div class="min-w-0 flex-1 pl-3.5">
-    {{if .Text}}
-      <details>
-        <summary class="cursor-pointer truncate">{{if .IsError}}Error{{else}}Result{{end}}, {{.Lines}} {{if eq .Lines 1}}line{{else}}lines{{end}}: {{.Summary}}</summary>
-        <pre class="mt-1 max-h-72 overflow-auto rounded-md bg-stone-50 p-2 break-words whitespace-pre-wrap">{{.Text}}</pre>
-      </details>
-    {{else}}
-      <p>No output</p>
-    {{end}}
+  <p class="min-w-0 flex-1 animate-pulse truncate text-stone-500 motion-reduce:animate-none">Tool <span class="font-mono font-semibold text-stone-700">{{.Tool}}</span>…</p>
+</div>
+{{else}}
+{{/* data-waiting goes once live.ts has put the result into data-result-slot,
+     or a later step shows that there will be none. */}}
+<div data-call="{{.ToolID}}" {{if .Agent}}data-call-agent{{end}} data-clip data-waiting class="group/call flex gap-2 text-xs">
+  {{template "entry-time" .}}
+  <div class="min-w-0 flex-1">
+    {{/* live.ts puts the card of the helper that the call started here,
+         which replaces a call of the Agent tool and its result. */}}
+    <div data-helper-slot class="not-group-data-carded/call:mb-1 empty:hidden"></div>
+    <div class="group-data-carded/call:hidden">
+      <p class="mb-1 flex min-w-0 items-baseline gap-1.5 text-stone-500">
+        <span class="shrink-0">Tool</span><span class="truncate font-mono font-semibold text-stone-700">{{.Tool}}</span><span class="shrink-0">called<span class="hidden group-has-data-tip-busy/tip:group-data-waiting/call:inline">, still running</span></span>
+      </p>
+      <div class="space-y-1.5 rounded-md border border-stone-200 bg-surface px-2 py-1.5 text-stone-700">
+        {{if .Task}}<p class="truncate leading-5"><span class="text-stone-500">Task:</span> {{.Task}}</p>
+        {{else if .Receiver}}<div class="flex min-w-0 items-center gap-1.5"><span class="shrink-0 text-stone-500">Receiver:</span>{{template "agent-chip" .Receiver}}</div>
+        {{else if .Arg}}<p class="truncate font-mono leading-5">{{.Arg}}</p>{{end}}
+        {{with .Inputs}}
+          <div class="space-y-1">
+          {{range .}}
+            {{/* A user input passed on by its ID. */}}
+            <div class="rounded-md bg-amber-50 px-2 py-1 text-amber-900">
+              {{if .Target}}<p class="font-medium">{{.Target}}:</p>{{end}}
+              <div class="input-text prose prose-stone line-clamp-4 max-w-none text-xs leading-5 break-words text-amber-900 group-data-open/call:line-clamp-none group-data-open/call:overflow-x-auto">{{.Text}}</div>
+            </div>
+          {{end}}
+          </div>
+        {{end}}
+        <pre class="hidden max-h-72 overflow-auto rounded-md bg-stone-100 p-2 break-words whitespace-pre-wrap text-stone-800 group-data-open/call:block">{{.Input}}</pre>
+        <div data-result-slot class="hidden group-has-data-failed/call:block group-data-open/call:block empty:hidden"></div>
+        <button type="button" data-clip-toggle aria-expanded="false" class="{{template "clip-toggle-class"}} block text-stone-700">Show all</button>
+      </div>
+    </div>
   </div>
+</div>
+{{end}}
+{{else if eq .Kind "tool_result"}}
+<div data-result="{{.ToolID}}" data-clip {{if .IsError}}data-failed{{end}} class="group/clip text-xs">
+  <p class="{{if .IsError}}text-red-700{{else}}text-stone-700{{end}}"><span class="font-medium">{{if .IsError}}Error{{else}}Result{{end}}</span>{{with .When}} <time datetime="{{.Datetime}}" title="{{.Full}}" class="ml-1 text-[11px] text-stone-500 tabular-nums">{{with .Day}}{{.}} {{end}}{{.Clock}}</time>{{end}}</p>
+  {{if .Text}}
+    <div class="mt-1 rounded-md bg-stone-100 p-2 {{if .IsError}}text-red-700{{else}}text-stone-800{{end}}">
+      <pre data-clip-text class="line-clamp-4 break-words whitespace-pre-wrap group-data-open/clip:block group-data-open/clip:max-h-72 group-data-open/clip:overflow-auto">{{.Text}}</pre>
+      <button type="button" data-clip-toggle aria-expanded="false" class="{{template "clip-toggle-class"}} mt-1 hidden text-stone-700 group-data-long/clip:block">Show all</button>
+    </div>
+  {{else}}
+    <p class="text-stone-500">No output</p>
+  {{end}}
 </div>
 {{else if eq .Kind "session"}}
 <div role="separator" class="flex items-center gap-2 py-1 text-[11px] text-blue-700">
@@ -336,6 +353,72 @@
 {{- end -}}
 {{end}}
 
+{{/* clip-toggle-class: the look of the buttons below what is cut short, which
+     show all of it (clip.ts). Their colour and display are added to it. */}}
+{{define "clip-toggle-class"}}cursor-pointer font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-500{{end}}
+
+{{/* prompt-part: a part of a message to an agent: a user input on yellow, the
+     control agent's note, an agent's result on green, or other text, folded.
+     Data: promptPart. */}}
+{{define "prompt-part"}}
+{{with .Input}}
+<div data-clip class="group/clip">
+  <div class="mb-1 flex min-w-0 items-center gap-1.5 text-stone-500">
+    <span class="shrink-0 font-medium text-stone-700">You</span>
+    {{if .On}}<span class="shrink-0">on</span><span class="flex min-w-0">{{memoChip .On}}</span>{{else}}<span class="shrink-0">on the idea</span>{{end}}
+    {{with .Runner}}<span class="shrink-0">· runner {{.}}</span>{{end}}
+    {{if .Handover}}<span class="shrink-0">· hand over first</span>{{end}}
+  </div>
+  <div class="rounded-md bg-amber-50 px-2 py-1.5 text-amber-900">
+    {{if .Target}}<p class="font-medium">{{.Target}}:</p>{{end}}
+    <div data-clip-text class="input-text prose prose-stone line-clamp-4 max-w-none text-xs leading-5 break-words text-amber-900 group-data-open/clip:line-clamp-none group-data-open/clip:overflow-x-auto">{{.Text}}</div>
+    <button type="button" data-clip-toggle aria-expanded="false" class="{{template "clip-toggle-class"}} mt-1 hidden text-amber-800 group-data-long/clip:block">Show all</button>
+  </div>
+</div>
+{{end}}
+{{with .Note}}
+<div data-clip class="group/clip">
+  <div class="mb-1 flex min-w-0 items-center gap-1.5 text-stone-500">
+    <span class="shrink-0 font-medium text-stone-700">Note</span><span class="shrink-0">from</span>{{template "agent-chip" .From}}
+  </div>
+  <div class="rounded-md border border-stone-200 bg-stone-50 px-2 py-1.5 text-stone-700">
+    <div data-clip-text class="input-text prose prose-stone line-clamp-4 max-w-none text-xs leading-5 break-words text-stone-700 group-data-open/clip:line-clamp-none group-data-open/clip:overflow-x-auto">{{.Text}}</div>
+    <button type="button" data-clip-toggle aria-expanded="false" class="{{template "clip-toggle-class"}} mt-1 hidden text-stone-700 group-data-long/clip:block">Show all</button>
+  </div>
+</div>
+{{end}}
+{{with .Result}}
+<div data-clip class="group/clip">
+  <div class="mb-1 flex min-w-0 items-center gap-1.5 text-stone-500">
+    <span class="shrink-0 font-medium text-stone-700">Result</span><span class="shrink-0">from</span>{{template "agent-chip" .From}}
+  </div>
+  <div class="space-y-1.5 rounded-md bg-emerald-50 px-2 py-1.5 leading-5 text-stone-800">
+    {{range .Changes}}
+      <div>
+        <div class="flex min-w-0">{{if .Memo.ID}}{{memoChip .Memo}}{{else}}<span class="truncate font-medium">{{.Title}}</span>{{end}}</div>
+        <div class="input-text prose prose-stone max-w-none text-xs leading-5 break-words text-stone-800">{{.Summary}}</div>
+      </div>
+    {{else}}
+      <p class="text-stone-500">No memo changed</p>
+    {{end}}
+    {{if .Long}}
+      <div class="hidden space-y-1.5 group-data-open/clip:block">
+        {{with .Blocked}}<p class="break-words whitespace-pre-wrap text-amber-900">{{.}}</p>{{end}}
+        {{with .Answer}}<div class="input-text prose prose-stone max-w-none overflow-x-auto text-xs leading-5 break-words text-stone-800">{{.}}</div>{{end}}
+      </div>
+      <button type="button" data-clip-toggle aria-expanded="false" class="{{template "clip-toggle-class"}} block text-emerald-800">Show all</button>
+    {{end}}
+  </div>
+</div>
+{{end}}
+{{with .Other}}
+<details class="rounded-md bg-emerald-50 px-2.5 py-1.5 text-emerald-900">
+  <summary class="cursor-pointer truncate">{{.Summary}}</summary>
+  <pre class="mt-1.5 max-h-72 overflow-auto font-sans break-words whitespace-pre-wrap">{{.Text}}</pre>
+</details>
+{{end}}
+{{end}}
+
 {{/* entry-time: the column on the left of a transcript entry with the time
      it was recorded, and its day if that is not today. Empty for an entry
      still being written, which has no time yet. It sticks to the top of the
@@ -345,7 +428,7 @@
 {{define "entry-time"}}
 <span class="sticky top-1 w-13 shrink-0 self-start pt-px text-[11px] leading-4 text-stone-400 not-italic tabular-nums">
   {{- with .When}}<time datetime="{{.Datetime}}" title="{{.Full}}">{{with .Day}}<span class="block">{{.}}</span>{{end}}{{.Clock}}</time>{{end}}
-  {{- with .Context}}<span class="block w-fit" title="{{.Label}}"><span aria-hidden="true">{{tokens .Used}}</span><span class="sr-only">{{.Label}}</span></span>{{end -}}
+  {{- with .Context}}<span data-step class="block w-fit" title="{{.Label}}"><span aria-hidden="true">{{tokens .Used}}</span><span class="sr-only">{{.Label}}</span></span>{{end -}}
 </span>
 {{end}}
 

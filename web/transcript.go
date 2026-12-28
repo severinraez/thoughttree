@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -117,9 +118,9 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		background, sentBackground = b, true
 		return es.send("background", "", background)
 	}
-	budget := s.contextBudget(ideaID, agentID)
 	first, lastPartial := true, ""
 	inputs := &inputIndex{b: s.b, ideaID: ideaID}
+	budget := s.contextBudget(ideaID, agentID)
 	// The idea's memos, for the chips of memo IDs in text (memoref.go). They
 	// are read again after the idea changes. Entries already sent keep the
 	// titles they were rendered with.
@@ -133,6 +134,12 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 			refs = textRefs{refsOf(memos), s.b.FileInfo}
 		}
 		return refs
+	}
+	render := func(entries []store.TranscriptEntry) []entryView {
+		return entryRenderer{now: s.now(), find: inputs.find, refs: refsNow(), budget: budget, cfg: s.b.RunnerConfig(), agents: func() []store.AgentRecord {
+			agents, _ := s.b.Agents(ideaID) // without them, the chips say less
+			return agents
+		}}.views(entries)
 	}
 	// update sends what is new in the transcript, and the head first if the
 	// agent read more memos or it is a helper's, which shows its tool calls.
@@ -152,7 +159,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		if len(entries) > 0 {
-			html, err := s.execute("entries", entryViews(entries, s.now(), inputs.find, refsNow(), budget))
+			html, err := s.execute("entries", render(entries))
 			if err != nil || !es.send("entries", strconv.FormatInt(next, 10), html) {
 				return false
 			}
@@ -160,7 +167,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		offset = next
 		html := ""
 		if partial != nil {
-			vs := entryViews([]store.TranscriptEntry{*partial}, s.now(), inputs.find, refsNow(), budget)
+			vs := render([]store.TranscriptEntry{*partial})
 			vs[0].Partial = true
 			if html, err = s.execute("entries", vs); err != nil {
 				return false
@@ -285,16 +292,17 @@ type entryView struct {
 	Kind    string
 	Partial bool          // still being written
 	HTML    template.HTML // text and thinking, rendered
-	Text    string        // prompts, results and errors, as they are
-	Summary string        // Text in one line
-	Lines   int           // lines in Text
+	Text    string        // results and errors, as they are
+	Parts   []promptPart  // of a prompt
 
-	Tool    string // the tool's name, without the app's MCP prefix
-	ToolID  string
-	Arg     string        // the most telling part of the tool's input, in one line
-	Input   string        // the tool's whole input, indented JSON, without Inputs
-	Inputs  []passedInput // the user inputs a control agent passed on, by their IDs
-	IsError bool
+	Tool     string // the tool's name, without the app's MCP prefix
+	ToolID   string
+	Arg      string        // the most telling part of the tool's input, in one line
+	Input    string        // the tool's whole input, indented JSON, without Inputs
+	Inputs   []passedInput // the user inputs a control agent passed on, by their IDs
+	Task     string        // of the agent that the call starts
+	Receiver *agentChip    // the agent that the call sends a message to
+	IsError  bool
 
 	When *entryTime // when the entry was recorded; nil while it is being written
 
@@ -365,32 +373,42 @@ func newEntryTime(t, now time.Time) *entryTime {
 	return w
 }
 
-// entryViews renders transcript entries. Memo IDs in text and thinking
-// become chips if they are IDs of memos in refs. budget is the agent's context
-// budget in tokens.
-func entryViews(entries []store.TranscriptEntry, now time.Time, find findInput, refs textRefs, budget int) []entryView {
+// entryRenderer has what it takes to show transcript entries.
+type entryRenderer struct {
+	now    time.Time
+	find   findInput
+	refs   textRefs                   // memo IDs in texts become chips if they are in it
+	budget int                        // the agent's context budget in tokens
+	agents func() []store.AgentRecord // the idea's, the oldest first
+	cfg    *runners.Config
+}
+
+// views renders transcript entries.
+func (r entryRenderer) views(entries []store.TranscriptEntry) []entryView {
 	vs := make([]entryView, len(entries))
 	for i, e := range entries {
-		vs[i] = entryViewOf(e, now, find, refs)
+		vs[i] = r.view(e)
 		if e.Context > 0 {
-			vs[i].Context = &stepContext{gauge{Used: e.Context, Budget: budget}, e.ContextWas}
+			vs[i].Context = &stepContext{gauge{Used: e.Context, Budget: r.budget}, e.ContextWas}
 		}
 	}
 	return vs
 }
 
-func entryViewOf(e store.TranscriptEntry, now time.Time, find findInput, refs textRefs) entryView {
-	v := entryView{Kind: e.Kind, ToolID: e.ToolID, IsError: e.IsError, When: newEntryTime(e.Time, now)}
+func (r entryRenderer) view(e store.TranscriptEntry) entryView {
+	v := entryView{Kind: e.Kind, ToolID: e.ToolID, IsError: e.IsError, When: newEntryTime(e.Time, r.now)}
 	switch e.Kind {
 	case store.EntryText, store.EntryThinking:
-		v.HTML = renderMarkdownRefs(e.Text, refs)
+		v.HTML = renderMarkdownRefs(e.Text, r.refs)
+	case store.EntryPrompt:
+		v.Parts = r.promptParts(e.Text)
 	case store.EntryToolUse:
 		v.Tool = strings.TrimPrefix(e.Tool, "mcp__thoughttree__")
 		v.Arg = toolArg(e.Input)
 		v.Agent = v.Tool == "Agent" || v.Tool == "Task" // the tool's old name
 		input := e.Input
 		if v.Tool == "spawn_agent" || v.Tool == "send_to_agent" {
-			input = passedInputs(&v, e.Input, find)
+			input = r.delegation(&v, e.Input)
 		}
 		var buf bytes.Buffer
 		if json.Indent(&buf, input, "", "  ") == nil {
@@ -398,17 +416,13 @@ func entryViewOf(e store.TranscriptEntry, now time.Time, find findInput, refs te
 		}
 	default:
 		v.Text = strings.TrimRight(newlines.Replace(e.Text), "\n")
-		v.Summary = oneLine(v.Text)
-		if v.Text != "" {
-			v.Lines = strings.Count(v.Text, "\n") + 1
-		}
 	}
 	return v
 }
 
 // telling lists the tool inputs that say best what a call is about, the
 // best first.
-var telling = []string{"query", "url", "command", "file_path", "pattern", "task", "title", "message", "note", "memo_id", "agent_id", "description", "skill"}
+var telling = []string{"query", "url", "command", "file_path", "pattern", "task", "title", "message", "note", "memo_id", "agent_id", "description", "skill", "name"}
 
 // toolArg picks what to show of a tool's input next to its name.
 func toolArg(input json.RawMessage) string {
@@ -426,12 +440,19 @@ func toolArg(input json.RawMessage) string {
 
 // passedInput is a user input that a control agent passed on to a subagent.
 type passedInput struct {
-	Short string // its first line, shortened
-	Full  string // all of it; the ID if the input is not known
+	Target string
+	Text   template.HTML
 }
 
-// findInput returns the text of the idea's input with the given ID.
-type findInput func(id string) (text string, ok bool)
+// placedInput is a user input and the ID of the memo it is on, empty for the
+// idea.
+type placedInput struct {
+	store.Input
+	On string
+}
+
+// findInput returns the idea's input with the given ID.
+type findInput func(id string) (in placedInput, ok bool)
 
 // inputIndex finds the inputs of an idea by their ID. It reads the idea
 // again when it does not know an ID, since inputs are added but never
@@ -439,71 +460,65 @@ type findInput func(id string) (text string, ok bool)
 type inputIndex struct {
 	b      Backend
 	ideaID string
-	texts  map[string]string
+	inputs map[string]placedInput
 }
 
-func (x *inputIndex) find(id string) (string, bool) {
-	if t, ok := x.texts[id]; ok {
-		return t, true
+func (x *inputIndex) find(id string) (placedInput, bool) {
+	if in, ok := x.inputs[id]; ok {
+		return in, true
 	}
 	idea, err := x.b.Idea(x.ideaID)
 	if err != nil {
-		return "", false
+		return placedInput{}, false
 	}
 	memos, err := x.b.Memos(x.ideaID)
 	if err != nil {
-		return "", false
+		return placedInput{}, false
 	}
-	x.texts = map[string]string{}
+	x.inputs = map[string]placedInput{}
 	for _, in := range idea.Inputs {
-		x.texts[in.ID] = in.Text
+		x.inputs[in.ID] = placedInput{Input: in}
 	}
 	for _, m := range memos {
 		for _, in := range m.Inputs {
-			x.texts[in.ID] = in.Text
+			x.inputs[in.ID] = placedInput{in, m.ID}
 		}
 	}
-	t, ok := x.texts[id]
-	return t, ok
+	in, ok := x.inputs[id]
+	return in, ok
 }
 
-// passedInputs sets v.Inputs to the inputs that a call of spawn_agent or
-// send_to_agent passes on, and returns the call's input without their IDs.
-func passedInputs(v *entryView, input json.RawMessage, find findInput) json.RawMessage {
+// delegation sets what a call of spawn_agent or send_to_agent is about: the new
+// agent's task or the receiver, and the user inputs that it passes on. It
+// returns the call's input without their IDs.
+func (r entryRenderer) delegation(v *entryView, input json.RawMessage) json.RawMessage {
 	var args map[string]json.RawMessage
 	if json.Unmarshal(input, &args) != nil {
 		return input
+	}
+	var agentID string
+	if v.Tool == "spawn_agent" {
+		_ = json.Unmarshal(args["task"], &v.Task)
+	} else if json.Unmarshal(args["agent_id"], &agentID) == nil && agentID != "" {
+		c := r.chip(agentID, "")
+		v.Receiver = &c
 	}
 	var ids []string
 	if json.Unmarshal(args["inputs"], &ids) != nil || len(ids) == 0 {
 		return input
 	}
 	for _, id := range ids {
-		text, ok := find(id)
+		in, ok := r.find(id)
 		if !ok {
-			text = "input " + id + " (unknown)"
+			in.Text = "input " + id + " (unknown)"
 		}
-		v.Inputs = append(v.Inputs, passedInput{Short: shortInput(text), Full: text})
+		v.Inputs = append(v.Inputs, passedInput{Target: in.Target, Text: renderMarkdownRefs(in.Text, r.refs)})
 	}
 	delete(args, "inputs")
 	if out, err := json.Marshal(args); err == nil {
 		return out
 	}
 	return input
-}
-
-// shortInput returns the first line of an input, cut to about 80 characters.
-func shortInput(text string) string {
-	const limit = 80
-	line, rest, _ := strings.Cut(strings.TrimSpace(newlines.Replace(text)), "\n")
-	line = strings.TrimSpace(line)
-	if utf8.RuneCountInString(line) > limit {
-		return strings.TrimSpace(string([]rune(line)[:limit])) + "…"
-	}
-	if strings.TrimSpace(rest) != "" {
-		return line + " …"
-	}
-	return line
 }
 
 // oneLine returns the start of s with every run of white space as one space.
