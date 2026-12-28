@@ -48,7 +48,7 @@ func fileSetup(t *testing.T) fileApp {
 	t.Helper()
 	a, f, h, idea := setup(t)
 	control := connect(t, h, f.token(t, 0))
-	call(t, control, "spawn_agent", map[string]any{"task": "t", "note": "p", "tools": []string{"Bash"}}, nil)
+	call(t, control, "spawn_agent", map[string]any{"result_in": "new", "task": "t", "note": "p", "tools": []string{"Bash"}}, nil)
 	sub := connect(t, h, f.token(t, 1))
 	dir, err := os.MkdirTemp("", "tt") // t.TempDir may be too long for a socket
 	if err != nil {
@@ -200,7 +200,7 @@ func TestFileCodes(t *testing.T) {
 func TestFilesNeedBash(t *testing.T) {
 	_, f, h, _ := setup(t)
 	control := connect(t, h, f.token(t, 0))
-	call(t, control, "spawn_agent", map[string]any{"task": "t", "note": "p", "tools": []string{"Read"}}, nil)
+	call(t, control, "spawn_agent", map[string]any{"result_in": "new", "task": "t", "note": "p", "tools": []string{"Read"}}, nil)
 	sub := connect(t, h, f.token(t, 1))
 	if res := call(t, sub, "add_file", map[string]any{"path": "a.log"}, nil); !res.IsError || !strings.Contains(text(res), "Bash") {
 		t.Errorf("add_file without Bash: IsError %v, %q", res.IsError, text(res))

@@ -16,9 +16,9 @@ func TestDelivery(t *testing.T) {
 	f.mu.Unlock()
 	cs := connect(t, h, f.token(t, 0))
 	var out spawnOutput
-	call(t, cs, "spawn_agent", map[string]any{"task": "t", "note": "keep working"}, &out)
+	call(t, cs, "spawn_agent", map[string]any{"result_in": "new", "task": "t", "note": "keep working"}, &out)
 	f.token(t, 1) // its turn has begun
-	res := call(t, cs, "send_to_agent", map[string]any{"agent_id": out.AgentID, "note": "more"}, nil)
+	res := call(t, cs, "send_to_agent", map[string]any{"result_in": "new", "agent_id": out.AgentID, "note": "more"}, nil)
 	if got := text(res); !strings.HasPrefix(got, "Queued: agent "+out.AgentID+" is only starting") || !strings.HasSuffix(got, "Its answer will reach you as a message.") {
 		t.Errorf("send_to_agent = %q", got)
 	}

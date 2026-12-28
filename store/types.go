@@ -346,6 +346,11 @@ type Message struct {
 	Stop bool `json:"stop,omitempty"`
 	// Inputs are the IDs of the user inputs the message passes on.
 	Inputs []string `json:"inputs,omitempty"`
+	// Where the control agent expects the result, if not in a new memo:
+	// ResultMemo is the ID of an existing memo, ResultOf that of an input whose
+	// memo, which was not there yet, will hold this result too.
+	ResultMemo string `json:"result_memo,omitempty"`
+	ResultOf   string `json:"result_of,omitempty"`
 }
 
 // Memo statuses a subagent reports when it writes a memo.
@@ -479,13 +484,20 @@ const placeholderPrefix = "new-" // no memo ID has a hyphen
 // wait for it. An input can be in it more than once.
 func (r AgentRecord) OpenInputs() []string {
 	var ids []string
-	if r.Current != nil {
-		ids = append(ids, r.Current.Inputs...)
-	}
-	for _, m := range slices.Concat(r.Read, r.Queue) {
+	for _, m := range r.OpenMessages() {
 		ids = append(ids, m.Inputs...)
 	}
 	return ids
+}
+
+// OpenMessages returns the messages that the agent is not done with: the one it
+// is working on, those it read meanwhile and those that wait for it.
+func (r AgentRecord) OpenMessages() []Message {
+	var ms []Message
+	if r.Current != nil {
+		ms = append(ms, *r.Current)
+	}
+	return slices.Concat(ms, r.Read, r.Queue)
 }
 
 // Unread returns how many messages wait for the agent that it has not read. A
