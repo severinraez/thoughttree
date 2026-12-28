@@ -108,7 +108,6 @@
      finds it. */}}
 {{define "memo-status"}}
 {{if eq .Status "answer"}}<span class="rounded-full bg-emerald-50 px-1.5 py-px font-medium text-emerald-700">answer</span>
-{{else if eq .Status "options"}}<span class="rounded-full bg-sky-50 px-1.5 py-px font-medium text-sky-700">options</span>
 {{else if eq .Status "built"}}<span class="rounded-full bg-indigo-50 px-1.5 py-px font-medium text-indigo-700">built</span>
 {{else if eq .Status "waiting for user"}}<span class="rounded-full bg-amber-100 px-1.5 py-px font-medium text-amber-800">waiting for you</span>
 {{end}}

@@ -19,13 +19,13 @@ func TestActivities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	answer, err := a.CreateMemo(sc, "Answer", "draft", []string{root.ID}, MemoReport{Minor: true, Status: store.MemoOptions, Summary: "s"})
+	answer, err := a.CreateMemo(sc, "Answer", "draft", []string{root.ID}, MemoReport{Minor: true, Status: store.MemoBuilt, Summary: "s"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	createdAt := answer.Version // raised by the link
 	same, text, q := "draft", "final", []string{"Which one?"}
-	answer, err = a.UpdateMemo(sc, answer.ID, answer.Version, nil, &same, MemoReport{Minor: true, Status: store.MemoOptions, Summary: "s"})
+	answer, err = a.UpdateMemo(sc, answer.ID, answer.Version, nil, &same, MemoReport{Minor: true, Status: store.MemoBuilt, Summary: "s"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestActivities(t *testing.T) {
 	}
 	want := []store.Activity{
 		{MemoID: root.ID, Version: 1, Kind: store.ActivityCreated, AgentID: c.AgentID, Role: store.RoleControl},
-		{MemoID: answer.ID, Version: createdAt, Kind: store.ActivityCreated, AgentID: sc.AgentID, Role: store.RoleSubagent, Status: store.MemoOptions},
+		{MemoID: answer.ID, Version: createdAt, Kind: store.ActivityCreated, AgentID: sc.AgentID, Role: store.RoleSubagent, Status: store.MemoBuilt},
 		{MemoID: answer.ID, Version: answer.Version, Kind: store.ActivityUpdated, AgentID: sc.AgentID, Role: store.RoleSubagent, Status: store.MemoWaitingForUser, Questions: true},
 		{MemoID: root.ID, Version: root.Version, Kind: store.ActivityArchived, AgentID: c.AgentID, Role: store.RoleControl},
 		{MemoID: mine.ID, Version: 1, Kind: store.ActivityCreated, AgentID: c.AgentID, Role: store.RoleControl},

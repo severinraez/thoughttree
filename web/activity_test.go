@@ -14,7 +14,7 @@ func TestGroupActivities(t *testing.T) {
 	t0 := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	at := func(min int) time.Time { return t0.Add(time.Duration(min) * time.Minute) }
 	acts := []store.Activity{
-		{Time: at(0), MemoID: "m1", Kind: store.ActivityCreated, AgentID: "a2", Role: store.RoleSubagent, Status: store.MemoOptions},
+		{Time: at(0), MemoID: "m1", Kind: store.ActivityCreated, AgentID: "a2", Role: store.RoleSubagent, Status: store.MemoBuilt},
 		{Time: at(1), MemoID: "m1", Kind: store.ActivityUpdated, AgentID: "a2", Role: store.RoleSubagent, Status: store.MemoWaitingForUser, Questions: true},
 		{Time: at(2), MemoID: "m2", Kind: store.ActivityUpdated, AgentID: "a1", Role: store.RoleControl},
 		{Time: at(3), MemoID: "m1", Kind: store.ActivityUpdated, AgentID: "a2", Role: store.RoleSubagent, Status: store.MemoAnswer},
