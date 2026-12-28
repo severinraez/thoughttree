@@ -58,7 +58,7 @@ type replies struct {
 func newReplies(acts []store.Activity, progress []store.InputProgress, memos []store.Memo, agents []store.AgentRecord, cfg *runners.Config, unread store.Unread, files fileInfo, now time.Time) replies {
 	r := replies{
 		acts: map[string][]store.Activity{}, ends: map[string]store.InputProgress{}, latest: map[string]time.Time{},
-		refs: textRefs{refsOf(memos), files}, agents: agents, byID: map[string]store.AgentRecord{}, cfg: cfg, unread: unread, now: now,
+		refs: textRefs{refsOf(memos), files, cfg.FileLinkTransform}, agents: agents, byID: map[string]store.AgentRecord{}, cfg: cfg, unread: unread, now: now,
 	}
 	for _, a := range agents {
 		r.byID[a.ID] = a

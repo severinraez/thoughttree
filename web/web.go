@@ -451,7 +451,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now()
-	p := buildIdeaPage(ideas, idea, memos, frames, unread, s.b.FileInfo, agents, s.b.ContextBudget, now)
+	p := buildIdeaPage(ideas, idea, memos, frames, unread, s.b.FileInfo, s.b.RunnerConfig().FileLinkTransform, agents, s.b.ContextBudget, now)
 	p.setBookmarks(bookmarks)
 	p.setLooks(looks)
 	cli, err := s.b.CLISessions(id)
@@ -478,6 +478,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.setRunners(newRunnerChoices(s.b.RunnerConfig(), allowed, def))
+	p.FilePlaces = filePlaces(s.b.RunnerConfig(), allowed)
 	effort, err := s.b.IdeaEffort(id)
 	if err != nil {
 		s.fail(w, err)

@@ -62,12 +62,38 @@ given.
 | `stop` | command on the host that shuts it down | nothing to stop |
 | `claude` | command that starts claude, on the runner | `claude` |
 | `workdir` | absolute path of the directory agents work in, on the runner | the same path as the app's `-workdir` |
+| `fileLinkTransform` | the URL that opens a file on the runner, see [Links to files](#links-to-files) | links can't be opened there |
 
 - **Set `workdir` if the runner has files of its own**, for example a pod with
   its own clones. A VM that shares the host's directory under the same path
   doesn't need it. The directory must exist on the runner. `~` isn't expanded.
 - claude stores sessions by working directory, so agents that exist already
   can't go on after you change `workdir`; start new ones.
+
+## Links to files
+
+Agents link to files by their path. `fileLinkTransform` makes the URL that
+opens such a link. There is one for this machine, at the top level of
+`runners.json` next to `runners`, and each `ssh` runner can have its own:
+
+```
+"fileLinkTransform": "zed://file{path}"                      at the top level
+"fileLinkTransform": "zed://ssh/root@devpod-severin{path}"   in an ssh runner
+```
+
+- `{path}` stands for the file's absolute path, percent-encoded, with line and
+  column if the link has them: `/src/a.go:12:6`. It starts with a slash, so put
+  none before it.
+- The one at the top level opens files in Zed if you leave it out. It is not
+  used for runners.
+- If an idea allows a runner that has one, a menu shows when you point at a
+  link to a file in a memo. There you choose where the memo's links open. Until
+  you do, they open on this machine.
+- A runner that shares this machine's files under the same paths needs none.
+- Only links to a path are transformed. Links that have a scheme already, such
+  as `https:` or `zed:`, are not.
+- The app doesn't start if `{path}` is missing or there twice, or if the URL
+  could run a script in the page (`javascript:`, `data:` and the like).
 
 ## Helpers and skills
 

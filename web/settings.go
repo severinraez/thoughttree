@@ -85,7 +85,7 @@ func newInstructionsCards(idea store.Idea, cfg *runners.Config) (cards []instruc
 	ins := idea.SortedSubagentInstructions()
 	pick := len(cfg.Runners()) > 1 || slices.ContainsFunc(ins, func(in store.SubagentInstructions) bool { return !in.All })
 	card := func(in store.SubagentInstructions) instructionsCard {
-		c := instructionsCard{IdeaID: idea.ID, ID: in.ID, Text: renderMarkdown(in.Text), All: in.All, Pick: pick}
+		c := instructionsCard{IdeaID: idea.ID, ID: in.ID, Text: render(in.Text, cfg.FileLinkTransform), All: in.All, Pick: pick}
 		for _, r := range cfg.Runners() {
 			c.Runners = append(c.Runners, cardRunner{Name: r.Name, Color: r.Color, Configured: true, On: slices.Contains(in.Runners, r.Name)})
 		}
@@ -107,7 +107,7 @@ func newSettingsView(idea store.Idea, effort store.IdeaEffort, cfg *runners.Conf
 	v := settingsView{
 		IdeaID:         idea.ID,
 		Title:          idea.Title,
-		Instructions:   renderMarkdown(idea.Instructions),
+		Instructions:   render(idea.Instructions, cfg.FileLinkTransform),
 		SubagentEffort: newEffortView(store.RoleSubagent, effort.Subagent),
 		ControlEffort:  newEffortView(store.RoleControl, effort.Control),
 	}

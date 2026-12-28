@@ -1711,6 +1711,17 @@ th[data-sort] {
   }
 }
 
+/* A link to a file that opens on a runner has the runner's name after it, in
+   its colour (filelink.ts). Inline-block, so that it is not underlined. */
+a[data-file-on]::after {
+  content: attr(data-file-on);
+  display: inline-block;
+  margin-left: 0.3em;
+  color: var(--file-on);
+  font-size: 0.85em;
+  font-weight: 500;
+}
+
 /* Highlighted code (highlight.go), on the dark background that the prose
    styles give code blocks in light and in dark mode: Tailwind's colours,
    written out as dark mode changes the variables. */

@@ -4,6 +4,7 @@ import { chapterInView, flashChapter, headingOf, prepareChapters } from "./chapt
 import { composeAll, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
+import { prepareFileLinks, stripFileLinks } from "./filelink.js";
 import { prepareFolds, stripFolds, unfold, unfoldTo } from "./fold.js";
 import { closeSettings, settingsOpen } from "./settings.js";
 import { prepareSorting, stripSorting } from "./sort.js";
@@ -97,8 +98,8 @@ const live = (() => {
             return;
         // Diagrams already drawn, headings folded, the chapter highlighted, code
         // blocks with their copy buttons, tables sorted and wide ones in their boxes,
-        // long starters with their "Show all", so that the memos with them compare
-        // equal.
+        // long starters with their "Show all", links to source code as the user
+        // chose, so that the memos with them compare equal.
         showDiagrams(doc);
         prepareFolds(doc);
         prepareChapters(doc);
@@ -106,6 +107,7 @@ const live = (() => {
         prepareSorting(doc);
         prepareTables(doc);
         prepareStarters(doc);
+        prepareFileLinks(doc);
         const focusID = document.activeElement?.id;
         if (document.title !== doc.title)
             document.title = doc.title; // the idea was renamed
@@ -213,6 +215,7 @@ showDiagrams(document);
 prepareFolds(document);
 prepareCopyButtons(document);
 prepareSorting(document);
+prepareFileLinks(document);
 // Forms with data-confirm ask before they are submitted.
 document.addEventListener("submit", (e) => {
     const question = e.target instanceof HTMLElement ? e.target.dataset.confirm : undefined;
@@ -2989,6 +2992,7 @@ startWallpaper(() => live?.hold());
             content.querySelector("[data-chapter-boxes]")?.remove();
             stripFolds(content); // all of it, also what is collapsed
             stripCopyButtons(content);
+            stripFileLinks(content);
             stripTables(content);
             stripSorting(content);
             stripDiagramButtons(content);

@@ -77,6 +77,16 @@
   {{template "sessions" .}}
   {{template "settings" .Settings}}
 
+  {{/* Where the files that a memo links to can be opened, for filelink.ts,
+       which fills the menu with them and shows it below a link. */}}
+  <div id="file-places" data-live hidden>{{range .FilePlaces}}<span data-place="{{.Runner}}" data-transform="{{.Transform}}" data-hue="{{.Color.Hue}}" data-dot="{{.Color.Active}}">{{.Label}}</span>{{end}}</div>
+  <div id="file-menu" popover="manual" role="menu" aria-label="Open the file on" class="fixed inset-auto m-0 w-max max-w-80 min-w-56 rounded-md border border-stone-200 bg-surface p-1 text-sm text-stone-700 shadow-lg">
+    <p class="px-2 pt-1 pb-0.5 text-xs text-stone-500" aria-hidden="true">Open on</p>
+    <div data-items></div>
+    <p class="mt-1 border-t border-stone-200 px-2 pt-1.5 pb-1 text-xs text-stone-500">Applies to all file links in this memo</p>
+  </div>
+  <template id="file-menu-item"><button type="button" role="menuitemradio" class="group/place flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left font-medium text-stone-900 hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none"><span class="invisible w-3 text-emerald-600 group-aria-checked/place:visible" aria-hidden="true">✓</span><span data-item-dot class="size-2 shrink-0 rounded-full" aria-hidden="true"></span><span data-item-label class="truncate"></span></button></template>
+
   {{/* Shown next to text selected in a memo, to quote it in the memo's
        composer; see composer.ts. */}}
   <button type="button" id="quote-selection" hidden title="Quote this in the input of the memo" class="fixed z-50 flex cursor-pointer items-center gap-1.5 rounded-md bg-stone-900 px-2.5 py-1 text-xs font-medium text-surface shadow-lg hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-emerald-500">

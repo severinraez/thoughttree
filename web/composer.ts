@@ -104,6 +104,13 @@ function fileSize(n: number): string {
   return n < mb - kb / 2 ? `${Math.round(n / kb)} KB` : `${(n / mb).toFixed(1)} MB`;
 }
 
+// A link to source code that is quoted or pasted, or in a saved text, gets the
+// file's path again, not the URL the page has for it (sourcelink.go).
+const keepFilePath: [string, (node: HTMLElement, delta: QuillDelta) => QuillDelta] = [
+  "a[data-file-path]",
+  (node, delta) => new Delta(delta.ops.map((op) => ({ ...op, attributes: { ...op.attributes, link: node.dataset.filePath } }))),
+];
+
 Quill.register(
   class extends Quill.import("formats/link") {
     static PROTOCOL_WHITELIST = ["http", "https", "mailto", "zed"]; // what the server lets through
@@ -210,6 +217,7 @@ function composeInstructions(form: HTMLFormElement): void {
       clipboard: {
         matchers: [
           ["img", () => (say("Images are left out of the instructions."), new Delta())],
+          keepFilePath,
           ["script, noscript, template, title", () => new Delta()],
         ],
       },
@@ -407,6 +415,7 @@ function compose(form: HTMLFormElement): void {
           ["img", keepImage],
           // A copied chip is the same file again, unless it is from another page.
           [".composer-file", (node: HTMLElement, delta: QuillDelta) => (newFiles.has(node.dataset.file ?? "") ? delta : new Delta())],
+          keepFilePath,
           ["script, noscript, template, title", () => new Delta()],
         ],
       },
@@ -967,11 +976,6 @@ function quoteHTML(range: Range): string {
   div.append(range.cloneContents());
   stripTables(div);
   for (const button of div.querySelectorAll("[data-reply-question]")) button.remove();
-  // A link to source code is quoted as the memo has it, with the file's path
-  // (sourcelink.go).
-  for (const link of div.querySelectorAll('a[href^="zed://file/"]')) {
-    link.setAttribute("href", link.getAttribute("href")!.slice("zed://file".length));
-  }
   // The chip of a memo or a chapter is quoted as a link with the memo's ID,
   // for the agents, which is a chip again in the message (memoref.go).
   // That of a file becomes a link to the file again.

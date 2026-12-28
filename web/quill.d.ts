@@ -72,6 +72,7 @@ interface QuillOptions {
 }
 
 declare class QuillDelta {
+  constructor(ops?: import("./markdown.js").Op[]);
   ops: import("./markdown.js").Op[];
   insert(content: string | Record<string, unknown>, attributes?: Record<string, unknown>): this;
   retain(length: number, attributes?: Record<string, unknown>): this;
