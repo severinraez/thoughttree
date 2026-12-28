@@ -23,6 +23,8 @@ func TestPlace(t *testing.T) {
 		{"fills a hole at the top", store.Layout{"a": {}, "c": {X: 2 * column}}, Columns, store.Position{X: column, Y: 0}},
 		{"starts a new row at the last column", store.Layout{"a": {}, "b": {X: column}}, 2, store.Position{X: 0, Y: row}},
 		{"not above a memo dragged up a little", store.Layout{"a": {Y: -50}}, Columns, store.Position{X: column, Y: 0}},
+		{"not left of a memo dragged left a little", store.Layout{"a": {X: -50}}, Columns, store.Position{X: column, Y: 0}},
+		{"in the columns left of 0 that memos are in", store.Layout{"a": {X: -column - 50, Y: row}}, 2, store.Position{X: -column, Y: 0}},
 		{"in the rows above 0 that memos are in", store.Layout{"a": {Y: -row - 50}, "b": {X: column}}, Columns, store.Position{X: column, Y: -row}},
 	}
 	for _, tt := range tests {

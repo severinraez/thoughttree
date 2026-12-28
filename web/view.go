@@ -48,12 +48,13 @@ type ideaPage struct {
 	Resetting    bool // the agents are being reset
 	ResetWaiting int  // agents the reset waits for
 	Prunable     int  // idle agents that "Prune idle" would drop
-	Width        int  // canvas size in pixels
-	Height       int  // without Top
-	Top          int  // how far the canvas reaches up beyond position 0
-	CardWidth    int  // of a memo that was not resized
-	CardHeight   int  // the most a memo that was not resized takes up
-	MinWidth     int  // the least size of a memo
+	Width        int  // canvas size in pixels, without Left and Top
+	Height       int
+	Left         int // how far the canvas reaches left beyond position 0
+	Top          int // how far it reaches up
+	CardWidth    int // of a memo that was not resized
+	CardHeight   int // the most a memo that was not resized takes up
+	MinWidth     int // the least size of a memo
 	MinHeight    int
 	Padding      int          // the least distance of a memo from the canvas's top and left edge
 	LinkY        int          // where links meet cards, below their top
@@ -430,7 +431,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		p.Memos = append(p.Memos, v)
 		p.Width = max(p.Width, f.X+size.W+2*canvasPadding)
 		p.Height = max(p.Height, f.Y+size.H+2*canvasPadding)
-		p.Top = max(p.Top, canvasPadding-f.Y)
+		p.Left, p.Top = max(p.Left, canvasPadding-f.X), max(p.Top, canvasPadding-f.Y)
 	}
 
 	// Agents are oldest first, so the last control agent is the current one.

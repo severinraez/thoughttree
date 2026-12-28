@@ -249,15 +249,16 @@
   position: relative;
   zoom: var(--zoom, 1); /* set by live.ts on an element around the canvas */
   --dot: calc(1px / var(--zoom, 1)); /* still visible when zoomed out */
-  width: var(--canvas-w);
+  /* --canvas-left and --canvas-top are how far the canvas reaches left and up
+     beyond position 0, for memos dragged there. All that is placed on the
+     canvas is moved right and down by them. */
+  width: calc(var(--canvas-w) + var(--canvas-left, 0px));
   min-width: 100%;
   min-height: 100%;
-  /* --canvas-top is how far the canvas reaches up beyond position 0, for memos
-     dragged there. All that is placed on the canvas is moved down by it. */
   height: calc(var(--canvas-h) + var(--canvas-top, 0px));
   background-image: radial-gradient(var(--color-stone-300) var(--dot), transparent var(--dot));
   background-size: 24px 24px;
-  background-position: 0 var(--canvas-top, 0px);
+  background-position: var(--canvas-left, 0px) var(--canvas-top, 0px);
   cursor: grab; /* live.ts pans the canvas */
   user-select: none;
   isolation: isolate; /* the z-index of the memos, which live.ts sets, stays inside */
@@ -349,14 +350,14 @@
 
 .canvas-links {
   position: absolute;
-  inset: var(--canvas-top, 0px) 0 0;
+  inset: var(--canvas-top, 0px) 0 0 var(--canvas-left, 0px);
   overflow: visible; /* links follow a memo past the edge */
   pointer-events: none;
 }
 
 .memo-pos {
   position: absolute;
-  left: calc(var(--x) * 1px);
+  left: calc(var(--x) * 1px + var(--canvas-left, 0px));
   top: calc(var(--y) * 1px + var(--canvas-top, 0px));
   width: calc(var(--w) * 1px);
   /* Only a resized memo has --h. The height of the others follows from their
@@ -579,7 +580,7 @@
 /* The link being dragged, over the memos. */
 .link-preview {
   position: absolute;
-  inset: var(--canvas-top, 0px) 0 0;
+  inset: var(--canvas-top, 0px) 0 0 var(--canvas-left, 0px);
   z-index: 100001;
   overflow: visible;
   pointer-events: none;
