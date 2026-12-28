@@ -31,6 +31,7 @@ type ideaPage struct {
 	Ideas        []store.Idea // for the navigation
 	Idea         store.Idea
 	Memos        []memoView
+	Placeholders []placeholderView
 	Links        []link
 	Legend       []runnerView // the agent bar's legend; empty if only host is configured
 	Control      *agentView   // the current control agent; nil before the first input

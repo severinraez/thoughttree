@@ -341,6 +341,8 @@ func (a *App) restore() error {
 				return err
 			}
 		}
+		// Those that a crash left behind.
+		a.dropPlaceholders(idea.ID, func(id string) bool { return !a.hasInputLocked(idea.ID, id) })
 		if idea.Resetting {
 			a.resetting[idea.ID] = true
 			a.finishResetLocked(idea.ID)
@@ -498,6 +500,7 @@ func (a *App) StartIdeaWithRunners(text string, files map[string]store.Attachmen
 	if idea, err = a.st.Idea(idea.ID); err != nil {
 		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
 	}
+	a.addPlaceholder(idea.ID, in.ID)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.inputProgressLocked(idea.ID, store.InputProgress{InputID: in.ID, Kind: store.InputSent})
@@ -574,6 +577,9 @@ func (a *App) input(ideaID, memoID, target, text string, files map[string]store.
 	in, err := a.st.AddInput(ideaID, memoID, store.Input{Target: target, Text: text, Runner: runner})
 	if err != nil {
 		return fmt.Errorf("app: input: %w", err)
+	}
+	if memo == nil {
+		a.addPlaceholder(ideaID, in.ID)
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()

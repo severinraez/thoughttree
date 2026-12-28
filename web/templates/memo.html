@@ -401,3 +401,28 @@
   <span data-connector="bottom" title="Drag onto another memo to link them"></span>
 </article>
 {{end}}
+
+{{/* placeholder: stands in the place of the memo that an input on the idea is
+     expected to lead to, until it is there. It is no memo, so it lacks
+     data-memo and can't be moved. Data: placeholderView. */}}
+{{define "placeholder"}}
+<article id="{{.ID}}" data-placeholder aria-label="Placeholder for a new memo" class="memo-pos flex flex-col rounded-lg border-2 border-dashed bg-surface {{if .Working}}border-sky-300{{else}}border-stone-300{{end}}" style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}">
+  <header class="flex shrink-0 border-b border-stone-100 px-4 pt-2.5 pb-2.5">
+    <h2 class="h-10 min-w-0 flex-1 text-sm font-semibold text-stone-500">New memo</h2>
+    {{if .Working}}
+      <span class="ml-3 flex shrink-0 items-center gap-1.5 self-end text-xs/5 text-sky-700"><span class="size-1.5 animate-pulse rounded-full bg-sky-500"></span>working</span>
+    {{else}}
+      <span title="The agent that has this input is suspended" class="ml-3 shrink-0 self-end text-xs/5 text-stone-500">paused</span>
+    {{end}}
+  </header>
+  {{with .Input}}
+  <div class="px-4 py-3 text-xs">
+    <p class="mb-1 font-medium text-stone-700">Your input</p>
+    <div class="rounded-md bg-amber-50 px-2 py-1.5 text-amber-900">
+      <div class="input-text prose prose-stone line-clamp-4 max-w-none text-xs leading-5 break-words text-amber-900">{{.Text}}</div>
+    </div>
+    <p class="mt-0.5 text-stone-400"><time title="{{.Time}}">asked {{.When}}</time></p>
+  </div>
+  {{end}}
+</article>
+{{end}}

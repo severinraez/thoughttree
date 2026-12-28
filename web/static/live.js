@@ -2978,6 +2978,15 @@ startWallpaper(() => live?.hold());
             rect.append(title);
             parts.push(rect);
         }
+        for (const card of canvas.querySelectorAll("[data-placeholder]")) {
+            const b = boxOf(canvas, card);
+            const attrs = { x: b.x, y: b.y, width: b.w, height: b.h, rx: 2 / scale, "stroke-dasharray": "3 2" };
+            const rect = el("rect", attrs, "fill-none stroke-sky-300");
+            const title = document.createElementNS(ns, "title");
+            title.textContent = "New memo";
+            rect.append(title);
+            parts.push(rect);
+        }
         parts.push(el("rect", { x: frame.x - zero.x, y: frame.y - zero.y, width: frame.w, height: frame.h }, "fill-emerald-500/10 stroke-emerald-600"));
         for (const part of parts)
             part.setAttribute("stroke-width", "1");
