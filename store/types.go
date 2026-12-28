@@ -459,9 +459,20 @@ func (r AgentRecord) Cancellable() bool { return r.Status == StatusRunning }
 
 // Has reports whether the agent has the user input with the given ID and is
 // not done with it: it works on it, or will once it gets to it.
-func (r AgentRecord) Has(inputID string) bool {
-	has := func(m Message) bool { return slices.Contains(m.Inputs, inputID) }
-	return r.Current != nil && has(*r.Current) || slices.ContainsFunc(r.Read, has) || slices.ContainsFunc(r.Queue, has)
+func (r AgentRecord) Has(inputID string) bool { return slices.Contains(r.OpenInputs(), inputID) }
+
+// OpenInputs returns the inputs that the agent has and is not done with: those
+// of the message it is working on, of those it read meanwhile and of those that
+// wait for it. An input can be in it more than once.
+func (r AgentRecord) OpenInputs() []string {
+	var ids []string
+	if r.Current != nil {
+		ids = append(ids, r.Current.Inputs...)
+	}
+	for _, m := range slices.Concat(r.Read, r.Queue) {
+		ids = append(ids, m.Inputs...)
+	}
+	return ids
 }
 
 // Unread returns how many messages wait for the agent that it has not read. A

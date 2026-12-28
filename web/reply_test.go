@@ -40,6 +40,7 @@ func TestReplies(t *testing.T) {
 	progress := []store.InputProgress{
 		end("done", store.InputSent, 61), end("done", store.InputFinished, 28), end("none", store.InputFinished, 20),
 		end("stopped", store.InputStopped, 10), end("new", store.InputSent, 1),
+		end("both", store.InputSent, 7), end("next", store.InputSent, 6), end("paused", store.InputSent, 7),
 	}
 	r := newReplies(acts, progress, memos, agents, runners.Default(), store.Unread{"m1": {Version: 1}}, nil, now)
 
@@ -71,6 +72,83 @@ func TestReplies(t *testing.T) {
 	}
 	if v, _ := r.to("old", ""); v.Any() {
 		t.Error("an old input has a reply")
+	}
+}
+
+// An input that an agent gets again as background is not worked on, and its
+// reply stays. A card shows "working" for the inputs written on it.
+func TestWorking(t *testing.T) {
+	now := time.Now()
+	in := func(ids ...string) (ins []store.Input) {
+		for _, id := range ids {
+			ins = append(ins, store.Input{ID: id})
+		}
+		return ins
+	}
+	memos := []store.Memo{
+		{ID: "m1", Inputs: in("open", "answered", "merged", "old")},
+		{ID: "m2", Inputs: in("late", "retried")},
+		{ID: "m3"},
+		{ID: "notes", Kind: store.KindNotes},
+	}
+	step := func(id, kind, role string) store.InputProgress {
+		return store.InputProgress{Time: now, InputID: id, Kind: kind, Role: role}
+	}
+	progress := []store.InputProgress{
+		step("open", store.InputSent, ""), step("idea", store.InputSent, ""),
+		step("answered", store.InputSent, ""), step("answered", store.InputFinished, store.RoleControl),
+		step("merged", store.InputSent, ""), step("merged", store.InputFinished, store.RoleSubagent), // without a change
+		step("late", store.InputSent, ""), step("late", store.InputFinished, store.RoleControl), // the control agent waited for a free agent
+		step("retried", store.InputSent, ""), step("retried", store.InputStopped, store.RoleSubagent),
+	}
+	acts := []store.Activity{{Time: now, MemoID: "m1", Kind: store.ActivityUpdated, AgentID: "x", Role: store.RoleSubagent, Inputs: []string{"answered"}}}
+	msg := func(ids ...string) *store.Message { return &store.Message{Inputs: ids} }
+	run := func(memo string, m *store.Message) store.AgentRecord {
+		return store.AgentRecord{ID: "s", Role: store.RoleSubagent, Status: store.StatusRunning, MemoID: memo, Current: m}
+	}
+	control := store.AgentRecord{ID: "c", Role: store.RoleControl, Status: store.StatusRunning, Current: msg("idea"), Queue: []store.Message{*msg("open")}}
+	read := run("", msg("idea"))
+	read.Read = []store.Message{*msg("open")}
+	suspended := run("m3", msg("open"))
+	suspended.Status = store.StatusSuspended
+	idle := run("m3", nil)
+	idle.Status = store.StatusFinished
+	for _, tt := range []struct {
+		name  string
+		agent store.AgentRecord
+		want  string // the memos marked
+	}{
+		{"waits for the control agent", control, "m1"},
+		{"read during the turn", read, "m1"},
+		{"started for another memo", run("m3", msg("open")), "m1"},
+		{"on the idea, started for a memo", run("m3", msg("idea")), "m3"},
+		{"on the idea", run("", msg("idea")), ""},
+		{"only a note", run("m3", msg()), "m3"},
+		{"started for an agent memo", run("notes", msg("idea")), ""},
+		{"background", run("m3", msg("idea", "answered", "merged", "old")), "m3"},
+		{"passed on late", run("", msg("late")), "m2"},
+		{"stopped before", run("", msg("retried")), "m2"},
+		{"suspended", suspended, ""},
+		{"done", idle, ""},
+	} {
+		r := newReplies(acts, progress, memos, []store.AgentRecord{tt.agent}, runners.Default(), nil, nil, now)
+		p := ideaPage{}
+		for _, m := range memos {
+			p.Memos = append(p.Memos, memoView{ID: m.ID, Kind: m.Kind})
+		}
+		p.setWorking(r)
+		var got []string
+		for _, m := range p.Memos {
+			if m.Working {
+				got = append(got, m.ID)
+			}
+		}
+		if s := strings.Join(got, " "); s != tt.want {
+			t.Errorf("%s: %q marked, want %q", tt.name, s, tt.want)
+		}
+		if v, _ := r.to("answered", "m1"); v.Done != "answered" || len(v.Working) > 0 {
+			t.Errorf("%s: reply to the background input: %q, %d at work", tt.name, v.Done, len(v.Working))
+		}
 	}
 }
 
