@@ -164,8 +164,9 @@ type Backend interface {
 	// with bookmarked ones first, then the last updated. heights has the heights
 	// of the cards without a set size, by memo ID, as far as they are known.
 	// columns is how many columns of cards fit into the window; 0 if unknown.
-	// It returns the layout before, or nil if that was the same.
-	ResetLayout(ideaID string, columns int, heights map[string]int) (before store.Layout, err error)
+	// With keepSizes the memos keep their sizes, and the order of those linked
+	// to each other. It returns the layout before, or nil if that was the same.
+	ResetLayout(ideaID string, keepSizes bool, columns int, heights map[string]int) (before store.Layout, err error)
 	// SetLayout goes back to a layout that ResetLayout returned. Memos that are
 	// not in it are placed like new ones.
 	SetLayout(ideaID string, l store.Layout) error
@@ -257,7 +258,7 @@ func WithLabel(label string) Option {
 //	POST /ideas/{id}/cli/{session}/rename  name a CLI session (form field "name")
 //	POST /ideas/{id}/cli/{session}/remove  remove a closed CLI session
 //	POST /ideas/{id}/cli/remove            remove all closed CLI sessions
-//	POST /ideas/{id}/layout/reset          drop all sizes and place all memos automatically; answers with the layout before, as JSON
+//	POST /ideas/{id}/layout/reset          place all memos automatically, dropping their sizes unless there is a form field "keep-sizes"; answers with the layout before, as JSON
 //	POST /ideas/{id}/layout                go back to such a layout (form field "layout", JSON)
 //	POST /ideas/{id}/agents/{agent}/cancel cancel an agent
 //	POST /ideas/{id}/agents/{agent}/force-cancel end an agent at once during a reset
@@ -651,8 +652,8 @@ func (s *server) link(change func(ideaID, a, b string) error) http.HandlerFunc {
 
 // resetLayout lays out the memos anew. The field "heights" has the heights of
 // the cards as a JSON object, by memo ID, and "width" how many pixels of the
-// canvas the window shows side by side; both may be missing. It answers with the
-// layout before as JSON, which setLayout takes to undo the reset, or without
+// canvas the window shows side by side; both may be missing. With the field
+// "keep-sizes" the memos keep their sizes. It answers with the layout before as JSON, which setLayout takes to undo the reset, or without
 // content if the memos already lay like this. The change event moves the cards.
 func (s *server) resetLayout(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -672,7 +673,7 @@ func (s *server) resetLayout(w http.ResponseWriter, r *http.Request) {
 		}
 		columns = layout.Fit(width - 2*canvasPadding)
 	}
-	before, err := s.b.ResetLayout(id, columns, heights)
+	before, err := s.b.ResetLayout(id, r.FormValue("keep-sizes") != "", columns, heights)
 	if err != nil {
 		s.fail(w, err)
 		return

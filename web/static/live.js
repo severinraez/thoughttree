@@ -989,10 +989,72 @@ const toast = (() => {
 // "Reset layout" (data-reset-layout) arranges the memos at once; the toast
 // offers to go back to how they lay before, which the server answers with. The
 // update that follows moves the cards.
+//
+// There are two ways to do so: with data-reset-layout="keep" the memos keep
+// their sizes. The menu next to the button (#reset-menu) offers both, and the
+// button does what was chosen last, in this browser and for all ideas.
 (() => {
+    const menu = document.getElementById("reset-menu");
+    if (!menu)
+        return;
+    const key = "reset-layout";
+    // The buttons are in a part that updates replace, so what they show goes by
+    // an element around it.
+    const around = document.getElementById("canvas-tools")?.parentElement;
+    const showChosen = (keep) => around?.toggleAttribute("data-keep-sizes", keep);
+    try {
+        showChosen(localStorage.getItem(key) === "keep");
+    }
+    catch {
+        // Storage is off.
+    }
+    window.addEventListener("storage", (e) => {
+        if (e.key === key)
+            showChosen(e.newValue === "keep"); // chosen in another tab
+    });
+    function choose(keep) {
+        showChosen(keep);
+        try {
+            if (keep)
+                localStorage.setItem(key, "keep");
+            else
+                localStorage.removeItem(key);
+        }
+        catch {
+            // Storage is off or full: the choice lasts until the page is left.
+        }
+    }
+    // The menu is a popover, which the browser opens and closes. It stands above
+    // its button. toggle comes before it is painted.
+    const isOpen = () => menu.matches(":popover-open");
+    menu.addEventListener("toggle", () => {
+        const at = document.getElementById("reset-tools")?.getBoundingClientRect();
+        if (!isOpen() || !at)
+            return;
+        menu.style.left = `${Math.max(8, at.right - menu.offsetWidth)}px`;
+        menu.style.top = `${Math.max(8, at.top - menu.offsetHeight - 6)}px`;
+    });
+    window.addEventListener("resize", () => isOpen() && menu.hidePopover());
+    window.addEventListener("keydown", (e) => {
+        if (!isOpen() || e.isComposing)
+            return;
+        if (e.key === "Escape") {
+            menu.hidePopover();
+        }
+        else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            const items = [...menu.querySelectorAll("[role=menuitem]")];
+            const at = items.indexOf(document.activeElement); // -1 if none is chosen yet
+            items[e.key === "ArrowDown" ? (at + 1) % items.length : (Math.max(at, 0) + items.length - 1) % items.length]?.focus();
+        }
+        else {
+            return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+    }, { capture: true });
     // heightsOf returns how high the cards are, by memo ID, so that the server
-    // leaves no more room between them than it takes. The sizes the user gave
-    // memos are dropped, so what counts is the height without them.
+    // leaves no more room between them than it takes. It is their height without
+    // the sizes the user gave them: those are dropped, or the server knows them.
     function heightsOf(canvas) {
         const heights = {};
         for (const memo of canvas.querySelectorAll("[data-memo]:not([data-agent-memo])")) {
@@ -1046,16 +1108,18 @@ const toast = (() => {
     }
     let busy = false;
     let said; // of the last reset that changed something
-    async function reset(button) {
+    async function reset(keep) {
         const canvas = document.getElementById("canvas");
         const view = canvas?.parentElement;
-        const { resetLayout, setLayout } = button.dataset;
-        if (!canvas || !view || !resetLayout || !setLayout)
+        const { resetUrl, setUrl } = menu.dataset;
+        if (!canvas || !view || !resetUrl || !setUrl)
             return;
         const zero = originOf(canvas);
         const from = { x: view.scrollLeft - zero.x * zoom.level(), y: view.scrollTop - zero.y * zoom.level() };
         const fields = { heights: JSON.stringify(heightsOf(canvas)), width: String(widthOf(view)) };
-        const res = await post(resetLayout, fields, "The layout could not be reset");
+        if (keep)
+            fields["keep-sizes"] = "1";
+        const res = await post(resetUrl, fields, "The layout could not be reset");
         if (!res)
             return;
         if (res.status === 204) {
@@ -1073,7 +1137,7 @@ const toast = (() => {
             text: "Layout reset",
             seconds: 15, // time to look around
             undo: async () => {
-                if (!(await post(setLayout, { layout: before }, "The reset could not be undone")))
+                if (!(await post(setUrl, { layout: before }, "The reset could not be undone")))
                     return false;
                 scrollAfterUpdate(view, canvas, from);
                 return true;
@@ -1083,10 +1147,17 @@ const toast = (() => {
     }
     document.addEventListener("click", (e) => {
         const button = e.target instanceof Element ? e.target.closest("[data-reset-layout]") : null;
-        if (!button || busy)
+        if (!button)
+            return;
+        const keep = button.dataset.resetLayout === "keep";
+        if (menu.contains(button)) {
+            menu.hidePopover();
+            choose(keep);
+        }
+        if (busy)
             return;
         busy = true;
-        void reset(button).finally(() => (busy = false));
+        void reset(keep).finally(() => (busy = false));
     });
 })();
 // Linking and unlinking memos. The server stores the change and tells the

@@ -60,9 +60,12 @@ func (a *App) BookmarkMemo(ideaID, memoID string, on bool) error {
 // of cards fit into the window, or 0 if that is not known. Both are kept to
 // place new memos with (see layout.Rings and layout.PlaceNew).
 //
+// With keepSizes, the memos keep their sizes, and those in a group stay left of
+// or above each other as they are (see layout.KeepSizes).
+//
 // It returns the layout the memos had before, for SetLayout to undo the reset,
 // or nil if they already lay like this.
-func (a *App) ResetLayout(ideaID string, columns int, heights map[string]int) (before store.Layout, err error) {
+func (a *App) ResetLayout(ideaID string, keepSizes bool, columns int, heights map[string]int) (before store.Layout, err error) {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
 	memos, err := a.st.Memos(ideaID)
@@ -88,7 +91,12 @@ func (a *App) ResetLayout(ideaID string, columns int, heights map[string]int) (b
 		return nil, err
 	}
 	heights, columns = drawn(d, memos)
-	after := layout.Rings(memos, bookmarks, heights, columns)
+	var after store.Layout
+	if keepSizes {
+		after = layout.KeepSizes(before, memos, bookmarks, heights, columns)
+	} else {
+		after = layout.Rings(memos, bookmarks, heights, columns)
+	}
 	if err := a.st.SetLayout(ideaID, after); err != nil {
 		return nil, err
 	}

@@ -178,31 +178,58 @@ func PlaceMissing(l store.Layout, memos []store.Memo, heights map[string]int, co
 // columns. No card of a group, not even an agent memo's, is inside the bounding
 // box of another group.
 func Rings(memos []store.Memo, bookmarks []string, heights map[string]int, columns int) store.Layout {
+	all, marked, adj := inOrder(memos, bookmarks)
+	var blocks []store.Layout
+	for i, group := range all {
+		blocks = append(blocks, ring(group, adj, marked[i], heights, columns))
+	}
+	l := pack(addAgentMemos(blocks, memos, columns), columns)
+	for _, group := range all {
+		for _, id := range group {
+			f := l[id]
+			f.H = 0 // not resized: the card's height follows from its content
+			l[id] = f
+		}
+	}
+	return l
+}
+
+// inOrder returns the groups of linked memos in the order described at Rings,
+// without archived and agent memos, the bookmarked memos of each group in the
+// order of bookmarks, and the links as graph returns them.
+func inOrder(memos []store.Memo, bookmarks []string) (all, marked [][]string, adj map[string][]string) {
 	normal := slices.DeleteFunc(slices.Clone(memos), store.Memo.AgentMemo)
 	ids, adj := graph(normal)
-	all := newestFirst(groups(ids, adj), normal)
-	marked := make([][]string, len(all)) // the bookmarked memos of each group
-	var order []int                      // of the groups
+	byAge := newestFirst(groups(ids, adj), normal)
+	marks := make([][]string, len(byAge))
+	var order []int // of the groups
 	for _, id := range bookmarks {
-		i := slices.IndexFunc(all, func(group []string) bool { return slices.Contains(group, id) })
-		if i < 0 || slices.Contains(marked[i], id) {
+		i := slices.IndexFunc(byAge, func(group []string) bool { return slices.Contains(group, id) })
+		if i < 0 || slices.Contains(marks[i], id) {
 			continue
 		}
-		if marked[i] == nil {
+		if marks[i] == nil {
 			order = append(order, i)
 		}
-		marked[i] = append(marked[i], id)
+		marks[i] = append(marks[i], id)
 	}
-	for i := range all {
-		if marked[i] == nil {
+	for i := range byAge {
+		if marks[i] == nil {
 			order = append(order, i)
 		}
 	}
-	var blocks []store.Layout
-	blockOf := map[string]store.Layout{} // by memo ID
 	for _, i := range order {
-		b := ring(all[i], adj, marked[i], heights, columns)
-		blocks = append(blocks, b)
+		all = append(all, byAge[i])
+		marked = append(marked, marks[i])
+	}
+	return all, marked, adj
+}
+
+// addAgentMemos adds the agent memos to the blocks of the groups they belong
+// to, and returns blocks with those of the ones that belong to none.
+func addAgentMemos(blocks []store.Layout, memos []store.Memo, columns int) []store.Layout {
+	blockOf := map[string]store.Layout{} // by memo ID
+	for _, b := range blocks {
 		for id := range b {
 			blockOf[id] = b
 		}
@@ -216,14 +243,7 @@ func Rings(memos []store.Memo, bookmarks []string, heights map[string]int, colum
 		b[m.ID] = PlaceAgentMemo(b, columns, m.LinkIDs(false)...)
 		blockOf[m.ID] = b
 	})
-	l := pack(blocks, columns)
-	for _, m := range normal {
-		if f, ok := l[m.ID]; ok {
-			f.H = 0 // not resized: the card's height follows from its content
-			l[m.ID] = f
-		}
-	}
-	return l
+	return blocks
 }
 
 // newestFirst sorts groups by when one of their memos was last updated, the

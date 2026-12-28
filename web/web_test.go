@@ -396,10 +396,10 @@ func (f *fakeBackend) MarkLook(ideaID, memoID string, on bool) error {
 	return nil
 }
 
-func (f *fakeBackend) ResetLayout(ideaID string, columns int, heights map[string]int) (store.Layout, error) {
+func (f *fakeBackend) ResetLayout(ideaID string, keepSizes bool, columns int, heights map[string]int) (store.Layout, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.reset = append(f.reset, fmt.Sprintf("%s %d %v", ideaID, columns, heights))
+	f.reset = append(f.reset, fmt.Sprintf("%s %v %d %v", ideaID, keepSizes, columns, heights))
 	if heights == nil {
 		return nil, nil
 	}
@@ -530,8 +530,9 @@ func TestIdeaPage(t *testing.T) {
 		`data-move="/ideas/i1/memos/m3/position"`,
 		`data-resize="/ideas/i1/memos/m3/size"`,
 		`data-from="m1" data-to="m3"`,
-		`data-reset-layout="/ideas/i1/layout/reset"`,
-		`data-set-layout="/ideas/i1/layout"`,
+		`data-reset-url="/ideas/i1/layout/reset"`,
+		`data-set-url="/ideas/i1/layout"`,
+		`aria-label="Reset layout, keep sizes"`,
 		`id="zoom-reset"`,
 		`aria-label="Reset zoom"`, // these two buttons show only an icon
 		`aria-label="Reset layout"`,
@@ -818,6 +819,7 @@ func TestResetLayout(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Errorf("got %d", w.Code)
 	}
+	post(t, h, "/ideas/i1/layout/reset", url.Values{"keep-sizes": {"1"}})
 	// The answer undoes the reset.
 	if w := post(t, h, "/ideas/i1/layout", url.Values{"layout": {w.Body.String()}}); w.Code != http.StatusNoContent {
 		t.Errorf("undo: got %d", w.Code)
@@ -833,7 +835,7 @@ func TestResetLayout(t *testing.T) {
 	if w := post(t, h, "/ideas/i1/layout/reset", url.Values{"width": {"wide"}}); w.Code != http.StatusBadRequest {
 		t.Errorf("bad width: got %d", w.Code)
 	}
-	if want := []string{"i1 0 map[]", "i1 4 map[m1:170 m2:440]", "i1 to map[m1:{5 6 500 600}]"}; !slices.Equal(b.reset, want) {
+	if want := []string{"i1 false 0 map[]", "i1 false 4 map[m1:170 m2:440]", "i1 true 0 map[]", "i1 to map[m1:{5 6 500 600}]"}; !slices.Equal(b.reset, want) {
 		t.Errorf("reset %q; want %q", b.reset, want)
 	}
 }
