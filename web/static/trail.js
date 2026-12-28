@@ -96,8 +96,8 @@ export function startTrail(page) {
         const content = memo?.querySelector("[data-content]");
         const body = content?.parentElement?.closest("[data-scroll]");
         return {
-            x: main.scrollLeft,
-            y: main.scrollTop - main.getBoundingClientRect().top,
+            x: main.scrollLeft - page.origin().x * page.zoom(),
+            y: main.scrollTop - page.origin().y * page.zoom() - main.getBoundingClientRect().top,
             zoom: page.zoom(),
             maximised: maximised(),
             top: body?.scrollTop ?? 0,

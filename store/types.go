@@ -275,7 +275,8 @@ func (m Memo) hasLink(id string) bool {
 type Layout map[string]Frame
 
 // Frame is the area of a memo on the canvas, in pixels: its top left corner
-// and its size. W and H are 0 for a memo that was never resized.
+// and its size. X and Y are negative for a memo that the user dragged left of
+// or above where the canvas began. W and H are 0 for a memo that was never resized.
 type Frame struct {
 	X int `json:"x"`
 	Y int `json:"y"`

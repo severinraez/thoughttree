@@ -64,10 +64,18 @@ func Size(f store.Frame) store.Size {
 }
 
 // Place returns the first free place in l for a card that belongs to no other,
-// in reading order from the top left, within the given columns.
+// in reading order from the top left, within the given columns. If the user
+// dragged cards above or left of 0, it starts with the first row and column that
+// are not beyond them, so that the canvas doesn't grow that way by itself.
 func Place(l store.Layout, columns int) store.Position {
-	for y := 0; ; y += row {
-		for x := 0; x < columns*column; x += column {
+	left, top := 0, 0
+	for _, f := range l {
+		left, top = min(left, f.X), min(top, f.Y)
+	}
+	// Division rounds towards 0, so into the canvas.
+	left, top = left/column*column, top/row*row
+	for y := top; ; y += row {
+		for x := left; x < left+columns*column; x += column {
 			if p := (store.Position{X: x, Y: y}); free(l, p) {
 				return p
 			}

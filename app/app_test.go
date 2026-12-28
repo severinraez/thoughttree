@@ -558,24 +558,24 @@ func TestMoveResizeAndResetLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("move", store.Layout{ids[0]: {X: 700, Y: 300}, ids[1]: {X: 400, Y: 0}})
-	if err := a.MoveMemo(idea.ID, ids[1], store.Position{X: -20, Y: 50}); err != nil {
+	if err := a.MoveMemo(idea.ID, ids[1], store.Position{X: -20, Y: -50}); err != nil {
 		t.Fatal(err)
 	}
-	check("move off the canvas", store.Layout{ids[0]: {X: 700, Y: 300}, ids[1]: {X: 0, Y: 50}})
+	check("move left and up", store.Layout{ids[0]: {X: 700, Y: 300}, ids[1]: {X: -20, Y: -50}})
 	if err := a.ResizeMemo(idea.ID, ids[0], store.Size{W: 500, H: 900}); err != nil {
 		t.Fatal(err)
 	}
-	check("resize", store.Layout{ids[0]: {X: 700, Y: 300, W: 500, H: 900}, ids[1]: {X: 0, Y: 50}})
+	check("resize", store.Layout{ids[0]: {X: 700, Y: 300, W: 500, H: 900}, ids[1]: {X: -20, Y: -50}})
 	if err := a.ResizeMemo(idea.ID, ids[1], store.Size{W: -1, H: 1}); err != nil {
 		t.Fatal(err)
 	}
 	check("resize below the least size", store.Layout{
-		ids[0]: {X: 700, Y: 300, W: 500, H: 900}, ids[1]: {X: 0, Y: 50, W: layout.MinWidth, H: layout.MinHeight}})
+		ids[0]: {X: 700, Y: 300, W: 500, H: 900}, ids[1]: {X: -20, Y: -50, W: layout.MinWidth, H: layout.MinHeight}})
 	if err := a.MoveMemo(idea.ID, ids[0], store.Position{X: 10, Y: 20}); err != nil {
 		t.Fatal(err)
 	}
 	check("move a resized memo", store.Layout{
-		ids[0]: {X: 10, Y: 20, W: 500, H: 900}, ids[1]: {X: 0, Y: 50, W: layout.MinWidth, H: layout.MinHeight}})
+		ids[0]: {X: 10, Y: 20, W: 500, H: 900}, ids[1]: {X: -20, Y: -50, W: layout.MinWidth, H: layout.MinHeight}})
 	if _, err := a.ResetLayout(idea.ID, 0, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -674,7 +674,7 @@ func TestUndoResetLayout(t *testing.T) {
 	if err := a.SetLayout(idea.ID, store.Layout{kept: {X: -5, Y: -5, W: 1, H: 1}, added: {X: 900}}); err != nil {
 		t.Fatal(err)
 	}
-	if l, err := a.Layout(idea.ID); err != nil || l[kept] != (store.Frame{W: layout.MinWidth, H: layout.MinHeight}) {
+	if l, err := a.Layout(idea.ID); err != nil || l[kept] != (store.Frame{X: -5, Y: -5, W: layout.MinWidth, H: layout.MinHeight}) {
 		t.Errorf("out of bounds: layout = %v, %v", l, err)
 	}
 	if err := a.SetLayout("nope0000", nil); !errors.Is(err, store.ErrNotFound) {

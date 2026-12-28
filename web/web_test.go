@@ -785,6 +785,29 @@ func TestResizedMemo(t *testing.T) {
 	}
 }
 
+// Memos above and left of position 0 make the canvas begin there. The places of
+// the others, and of the links, are the same as without them.
+func TestMemoBeyondPosition0(t *testing.T) {
+	b := houseBackend()
+	b.layouts["i1"] = store.Layout{"m1": {}, "m2": {X: -300, Y: -500}, "m3": {X: 400, Y: 1000}}
+	body := get(t, Handler(b), "/ideas/i1").Body.String()
+	for _, want := range []string{
+		`style="--x: 40; --y: 40; --w: 320"`,
+		`style="--x: -260; --y: -460; --w: 320"`,
+		"--canvas-w: 840px; --canvas-h: 1560px; --canvas-left: 300px; --canvas-top: 500px",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page does not contain %q", want)
+		}
+	}
+	if w := post(t, Handler(b), "/ideas/i1/memos/m3/position", url.Values{"x": {"-10"}, "y": {"-60"}}); w.Code != http.StatusNoContent {
+		t.Errorf("move: status %d", w.Code)
+	}
+	if want := []string{"i1/m3/-50,-100"}; !slices.Equal(b.moved, want) {
+		t.Errorf("moved %q, want %q", b.moved, want)
+	}
+}
+
 func TestResetLayout(t *testing.T) {
 	b := houseBackend()
 	h := Handler(b)
