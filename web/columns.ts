@@ -32,7 +32,13 @@ export const restsAt = (content: HTMLElement) => (turning?.content === content ?
 // are still moving it counts from where they will come to rest, so that none is
 // lost when a key is pressed quickly.
 export function turn(content: HTMLElement, cols: number): void {
-  const to = edge(content, restsAt(content) + cols * step(content));
+  turnTo(content, restsAt(content) + cols * step(content));
+}
+
+// turnTo scrolls to the edge of a column nearest to x. A new layout on the way
+// does not undo it (see endTurn).
+export function turnTo(content: HTMLElement, x: number): void {
+  const to = edge(content, x);
   // Without a way to go there is no scrollend.
   turning = Math.abs(to - content.scrollLeft) > 1 ? { content, to } : undefined;
   content.scrollTo({ left: to, behavior: "smooth" });

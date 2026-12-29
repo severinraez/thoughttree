@@ -1,7 +1,7 @@
 // The idea page: live updates, the canvas with its memos, and the session bar
 // with its transcripts.
 import { chapterInView, flashChapter, headingOf, prepareChapters } from "./chapter.js";
-import { edge, endTurn, placeArrows, restsAt, settle, step, stopTurning, turn } from "./columns.js";
+import { edge, endTurn, placeArrows, restsAt, settle, step, stopTurning, turn, turnTo } from "./columns.js";
 import { composeAll, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
@@ -2079,7 +2079,7 @@ document.addEventListener("click", async (e) => {
       const scale = view.width / content.offsetWidth || 1; // the canvas may be zoomed
       const pad = Number.parseFloat(getComputedStyle(content).paddingLeft);
       body.scrollTo({ top: 0, behavior: "smooth" });
-      content.scrollTo({ left: edge(content, content.scrollLeft + (at.left - view.left) / scale - pad), behavior: "smooth" });
+      turnTo(content, content.scrollLeft + (at.left - view.left) / scale - pad);
       return;
     }
     const view = body.getBoundingClientRect();
@@ -2190,12 +2190,13 @@ document.addEventListener("click", async (e) => {
       const p = parts(memo);
       const heading = p && entry ? headingsOf(p.content)[Number(entry.dataset.tocEntry)] : undefined;
       if (!p || !heading) return;
-      go(memo, heading, p.content, p.body);
-      // Floating contents cover the text: out of the way once used.
+      // Floating contents cover the text: out of the way once used. Before the
+      // scrolling, which a new layout would cut short.
       if (p.toc.hasAttribute("data-float")) {
         tocOpen.set(memo, false);
         layout(memo);
       }
+      go(memo, heading, p.content, p.body);
     }
   });
 
