@@ -716,10 +716,6 @@ function compose(form) {
         quill.focus({ preventScroll: true });
         quill.setSelection(selection.index, selection.length, "silent");
     }
-    // tell lets live.ts know about a message, which it looks out for on the page.
-    function tell(what) {
-        form.dispatchEvent(new Event(`composer:${what}`, { bubbles: true }));
-    }
     let sending = false;
     // send sends the draft as if submitter, a button of the form, was pressed:
     // the one of "Hand over first" has a name and a value, which go along. With a
@@ -763,20 +759,12 @@ function compose(form) {
             data.set("text", text);
             say("");
             quill.enable(false);
-            tell("sending");
-            let res;
-            try {
-                res = await fetch(form.action, { method: "POST", body: data }).catch(() => {
-                    throw new Error("Could not reach the app. Your message was not sent.");
-                });
-                // After a redirect the idea exists, even if its page cannot be shown.
-                if (!res.ok && !res.redirected)
-                    throw new Error((await res.text()).trim() || `Not sent: ${res.statusText}`);
-            }
-            catch (err) {
-                tell("failed");
-                throw err;
-            }
+            const res = await fetch(form.action, { method: "POST", body: data }).catch(() => {
+                throw new Error("Could not reach the app. Your message was not sent.");
+            });
+            // After a redirect the idea exists, even if its page cannot be shown.
+            if (!res.ok && !res.redirected)
+                throw new Error((await res.text()).trim() || `Not sent: ${res.statusText}`);
             quill.setContents(new Delta());
             quill.history.clear();
             // The idea composer's runner is for this one message; a memo's stays as
