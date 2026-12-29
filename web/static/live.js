@@ -1,7 +1,7 @@
 // The idea page: live updates, the canvas with its memos, and the session bar
 // with its transcripts.
 import { chapterInView, flashChapter, headingOf, prepareChapters } from "./chapter.js";
-import { edge, placeArrows, restsAt, settle, stopTurning, turn } from "./columns.js";
+import { edge, endTurn, placeArrows, restsAt, settle, stopTurning, turn } from "./columns.js";
 import { composeAll, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
@@ -1874,6 +1874,7 @@ document.addEventListener("click", async (e) => {
             contents.observe(composer);
     }
     function columns(memo, content, body) {
+        const at = endTurn(content);
         memo.toggleAttribute("data-cols-flow", false);
         memo.setAttribute("data-cols", "1");
         const wide = wideTables(content);
@@ -1916,7 +1917,7 @@ document.addEventListener("click", async (e) => {
         }
         if (height > space) {
             memo.toggleAttribute("data-cols-flow", true);
-            content.scrollLeft = edge(content, content.scrollLeft); // the columns may have moved
+            content.scrollLeft = edge(content, at); // the columns may have moved
         }
     }
     // fill lists the headings of the text in the contents.

@@ -31,6 +31,16 @@ export function turn(content, cols) {
     turning = Math.abs(to - content.scrollLeft) > 1 ? { content, to } : undefined;
     content.scrollTo({ left: to, behavior: "smooth" });
 }
+// endTurn returns the same as restsAt, and stops counting from there. It is for a
+// new layout, which ends the scrolling: the turn is then to be completed. An update
+// of the page may have replaced the element, but not its ID.
+export function endTurn(content) {
+    if (!turning || (turning.content !== content && (!content.id || turning.content.id !== content.id)))
+        return content.scrollLeft;
+    const { to } = turning;
+    turning = undefined;
+    return to;
+}
 // stopTurning is for when something else scrolls: turn then counts from there.
 export function stopTurning() {
     turning = undefined;
