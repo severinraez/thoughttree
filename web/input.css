@@ -982,6 +982,11 @@
   }
 }
 
+/* What the user highlighted in a memo's text (marker.ts). */
+::highlight(user) {
+  background-color: var(--color-yellow-200);
+}
+
 /* The questions are a coloured band. Their text is in line with the content's,
    so the band reaches out of it on both sides: to the edges of a single
    column's text, or halfway into the gaps between columns, where the lines

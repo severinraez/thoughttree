@@ -196,10 +196,12 @@ The browser scripts are TypeScript (settings and the list of files in `web/tscon
 - `chapter.ts`: highlights the chapter that a link in a memo leads to, see Chapter links under [Memo activity](#memo-activity).
 - `table.ts`: the width of wide tables in a maximised memo, see [Memo layout](#memo-layout).
 - `sort.ts`: sorts the tables in memos, see [Memo layout](#memo-layout).
+- `selection.ts`: the buttons next to text selected in a memo, and next to a clicked highlight.
+- `marker.ts`: the user's highlights in memos, see [Highlights](#highlights).
 - `trail.ts`: the trail of followed links and the browser's history, see The trail under [Memo activity](#memo-activity).
 - `wallpaper.ts`: the wallpaper in the settings, see [Memo layout](#memo-layout).
 - `clip.ts`: the *Show all* of long inputs, results, notes, thoughts and tool calls in transcripts, see [Sessions and transcripts](#sessions-and-transcripts).
-- `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts`, `diagram.ts`, `chapter.ts`, `copy.ts`, `table.ts`, `sort.ts`, `trail.ts`, `clip.ts` and `wallpaper.ts`.
+- `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts`, `diagram.ts`, `chapter.ts`, `copy.ts`, `table.ts`, `sort.ts`, `selection.ts`, `trail.ts`, `clip.ts` and `wallpaper.ts`.
 - `quill.d.ts`: types for the parts of Quill in use, written by hand.
 
 How they are built and loaded:
@@ -308,6 +310,7 @@ Decisions made for the first version. Where they differ from the sections above,
 <ideas>/<idea-id>/unread.json
 <ideas>/<idea-id>/bookmarks.json
 <ideas>/<idea-id>/looks.json
+<ideas>/<idea-id>/highlights.json
 <ideas>/<idea-id>/drawn.json                                     (what the browser told at the last reset of the layout)
 <ideas>/<idea-id>/activity.jsonl
 <ideas>/<idea-id>/reads.jsonl
@@ -350,6 +353,8 @@ func (s *Store) Bookmarks(ideaID string) ([]string, error)            // IDs of 
 func (s *Store) SetBookmark(ideaID, memoID string, on bool) (bool, error) // does not change the memo's version; reports whether anything changed
 func (s *Store) Looks(ideaID string) ([]string, error)                // IDs of the memos the user marked as "have a look"
 func (s *Store) SetLook(ideaID, memoID string, on bool) (bool, error) // like SetBookmark, but an archived memo can lose the mark
+func (s *Store) Highlights(ideaID string) (Highlights, error)         // the user's highlights, by memo ID
+func (s *Store) ChangeHighlights(ideaID, memoID string, add *Highlight, remove []string) (bool, error) // does not change the memo's version; reports whether anything changed
 func (s *Store) Unread(ideaID string) (Unread, error)                 // memo ID → change by an agent the user has not seen
 func (s *Store) MarkUnread(ideaID string, m Memo, isNew bool) error   // does not change the memo's version
 func (s *Store) MarkSeen(ideaID, memoID string, version int) (bool, error) // keeps a later change unseen; reports whether anything changed
@@ -638,6 +643,18 @@ Each code block in a memo's text and in the inputs on a memo has a button in its
 
 A heading in a memo has a button behind its text that copies the URL of its chapter (`…/ideas/<idea>#<memo>/<chapter>`), shown and stripped the same way, also by `copy.ts`. A click on it does not fold the chapter.
 
+### Highlights
+
+The user can highlight text in a memo: selecting some shows *Highlight* next to *Quote* (`selection.ts`), and a click on a highlight, or selecting text inside one, shows *Remove highlight*. There is one colour (the user's decision).
+
+- **Not for agents:** no MCP tool returns highlights and no prompt mentions them. They are stored per idea in `highlights.json`, apart from the memos, so that they do not change a memo's version. This hides them only from the tools: an agent whose sandbox can read the ideas directory or fetch the page could find them.
+- **What is stored** (`store.Highlight`): the words, 32 letters of the text before and after them, and where they began. The server never looks for them; it passes them to the page as JSON (`#highlights`), and `marker.ts` finds them in the text shown.
+- **Finding them:** spaces do not count, as they depend on the HTML. Where the words occur several times, the text around them decides, then the place where the highlight was made. If that is not clear, or the words were changed, the highlight is not shown, without a notice (the user's decision). It stays in the file, so it is back if the words are.
+- **Drawing:** with the CSS Custom Highlight API (`::highlight(user)`), not with elements, so that the text still compares equal in live updates, and quotes and copies have no trace of highlights. A browser without it (Firefox before 140) gets no *Highlight* button.
+- **What can be highlighted:** the memo's text with code and tables, also a sorted one, as its rows count in the order of the text. Not the questions, inputs, diagrams and titles in memo chips.
+- **Overlaps:** a highlight that overlaps others takes their place, in one request: `POST /ideas/{id}/memos/{memo}/highlights` with `add` (JSON) and any number of `remove` (IDs).
+- An archived memo keeps its highlights for when it is restored.
+
 ### Composers
 
 The three places to write a message (the new-idea page, the bottom bar, each memo card) are the same Quill editor, made by `composer.ts` from the template `editor`.
@@ -860,6 +877,8 @@ type Backend interface {
 	BookmarkMemo(ideaID, memoID string, on bool) error
 	Looks(ideaID string) ([]string, error)                    // the memos the user marked as "have a look"
 	MarkLook(ideaID, memoID string, on bool) error
+	Highlights(ideaID string) (store.Highlights, error)       // what the user highlighted in the memos
+	ChangeHighlights(ideaID, memoID string, add *store.Highlight, remove []string) error
 	RenameIdea(ideaID, title string) error                    // refuses an empty title
 	QuickReplies() ([]string, error)                          // of all ideas
 	SetQuickReplies(replies []string) error                   // leaves out empty ones and repetitions
