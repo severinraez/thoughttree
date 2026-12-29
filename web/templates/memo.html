@@ -173,7 +173,7 @@
        data-live, so updates leave them alone. */}}
   {{template "cols-more"}}
 
-  {{template "to-top"}}
+  {{template "to-ends"}}
 
   {{/* The contents of the memo, built and placed by live.ts: left of the
        text where there is room, else floating over it (data-float). It is
@@ -234,16 +234,21 @@
 {{end}}
 {{end}}
 
-{{/* to-top: the button that scrolls a memo back to its start. live.ts shows it
-     once the text is scrolled, places it at the bottom right of the text and
-     turns the arrow (data-sideways) in flowing columns. Where there is no room
-     beside the text, the element is a band across it (data-band). It is not data-live, so
-     updates leave it alone. */}}
-{{define "to-top"}}
-<div data-to-top hidden class="group/top absolute z-[14] flex h-7 items-start justify-end data-band:h-11 data-band:bg-surface data-band:pt-1 data-band:pr-2">
-<button type="button" title="Back to top" class="flex size-7 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-surface text-stone-500 shadow-md hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+{{/* to-ends: the buttons that scroll a memo to its end and back to its start.
+     live.ts shows each while there is something in that direction, places them at
+     the bottom right of the text and turns their arrows (data-sideways) in flowing
+     columns, where they may be one above the other (data-stacked). Where there is
+     no room beside the text, the element is a band across it (data-band). It is
+     not data-live, so updates leave it alone. */}}
+{{define "to-ends"}}
+<div data-to-ends hidden class="absolute z-[14] flex items-start justify-end gap-1.5 data-stacked:flex-col-reverse data-band:h-11 data-band:bg-surface data-band:pt-1 data-band:pr-2">
+<button type="button" data-to-bottom title="To bottom" class="group/end flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-surface text-stone-500 shadow-md hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+  <span class="sr-only">To bottom</span>
+  <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5] group-data-sideways/end:-rotate-90" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.5h10M8 2v8M4.5 6.5 8 10l3.5-3.5"/></svg>
+</button>
+<button type="button" data-to-top title="Back to top" class="group/end flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-surface text-stone-500 shadow-md hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
   <span class="sr-only">Back to top</span>
-  <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5] group-data-sideways/top:-rotate-90" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5h10M8 14V6M4.5 9.5 8 6l3.5 3.5"/></svg>
+  <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5] group-data-sideways/end:-rotate-90" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5h10M8 14V6M4.5 9.5 8 6l3.5 3.5"/></svg>
 </button>
 </div>
 {{end}}
@@ -420,7 +425,7 @@
       </div>
     {{end}}
   </div>
-  {{template "to-top"}}
+  {{template "to-ends"}}
   <span data-connector="left" title="Drag onto another memo to link them"></span>
   <span data-connector="right" title="Drag onto another memo to link them"></span>
   <span data-connector="top" title="Drag onto another memo to link them"></span>

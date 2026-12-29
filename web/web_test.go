@@ -349,7 +349,9 @@ func (f *fakeBackend) changeLink(verb, ideaID, a, b string) error {
 	return nil
 }
 
-func (f *fakeBackend) DeleteFile(ideaID, name string) error { return f.st.DeleteFile(ideaID, name, true) }
+func (f *fakeBackend) DeleteFile(ideaID, name string) error {
+	return f.st.DeleteFile(ideaID, name, true)
+}
 
 func (f *fakeBackend) Unread(ideaID string) (store.Unread, error) { return f.unread, nil }
 
