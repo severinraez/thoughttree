@@ -442,7 +442,7 @@
     > [data-scroll]::after {
       content: "";
       display: block;
-      --cover: calc(var(--bar-cover, 0px) + var(--top-cover, 0px));
+      --cover: calc(var(--bar-cover, 0px) + var(--ends-cover, 0px));
       height: var(--cover);
       margin-bottom: calc(-1 * var(--cover));
     }
@@ -1263,19 +1263,19 @@ pre:hover > [data-copy-code] {
   color: var(--color-emerald-500);
 }
 
-/* The button back to the top of a memo (data-to-top), which live.ts places, shows
+/* The buttons to the bottom and the top of a memo (data-to-ends), which live.ts places, show
    when the composer does, so that cards left scrolled don't all have one. */
-.memo-pos:not([data-maximised], [data-focused], [data-file-over], :has(> [data-draft]), .canvas:not([data-linking]) > :hover) > [data-to-top] {
+.memo-pos:not([data-maximised], [data-focused], [data-file-over], :has(> [data-draft]), .canvas:not([data-linking]) > :hover) > [data-to-ends] {
   visibility: hidden;
 }
-[data-to-top][hidden] {
+[data-to-ends][hidden] {
   display: none;
 }
 /* Its band covers the end of the text in a maximised memo too, see above for the others. */
 .memo-pos[data-maximised] > [data-scroll]::after {
   content: "";
   display: block;
-  height: var(--top-cover, 0px);
+  height: var(--ends-cover, 0px);
 }
 
 /* The trail of followed links under the header (trail.ts): a box for each memo,

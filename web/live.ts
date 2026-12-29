@@ -235,7 +235,7 @@ const live = (() => {
   ];
   function copyAttributes(el: Element, next: Element): void {
     // Without these, a memo scrolled to its end would jump (see barProperties).
-    const bar = [...barProperties, "--top-cover"].map((name) => [name, (el as HTMLElement).style.getPropertyValue(name)] as const);
+    const bar = [...barProperties, "--ends-cover"].map((name) => [name, (el as HTMLElement).style.getPropertyValue(name)] as const);
     for (const name of el.getAttributeNames()) {
       if (!next.hasAttribute(name) && !local.includes(name)) el.removeAttribute(name);
     }
@@ -313,68 +313,6 @@ document.addEventListener("input", (e) => {
 // typing reports whether the event comes from an editor, its toolbar included,
 // where keys are for the editor.
 const typing = (e: Event) => e.target instanceof Element && e.target.closest("[data-editor]") !== null;
-
-// When the user has sent an input to a memo, the memo scrolls to it once an
-// update shows it. The events are from the composers.
-(() => {
-  // The memos that have yet to show an input, by ID, with the number of inputs
-  // they have once they do.
-  const awaited = new Map<string, number>();
-
-  const inputsOf = (id: string) =>
-    document.querySelectorAll<HTMLElement>(`#${CSS.escape(id)} [data-input]`);
-  // memoOf returns the ID of the memo whose composer sent the event, if any.
-  const memoOf = (e: Event) => (e.target instanceof Element ? e.target.closest("[data-memo]")?.id : undefined);
-
-  document.addEventListener("composer:sending", (e) => {
-    const memo = memoOf(e);
-    if (memo) awaited.set(memo, Math.max(awaited.get(memo) ?? 0, inputsOf(memo).length) + 1);
-  });
-  document.addEventListener("composer:failed", (e) => {
-    const memo = memoOf(e);
-    if (!memo) return;
-    const count = (awaited.get(memo) ?? 0) - 1;
-    if (count > inputsOf(memo).length) awaited.set(memo, count);
-    else awaited.delete(memo);
-  });
-
-  document.addEventListener("live:refreshed", () => {
-    for (const [memo, count] of awaited) {
-      const inputs = inputsOf(memo);
-      if (inputs.length < count) continue;
-      awaited.delete(memo);
-      const last = inputs[inputs.length - 1];
-      if (!last) continue;
-      reveal(last);
-      // Its images have no height until they are loaded. An update may replace
-      // the input by then, but keeps the images.
-      for (const img of last.querySelectorAll("img")) {
-        if (img.complete) continue;
-        img.addEventListener("load", () => reveal(img.closest<HTMLElement>("[data-input]") ?? last), { once: true });
-      }
-    }
-  });
-
-  // reveal scrolls the memo, as little as needed, until the input is in view:
-  // all of it, or its start if it is too long. scrollIntoView would scroll the
-  // canvas too. It does not glide, as the next refresh would cut that short.
-  function reveal(input: HTMLElement): void {
-    const box = input.closest<HTMLElement>("[data-scroll]");
-    if (!box) return;
-    const margin = 10;
-    const view = box.getBoundingClientRect();
-    const at = input.getBoundingClientRect();
-    const scale = view.height / box.offsetHeight || 1; // the canvas may be zoomed
-    const above = (at.top - view.top) / scale - margin;
-    const memo = box.closest<HTMLElement>("[data-memo]");
-    const cover = (name: string) => Number.parseFloat(memo?.style.getPropertyValue(name) ?? "") || 0;
-    // By the composer and by the band of the button back to the top.
-    const covered = (memo?.hasAttribute("data-maximised") ? 0 : cover("--bar-cover")) + cover("--top-cover");
-    const below = (at.bottom - view.top) / scale + margin - (box.clientHeight - covered);
-    if (above < 0) box.scrollTop += above;
-    else if (below > 0) box.scrollTop += Math.min(above, below);
-  }
-})();
 
 // "Show all" shows the earlier inputs of a memo with many, until the page is
 // left (memo.html). The attribute is on the memo, which updates do not replace.
@@ -1818,10 +1756,11 @@ document.addEventListener("click", async (e) => {
   const tocLeast = 144; // the least, left of the text
   const tocMargin = 12;
   const moreWidth = 20; // of a triangle beside flowing columns, as in columns.ts
-  const topSize = 28; // of the button back to the top, as in memo.html
-  const topMargin = 8;
-  const topGap = 12; // below the button, to the composer
-  const bandHeight = 4 + topSize + topGap; // the 4 above it as in memo.html
+  const endSize = 28; // of each button to an end of the text, as in memo.html
+  const endsWidth = 2 * endSize + 6; // of both, with the gap between them
+  const endsMargin = 8;
+  const endsGap = 12; // below the buttons, to the composer
+  const bandHeight = 4 + endSize + endsGap; // the 4 above them as in memo.html
   // What each memo was laid out for: its text element and its size.
   const done = new WeakMap<HTMLElement, { content: Element; size: string }>();
 
@@ -1883,7 +1822,7 @@ document.addEventListener("click", async (e) => {
     if (!p) {
       const content = memo.querySelector<HTMLElement>("[data-content]");
       if (content) placeWide(content);
-      return showTop(memo); // an agent memo
+      return showEnds(memo); // an agent memo
     }
     const changed = done.get(memo)?.content !== p.content;
     done.set(memo, { content: p.content, size: sizeOf(memo) });
@@ -1892,10 +1831,12 @@ document.addEventListener("click", async (e) => {
     if (changed) fill(memo, p.content, p.toc);
     place(memo, p.content, p.body, p.toc);
     showMore(memo);
-    showTop(memo);
+    showEnds(memo);
     prepareChapters(memo);
     // The height of the columns, and so their number, also changes without a
     // new layout, for example when the composer grows.
+    // What is below the text counts for showEnds: "Show all" adds inputs there.
+    for (const part of p.body.children) contents.observe(part);
     contents.observe(p.content);
     const composer = memo.querySelector(":scope > [data-composer]");
     if (composer) contents.observe(composer);
@@ -2007,46 +1948,69 @@ document.addEventListener("click", async (e) => {
     placeArrows(memo, p.content, p.body.offsetTop + middle, flowing(memo) && middle >= 24); // half their height
   }
 
-  // showTop shows the button back to the top (data-to-top) once the text is
-  // scrolled down by half of what is in view, but at most 200 pixels, or
-  // flowing columns sideways. It stands above the composer, right of the text if
-  // there is room. If not, it is in a band (data-band) that covers the text
-  // across its width, so that the button is over none of it, and the text scrolls
-  // further by as much (--top-cover in input.css).
-  function showTop(memo: HTMLElement): void {
-    const top = memo.querySelector<HTMLElement>(":scope > [data-to-top]");
+  // showEnds shows the buttons to the bottom and back to the top (data-to-ends):
+  // the one to the top once the text is scrolled down by half of what is in view,
+  // but at most 200 pixels, or flowing columns sideways; the one to the bottom
+  // while the end is out of view. Each keeps its place when the other is not
+  // shown. They stand above the composer, right of the text if there is room. If
+  // not, they are in a band (data-band) that covers the text across its width, so
+  // that they are over none of it, and the text scrolls further by as much
+  // (--ends-cover in input.css).
+  function showEnds(memo: HTMLElement): void {
+    const ends = memo.querySelector<HTMLElement>(":scope > [data-to-ends]");
+    const toBottom = ends?.querySelector<HTMLElement>("[data-to-bottom]");
+    const toTop = ends?.querySelector<HTMLElement>("[data-to-top]");
     const content = memo.querySelector<HTMLElement>("[data-content]");
     const body = content?.parentElement?.closest<HTMLElement>("[data-scroll]");
-    if (!top || !content || !body) return;
-    const from = Math.min(body.clientHeight / 2, 200);
-    const down = body.scrollTop > from;
-    const across = flowing(memo) && content.scrollLeft > 1;
+    const last = body?.lastElementChild;
+    if (!ends || !toBottom || !toTop || !content || !body || !last) return;
+    const down = body.scrollTop > Math.min(body.clientHeight / 2, 200);
+    const sideways = flowing(memo) && !down;
     let bottom = body.offsetTop + body.clientHeight;
     const composer = memo.querySelector<HTMLElement>(":scope > [data-composer]");
     if (composer) bottom = Math.min(bottom, composer.offsetTop);
+    // How much longer the text is than what shows of it above the composer. Not
+    // from scrollHeight, which changes when the composer of a card shows.
+    const view = body.getBoundingClientRect();
+    const scale = view.height / body.offsetHeight || 1; // the canvas may be zoomed
+    const end = (last.getBoundingClientRect().bottom - view.top) / scale + body.scrollTop;
+    const over = end - (bottom - body.offsetTop);
+    // The text gets the room for the band as soon as it is too long by more than
+    // that takes, so that its end does not move while it is scrolled.
+    const long = over > bandHeight;
+    const reach = long ? rightOf(content, body, true) : 0;
+    const corner = body.clientWidth - endsWidth - endsMargin;
+    const cover = reach > corner ? bandHeight : 0;
+    memo.style.setProperty("--ends-cover", `${cover}px`);
+    const band = !sideways && cover > 0;
+
+    const below = over + (band ? cover : 0) - body.scrollTop > endsMargin;
+    const right = flowing(memo) && content.scrollLeft < content.scrollWidth - content.clientWidth - 1;
+    const top = down || (flowing(memo) && content.scrollLeft > 1);
+    const more = ((long || flowing(memo)) && below) || right;
+    toTop.classList.toggle("invisible", !top);
+    toBottom.classList.toggle("invisible", !more);
+    toTop.toggleAttribute("data-sideways", !down);
+    toBottom.toggleAttribute("data-sideways", !below);
+
+    // Beside flowing columns there is always room for one button, as for the
+    // triangles, but maybe not for two: then one is above the other.
+    const text = sideways ? rightOf(content, body, false) : reach;
+    const stacked = sideways && text > corner;
     // Above the scrollbar of the columns.
-    if (flowing(memo) && !down) bottom = Math.min(bottom, body.offsetTop + content.clientHeight - body.scrollTop);
-    let y = bottom - topSize - topGap;
+    if (sideways) bottom = Math.min(bottom, body.offsetTop + content.clientHeight - body.scrollTop);
+    const y = bottom - (band ? bandHeight : (stacked ? endsWidth : endSize) + endsGap);
     // A long draft may leave no room.
-    top.hidden = !(down || across) || y < body.offsetTop;
-    const corner = body.clientWidth - topSize - topMargin;
-    // The text gets the room for the band as soon as it is long enough for the
-    // button, so that its end does not move while it is scrolled.
-    const far = body.scrollHeight - body.clientHeight > from;
-    const reach = far ? rightOf(content, body, true) : 0;
-    memo.style.setProperty("--top-cover", reach > corner ? `${bandHeight}px` : "0px");
-    if (top.hidden) return;
-    // Flowing columns always have room beside them, for the triangles.
-    const band = down && reach > corner;
-    const text = down ? reach : rightOf(content, body, false);
-    if (band) y = bottom - bandHeight;
-    top.toggleAttribute("data-band", band);
-    top.toggleAttribute("data-sideways", !down);
-    top.style.top = `${y}px`;
-    top.style.left = `${body.offsetLeft + (band ? 0 : Math.min(text + 2 * topMargin, corner))}px`;
-    top.style.width = band ? `${body.clientWidth}px` : "";
-    // The wheel scrolls the text over it too, not the canvas.
-    top.onwheel = (e) => {
+    ends.hidden = !(top || more) || y < body.offsetTop;
+    if (ends.hidden) return;
+    ends.toggleAttribute("data-band", band);
+    ends.toggleAttribute("data-stacked", stacked);
+    const x = Math.min(text + 2 * endsMargin, stacked ? body.clientWidth - endSize - endsMargin : corner);
+    ends.style.top = `${y}px`;
+    ends.style.left = `${body.offsetLeft + (band ? 0 : x)}px`;
+    ends.style.width = band ? `${body.clientWidth}px` : "";
+    // The wheel scrolls the text over them too, not the canvas.
+    ends.onwheel = (e) => {
       if (e.ctrlKey || e.metaKey) return; // zooms
       e.preventDefault();
       body.scrollBy({ top: e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 * e.deltaY : e.deltaY, behavior: "instant" });
@@ -2070,7 +2034,7 @@ document.addEventListener("click", async (e) => {
       const memo = target.closest<HTMLElement>("[data-memo]");
       if (!memo) continue;
       showMore(memo);
-      showTop(memo);
+      showEnds(memo);
     }
   });
   // Scroll events do not bubble. Both the text and the body around it scroll.
@@ -2080,7 +2044,7 @@ document.addEventListener("click", async (e) => {
       const memo = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-memo]") : null;
       if (!memo) return;
       if (flowing(memo)) showMore(memo);
-      showTop(memo);
+      showEnds(memo);
     },
     { capture: true, passive: true },
   );
@@ -2144,6 +2108,21 @@ document.addEventListener("click", async (e) => {
     if (e.target instanceof HTMLElement && e instanceof CustomEvent) reach(e.target, e.detail.slug, e.detail.at);
   });
 
+  // goToEnd scrolls the text to its end (last) or its start.
+  function goToEnd(memo: HTMLElement, last: boolean, behavior: ScrollBehavior): void {
+    const content = memo.querySelector<HTMLElement>("[data-content]");
+    const body = content?.parentElement?.closest<HTMLElement>("[data-scroll]");
+    body?.scrollTo({ top: last ? body.scrollHeight : 0, behavior });
+    content?.scrollTo({ left: last ? content.scrollWidth : 0, behavior });
+  }
+  // While the text glides to an end: an update that replaces it stops that, which
+  // is likely just after the user has sent an input. It is then finished at once,
+  // unless the user has done something else since.
+  let going: { memo: HTMLElement; last: boolean; timer: number } | undefined;
+  for (const type of ["wheel", "pointerdown", "keydown"]) {
+    document.addEventListener(type, () => (going = undefined), { capture: true, passive: true });
+  }
+
   // update lays out the memos whose text or size changed, or all of them.
   function update(all = false): void {
     for (const memo of document.querySelectorAll<HTMLElement>("[data-memo]")) {
@@ -2178,12 +2157,13 @@ document.addEventListener("click", async (e) => {
       trail.follow(link, memo, slug, () => reach(memo, slug));
       return;
     }
-    if (e.target.closest("[data-to-top] button")) {
-      const content = memo.querySelector<HTMLElement>("[data-content]");
-      const body = content?.parentElement?.closest<HTMLElement>("[data-scroll]");
-      stopTurning(); // the arrow keys count from the start again
-      body?.scrollTo({ top: 0, behavior: "smooth" });
-      content?.scrollTo({ left: 0, behavior: "smooth" });
+    const toEnd = e.target.closest("[data-to-top], [data-to-bottom]");
+    if (toEnd) {
+      const last = toEnd.matches("[data-to-bottom]");
+      stopTurning(); // the arrow keys count from there
+      goToEnd(memo, last, "smooth");
+      window.clearTimeout(going?.timer);
+      going = { memo, last, timer: window.setTimeout(() => (going = undefined), 1000) };
       return;
     }
     const arrow = e.target.closest<HTMLElement>("[data-cols-more]");
@@ -2240,7 +2220,10 @@ document.addEventListener("click", async (e) => {
     },
     true,
   );
-  document.addEventListener("live:refreshed", () => update());
+  document.addEventListener("live:refreshed", () => {
+    update();
+    if (going?.memo.isConnected) goToEnd(going.memo, going.last, "instant");
+  });
   // A heading was collapsed or expanded: the text is shorter or longer.
   document.addEventListener("fold:toggled", (e) => {
     if (e.target instanceof HTMLElement) layout(e.target);
