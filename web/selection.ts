@@ -19,16 +19,17 @@ import { highlight, highlightsAt, highlightsOver, holds, passageOf, rectsOf, unh
   let clicked: { memoID: string; ids: string[]; line: number } | null = null;
 
   // selected returns the range selected in a memo, and the composer that it
-  // may be quoted into, or null.
-  function selected(): { form: HTMLFormElement; range: Range } | null {
+  // may be quoted into, which a user memo has none of, or null.
+  function selected(): { form: HTMLFormElement | null; range: Range } | null {
     const selection = document.getSelection();
     if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
     const range = selection.getRangeAt(0);
     const at = (node: Node) => (node instanceof Element ? node : node.parentElement)?.closest("[data-quotable]");
     const body = at(range.startContainer);
     if (!body || body !== at(range.endContainer) || selection.toString().trim() === "") return null;
-    const form = body.closest("[data-memo]")?.querySelector<HTMLFormElement>("form[data-composer]");
-    return form ? { form, range } : null;
+    const memo = body.closest("[data-memo]");
+    const form = memo?.querySelector<HTMLFormElement>("form[data-composer]") ?? null;
+    return form || memo?.matches("[data-user-memo]") ? { form, range } : null;
   }
 
   // place shows the buttons below the last of the rectangles, or above the
@@ -53,9 +54,13 @@ import { highlight, highlightsAt, highlightsOver, holds, passageOf, rectsOf, unh
       if (rects.length === 0) return;
       const passage = passageOf(found.range);
       const over = passage !== undefined && highlightsOver(passage).length > 0;
-      quoteButton!.hidden = false;
+      quoteButton!.hidden = !found.form;
       addButton!.hidden = !passage || over;
       removeButton!.hidden = !over;
+      if (quoteButton!.hidden && addButton!.hidden && removeButton!.hidden) {
+        tools!.hidden = true;
+        return;
+      }
       place(rects[0]!, rects.at(-1)!);
     } else if (clicked) {
       const line = rectsOf(clicked.memoID, clicked.ids[0]!)[clicked.line];
@@ -121,7 +126,7 @@ import { highlight, highlightsAt, highlightsOver, holds, passageOf, rectsOf, unh
   quoteButton.addEventListener("click", () => {
     const found = selected();
     tools.hidden = true;
-    if (found) quoteRange(found.form, found.range);
+    if (found?.form) quoteRange(found.form, found.range);
   });
   addButton.addEventListener("click", () => {
     const found = selected();

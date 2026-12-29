@@ -13,8 +13,11 @@ import (
 
 // ArchiveMemo archives a memo for the user: from now on it cannot be changed,
 // and the agents see it only when they ask for archived memos. It is no longer
-// unread. The control agent is told with its next prompt.
+// unread. The control agent is told with its next prompt, except of a user memo.
 func (a *App) ArchiveMemo(ideaID, memoID string) error {
+	if ok, err := a.archiveUserMemo(ideaID, memoID, true); ok || err != nil {
+		return err
+	}
 	if _, err := a.archive(ideaID, memoID, store.ArchivedByUser); err != nil {
 		return err
 	}
@@ -79,9 +82,13 @@ func (a *App) ArchiveMemos(c Caller, ids []string) (archived, already []string, 
 // canvas, placed anew as if it were new (near the memos it links to that are
 // on the canvas, see layout.PlaceNew), and can be changed again. Its links to
 // memos that are not archived are restored too. The control agent is told
-// with its next prompt. Only the user can unarchive; agents have no tool for
-// it. Unarchiving a memo that is not archived does nothing.
+// with its next prompt, except of a user memo. Only the user can unarchive;
+// agents have no tool for it. Unarchiving a memo that is not archived does
+// nothing.
 func (a *App) UnarchiveMemo(ideaID, memoID string) error {
+	if ok, err := a.archiveUserMemo(ideaID, memoID, false); ok || err != nil {
+		return err
+	}
 	ok, err := a.st.UnarchiveMemo(ideaID, memoID)
 	if err != nil || !ok {
 		return err

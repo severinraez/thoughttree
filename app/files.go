@@ -202,9 +202,13 @@ func fileURL(ideaID, name string) string {
 
 // DeleteFile deletes an attached file for good, for the user. Links to it stay
 // in the texts and show as plain text. The control agent is told with its next
-// prompt.
+// prompt, unless only user memos link to the file.
 func (a *App) DeleteFile(ideaID, name string) error {
-	if err := a.st.DeleteFile(ideaID, name); err != nil {
+	private, err := a.onlyInUserMemos(ideaID, name)
+	if err != nil {
+		return err
+	}
+	if err := a.st.DeleteFile(ideaID, name, !private); err != nil {
 		return err
 	}
 	a.events.publish(ideaID)

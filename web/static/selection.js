@@ -17,7 +17,7 @@ import { highlight, highlightsAt, highlightsOver, holds, passageOf, rectsOf, unh
     // The highlights last clicked, and which line of the first.
     let clicked = null;
     // selected returns the range selected in a memo, and the composer that it
-    // may be quoted into, or null.
+    // may be quoted into, which a user memo has none of, or null.
     function selected() {
         const selection = document.getSelection();
         if (!selection || selection.isCollapsed || selection.rangeCount === 0)
@@ -27,8 +27,9 @@ import { highlight, highlightsAt, highlightsOver, holds, passageOf, rectsOf, unh
         const body = at(range.startContainer);
         if (!body || body !== at(range.endContainer) || selection.toString().trim() === "")
             return null;
-        const form = body.closest("[data-memo]")?.querySelector("form[data-composer]");
-        return form ? { form, range } : null;
+        const memo = body.closest("[data-memo]");
+        const form = memo?.querySelector("form[data-composer]") ?? null;
+        return form || memo?.matches("[data-user-memo]") ? { form, range } : null;
     }
     // place shows the buttons below the last of the rectangles, or above the
     // first if there is no room.
@@ -54,9 +55,13 @@ import { highlight, highlightsAt, highlightsOver, holds, passageOf, rectsOf, unh
                 return;
             const passage = passageOf(found.range);
             const over = passage !== undefined && highlightsOver(passage).length > 0;
-            quoteButton.hidden = false;
+            quoteButton.hidden = !found.form;
             addButton.hidden = !passage || over;
             removeButton.hidden = !over;
+            if (quoteButton.hidden && addButton.hidden && removeButton.hidden) {
+                tools.hidden = true;
+                return;
+            }
             place(rects[0], rects.at(-1));
         }
         else if (clicked) {
@@ -117,7 +122,7 @@ import { highlight, highlightsAt, highlightsOver, holds, passageOf, rectsOf, unh
     quoteButton.addEventListener("click", () => {
         const found = selected();
         tools.hidden = true;
-        if (found)
+        if (found?.form)
             quoteRange(found.form, found.range);
     });
     addButton.addEventListener("click", () => {

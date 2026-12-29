@@ -41,7 +41,7 @@ func (a *App) addPlaceholder(ideaID, inputID string) {
 		if err != nil {
 			return err
 		}
-		memos, err := a.st.Memos(ideaID)
+		memos, err := a.st.CanvasMemos(ideaID)
 		if err != nil {
 			return err
 		}

@@ -198,10 +198,11 @@ The browser scripts are TypeScript (settings and the list of files in `web/tscon
 - `sort.ts`: sorts the tables in memos, see [Memo layout](#memo-layout).
 - `selection.ts`: the buttons next to text selected in a memo, and next to a clicked highlight.
 - `marker.ts`: the user's highlights in memos, see [Highlights](#highlights).
+- `usermemo.ts` and `rawmarkdown.ts`: the editor of user memos, see [User memos](#user-memos).
 - `trail.ts`: the trail of followed links and the browser's history, see The trail under [Memo activity](#memo-activity).
 - `wallpaper.ts`: the wallpaper in the settings, see [Memo layout](#memo-layout).
 - `clip.ts`: the *Show all* of long inputs, results, notes, thoughts and tool calls in transcripts, see [Sessions and transcripts](#sessions-and-transcripts).
-- `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts`, `diagram.ts`, `chapter.ts`, `copy.ts`, `table.ts`, `sort.ts`, `selection.ts`, `trail.ts`, `clip.ts` and `wallpaper.ts`.
+- `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts`, `diagram.ts`, `chapter.ts`, `copy.ts`, `table.ts`, `sort.ts`, `selection.ts`, `usermemo.ts`, `trail.ts`, `clip.ts` and `wallpaper.ts`.
 - `quill.d.ts`: types for the parts of Quill in use, written by hand.
 
 How they are built and loaded:
@@ -316,6 +317,7 @@ Decisions made for the first version. Where they differ from the sections above,
 <ideas>/<idea-id>/reads.jsonl
 <ideas>/<idea-id>/inputs.jsonl
 <ideas>/<idea-id>/memos/<memo-id>.json
+<ideas>/<idea-id>/user-memos/<memo-id>.json                     (the user's own memos; nothing for agents reads them)
 <ideas>/<idea-id>/images/<image-id>.<png|jpeg|gif|webp>
 <ideas>/<idea-id>/files/<file-id>-<name>
 <ideas>/<idea-id>/agents/<agent-id>.json
@@ -386,7 +388,13 @@ func (s *Store) AddImage(ideaID string, data []byte) (name string, err error) //
 func (s *Store) Image(ideaID, name string) (Image, error)             // media type and data
 func (s *Store) AddFile(ideaID, name string, data []byte) (stored string, err error) // ErrFileSize if refused
 func (s *Store) File(ideaID, name string) ([]byte, error)             // name as AddFile returned it
-func (s *Store) DeleteFile(ideaID, name string) error                  // noted for TakeDeletedFiles
+func (s *Store) DeleteFile(ideaID, name string, tell bool) error       // tell: noted for TakeDeletedFiles
+func (s *Store) CanvasMemos(ideaID string) ([]Memo, error)            // Memos and the user memos, for the web UI and the layout only
+func (s *Store) UserMemo(ideaID, memoID string) (UserMemo, error)
+func (s *Store) CreateUserMemo(ideaID string) (UserMemo, error)       // an empty one
+func (s *Store) SaveUserMemo(ideaID, memoID string, version int, title, content string) (UserMemo, error) // ErrConflict if version is old
+func (s *Store) SetUserMemoArchived(ideaID, memoID string, on bool) (bool, error)
+func (s *Store) LinkUserMemo(ideaID, a, b string, on bool) (bool, error) // stored on the user memo only; ErrNotFound if neither is one
 func (s *Store) TakeDeletedFiles(ideaID string) ([]string, error)     // for the control agent, once
 func (s *Store) Agents(ideaID string) ([]AgentRecord, error)          // oldest first
 func (s *Store) Agent(ideaID, agentID string) (AgentRecord, error)
@@ -575,7 +583,7 @@ Every change an agent makes to a memo is recorded, so that the user can see what
   - A memo that an agent is at work on has a green pill "working" with a pulsing dot in place of its status, which it names when hovered, and a blue border. The unread mark has no dot, so that a dot always means work. This follows the inputs too (`setWorking`): it shows while a running agent, the control agent included, has an input written on that memo and is not done with it, background aside. So it shows as soon as the user sends the input. A memo that the control agent named as the place of the result (`result_in`) shows it too. An agent that has no such memo, but for example one on the idea or only a note, marks the memo it was started for (`memo_id`), if there is one. If the control agent passes an input on only in its own words, the app cannot follow it.
 - **The input that started a memo:** the first entry in the list of inputs at the bottom of a memo is the input that made an agent create it, or all of them if the agent named several, with where it was written: a memo's chip or "on the idea" (`setStarters` in `web/reply.go`). It comes from the inputs of the memo's `created` activity; nothing else is stored, so memos from before activities had inputs, and agent memos, show none. The reply is not repeated there. A long input is cut to four lines with a "Show all" button. Whether the button is needed depends on the width, so `web/starter.ts` measures it in the browser; it also keeps which ones are open, until the page is left, and marks them in a fetched page as `fold.ts` does.
 - **Many inputs on a memo:** a memo with more than four inputs, counting those that started it, shows the last three at first, and "Show all (5 earlier)" above them shows the rest (`hideEarlier` in `web/reply.go`). An earlier input that an agent is working on is shown too. The server marks the hidden ones; `live.ts` sets `data-all-inputs` on the memo's card, so the choice survives updates until the page is left.
-- **Archive sidebar** (`web/templates/archive.html`): the Archive button next to Updates (`#archive-toggle`) shows or hides it. The Updates and Archive buttons are joined into one control, like the send button and its menu, with the open sidebar's button in green. The Settings button, a gear without a label, stands on its own beside them. It takes the same place as the updates sidebar, and at most one of the two is open: opening one hides the other. The settings are no sidebar: they cover the page (see Settings UI). Which one is open is kept in `localStorage` for each idea (`sidebar:<path>`, holding `updates`, `archive` or nothing; the older `updates:<path>` key is read once and dropped). Only its list is `data-live`. It lists the archived memos, the latest archived first, each with its title, the start of its text as plain text (clamped to two lines), when and by whom it was archived ("you", "the control agent", or "a former control agent" whose record went with a reset), and an Unarchive button. The button is marked `data-unarchive` like the link chips of archived memos and does the same: no confirmation, and the canvas shows the memo once the update has drawn it, while the sidebar stays open.
+- **Archive sidebar** (`web/templates/archive.html`): the Archive button next to Updates (`#archive-toggle`) shows or hides it. The Updates and Archive buttons are joined into one control, like the send button and its menu, with the open sidebar's button in green. The Settings button, a gear without a label, stands on its own beside them. It takes the same place as the updates sidebar, and at most one of the two is open: opening one hides the other. The settings are no sidebar: they cover the page (see Settings UI). Which one is open is kept in `localStorage` for each idea (`sidebar:<path>`, holding `updates`, `archive` or nothing; the older `updates:<path>` key is read once and dropped). Only its list is `data-live`. It lists the archived memos, the latest archived first, each with its title, the start of its text as plain text (clamped to two lines), when and by whom it was archived ("you", "the control agent", or "a former control agent" whose record went with a reset), and an Unarchive button. The button is marked `data-unarchive` like the link chips of archived memos and does the same: no confirmation, and the canvas shows the memo once the update has drawn it, while the sidebar stays open. A user memo has its pill "only you" there too.
 - A row's memo chip shows the memo (see below); its agent chip opens the agent's tooltip, pinned, above its circle in the session bar. If a helper made the change, the chip names the helper and its agent, and opens the helper's transcript there. An agent whose record is gone (pruned, or by a reset) has a dashed chip that does nothing, with the task and runner that the activity recorded, or "Former agent" for older activities. The same chip (`agent-chip`) stands under the replies in memos, where it stays once the agent is done.
 - **Agent tooltip:** its head lists, folded into one line ("Memos: changed 2 · read 3"), the memos the agent changed (from the log, one row per memo) and those it read but did not change, the latest first. Read means that it opened the memo with `get_memo` (see Reads); lists from `get_idea` and `search_memos` do not count, or every agent would have read every memo. The memo the agent was spawned for is named in the head already and not listed again as read. The transcript stream sends the head again when there are new reads. `live.ts` keeps the list open or closed when the head is replaced.
 - **Memo chips:** every link to a memo is the same chip, drawn by `memoChip` (`web/memoref.go`): the start of the memo's title, and on hover all of it and the memo's ID. Memo IDs in texts (memos, inputs, transcripts) and links to them, `[text](#id)`, become chips, and the templates call `memoChip` for the links at the bottom of a memo, the rows of the updates sidebar, and in an agent's tooltip the memo it concerns, its notes and the memos it changed or read. The chip of an archived memo opens the archive sidebar at that memo; only at the bottom of a memo does it restore the memo instead.
@@ -668,6 +676,17 @@ The three places to write a message (the new-idea page, the bottom bar, each mem
 - **Markdown:** `markdown.ts` converts the editor's document so that the server's renderer shows what was in the editor. It escapes typed text that would otherwise be Markdown. `markdown_test.go` has typical results.
 - **Images:** can be pasted, dropped or picked. The browser shrinks them to 1568 pixels on the longer edge, as Claude sees nothing more in larger ones. GIFs stay as they are, because they may be animated.
 - **Sending:** goes through `fetch`, without loading the page again, so the canvas, a maximised memo and other drafts stay as they are. If it fails, the draft stays and the reason is shown below it.
+
+### User memos
+
+The user writes memos of their own with *Add Note to self* at the bottom right of the canvas. Agents neither see them nor are told of them. The code is in `store/usermemo.go`, `app/usermemo.go`, `web/usermemo.go`, `web/usermemo.ts` and `web/rawmarkdown.ts`.
+
+- **Not for agents:** a user memo is a type of its own (`store.UserMemo`) in a folder of its own. `store.Memos` and `store.Memo`, which everything for agents reads, don't have them, so new code can't hand one to an agent by forgetting a check. Only the web UI and the layout use `CanvasMemos`, which has both sorts (`Memo.User`). To an agent, the ID of a user memo is that of no memo. `mcpserver/usermemo_test.go` and `app/usermemo_test.go` check the tools and the control agent's prompt. As with highlights, this doesn't stop an agent whose sandbox can read the ideas directory.
+- **Links** are stored on the user memo only, also those to an agent's memo, whose version and updated time don't change. Linking, archiving and restoring go through the same requests as for other memos, but nothing is noted for the control agent. Nor is a deleted file that only user memos link to (`onlyInUserMemos`).
+- **Card:** a blue header and the grey pill "only you" in place of a status, which says on hover that agents don't see or edit it, as the button for a new one does. It has no message field but a bar with *View* and *Edit*. Bookmark, "have a look", highlights, sizes, places and maximising work as on other memos. A new one is placed in the middle of the view, or at the nearest free place (`layout.PlaceNear`); nothing else moves.
+- **Editor:** Quill without headings, tables, code blocks, lines and the like, or a field with the Markdown for texts that have these. What fits is not a list of features: a text fits if the page shows the same after it went into Quill and back through `toMarkdown` (`fit`, with `POST /ideas/{id}/preview`). So no text is changed by opening it. When the user types or pastes Markdown that Quill can't show, such as `## `, the field takes over at once, with the cursor in the same place (`rawmarkdown.ts`). Ctrl+Z right after that keeps the characters as plain text. The *Markdown* button changes between the two, and is off while only Markdown can show the text.
+- **Images and files** are uploaded when they are added (`POST /ideas/{id}/uploads`), not with the text. They are ordinary images and files of the idea.
+- **Saving:** 0.8 seconds after the last change, and when the memo is closed or the page is left. A save names the version it is based on; if the memo was changed in another tab, nothing is overwritten, and the bar offers to save over it or to load the other text. While the memo is edited, the card has `data-editing`, which live updates leave alone, as they do the editor.
 
 ### Agent memos and handovers
 
@@ -844,7 +863,11 @@ A bar at the bottom shows the idea's agents as circles: the current control agen
 type Backend interface {
 	Ideas() ([]store.Idea, error)
 	Idea(id string) (store.Idea, error)
-	Memos(ideaID string) ([]store.Memo, error)
+	CanvasMemos(ideaID string) ([]store.Memo, error) // with the user memos
+	UserMemo(ideaID, memoID string) (store.UserMemo, error)
+	CreateUserMemo(ideaID string, p store.Position) (store.UserMemo, error) // near p
+	SaveUserMemo(ideaID, memoID string, version int, title, content string) (store.UserMemo, error)
+	AddUpload(ideaID string, f store.Attachment) (url string, err error) // an image if it has no name
 	Layout(ideaID string) (store.Layout, error)
 	Unread(ideaID string) (store.Unread, error)              // the agents' changes the user has not seen
 	Activities(ideaID string) ([]store.Activity, error)      // what agents did to memos, the oldest first
@@ -903,7 +926,7 @@ type Backend interface {
 func Handler(b Backend) http.Handler
 ```
 
-Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `GET /ideas/{id}/files/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/memos/{memo}/archive`, `POST /ideas/{id}/memos/{memo}/unarchive`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/layout`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/prune`, `POST /ideas/{id}/agents/{agent}/prune`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/agents/{agent}/helpers/{helper}/transcript`, `POST /ideas/{id}/agents/{agent}/helpers/{helper}/stop`, `GET /ideas/{id}/events`, `GET /static/`.
+Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `POST /ideas/{id}/user-memos`, `GET` and `POST /ideas/{id}/user-memos/{memo}`, `POST /ideas/{id}/uploads`, `POST /ideas/{id}/preview`, `GET /ideas/{id}/images/{name}`, `GET /ideas/{id}/files/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/memos/{memo}/archive`, `POST /ideas/{id}/memos/{memo}/unarchive`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/layout`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/prune`, `POST /ideas/{id}/agents/{agent}/prune`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/agents/{agent}/helpers/{helper}/transcript`, `POST /ideas/{id}/agents/{agent}/helpers/{helper}/stop`, `GET /ideas/{id}/events`, `GET /static/`.
 
 Quick replies: `POST /settings/quick-replies` (`replies`, one per line).
 

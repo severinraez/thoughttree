@@ -206,6 +206,9 @@ type Memo struct {
 	ArchivedBy     string    `json:"archived_by,omitempty"`
 	// UnarchivedAt is newer than ArchivedAt if the memo was archived again.
 	UnarchivedAt time.Time `json:"unarchived_at,omitzero"`
+	// User marks a user memo among the memos of CanvasMemos. It is never stored:
+	// see UserMemo.
+	User bool `json:"-"`
 }
 
 // Kinds of agent memos (Memo.Kind).

@@ -134,7 +134,7 @@ func (s *server) cliHead(ideaID, id string) (string, error) {
 	if i < 0 {
 		return "", fmt.Errorf("CLI session %s: %w", id, store.ErrNotFound)
 	}
-	memos, err := s.b.Memos(ideaID)
+	memos, err := s.b.CanvasMemos(ideaID)
 	if err != nil {
 		return "", err
 	}

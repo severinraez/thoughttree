@@ -37,7 +37,14 @@ var staticFS embed.FS
 type Backend interface {
 	Ideas() ([]store.Idea, error)
 	Idea(id string) (store.Idea, error)
-	Memos(ideaID string) ([]store.Memo, error)
+	// CanvasMemos returns all memos, with the user memos.
+	CanvasMemos(ideaID string) ([]store.Memo, error)
+	UserMemo(ideaID, memoID string) (store.UserMemo, error)
+	CreateUserMemo(ideaID string, p store.Position) (store.UserMemo, error) // near p
+	// SaveUserMemo returns an error wrapping store.ErrConflict if version is
+	// no longer the memo's.
+	SaveUserMemo(ideaID, memoID string, version int, title, content string) (store.UserMemo, error)
+	AddUpload(ideaID string, f store.Attachment) (url string, err error) // an image if it has no name
 	Layout(ideaID string) (store.Layout, error)
 	Unread(ideaID string) (store.Unread, error)         // the agents' changes the user has not seen
 	Activities(ideaID string) ([]store.Activity, error) // what agents did to memos, the oldest first
@@ -234,6 +241,11 @@ func WithLabel(label string) Option {
 //	GET  /ideas/{id}/images/{name}         an image of the idea
 //	GET  /ideas/{id}/files/{name}          an attached file: text is shown, others are downloaded
 //	POST /ideas/{id}/files/{name}/delete   delete an attached file
+//	POST /ideas/{id}/uploads               add an image or a file for a user memo (form file "image" or "file"); answers with its URL
+//	POST /ideas/{id}/preview               the HTML of a Markdown text (form field "text")
+//	POST /ideas/{id}/user-memos            add an empty user memo (form fields "x", "y": pixels on the canvas); answers with its ID
+//	GET  /ideas/{id}/user-memos/{memo}     a user memo's version, title and content, as JSON
+//	POST /ideas/{id}/user-memos/{memo}     change them (form fields with these names); 412 with the memo if it is at another version
 //	GET  /ideas/{id}/memos/{memo}/markdown a memo's title and content as Markdown, to copy
 //	POST /ideas/{id}/memos/{memo}/position move a memo (form fields "x", "y": pixels on the canvas)
 //	POST /ideas/{id}/memos/{memo}/size     resize a memo (form fields "w", "h": pixels on the canvas)
@@ -305,6 +317,11 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /ideas/{id}/images/{name}", s.image)
 	mux.HandleFunc("GET /ideas/{id}/files/{name}", s.file)
 	mux.HandleFunc("POST /ideas/{id}/files/{name}/delete", s.deleteFile)
+	mux.HandleFunc("POST /ideas/{id}/uploads", s.upload)
+	mux.HandleFunc("POST /ideas/{id}/preview", s.preview)
+	mux.HandleFunc("POST /ideas/{id}/user-memos", s.createUserMemo)
+	mux.HandleFunc("GET /ideas/{id}/user-memos/{memo}", s.userMemo)
+	mux.HandleFunc("POST /ideas/{id}/user-memos/{memo}", s.saveUserMemo)
 	mux.HandleFunc("GET /ideas/{id}/memos/{memo}/markdown", s.markdown)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/position", s.move)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/size", s.resize)
@@ -414,7 +431,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	memos, err := s.b.Memos(id)
+	memos, err := s.b.CanvasMemos(id)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -599,7 +616,7 @@ func (s *server) archive(w http.ResponseWriter, r *http.Request) {
 // as a heading, then its content as stored, with images referred to by their
 // paths.
 func (s *server) markdown(w http.ResponseWriter, r *http.Request) {
-	memos, err := s.b.Memos(r.PathValue("id"))
+	memos, err := s.b.CanvasMemos(r.PathValue("id"))
 	if err != nil {
 		s.fail(w, err)
 		return

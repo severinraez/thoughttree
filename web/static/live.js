@@ -15,6 +15,7 @@ import { measureClips } from "./clip.js";
 import { prepareStarters } from "./starter.js";
 import { keepSideScroll, placeTables, prepareTables, stripTables, wideTables } from "./table.js";
 import { startTrail } from "./trail.js";
+import "./usermemo.js";
 import { startWallpaper } from "./wallpaper.js";
 import { placeWide, prepareWide, stripWide, wideParts, wideReach } from "./wide.js";
 // The measures of a memo's composer over its text, which are set on the memo
@@ -219,6 +220,7 @@ const live = (() => {
         "data-maximised",
         "data-focused",
         "data-file-over",
+        "data-editing",
         "data-fits",
         "data-columns-off",
         "data-cols",
@@ -1131,7 +1133,7 @@ const links = (() => {
         }
         toast.say({
             text: `${linked ? "Linked" : "Unlinked"} “${titleOf(a)}” and “${titleOf(b)}”`,
-            note: "The control agent hears of it with its next message.",
+            note: a.matches("[data-user-memo]") || b.matches("[data-user-memo]") ? "Agents don't hear of it." : "The control agent hears of it with its next message.",
             seconds: 8,
             undo: () => post(a, b, !linked, true),
         });
@@ -1461,7 +1463,7 @@ document.addEventListener("click", async (e) => {
     if (!button)
         return;
     const name = button.dataset.name ?? "";
-    if (!confirm(`Delete “${name}” for good? Links to it, also in other memos, become plain text. The control agent is told on its next turn.`))
+    if (!confirm(`Delete “${name}” for good? Links to it, also in other memos, become plain text. The control agent is told on its next turn${button.closest("[data-user-memo]") ? ", unless only notes to self link to it" : ""}.`))
         return;
     try {
         const res = await fetch(button.dataset.deleteFile ?? "", { method: "POST" });

@@ -82,8 +82,8 @@ func (s *Store) File(ideaID, name string) ([]byte, error) {
 }
 
 // DeleteFile deletes the file of the idea that AddFile stored under name, for
-// good, and notes it in the idea, to tell the control agent later.
-func (s *Store) DeleteFile(ideaID, name string) error {
+// good. With tell, it notes that in the idea, to tell the control agent later.
+func (s *Store) DeleteFile(ideaID, name string, tell bool) error {
 	if err := checkFile(ideaID, name); err != nil {
 		return err
 	}
@@ -95,6 +95,9 @@ func (s *Store) DeleteFile(ideaID, name string) error {
 	}
 	if err := os.Remove(s.attachedFile(ideaID, name)); err != nil {
 		return notFound("file", name, err)
+	}
+	if !tell {
+		return nil
 	}
 	idea.DeletedFiles = append(idea.DeletedFiles, name)
 	return writeJSON(s.ideaFile(ideaID), idea)

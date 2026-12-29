@@ -127,7 +127,7 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 	var refs textRefs
 	refsNow := func() textRefs {
 		if refs.memos == nil {
-			memos, err := s.b.Memos(ideaID)
+			memos, err := s.b.CanvasMemos(ideaID)
 			if err != nil {
 				return textRefs{files: s.b.FileInfo, fileLinks: s.b.RunnerConfig().FileLinkTransform}
 			}
@@ -239,7 +239,7 @@ func (s *server) sessionHead(ideaID, agentID string, read []string) (string, err
 	if i < 0 {
 		return "", fmt.Errorf("agent %s: %w", agentID, store.ErrNotFound)
 	}
-	memos, err := s.b.Memos(ideaID)
+	memos, err := s.b.CanvasMemos(ideaID)
 	if err != nil {
 		return "", err
 	}
@@ -471,7 +471,7 @@ func (x *inputIndex) find(id string) (placedInput, bool) {
 	if err != nil {
 		return placedInput{}, false
 	}
-	memos, err := x.b.Memos(x.ideaID)
+	memos, err := x.b.CanvasMemos(x.ideaID)
 	if err != nil {
 		return placedInput{}, false
 	}

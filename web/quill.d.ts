@@ -35,6 +35,7 @@ declare class Quill {
   setContents(delta: QuillDelta): void;
   scrollRectIntoView(text: QuillRect): void; // the place is in the window
   setSelection(index: number, length?: number, source?: QuillSource): void;
+  deleteText(index: number, length: number, source?: QuillSource): void;
   updateContents(delta: QuillDelta, source?: QuillSource): void;
 }
 

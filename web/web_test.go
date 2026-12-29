@@ -58,6 +58,7 @@ type fakeBackend struct {
 	seen         []string // "idea/memo/version"
 	reset        []string // idea
 	started      []string
+	created      []string     // user memos: "idea/x,y"
 	err          error        // what StartIdea and Input return, if set
 	st           *store.Store // has the images and files
 	events       chan struct{}
@@ -106,7 +107,27 @@ func (f *fakeBackend) Idea(id string) (store.Idea, error) {
 	return store.Idea{}, fmt.Errorf("idea %s: %w", id, store.ErrNotFound)
 }
 
-func (f *fakeBackend) Memos(ideaID string) ([]store.Memo, error) { return f.memos[ideaID], nil }
+func (f *fakeBackend) CanvasMemos(ideaID string) ([]store.Memo, error) { return f.memos[ideaID], nil }
+
+func (f *fakeBackend) UserMemo(ideaID, memoID string) (store.UserMemo, error) {
+	return f.st.UserMemo(ideaID, memoID)
+}
+
+func (f *fakeBackend) CreateUserMemo(ideaID string, p store.Position) (store.UserMemo, error) {
+	f.created = append(f.created, fmt.Sprintf("%s/%d,%d", ideaID, p.X, p.Y))
+	return f.st.CreateUserMemo(ideaID)
+}
+
+func (f *fakeBackend) SaveUserMemo(ideaID, memoID string, version int, title, content string) (store.UserMemo, error) {
+	return f.st.SaveUserMemo(ideaID, memoID, version, title, content)
+}
+
+func (f *fakeBackend) AddUpload(ideaID string, a store.Attachment) (string, error) {
+	if a.Name == "" {
+		return f.st.AddImage(ideaID, a.Data)
+	}
+	return f.st.AddFile(ideaID, a.Name, a.Data)
+}
 
 func (f *fakeBackend) Layout(ideaID string) (store.Layout, error) { return f.layouts[ideaID], nil }
 
@@ -328,7 +349,9 @@ func (f *fakeBackend) changeLink(verb, ideaID, a, b string) error {
 	return nil
 }
 
-func (f *fakeBackend) DeleteFile(ideaID, name string) error { return f.st.DeleteFile(ideaID, name) }
+func (f *fakeBackend) DeleteFile(ideaID, name string) error {
+	return f.st.DeleteFile(ideaID, name, true)
+}
 
 func (f *fakeBackend) Unread(ideaID string) (store.Unread, error) { return f.unread, nil }
 

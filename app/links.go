@@ -9,11 +9,14 @@ import (
 )
 
 // Link links two memos for the user, who dragged one onto the other. The
-// control agent is told with its next prompt. Linking memos that are already
-// linked does nothing.
+// control agent is told with its next prompt, unless one is a user memo. Linking
+// memos that are already linked does nothing.
 func (a *App) Link(ideaID, x, y string) error {
 	if x == y {
 		return errors.New("cannot link a memo to itself")
+	}
+	if ok, err := a.linkUserMemo(ideaID, x, y, true); ok || err != nil {
+		return err
 	}
 	mx, err := a.st.Memo(ideaID, x)
 	if err != nil {
@@ -33,9 +36,12 @@ func (a *App) Link(ideaID, x, y string) error {
 }
 
 // Unlink removes the link between two memos for the user. The control agent
-// is told with its next prompt. Unlinking memos that are not linked does
-// nothing.
+// is told with its next prompt, unless one is a user memo. Unlinking memos that
+// are not linked does nothing.
 func (a *App) Unlink(ideaID, x, y string) error {
+	if ok, err := a.linkUserMemo(ideaID, x, y, false); ok || err != nil {
+		return err
+	}
 	ok, err := a.st.UnlinkMemos(ideaID, x, y)
 	if err != nil || !ok {
 		return err
