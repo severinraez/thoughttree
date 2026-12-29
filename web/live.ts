@@ -1,7 +1,7 @@
 // The idea page: live updates, the canvas with its memos, and the session bar
 // with its transcripts.
 import { chapterInView, flashChapter, headingOf, prepareChapters } from "./chapter.js";
-import { edge, placeArrows, restsAt, settle, step, stopTurning, turn } from "./columns.js";
+import { edge, endTurn, placeArrows, restsAt, settle, step, stopTurning, turn } from "./columns.js";
 import { composeAll, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
@@ -312,6 +312,22 @@ document.addEventListener("input", (e) => {
 // typing reports whether the event comes from an editor, its toolbar included,
 // where keys are for the editor.
 const typing = (e: Event) => e.target instanceof Element && e.target.closest("[data-editor]") !== null;
+
+// turnsColumns tells whether a key press is for the columns of what is maximised:
+// the left or right arrow key, except where it has a use of its own, as in a
+// field, a menu, or a table or code that scrolls sideways. An empty composer has
+// none for it, and keeps the focus after an input was sent. (Quill takes the left
+// arrow there all the same, for the empty line.)
+function turnsColumns(e: KeyboardEvent): boolean {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return false;
+  if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+  if (!(e.target instanceof Element)) return false;
+  const empty = e.target.matches(".ql-editor.ql-blank");
+  if (!empty && (e.defaultPrevented || typing(e))) return false;
+  if (e.target.closest("input:not([type=checkbox]), select, textarea, [popover], [role=menu]")) return false;
+  const wide = e.target.closest("table, pre");
+  return !wide || wide.scrollWidth <= wide.clientWidth;
+}
 
 // When the user has sent an input to a memo, the memo scrolls to it once an
 // update shows it. The events are from the composers.
@@ -1901,6 +1917,7 @@ document.addEventListener("click", async (e) => {
   }
 
   function columns(memo: HTMLElement, content: HTMLElement, body: HTMLElement): void {
+    const at = endTurn(content);
     memo.toggleAttribute("data-cols-flow", false);
     memo.setAttribute("data-cols", "1");
     const wide = wideTables(content);
@@ -1942,7 +1959,7 @@ document.addEventListener("click", async (e) => {
     }
     if (height > space) {
       memo.toggleAttribute("data-cols-flow", true);
-      content.scrollLeft = edge(content, content.scrollLeft); // the columns may have moved
+      content.scrollLeft = edge(content, at); // the columns may have moved
     }
   }
 
@@ -2083,20 +2100,14 @@ document.addEventListener("click", async (e) => {
     { capture: true, passive: true },
   );
 
-  // The left and right arrow keys turn the columns of a maximised memo by one,
-  // except where they have a use of their own: in a field, a menu, the
-  // transcript, or a table that scrolls sideways.
+  // The left and right arrow keys turn the columns of a maximised memo by one.
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (!turnsColumns(e)) return;
     if (document.querySelector("#session-tip[data-full]")) return; // it covers the memo
     const memo = document.querySelector<HTMLElement>("[data-memo][data-maximised]");
     const content = memo && flowing(memo) ? parts(memo)?.content : undefined;
-    if (!memo || !content || !(e.target instanceof Element)) return;
-    if (typing(e) || e.target.closest("input, select, textarea, [popover], [role=menu], #session-tip")) return;
+    if (!memo || !content) return;
     if (memo.querySelector(":scope > [data-zoom]:not([hidden])")) return; // it covers the text
-    const table = e.target.closest("table");
-    if (table && table.scrollWidth > table.clientWidth) return;
     e.preventDefault(); // the browser would scroll a focused text by a little
     turn(content, e.key === "ArrowLeft" ? -1 : 1);
   });
@@ -2611,14 +2622,9 @@ const shrinkTranscript = (() => {
     if (cols < 0) setEnded(false);
     turn(body!, cols);
   }
-  // The left and right arrow keys turn the columns by one, except where they have
-  // a use of their own.
+  // The left and right arrow keys turn the columns by one.
   document.addEventListener("keydown", (e) => {
-    if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || !flowing()) return;
-    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-    if (!(e.target instanceof Element) || typing(e) || e.target.closest("input, select, textarea, [popover], [role=menu]")) return;
-    const table = e.target.closest("table");
-    if (table && table.scrollWidth > table.clientWidth) return;
+    if (!flowing() || !turnsColumns(e)) return;
     e.preventDefault();
     turnBy(e.key === "ArrowLeft" ? -1 : 1);
   });
