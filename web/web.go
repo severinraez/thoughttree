@@ -159,6 +159,8 @@ type Backend interface {
 	BookmarkMemo(ideaID, memoID string, on bool) error
 	Looks(ideaID string) ([]string, error) // the memos the user marked as "have a look"
 	MarkLook(ideaID, memoID string, on bool) error
+	Highlights(ideaID string) (store.Highlights, error) // what the user highlighted in the memos
+	ChangeHighlights(ideaID, memoID string, add *store.Highlight, remove []string) error
 	DeleteFile(ideaID, name string) error // the user deletes an attached file; told to the control agent later
 	// ResetLayout drops all sizes and places all memos automatically: groups
 	// with bookmarked ones first, then the last updated. heights has the heights
@@ -311,6 +313,7 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/unarchive", s.unarchive)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/bookmark", s.mark(b.BookmarkMemo))
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/look", s.mark(b.MarkLook))
+	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/highlights", s.highlight)
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/link", s.link(b.Link))
 	mux.HandleFunc("POST /ideas/{id}/memos/{memo}/unlink", s.link(b.Unlink))
 	mux.HandleFunc("POST /ideas/{id}/settings/title", s.renameIdea)
@@ -451,10 +454,16 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	highlights, err := s.b.Highlights(id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	now := s.now()
 	p := buildIdeaPage(ideas, idea, memos, frames, unread, s.b.FileInfo, s.b.RunnerConfig().FileLinkTransform, agents, s.b.ContextBudget, now)
 	p.setBookmarks(bookmarks)
 	p.setLooks(looks)
+	p.setHighlights(highlights)
 	cli, err := s.b.CLISessions(id)
 	if err != nil {
 		s.fail(w, err)
@@ -788,6 +797,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		http.Error(w, "not found", http.StatusNotFound)
 	case errors.Is(err, store.ErrArchived):
 		http.Error(w, "This memo is archived: it cannot be changed any more.", http.StatusConflict)
+	case errors.Is(err, store.ErrHighlight):
+		http.Error(w, "There is no text to highlight.", http.StatusBadRequest)
 	case errors.Is(err, store.ErrIdeaTitle):
 		http.Error(w, "The idea needs a name.", http.StatusBadRequest)
 	case errors.Is(err, store.ErrNoInstructions):

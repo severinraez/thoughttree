@@ -48,6 +48,8 @@ type fakeBackend struct {
 	bookmarked   []string // calls of BookmarkMemo
 	looks        []string
 	looked       []string // calls of MarkLook
+	highlights   store.Highlights
+	highlighted  []string // calls of ChangeHighlights: "idea/memo/text-removed,…"
 	activities   []store.Activity
 	reads        []store.MemoRead
 	cli          []store.CLISession
@@ -393,6 +395,18 @@ func (f *fakeBackend) MarkLook(ideaID, memoID string, on bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.looked = append(f.looked, fmt.Sprintf("%s/%s/%v", ideaID, memoID, on))
+	return nil
+}
+
+func (f *fakeBackend) Highlights(ideaID string) (store.Highlights, error) { return f.highlights, nil }
+
+func (f *fakeBackend) ChangeHighlights(ideaID, memoID string, add *store.Highlight, remove []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if add == nil {
+		add = &store.Highlight{}
+	}
+	f.highlighted = append(f.highlighted, fmt.Sprintf("%s/%s/%s-%s", ideaID, memoID, add.Text, strings.Join(remove, ",")))
 	return nil
 }
 

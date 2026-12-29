@@ -9,6 +9,7 @@ import { prepareFileLinks, stripFileLinks } from "./filelink.js";
 import { prepareKeep, stripKeep } from "./keep.js";
 import { prepareFolds, stripFolds, unfold, unfoldTo } from "./fold.js";
 import { closeSettings, settingsOpen } from "./settings.js";
+import "./selection.js";
 import { prepareSorting, stripSorting } from "./sort.js";
 import { measureClips } from "./clip.js";
 import { prepareStarters } from "./starter.js";

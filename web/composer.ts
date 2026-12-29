@@ -993,79 +993,13 @@ function quoteHTML(range: Range): string {
   return div.innerHTML;
 }
 
-// The button to quote what is selected in a memo, which shows next to the
-// selection; see idea.html. The selection may be anywhere in the memo's body
-// (data-quotable), and goes to the composer of the memo.
-(() => {
-  const button = document.querySelector<HTMLButtonElement>("#quote-selection");
-  if (!button) return;
-  let pressed = false; // while the pointer is down, the selection is still being made
-  let target: { form: HTMLFormElement; html: string } | null = null;
-
-  // quotable returns the composer that the selection may be quoted into, and
-  // the range, or null.
-  function quotable(): { form: HTMLFormElement; range: Range } | null {
-    const selection = document.getSelection();
-    if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
-    const range = selection.getRangeAt(0);
-    const at = (node: Node) => (node instanceof Element ? node : node.parentElement)?.closest("[data-quotable]");
-    const body = at(range.startContainer);
-    if (!body || body !== at(range.endContainer) || selection.toString().trim() === "") return null;
-    const form = body.closest("[data-memo]")?.querySelector<HTMLFormElement>("form[data-composer]");
-    return form ? { form, range } : null;
-  }
-
-  function update(): void {
-    const found = pressed ? null : quotable();
-    const rects = found ? [...found.range.getClientRects()].filter((r) => r.width > 0 || r.height > 0) : [];
-    if (!found || rects.length === 0) {
-      button!.hidden = true;
-      target = null;
-      return;
-    }
-    target = { form: found.form, html: quoteHTML(found.range) };
-    button!.hidden = false;
-    // Below the end of the selection, or above its start if there is no room.
-    const first = rects[0]!;
-    const last = rects[rects.length - 1]!;
-    const { offsetWidth: w, offsetHeight: h } = button!;
-    let top = last.bottom + 6;
-    if (top + h > innerHeight - 4) top = first.top - h - 6;
-    const left = Math.min(Math.max(4, last.right - w / 2), innerWidth - w - 4);
-    button!.style.left = `${left}px`;
-    button!.style.top = `${Math.min(Math.max(4, top), innerHeight - h - 4)}px`;
-  }
-
-  document.addEventListener("selectionchange", update);
-  document.addEventListener("pointerdown", (e) => {
-    // The target may be the icon in the button.
-    if ((e.target instanceof Node && button.contains(e.target)) || !e.isPrimary) return;
-    pressed = true;
-    update();
-  });
-  document.addEventListener("pointerup", () => {
-    if (!pressed) return;
-    pressed = false;
-    setTimeout(update); // after the browser has settled the selection
-  });
-  document.addEventListener("pointercancel", () => (pressed = false));
-  document.addEventListener("scroll", update, { capture: true, passive: true });
-  window.addEventListener("resize", update);
-  document.addEventListener("live:refreshed", update);
-  // Pressing the button must not lose the selection.
-  button.addEventListener("pointerdown", (e) => e.preventDefault());
-  button.addEventListener("mousedown", (e) => e.preventDefault());
-  button.addEventListener("click", () => {
-    if (!target) return;
-    const { form, html } = target;
-    button.hidden = true;
-    target = null;
-    quoters.get(form)?.(html);
-  });
-})();
+// quoteRange quotes what is in the range, a part of a memo, in the composer.
+export function quoteRange(form: HTMLFormElement, range: Range): void {
+  quoters.get(form)?.(quoteHTML(range));
+}
 
 // The button below each of an agent's questions quotes the question, as if all of
-// it were selected and quoted with the button above.
+// it were selected and quoted with the button of selection.ts.
 document.addEventListener("click", (e) => {
   const button = e.target instanceof Element ? e.target.closest("[data-reply-question]") : null;
   const text = button?.closest("[data-question]")?.querySelector("[data-question-text]");
@@ -1073,7 +1007,7 @@ document.addEventListener("click", (e) => {
   if (!text || !form) return;
   const range = document.createRange();
   range.selectNodeContents(text);
-  quoters.get(form)?.(quoteHTML(range));
+  quoteRange(form, range);
 });
 
 // Limits are what the server takes as files of a message.

@@ -57,10 +57,11 @@ type ideaPage struct {
 	CardHeight   int // the most a memo that was not resized takes up
 	MinWidth     int // the least size of a memo
 	MinHeight    int
-	Padding      int          // the least distance of a memo from the canvas's top and left edge
-	LinkY        int          // where links meet cards, below their top
-	Runner       runnerSelect // the runner select of the idea composer
-	FilePlaces   []filePlace  // where the files that memos link to can be opened; empty if only on this machine
+	Padding      int              // the least distance of a memo from the canvas's top and left edge
+	LinkY        int              // where links meet cards, below their top
+	Runner       runnerSelect     // the runner select of the idea composer
+	Highlights   store.Highlights // what the user highlighted in the memos on the page
+	FilePlaces   []filePlace      // where the files that memos link to can be opened; empty if only on this machine
 }
 
 // setRunners gives the idea composer and every memo's composer its runner
