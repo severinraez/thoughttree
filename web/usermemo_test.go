@@ -79,6 +79,10 @@ func TestUserMemoCard(t *testing.T) {
 	if strings.Contains(card, "/input") {
 		t.Error("the card has a message form")
 	}
+	// Hovering the pill and the button for a new one says so.
+	if n := strings.Count(page, "Agents don't see or edit it."); n != 2 {
+		t.Errorf("the page says %d times that agents don't see user memos, want 2", n)
+	}
 	if n := strings.Count(page, "data-user-memo="); n != 1 {
 		t.Errorf("%d user memos, want 1", n)
 	}

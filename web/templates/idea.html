@@ -54,7 +54,7 @@
   </main>
   <div id="canvas-tools" data-live class="absolute right-5 bottom-5 z-20 flex items-center gap-2">
     {{/* usermemo.ts handles it. */}}
-    <button type="button" id="new-user-memo" data-new-user-memo="/ideas/{{.Idea.ID}}/user-memos" title="Write a memo that agents don't see" class="flex cursor-pointer items-center gap-1.5 rounded-md border border-stone-200 bg-surface px-3 py-1.5 text-sm font-medium text-stone-600 shadow-sm hover:bg-stone-50 hover:text-stone-900">
+    <button type="button" id="new-user-memo" data-new-user-memo="/ideas/{{.Idea.ID}}/user-memos" title="Write a note to yourself. Agents don't see or edit it." class="flex cursor-pointer items-center gap-1.5 rounded-md border border-stone-200 bg-surface px-3 py-1.5 text-sm font-medium text-stone-600 shadow-sm hover:bg-stone-50 hover:text-stone-900">
       <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="4.5" r="2.5"/><path d="M1 13.5c0-3 1.8-4.7 4.5-4.7.9 0 1.700.2 2.400.5M8.500 14l.5-2.200 4-4 1.700 1.700-4 4z"/></svg>Add Note to self
     </button>
     {{if .Memos}}
