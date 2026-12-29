@@ -605,7 +605,8 @@ type navData struct {
 }
 
 var funcs = template.FuncMap{
-	"memoStatus": memoStatus,
+	"memoStatus":   memoStatus,
+	"workingTitle": workingTitle,
 
 	// What a message may have as images, for composer.ts.
 	"imageTypes":   func() string { return strings.Join(store.ImageTypes(), ",") },
@@ -670,4 +671,13 @@ func memoStatus(status string) string {
 		return "waiting for you"
 	}
 	return status
+}
+
+// workingTitle is what the pill "working" says when hovered, which a memo has
+// in place of its status while an agent is at work on it.
+func workingTitle(status string) string {
+	if status == "" {
+		return "An agent is working on this memo."
+	}
+	return fmt.Sprintf("An agent is working on this memo. Its status before: %s.", memoStatus(status))
 }
