@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/severinraez/thoughttree/store"
 )
@@ -88,5 +89,26 @@ func TestUserMemoCard(t *testing.T) {
 	}
 	if !strings.Contains(page, `data-new-user-memo="/ideas/`+idea+`/user-memos"`) {
 		t.Error("no button for a new user memo")
+	}
+}
+
+// In the archive sidebar, only user memos have the pill.
+func TestArchivedUserMemo(t *testing.T) {
+	b := houseBackend()
+	idea := b.ideas[0].ID
+	now := time.Now()
+	b.memos[idea] = append(b.memos[idea],
+		store.Memo{ID: "abcdef12", User: true, Version: 1, Title: "My costs", ArchivedAt: now, ArchivedBy: store.ArchivedByUser},
+		store.Memo{ID: "abcdef34", Version: 1, Title: "Old offers", ArchivedAt: now, ArchivedBy: store.ArchivedByUser})
+	page := get(t, Handler(b), "/ideas/"+idea).Body.String()
+	for id, want := range map[string]bool{"abcdef12": true, "abcdef34": false} {
+		_, row, ok := strings.Cut(page, `<div data-archived="`+id+`"`)
+		if !ok {
+			t.Fatalf("memo %s is not in the sidebar", id)
+		}
+		row, _, _ = strings.Cut(row, "</li>")
+		if got := strings.Contains(row, "only you"); got != want {
+			t.Errorf("memo %s has the pill: %v, want %v", id, got, want)
+		}
 	}
 }

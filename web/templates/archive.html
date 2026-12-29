@@ -43,8 +43,9 @@
       Unarchive
     </button>
   </div>
-  <p class="mt-1 text-stone-400">
-    Archived{{with .By}} by {{.}}{{end}} <time title="{{.Time}}">{{.When}}</time>
-  </p>
+  <div class="flex items-center gap-2 text-stone-400 {{if .User}}mt-1.5{{else}}mt-1{{end}}">
+    {{if .User}}{{template "only-you-pill"}}{{end}}
+    <p class="min-w-0 truncate">Archived{{with .By}} by {{.}}{{end}} <time title="{{.Time}}">{{.When}}</time></p>
+  </div>
 </div>
 {{end}}

@@ -35,6 +35,7 @@ type archiveView struct {
 type archivedView struct {
 	IdeaID  string
 	ID      string
+	User    bool // a user memo
 	Title   string
 	Excerpt string // the start of its text, without Markdown
 	By      string // who archived it: "you", or which agent
@@ -73,6 +74,7 @@ func newArchiveView(ideaID string, memos []store.Memo, agents []store.AgentRecor
 		v.Rows = append(v.Rows, archivedView{
 			IdeaID:  ideaID,
 			ID:      m.ID,
+			User:    m.User,
 			Title:   m.DisplayTitle(),
 			Excerpt: excerpt(m.Content, excerptLen),
 			By:      by,
