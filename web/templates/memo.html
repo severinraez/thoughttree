@@ -83,7 +83,7 @@
     </button>
     </div>
     {{/* The pills, centred together on the line below the header: what the
-         agent said the memo is when it last wrote it, with a dot while an agent
+         agent said the memo is when it last wrote it, or "working" while an agent
          is at work, and the unread mark. The
          text scrolls behind them, an enlarged image (data-zoom) too, but the
          copy menu opens over them. In a narrow memo the status is cut off. The
@@ -91,8 +91,8 @@
          since live.ts takes only the mark out, with data-unread above, when
          the memo is clicked. */}}
     <div class="pointer-events-none absolute inset-x-2 bottom-0 z-[25] flex translate-y-1/2 justify-center gap-1 whitespace-nowrap *:pointer-events-auto">
-    {{if .Status}}<span title="Status: {{memoStatus .Status}}.{{if .Working}} The dot means that an agent is working on this memo.{{end}}" class="flex min-w-0 items-center gap-1.5 rounded-full border px-2 py-px text-xs font-medium {{if eq .Status "answer"}}border-emerald-200 bg-emerald-50 text-emerald-700{{else if eq .Status "built"}}border-teal-200 bg-teal-50 text-teal-700{{else}}border-amber-200 bg-amber-100 text-amber-800{{end}}">{{if .Working}}{{template "working-dot"}}{{end}}<span class="min-w-0 truncate">{{memoStatus .Status}}</span>{{if .Working}}<span class="sr-only">, an agent is working on it</span>{{end}}</span>
-    {{- else if .Working}}{{template "working-pill" "An agent is working on this memo. It has no status yet."}}{{end}}
+    {{if .Working}}{{template "working-pill" (workingTitle .Status)}}
+    {{- else if .Status}}<span title="Status: {{memoStatus .Status}}" class="min-w-0 truncate rounded-full border px-2 py-px text-xs font-medium {{if eq .Status "answer"}}border-emerald-200 bg-emerald-50 text-emerald-700{{else if eq .Status "built"}}border-teal-200 bg-teal-50 text-teal-700{{else}}border-amber-200 bg-amber-100 text-amber-800{{end}}">{{memoStatus .Status}}</span>{{end}}
     {{with .Unread}}<span data-unread-mark title="An agent wrote this. Click the memo to mark it as seen." class="shrink-0 rounded-full border border-violet-200 bg-violet-50 px-2 py-px text-xs font-medium text-violet-700">{{.Label}}</span>{{end}}
     </div>
   </header>
@@ -420,7 +420,7 @@
      explains it. */}}
 {{define "working-dot"}}<span data-working-dot class="size-1.5 shrink-0 animate-pulse rounded-full bg-current motion-reduce:animate-none"></span>{{end}}
 
-{{/* working-pill: in place of the status where there is none yet. Data: what
+{{/* working-pill: in place of the status while an agent is at work. Data: what
      it says when hovered. */}}
 {{define "working-pill"}}<span title="{{.}}" class="flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-px text-xs font-medium text-emerald-700">{{template "working-dot"}}working</span>{{end}}
 

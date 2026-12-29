@@ -49,8 +49,8 @@ func TestPlaceholderOnPage(t *testing.T) {
 	}
 }
 
-// While an agent is at work on a memo, its status has a dot. Without a status
-// there is a pill for that. The unread mark has no dot.
+// While an agent is at work on a memo, it says "working", with a dot, in place of
+// its status. The unread mark has no dot.
 func TestWorkingPill(t *testing.T) {
 	b := houseBackend() // an agent is at work on m2
 	b.unread = store.Unread{"m2": {Version: 1}}
@@ -62,8 +62,8 @@ func TestWorkingPill(t *testing.T) {
 		return s
 	}
 	s := head()
-	if !strings.Contains(s, `title="Status: waiting for you. The dot means that an agent is working on this memo."`) || strings.Count(s, "data-working-dot") != 1 {
-		t.Errorf("no dot in the status:\n%s", s)
+	if !strings.Contains(s, `title="An agent is working on this memo. Its status before: waiting for you."`) || strings.Count(s, "data-working-dot") != 1 || strings.Contains(s, ">waiting for you<") {
+		t.Errorf("not \"working\" in place of the status:\n%s", s)
 	}
 	if !strings.Contains(s, "data-unread-mark") || strings.Contains(s, "bg-violet-500") {
 		t.Errorf("the unread mark is missing or has a dot:\n%s", s)
@@ -71,13 +71,14 @@ func TestWorkingPill(t *testing.T) {
 	for i := range b.memos["i1"] {
 		b.memos["i1"][i].Status = ""
 	}
-	if s := head(); !strings.Contains(s, "It has no status yet") || strings.Count(s, "data-working-dot") != 1 {
+	if s := head(); !strings.Contains(s, `title="An agent is working on this memo."`) || strings.Count(s, "data-working-dot") != 1 {
 		t.Errorf("no pill without a status:\n%s", s)
 	}
 	for i := range b.agents["i1"] {
 		b.agents["i1"][i].Status = store.StatusIdle
 	}
-	if s := head(); strings.Contains(s, "data-working-dot") {
+	b.memos["i1"][1].Status = store.MemoBuilt
+	if s := head(); strings.Contains(s, "data-working-dot") || !strings.Contains(s, `title="Status: built"`) {
 		t.Errorf("a dot without an agent at work:\n%s", s)
 	}
 }
