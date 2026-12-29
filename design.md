@@ -198,10 +198,11 @@ The browser scripts are TypeScript (settings and the list of files in `web/tscon
 - `sort.ts`: sorts the tables in memos, see [Memo layout](#memo-layout).
 - `selection.ts`: the buttons next to text selected in a memo, and next to a clicked highlight.
 - `marker.ts`: the user's highlights in memos, see [Highlights](#highlights).
+- `usermemo.ts` and `rawmarkdown.ts`: the editor of user memos, see [User memos](#user-memos).
 - `trail.ts`: the trail of followed links and the browser's history, see The trail under [Memo activity](#memo-activity).
 - `wallpaper.ts`: the wallpaper in the settings, see [Memo layout](#memo-layout).
 - `clip.ts`: the *Show all* of long inputs, results, notes, thoughts and tool calls in transcripts, see [Sessions and transcripts](#sessions-and-transcripts).
-- `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts`, `diagram.ts`, `chapter.ts`, `copy.ts`, `table.ts`, `sort.ts`, `selection.ts`, `trail.ts`, `clip.ts` and `wallpaper.ts`.
+- `live.ts`: the idea page: live updates, moving, resizing and maximising memos, zooming and panning the canvas, and the session bar with its transcripts. It imports `composer.ts`, `diagram.ts`, `chapter.ts`, `copy.ts`, `table.ts`, `sort.ts`, `selection.ts`, `usermemo.ts`, `trail.ts`, `clip.ts` and `wallpaper.ts`.
 - `quill.d.ts`: types for the parts of Quill in use, written by hand.
 
 How they are built and loaded:
@@ -316,6 +317,7 @@ Decisions made for the first version. Where they differ from the sections above,
 <ideas>/<idea-id>/reads.jsonl
 <ideas>/<idea-id>/inputs.jsonl
 <ideas>/<idea-id>/memos/<memo-id>.json
+<ideas>/<idea-id>/user-memos/<memo-id>.json                     (the user's own memos; nothing for agents reads them)
 <ideas>/<idea-id>/images/<image-id>.<png|jpeg|gif|webp>
 <ideas>/<idea-id>/files/<file-id>-<name>
 <ideas>/<idea-id>/agents/<agent-id>.json
@@ -386,7 +388,13 @@ func (s *Store) AddImage(ideaID string, data []byte) (name string, err error) //
 func (s *Store) Image(ideaID, name string) (Image, error)             // media type and data
 func (s *Store) AddFile(ideaID, name string, data []byte) (stored string, err error) // ErrFileSize if refused
 func (s *Store) File(ideaID, name string) ([]byte, error)             // name as AddFile returned it
-func (s *Store) DeleteFile(ideaID, name string) error                  // noted for TakeDeletedFiles
+func (s *Store) DeleteFile(ideaID, name string, tell bool) error       // tell: noted for TakeDeletedFiles
+func (s *Store) CanvasMemos(ideaID string) ([]Memo, error)            // Memos and the user memos, for the web UI and the layout only
+func (s *Store) UserMemo(ideaID, memoID string) (UserMemo, error)
+func (s *Store) CreateUserMemo(ideaID string) (UserMemo, error)       // an empty one
+func (s *Store) SaveUserMemo(ideaID, memoID string, version int, title, content string) (UserMemo, error) // ErrConflict if version is old
+func (s *Store) SetUserMemoArchived(ideaID, memoID string, on bool) (bool, error)
+func (s *Store) LinkUserMemo(ideaID, a, b string, on bool) (bool, error) // stored on the user memo only; ErrNotFound if neither is one
 func (s *Store) TakeDeletedFiles(ideaID string) ([]string, error)     // for the control agent, once
 func (s *Store) Agents(ideaID string) ([]AgentRecord, error)          // oldest first
 func (s *Store) Agent(ideaID, agentID string) (AgentRecord, error)
@@ -669,6 +677,17 @@ The three places to write a message (the new-idea page, the bottom bar, each mem
 - **Images:** can be pasted, dropped or picked. The browser shrinks them to 1568 pixels on the longer edge, as Claude sees nothing more in larger ones. GIFs stay as they are, because they may be animated.
 - **Sending:** goes through `fetch`, without loading the page again, so the canvas, a maximised memo and other drafts stay as they are. If it fails, the draft stays and the reason is shown below it.
 
+### User memos
+
+The user writes memos of their own with *My memo* at the bottom right of the canvas. Agents neither see them nor are told of them. The code is in `store/usermemo.go`, `app/usermemo.go`, `web/usermemo.go`, `web/usermemo.ts` and `web/rawmarkdown.ts`.
+
+- **Not for agents:** a user memo is a type of its own (`store.UserMemo`) in a folder of its own. `store.Memos` and `store.Memo`, which everything for agents reads, don't have them, so new code can't hand one to an agent by forgetting a check. Only the web UI and the layout use `CanvasMemos`, which has both sorts (`Memo.User`). To an agent, the ID of a user memo is that of no memo. `mcpserver/usermemo_test.go` and `app/usermemo_test.go` check the tools and the control agent's prompt. As with highlights, this doesn't stop an agent whose sandbox can read the ideas directory.
+- **Links** are stored on the user memo only, also those to an agent's memo, whose version and updated time don't change. Linking, archiving and restoring go through the same requests as for other memos, but nothing is noted for the control agent. Nor is a deleted file that only user memos link to (`onlyInUserMemos`).
+- **Card:** a blue header and the grey pill "only you" in place of a status. It has no message field but a bar with *View* and *Edit*. Bookmark, "have a look", highlights, sizes, places and maximising work as on other memos. A new one is placed in the middle of the view, or at the nearest free place (`layout.PlaceNear`); nothing else moves.
+- **Editor:** Quill without headings, tables, code blocks, lines and the like, or a field with the Markdown for texts that have these. What fits is not a list of features: a text fits if the page shows the same after it went into Quill and back through `toMarkdown` (`fit`, with `POST /ideas/{id}/preview`). So no text is changed by opening it. When the user types or pastes Markdown that Quill can't show, such as `## `, the field takes over at once, with the cursor in the same place (`rawmarkdown.ts`). Ctrl+Z right after that keeps the characters as plain text. The *Markdown* button changes between the two, and is off while only Markdown can show the text.
+- **Images and files** are uploaded when they are added (`POST /ideas/{id}/uploads`), not with the text. They are ordinary images and files of the idea.
+- **Saving:** 0.8 seconds after the last change, and when the memo is closed or the page is left. A save names the version it is based on; if the memo was changed in another tab, nothing is overwritten, and the bar offers to save over it or to load the other text. While the memo is edited, the card has `data-editing`, which live updates leave alone, as they do the editor.
+
 ### Agent memos and handovers
 
 Agent memos are the agents' working notes: memos with a `kind`, `handover` or `notes`, that the user need not review. Anything the user should read, decide or answer goes into a normal memo.
@@ -844,7 +863,11 @@ A bar at the bottom shows the idea's agents as circles: the current control agen
 type Backend interface {
 	Ideas() ([]store.Idea, error)
 	Idea(id string) (store.Idea, error)
-	Memos(ideaID string) ([]store.Memo, error)
+	CanvasMemos(ideaID string) ([]store.Memo, error) // with the user memos
+	UserMemo(ideaID, memoID string) (store.UserMemo, error)
+	CreateUserMemo(ideaID string, p store.Position) (store.UserMemo, error) // near p
+	SaveUserMemo(ideaID, memoID string, version int, title, content string) (store.UserMemo, error)
+	AddUpload(ideaID string, f store.Attachment) (url string, err error) // an image if it has no name
 	Layout(ideaID string) (store.Layout, error)
 	Unread(ideaID string) (store.Unread, error)              // the agents' changes the user has not seen
 	Activities(ideaID string) ([]store.Activity, error)      // what agents did to memos, the oldest first
@@ -903,7 +926,7 @@ type Backend interface {
 func Handler(b Backend) http.Handler
 ```
 
-Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `GET /ideas/{id}/images/{name}`, `GET /ideas/{id}/files/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/memos/{memo}/archive`, `POST /ideas/{id}/memos/{memo}/unarchive`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/layout`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/prune`, `POST /ideas/{id}/agents/{agent}/prune`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/agents/{agent}/helpers/{helper}/transcript`, `POST /ideas/{id}/agents/{agent}/helpers/{helper}/stop`, `GET /ideas/{id}/events`, `GET /static/`.
+Routes: `GET /` (redirect to the newest idea, or the new-idea page), `GET /ideas/new`, `POST /ideas`, `GET /ideas/{id}`, `POST /ideas/{id}/inputs`, `POST /ideas/{id}/user-memos`, `GET` and `POST /ideas/{id}/user-memos/{memo}`, `POST /ideas/{id}/uploads`, `POST /ideas/{id}/preview`, `GET /ideas/{id}/images/{name}`, `GET /ideas/{id}/files/{name}`, `POST /ideas/{id}/memos/{memo}/position`, `POST /ideas/{id}/memos/{memo}/size`, `POST /ideas/{id}/memos/{memo}/seen`, `POST /ideas/{id}/memos/{memo}/archive`, `POST /ideas/{id}/memos/{memo}/unarchive`, `POST /ideas/{id}/layout/reset`, `POST /ideas/{id}/layout`, `POST /ideas/{id}/agents/{agent}/cancel`, `POST /ideas/{id}/agents/{agent}/force-cancel`, `POST /ideas/{id}/agents/reset`, `POST /ideas/{id}/agents/prune`, `POST /ideas/{id}/agents/{agent}/prune`, `POST /ideas/{id}/agents/{agent}/resume`, `POST /ideas/{id}/agents/{agent}/leave`, `POST /ideas/{id}/suspended/resume`, `POST /ideas/{id}/suspended/leave`, `GET /ideas/{id}/agents/{agent}/transcript`, `GET /ideas/{id}/agents/{agent}/helpers/{helper}/transcript`, `POST /ideas/{id}/agents/{agent}/helpers/{helper}/stop`, `GET /ideas/{id}/events`, `GET /static/`.
 
 Quick replies: `POST /settings/quick-replies` (`replies`, one per line).
 

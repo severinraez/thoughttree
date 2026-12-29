@@ -480,6 +480,10 @@
   > header h2 {
     visibility: hidden;
   }
+  /* The buttons would lie over the title's field. */
+  &:has(> [data-user-title]:focus) .memo-actions {
+    visibility: hidden;
+  }
   &:not([data-maximised]) {
     min-height: 300px;
   }

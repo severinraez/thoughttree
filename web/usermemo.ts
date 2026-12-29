@@ -46,6 +46,7 @@ class Editor {
   private changes = 0; // how many there have been
   private savedChanges = 0; // how many of them are saved
   private problem = false; // the last save failed
+  private storing = false;
   private timer: number | undefined;
   private saving: Promise<boolean> = Promise.resolve(true);
   private adding: Promise<void> = Promise.resolve();
@@ -99,7 +100,7 @@ class Editor {
       this.picker.value = "";
     });
     this.part("[data-user-overwrite]").addEventListener("click", () => void this.overwrite());
-    this.part("[data-user-reload]").addEventListener("click", () => void this.load().catch((err: Error) => this.fail(err)));
+    this.part("[data-user-reload]").addEventListener("click", () => void this.reload());
     // Escape goes back to the text. In the field for a link's address it is
     // Quill's. Before the listeners that shrink a maximised memo.
     card.addEventListener(
@@ -123,8 +124,17 @@ class Editor {
     return this.card.hasAttribute("data-editing");
   }
 
-  get dirty(): boolean {
-    return this.changes !== this.savedChanges || this.uploads > 0;
+  // atRisk reports whether changes would be lost with the page, because leaving
+  // can't save them.
+  get atRisk(): boolean {
+    if (this.uploads > 0) return true;
+    if (this.changes === this.savedChanges) return false;
+    // Browsers send at most 64 KB when a page is gone.
+    return this.problem || this.storing || this.title.value.length + this.content().length > 15_000;
+  }
+
+  private content(): string {
+    return this.rich.hidden ? this.plain.value : toMarkdown(this.quill!.getContents().ops, imageRef);
   }
 
   // open shows the editor with the memo as it is stored now.
@@ -473,8 +483,9 @@ class Editor {
     if (!this.conflict.hidden) return false;
     const changes = this.changes;
     if (changes === this.savedChanges) return true;
-    const content = this.rich.hidden ? this.plain.value : toMarkdown(this.quill!.getContents().ops, imageRef);
+    const content = this.content();
     const inPlain = this.rich.hidden;
+    this.storing = true;
     try {
       const form = new URLSearchParams({ version: String(this.saved.version), title: this.title.value, content });
       const res = await request(this.url, form, leaving);
@@ -496,6 +507,8 @@ class Editor {
     } catch (err) {
       this.fail(err as Error);
       return false;
+    } finally {
+      this.storing = false;
     }
     this.savedChanges = changes;
     this.problem = false;
@@ -521,6 +534,16 @@ class Editor {
       this.conflict.hidden = true;
       this.changes++;
       await this.save();
+    } catch (err) {
+      this.fail(err as Error);
+    }
+  }
+
+  // reload drops this text for the one stored meanwhile.
+  private async reload(): Promise<void> {
+    try {
+      await this.load();
+      this.focus();
     } catch (err) {
       this.fail(err as Error);
     }
@@ -601,10 +624,10 @@ document.addEventListener(
   { capture: true },
 );
 
-// Files dropped anywhere on a user memo.
+// Files dropped anywhere on a user memo. Quill takes those dropped on its text.
 document.addEventListener("drop", (e) => {
   const files = [...(e.dataTransfer?.files ?? [])];
-  if (e.defaultPrevented || files.length === 0) return;
+  if (files.length === 0 || (e.target instanceof Element && e.target.closest(".ql-editor"))) return;
   const editor = editorOf(e.target);
   if (!editor) return;
   e.preventDefault();
@@ -619,11 +642,8 @@ window.addEventListener("pagehide", () => {
   for (const editor of editors.values()) editor.leaving();
 });
 window.addEventListener("beforeunload", (e) => {
-  for (const editor of editors.values()) {
-    if (!editor.dirty) continue;
-    editor.leaving();
-    e.preventDefault(); // the browser asks whether to leave
-  }
+  // The browser asks whether to leave.
+  if ([...editors.values()].some((editor) => editor.atRisk)) e.preventDefault();
 });
 
 // "My memo" adds a user memo near the middle of what is in view, and opens it.
