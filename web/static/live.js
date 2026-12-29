@@ -1463,7 +1463,7 @@ document.addEventListener("click", async (e) => {
     if (!button)
         return;
     const name = button.dataset.name ?? "";
-    if (!confirm(`Delete “${name}” for good? Links to it, also in other memos, become plain text. The control agent is told on its next turn${button.closest("[data-user-memo]") ? ", unless only memos of your own link to it" : ""}.`))
+    if (!confirm(`Delete “${name}” for good? Links to it, also in other memos, become plain text. The control agent is told on its next turn${button.closest("[data-user-memo]") ? ", unless only notes to self link to it" : ""}.`))
         return;
     try {
         const res = await fetch(button.dataset.deleteFile ?? "", { method: "POST" });

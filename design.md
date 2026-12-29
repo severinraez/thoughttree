@@ -679,7 +679,7 @@ The three places to write a message (the new-idea page, the bottom bar, each mem
 
 ### User memos
 
-The user writes memos of their own with *My memo* at the bottom right of the canvas. Agents neither see them nor are told of them. The code is in `store/usermemo.go`, `app/usermemo.go`, `web/usermemo.go`, `web/usermemo.ts` and `web/rawmarkdown.ts`.
+The user writes memos of their own with *Add Note to self* at the bottom right of the canvas. Agents neither see them nor are told of them. The code is in `store/usermemo.go`, `app/usermemo.go`, `web/usermemo.go`, `web/usermemo.ts` and `web/rawmarkdown.ts`.
 
 - **Not for agents:** a user memo is a type of its own (`store.UserMemo`) in a folder of its own. `store.Memos` and `store.Memo`, which everything for agents reads, don't have them, so new code can't hand one to an agent by forgetting a check. Only the web UI and the layout use `CanvasMemos`, which has both sorts (`Memo.User`). To an agent, the ID of a user memo is that of no memo. `mcpserver/usermemo_test.go` and `app/usermemo_test.go` check the tools and the control agent's prompt. As with highlights, this doesn't stop an agent whose sandbox can read the ideas directory.
 - **Links** are stored on the user memo only, also those to an agent's memo, whose version and updated time don't change. Linking, archiving and restoring go through the same requests as for other memos, but nothing is noted for the control agent. Nor is a deleted file that only user memos link to (`onlyInUserMemos`).

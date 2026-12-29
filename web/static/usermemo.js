@@ -653,7 +653,7 @@ window.addEventListener("beforeunload", (e) => {
     if ([...editors.values()].some((editor) => editor.atRisk))
         e.preventDefault();
 });
-// "My memo" adds a user memo near the middle of what is in view, and opens it.
+// "Add Note to self" adds a user memo near the middle of what is in view, and opens it.
 let creating = false;
 document.addEventListener("click", async (e) => {
     const button = e.target instanceof Element ? e.target.closest("[data-new-user-memo]") : null;
