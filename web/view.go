@@ -126,6 +126,9 @@ type memoView struct {
 	Look       bool            // the user marked it as "have a look"
 	Files      []template.HTML // the chips of the files that the text links to
 
+	User   bool   // a user memo, which agents don't see
+	Edited string // when the user last changed it, for example "5 min ago"
+
 	// Agent memos, the agents' working notes, have a Kind and are shown as a
 	// compact card with only a header.
 	Kind    string   // store.KindHandover or store.KindNotes; empty for a normal memo
@@ -400,6 +403,9 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 			Status: m.Status,
 			Inputs: inputViews(m.Inputs, now, refs),
 			Runner: m.Runner,
+		}
+		if m.User {
+			v.User, v.Edited = true, ago(now, m.Updated)
 		}
 		if m.AgentMemo() {
 			v.Kind, v.Version, v.UsedBy, v.Editing = m.Kind, m.Version, users[m.ID], editing[m.ID]

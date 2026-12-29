@@ -460,6 +460,49 @@
     }
   }
 }
+/* A user memo that is edited (usermemo.ts) has its editor in place of the text,
+   above the bar, with room to write in. */
+.memo-pos[data-editing] {
+  > [data-composer] {
+    position: static;
+    visibility: visible;
+    box-shadow: none;
+  }
+  > :is([data-scroll], [data-toc], [data-to-top], [data-cols-more]) {
+    display: none;
+  }
+  > [data-user-title] {
+    display: block;
+  }
+  > [data-user-editor] {
+    display: flex;
+  }
+  > header h2 {
+    visibility: hidden;
+  }
+  &:not([data-maximised]) {
+    min-height: 300px;
+  }
+}
+[data-user-editor] {
+  .ql-container {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+  .ql-editor {
+    min-height: 0;
+    max-height: none;
+    flex: 1;
+    padding-block: 0.5rem;
+    overflow-y: auto;
+    cursor: text;
+  }
+  .ql-editor img {
+    max-height: 14rem;
+  }
+}
 /* Room for the header, a line of text and the composer, whether it shows or not. */
 .memo-pos:not([style*="--h:"], [data-agent-memo]) {
   min-height: 170px;

@@ -53,6 +53,10 @@
     </div>
   </main>
   <div id="canvas-tools" data-live class="absolute right-5 bottom-5 z-20 flex items-center gap-2">
+    {{/* usermemo.ts handles it. */}}
+    <button type="button" id="new-user-memo" data-new-user-memo="/ideas/{{.Idea.ID}}/user-memos" title="Write a memo of your own, which agents don't see" class="flex cursor-pointer items-center gap-1.5 rounded-md border border-stone-200 bg-surface px-3 py-1.5 text-sm font-medium text-stone-600 shadow-sm hover:bg-stone-50 hover:text-stone-900">
+      <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>My memo
+    </button>
     {{if .Memos}}
       {{/* live.ts handles these and fills in the level. */}}
       <div role="group" aria-label="Zoom" class="flex items-center rounded-md border border-stone-200 bg-surface text-sm text-stone-600 shadow-sm">

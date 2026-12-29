@@ -15,6 +15,7 @@ import { measureClips } from "./clip.js";
 import { prepareStarters } from "./starter.js";
 import { keepSideScroll, placeTables, prepareTables, stripTables, wideTables } from "./table.js";
 import { startTrail, type View } from "./trail.js";
+import "./usermemo.js";
 import { startWallpaper } from "./wallpaper.js";
 import { placeWide, prepareWide, stripWide, wideParts, wideReach } from "./wide.js";
 
@@ -222,6 +223,7 @@ const live = (() => {
     "data-maximised",
     "data-focused",
     "data-file-over",
+    "data-editing",
     "data-fits",
     "data-columns-off",
     "data-cols",

@@ -119,7 +119,7 @@ func (s *server) helperHead(ideaID, agentID, helperID string, read []string) (st
 	if hs[i].Status == store.StatusRunning {
 		v.StopURL = strings.TrimSuffix(v.Helper.URL, "/transcript") + "/stop"
 	}
-	memos, err := s.b.Memos(ideaID)
+	memos, err := s.b.CanvasMemos(ideaID)
 	if err != nil {
 		return "", err
 	}

@@ -51,7 +51,7 @@ func (s *Store) ChangeHighlights(ideaID, memoID string, add *Highlight, remove [
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m, err := s.memo(ideaID, memoID)
+	m, err := s.canvasMemo(ideaID, memoID)
 	if err != nil {
 		return false, err
 	}

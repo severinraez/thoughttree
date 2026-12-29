@@ -20,7 +20,7 @@ func (s *Store) Looks(ideaID string) ([]string, error) {
 func (s *Store) SetLook(ideaID, memoID string, on bool) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m, err := s.memo(ideaID, memoID)
+	m, err := s.canvasMemo(ideaID, memoID)
 	if err != nil {
 		return false, err
 	}

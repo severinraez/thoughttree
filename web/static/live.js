@@ -15,6 +15,7 @@ import { measureClips } from "./clip.js";
 import { prepareStarters } from "./starter.js";
 import { keepSideScroll, placeTables, prepareTables, stripTables, wideTables } from "./table.js";
 import { startTrail } from "./trail.js";
+import "./usermemo.js";
 import { startWallpaper } from "./wallpaper.js";
 import { placeWide, prepareWide, stripWide, wideParts, wideReach } from "./wide.js";
 // The measures of a memo's composer over its text, which are set on the memo
@@ -219,6 +220,7 @@ const live = (() => {
         "data-maximised",
         "data-focused",
         "data-file-over",
+        "data-editing",
         "data-fits",
         "data-columns-off",
         "data-cols",

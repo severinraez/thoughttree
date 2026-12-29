@@ -121,7 +121,7 @@ func (s *Store) CreateMemo(ideaID string, m Memo) (Memo, error) {
 	if _, err := s.idea(ideaID); err != nil {
 		return Memo{}, err
 	}
-	id, err := s.unusedID(func(id string) string { return s.memoFile(ideaID, id) })
+	id, err := s.unusedMemoID(ideaID)
 	if err != nil {
 		return Memo{}, err
 	}
@@ -532,7 +532,7 @@ func (s *Store) SetSize(ideaID, memoID string, size Size) error {
 func (s *Store) setFrame(ideaID, memoID string, change func(*Frame)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m, err := s.memo(ideaID, memoID)
+	m, err := s.canvasMemo(ideaID, memoID)
 	if err != nil {
 		return err
 	}

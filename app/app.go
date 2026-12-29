@@ -389,7 +389,7 @@ func (a *App) Ideas() ([]store.Idea, error) { return a.st.Ideas() }
 // Idea returns the idea with the given ID.
 func (a *App) Idea(id string) (store.Idea, error) { return a.st.Idea(id) }
 
-// Memos returns the idea's memos, oldest first.
+// Memos returns the idea's memos, oldest first, without the user memos.
 func (a *App) Memos(ideaID string) ([]store.Memo, error) { return a.st.Memos(ideaID) }
 
 // Agents returns the idea's agent records, oldest first. The context size of

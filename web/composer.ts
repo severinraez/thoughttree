@@ -19,7 +19,7 @@ const newFiles = new Map<string, { name: string; data: Blob }>();
 
 // imageRef returns what an editor may refer to an image by: the URL of a new
 // image or the path of one that this idea has already, or "" for any other.
-function imageRef(src: string): string {
+export function imageRef(src: string): string {
   if (newImages.has(src)) return src;
   if (!URL.canParse(src, location.href)) return ""; // such as the "//:0" below
   const url = new URL(src, location.href);
@@ -107,7 +107,7 @@ function fileSize(n: number): string {
 
 // A link to source code that is quoted or pasted, or in a saved text, gets the
 // file's path again, not the URL the page has for it (sourcelink.go).
-const keepFilePath: [string, (node: HTMLElement, delta: QuillDelta) => QuillDelta] = [
+export const keepFilePath: [string, (node: HTMLElement, delta: QuillDelta) => QuillDelta] = [
   "a[data-file-path]",
   (node, delta) => new Delta(delta.ops.map((op) => ({ ...op, attributes: { ...op.attributes, link: node.dataset.filePath } }))),
 ];
@@ -132,7 +132,7 @@ const Delta = Quill.import("delta");
 
 // Changes to Quill's key bindings. Shift+Enter does what Enter does: it also
 // leaves a list, a quote or a code block from an empty line.
-const bindings = {
+export const bindings = {
   "list empty enter": { shiftKey: null },
   "blockquote empty enter": { shiftKey: null },
   "code exit": { shiftKey: null },
@@ -383,52 +383,9 @@ for (const type of ["pointerup", "pointercancel"]) {
   );
 }
 
-// compose sets up a composer. Its form has data-composer="message", where
-// Enter sends, or "idea", where Enter makes a new line and sending goes on to
-// the new idea.
-function compose(form: HTMLFormElement): void {
-  const editor = form.querySelector<HTMLElement>("[data-editor]")!;
-  const notice = form.querySelector<HTMLElement>("[data-notice]")!;
-  const picker = form.querySelector<HTMLInputElement>("input[type=file]")!;
-  // What the server takes: the template has it from the Go code.
-  const limits: Limits = {
-    types: (picker.dataset.imageTypes ?? "").split(","),
-    imageSize: Number(picker.dataset.maxImageSize),
-    files: Number(picker.dataset.maxFiles),
-    fileSize: Number(picker.dataset.maxFileSize),
-  };
-  const startsIdea = form.dataset.composer === "idea";
-  const label = editor.dataset.placeholder ?? "";
-
-  const quill = new Quill(editor, {
-    theme: "bubble",
-    bounds: form.closest("main") ?? document.body, // keeps the toolbar in view
-    placeholder: label,
-    formats: ["bold", "italic", "code", "link", "list", "indent", "blockquote", "code-block", "image", "file"],
-    modules: {
-      toolbar: [
-        ["bold", "italic", "code", "link"],
-        [{ list: "bullet" }, { list: "ordered" }, "blockquote", "code-block"],
-      ],
-      keyboard: { bindings },
-      clipboard: {
-        matchers: [
-          ["img", keepImage],
-          // A copied chip is the same file again, unless it is from another page.
-          [".composer-file", (node: HTMLElement, delta: QuillDelta) => (newFiles.has(node.dataset.file ?? "") ? delta : new Delta())],
-          keepFilePath,
-          ["script, noscript, template, title", () => new Delta()],
-        ],
-      },
-    },
-  });
-  quill.root.setAttribute("role", "textbox");
-  quill.root.setAttribute("aria-multiline", "true");
-  quill.root.setAttribute("aria-label", label);
-  for (const button of editor.querySelectorAll(".ql-toolbar button")) {
-    button.setAttribute("title", button.getAttribute("aria-label") ?? "");
-  }
-
+// fitZoom makes Quill's toolbar and its scrolling to the cursor work while the
+// canvas is zoomed, for the editor in the element.
+export function fitZoom(quill: Quill, editor: HTMLElement): void {
   // Quill places the toolbar with distances in the window, which are not those
   // within the editor when the canvas is zoomed. This does the same as its own
   // version, at any zoom: below the selected text, or above it if there is no
@@ -479,6 +436,55 @@ function compose(form: HTMLFormElement): void {
     const moved = (root.scrollTop - before) * scale;
     scrollRectIntoView({ left, right, top: top - moved, bottom: bottom - moved });
   };
+}
+
+// compose sets up a composer. Its form has data-composer="message", where
+// Enter sends, or "idea", where Enter makes a new line and sending goes on to
+// the new idea.
+function compose(form: HTMLFormElement): void {
+  const editor = form.querySelector<HTMLElement>("[data-editor]")!;
+  const notice = form.querySelector<HTMLElement>("[data-notice]")!;
+  const picker = form.querySelector<HTMLInputElement>("input[type=file]")!;
+  // What the server takes: the template has it from the Go code.
+  const limits: Limits = {
+    types: (picker.dataset.imageTypes ?? "").split(","),
+    imageSize: Number(picker.dataset.maxImageSize),
+    files: Number(picker.dataset.maxFiles),
+    fileSize: Number(picker.dataset.maxFileSize),
+  };
+  const startsIdea = form.dataset.composer === "idea";
+  const label = editor.dataset.placeholder ?? "";
+
+  const quill = new Quill(editor, {
+    theme: "bubble",
+    bounds: form.closest("main") ?? document.body, // keeps the toolbar in view
+    placeholder: label,
+    formats: ["bold", "italic", "code", "link", "list", "indent", "blockquote", "code-block", "image", "file"],
+    modules: {
+      toolbar: [
+        ["bold", "italic", "code", "link"],
+        [{ list: "bullet" }, { list: "ordered" }, "blockquote", "code-block"],
+      ],
+      keyboard: { bindings },
+      clipboard: {
+        matchers: [
+          ["img", keepImage],
+          // A copied chip is the same file again, unless it is from another page.
+          [".composer-file", (node: HTMLElement, delta: QuillDelta) => (newFiles.has(node.dataset.file ?? "") ? delta : new Delta())],
+          keepFilePath,
+          ["script, noscript, template, title", () => new Delta()],
+        ],
+      },
+    },
+  });
+  quill.root.setAttribute("role", "textbox");
+  quill.root.setAttribute("aria-multiline", "true");
+  quill.root.setAttribute("aria-label", label);
+  for (const button of editor.querySelectorAll(".ql-toolbar button")) {
+    button.setAttribute("title", button.getAttribute("aria-label") ?? "");
+  }
+
+  fitZoom(quill, editor);
 
   // The buttons that send work only when there is something to send. The one
   // that opens the menu also does when that has quick replies.
@@ -1011,7 +1017,7 @@ document.addEventListener("click", (e) => {
 });
 
 // Limits are what the server takes as files of a message.
-interface Limits {
+export interface Limits {
   types: string[]; // media types of images
   imageSize: number; // bytes per image
   files: number; // images and others, per message
@@ -1020,7 +1026,7 @@ interface Limits {
 
 // copyFile returns a copy of a file, as the file may be gone or changed when
 // the message is sent.
-async function copyFile(file: File, limits: Limits): Promise<Blob> {
+export async function copyFile(file: File, limits: Limits): Promise<Blob> {
   if (file.size > limits.fileSize) {
     throw new Error(`${file.name} was not added: it is larger than ${limits.fileSize / 1024 / 1024} MB.`);
   }
@@ -1032,7 +1038,7 @@ async function copyFile(file: File, limits: Limits): Promise<Blob> {
 
 // prepare returns the image to send for a file: a smaller version if it is
 // larger than needed. GIFs are left alone, as they may be animated.
-async function prepare(file: File, limits: Limits): Promise<Blob> {
+export async function prepare(file: File, limits: Limits): Promise<Blob> {
   if (!limits.types.includes(file.type)) {
     throw new Error(`${file.name} was not added: only PNG, JPEG, GIF and WebP images can be.`);
   }

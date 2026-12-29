@@ -184,7 +184,7 @@ func (a *App) place(ideaID string, m store.Memo, links, inputs []string) error {
 	if err != nil {
 		return err
 	}
-	memos, err := a.st.Memos(ideaID)
+	memos, err := a.st.CanvasMemos(ideaID)
 	if err != nil {
 		return err
 	}

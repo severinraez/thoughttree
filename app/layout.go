@@ -68,7 +68,7 @@ func (a *App) BookmarkMemo(ideaID, memoID string, on bool) error {
 func (a *App) ResetLayout(ideaID string, keepSizes bool, columns int, heights map[string]int) (before store.Layout, err error) {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
-	memos, err := a.st.Memos(ideaID)
+	memos, err := a.st.CanvasMemos(ideaID)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +115,7 @@ func (a *App) ResetLayout(ideaID string, keepSizes bool, columns int, heights ma
 func (a *App) SetLayout(ideaID string, l store.Layout) error {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
-	memos, err := a.st.Memos(ideaID)
+	memos, err := a.st.CanvasMemos(ideaID)
 	if err != nil {
 		return err
 	}
@@ -185,7 +185,7 @@ func (a *App) restoreLayout(ideaID string) error {
 // are any, stores it as the idea's layout. Groups of memos that are in their way
 // move down (see layout.PlaceNew). The caller holds a.layoutMu.
 func (a *App) placeMissing(ideaID string, l store.Layout) error {
-	memos, err := a.st.Memos(ideaID)
+	memos, err := a.st.CanvasMemos(ideaID)
 	if err != nil {
 		return err
 	}
