@@ -74,6 +74,7 @@ func TestTranscript(t *testing.T) {
 	for _, want := range []string{
 		"event: head\ndata: ",
 		"Research balcony alternatives",
+		"data-tip-follow",
 		"/agents/a3/cancel",
 		"event: entries\nid: 6\n",
 		"Find prices",

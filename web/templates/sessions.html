@@ -38,13 +38,28 @@
 </footer>
 
 <section id="session-tip" hidden aria-label="Session transcript"
-         class="group/tip fixed z-50 flex max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-xl border border-stone-200 bg-surface shadow-xl data-pinned:border-emerald-400 [&[hidden]]:hidden">
+         class="group/tip fixed z-50 flex max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-1rem))] data-full:z-20 data-full:max-h-none data-full:w-auto flex-col overflow-hidden rounded-xl border border-stone-200 bg-surface shadow-xl data-pinned:not-data-full:border-emerald-400 [&[hidden]]:hidden">
+  {{/* Over the end of the head's first line, which leaves room for them
+       (input.css). They are not in the head, which is replaced as a whole. The
+       columns button shows only where there is room for two: data-cols-room.
+       A CLI session has no transcript to maximise. */}}
+  <div class="absolute top-2.5 right-2.5 z-20 flex group-has-data-no-transcript/tip:hidden">
+    <button type="button" data-tip-columns class="hidden shrink-0 cursor-pointer rounded-md px-1.5 py-1 text-stone-700 group-data-columns-off/tip:text-stone-400 group-data-cols-room/tip:block hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+      <span title="One column" class="group-data-columns-off/tip:hidden"><span class="sr-only">Show the transcript in one column</span>{{template "columns-icon"}}</span>
+      <span title="Columns" class="hidden group-data-columns-off/tip:inline"><span class="sr-only">Show the transcript in columns</span>{{template "columns-icon"}}</span>
+    </button>
+    <button type="button" data-tip-maximise class="shrink-0 cursor-pointer rounded-md px-1.5 py-1 text-stone-400 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+      <span title="Maximise" class="group-data-full/tip:hidden"><span class="sr-only">Maximise transcript</span>{{template "maximise-icon"}}</span>
+      <span title="Shrink (Esc)" class="hidden group-data-full/tip:inline"><span class="sr-only">Shrink transcript</span>{{template "shrink-icon"}}</span>
+    </button>
+  </div>
   <div data-tip-head class="shrink-0 border-b border-stone-200 px-4 py-3 group-has-data-no-transcript/tip:border-b-0"></div>
   <div data-tip-body class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 text-sm group-has-data-no-transcript/tip:hidden group-has-[[data-tip-status]:last-child]/tip:pt-6">
     <div data-tip-entries class="space-y-2.5"></div>
     <div data-tip-partial class="mt-2.5 empty:hidden"></div>
     <p data-tip-none hidden class="text-xs text-stone-400">Nothing recorded for this session.</p>
   </div>
+  {{template "cols-more"}}
   {{/* The group for the list in "background". It stays while its content is
        replaced, so the list stays open. */}}
   <div data-tip-background class="group/background relative shrink-0 border-t border-stone-200 bg-sky-50 text-xs text-sky-900 empty:hidden"></div>
@@ -112,6 +127,11 @@
      on what it shows. Their colours when pointed at are added to it. */}}
 {{define "tip-action-class"}}flex h-6 cursor-pointer items-center rounded-md border bg-stone-50 px-2 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-emerald-500{{end}}
 
+{{/* follow-button: the button that keeps the end of a maximised transcript in
+     view while the agent works. live.ts handles it and says if it is on. The arrow
+     points to where the end is: down, or in columns to the right. */}}
+{{define "follow-button"}}<button type="button" data-tip-follow aria-pressed="true" title="Follow the output: keep the newest entries in view" aria-label="Follow the output" class="{{template "tip-action-class"}} not-group-data-full/tip:hidden border-stone-200 text-stone-500 hover:border-stone-300 hover:text-stone-900 aria-pressed:border-emerald-500 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-700"><svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5] group-data-columns/tip:-rotate-90" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg></button>{{end}}
+
 {{/* session-head: the top of the tooltip. Data: sessionHead. */}}
 {{define "session-head"}}
 {{with .Agent}}
@@ -122,6 +142,7 @@
   {{if and .Effort.Level (not .EffortMenu)}}<span title="Its effort: how thoroughly it thinks" class="shrink-0">{{.Effort.Level}}</span>{{end}}
   <span class="shrink-0 tabular-nums">{{tokens .Context.Used}} of {{tokens .Context.Budget}} context</span>
   <div class="ml-auto flex shrink-0 items-center gap-1.5">
+  {{template "follow-button"}}
   {{if .EffortMenu}}{{template "effort-menu" $}}{{end}}
   {{if .HandOver}}
     <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/handover"

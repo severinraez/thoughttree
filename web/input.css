@@ -913,6 +913,75 @@
   }
 }
 
+/* The top of an agent's tooltip leaves room for the buttons at the end of its
+   first line: one, or with two columns possible, two. */
+#session-tip:not(:has([data-no-transcript])) > [data-tip-head]::before {
+  content: "";
+  float: right;
+  width: 1.75rem;
+  height: 1.2rem; /* not into the second line */
+}
+#session-tip[data-cols-room] > [data-tip-head]::before {
+  width: 3.5rem;
+}
+/* The transcript of a maximised tooltip (data-full, see live.ts). In a single
+   column it is in the middle, as wide as a column. In columns (data-columns), the
+   element is exactly as wide as those that show, as with a memo's data-cols-flow
+   above, and the columns are filled one after the other. */
+#session-tip[data-full] > [data-tip-body] {
+  --col-w: 32rem; /* as wide as in the tooltip */
+  --col-gap: 2rem;
+  --col-pad: 1rem;
+  --col-side: 20px; /* room for data-cols-more: arrowWidth in columns.ts */
+  padding-inline: max(var(--col-pad), calc((100% - var(--col-w)) / 2));
+}
+#session-tip[data-columns] > [data-tip-body] {
+  align-self: center;
+  box-sizing: border-box;
+  width: calc(var(--cols) * var(--col-w) + (var(--cols) - 1) * var(--col-gap) + 2 * var(--col-pad));
+  padding-inline: var(--col-pad);
+  column-count: var(--cols);
+  column-gap: var(--col-gap);
+  column-rule: 1px solid var(--color-stone-100);
+  column-fill: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+  container-type: size; /* for cqh, the height of a column */
+
+  /* As in a memo: nothing is wider than its column or cut at its end. */
+  :where(pre, img, table, blockquote, [data-tip-entries] > [data-call], [data-clip]:not([data-open])) {
+    break-inside: avoid;
+  }
+  :where(h1, h2, h3, h4, h5, h6) {
+    break-after: avoid;
+  }
+  .prose pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    > code {
+      overflow-x: visible;
+    }
+  }
+  .prose table {
+    display: block;
+    max-width: 100%;
+    max-height: 90cqh;
+    overflow: auto;
+  }
+  img {
+    width: auto;
+    max-height: 90cqh;
+  }
+  /* A box that scrolls cannot break, as a long message must. */
+  .input-text {
+    overflow-x: visible !important;
+  }
+  /* The time sticks to the top of what scrolls down only. */
+  [data-tip-entries] > * > .sticky {
+    position: static;
+  }
+}
+
 /* The questions are a coloured band. Their text is in line with the content's,
    so the band reaches out of it on both sides: to the edges of a single
    column's text, or halfway into the gaps between columns, where the lines

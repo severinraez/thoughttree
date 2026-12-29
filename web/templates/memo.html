@@ -26,11 +26,11 @@
     <button type="button" id="columns-{{.ID}}" data-columns-toggle class="hidden shrink-0 cursor-pointer rounded-md px-1.5 py-1 text-stone-700 group-data-columns-off/memo:text-stone-400 group-data-cols-room/memo:block hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
       <span title="One column" class="group-data-columns-off/memo:hidden">
         <span class="sr-only">Show the memo in one column</span>
-        <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h4.5v10H2zM9.5 3H14v10H9.5z"/></svg>
+        {{template "columns-icon"}}
       </span>
       <span title="Columns" class="hidden group-data-columns-off/memo:inline">
         <span class="sr-only">Show the memo in columns</span>
-        <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h4.5v10H2zM9.5 3H14v10H9.5z"/></svg>
+        {{template "columns-icon"}}
       </span>
     </button>
     {{/* live.ts opens the menu and copies; data-markdown is where it gets the
@@ -74,11 +74,11 @@
     <button type="button" id="maximise-{{.ID}}" data-maximise class="shrink-0 cursor-pointer rounded-md px-1.5 py-1 text-stone-400 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
       <span title="Maximise" class="group-data-maximised/memo:hidden">
         <span class="sr-only">Maximise memo</span>
-        <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2H14v4.5M14 2 9.5 6.5M6.5 14H2V9.5M2 14l4.5-4.5"/></svg>
+        {{template "maximise-icon"}}
       </span>
       <span title="Shrink (Esc)" class="hidden group-data-maximised/memo:inline">
         <span class="sr-only">Shrink memo</span>
-        <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6.5H9.5V2M9.5 6.5 14 2M2 9.5h4.5V14M6.5 9.5 2 14"/></svg>
+        {{template "shrink-icon"}}
       </span>
     </button>
     </div>
@@ -168,16 +168,9 @@
   </div>
 
   {{/* The triangles on either side of the text, outside it, where flowing columns go
-       on in that direction. live.ts shows and places them, and scrolls when
-       one is clicked. They are not data-live, so updates leave them alone. */}}
-  <button type="button" data-cols-more="left" hidden title="More columns to the left" class="absolute flex h-12 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-stone-400 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
-    <span class="sr-only">Show more columns to the left</span>
-    <svg viewBox="0 0 8 14" class="h-3.5 w-2 fill-current" aria-hidden="true"><path d="M8 0v14L0 7z"/></svg>
-  </button>
-  <button type="button" data-cols-more="right" hidden title="More columns to the right" class="absolute flex h-12 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-stone-400 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
-    <span class="sr-only">Show more columns to the right</span>
-    <svg viewBox="0 0 8 14" class="h-3.5 w-2 fill-current" aria-hidden="true"><path d="M0 0v14l8-7z"/></svg>
-  </button>
+       on in that direction. live.ts scrolls when one is clicked. They are not
+       data-live, so updates leave them alone. */}}
+  {{template "cols-more"}}
 
   {{template "to-top"}}
 
@@ -370,11 +363,11 @@
     <button type="button" id="maximise-{{.ID}}" data-maximise class="shrink-0 cursor-pointer rounded-md p-1 text-blue-400 hover:bg-blue-100 hover:text-blue-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
       <span title="Maximise" class="group-data-maximised/memo:hidden">
         <span class="sr-only">Maximise memo</span>
-        <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2H14v4.5M14 2 9.5 6.5M6.5 14H2V9.5M2 14l4.5-4.5"/></svg>
+        {{template "maximise-icon"}}
       </span>
       <span title="Shrink (Esc)" class="hidden group-data-maximised/memo:inline">
         <span class="sr-only">Shrink memo</span>
-        <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6.5H9.5V2M9.5 6.5 14 2M2 9.5h4.5V14M6.5 9.5 2 14"/></svg>
+        {{template "shrink-icon"}}
       </span>
     </button>
     </div>
@@ -430,3 +423,22 @@
 {{/* working-pill: in place of the status where there is none yet. Data: what
      it says when hovered. */}}
 {{define "working-pill"}}<span title="{{.}}" class="flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-px text-xs font-medium text-emerald-700">{{template "working-dot"}}working</span>{{end}}
+
+{{/* cols-more: the triangles beside columns that go on to the left or right.
+     columns.ts shows and places them. */}}
+{{define "cols-more"}}
+<button type="button" data-cols-more="left" hidden title="More columns to the left" class="absolute flex h-12 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-stone-400 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+  <span class="sr-only">Show more columns to the left</span>
+  <svg viewBox="0 0 8 14" class="h-3.5 w-2 fill-current" aria-hidden="true"><path d="M8 0v14L0 7z"/></svg>
+</button>
+<button type="button" data-cols-more="right" hidden title="More columns to the right" class="absolute flex h-12 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-stone-400 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+  <span class="sr-only">Show more columns to the right</span>
+  <svg viewBox="0 0 8 14" class="h-3.5 w-2 fill-current" aria-hidden="true"><path d="M0 0v14l8-7z"/></svg>
+</button>
+{{end}}
+
+{{/* The icons of the buttons to put text in columns, and to maximise and shrink
+     what it is in: a memo or an agent's transcript. */}}
+{{define "columns-icon"}}<svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h4.5v10H2zM9.5 3H14v10H9.5z"/></svg>{{end}}
+{{define "maximise-icon"}}<svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2H14v4.5M14 2 9.5 6.5M6.5 14H2V9.5M2 14l4.5-4.5"/></svg>{{end}}
+{{define "shrink-icon"}}<svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6.5H9.5V2M9.5 6.5 14 2M2 9.5h4.5V14M6.5 9.5 2 14"/></svg>{{end}}

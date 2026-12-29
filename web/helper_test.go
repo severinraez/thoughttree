@@ -51,6 +51,7 @@ func TestTranscriptWithHelpers(t *testing.T) {
 		`data-helper-card="t1"`,
 		`data-show-transcript="/ideas/i1/agents/a3/helpers/h1/transcript"`,
 		`data-show-transcript="/ideas/i1/agents/a3/transcript" aria-pressed="true"`,
+		`data-tip-follow`,
 		"Read the &lt;licences&gt;", "4 calls · 19k", "1 call ·",
 		`data-call="t1" data-call-agent`,
 	}, []string{`data-call="t2" data-call-agent`, "<licences>"})
