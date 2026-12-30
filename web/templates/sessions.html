@@ -149,7 +149,7 @@
     <form data-stay method="post" action="/ideas/{{.Idea.ID}}/agents/reset"
           data-confirm="Remove all agents, the control agent included? Agents that are working finish their current turn first, and the control agent puts their results into memos. Messages still waiting for an agent are dropped. Until all are done, you can't write to this idea. Your next input then starts a new control agent, which knows none of the old agents. Memos stay.">
       <button type="submit" role="menuitem" id="agent-actions-reset-item" class="block w-full cursor-pointer rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100">
-        Prune all<span class="block text-[11px] text-stone-500">Remove all agents, the control agent too, once running ones finish their turn. Your next input starts a new control agent. Memos stay.</span>
+        Prune all<span class="block text-[11px] text-stone-500">Remove all agents, the control agent too, once running ones finish their turn. Your next input starts a new control agent.</span>
       </button>
     </form>
     {{end}}
