@@ -55,11 +55,13 @@ func TestResetButtonAndIndicator(t *testing.T) {
 func TestPruneButtonAndRoute(t *testing.T) {
 	b := houseBackend()
 	if body := get(t, Handler(b), "/ideas/i1").Body.String(); strings.Contains(body, "/agents/prune") {
-		t.Error("prune button with nothing to prune")
+		t.Error("prune form with nothing to prune")
+	} else if !strings.Contains(body, `form="prune-agents" disabled`) {
+		t.Error("prune button not disabled with nothing to prune")
 	}
 	b.prunable = map[string][]string{"i1": {"a2", "a4"}}
 	body := get(t, Handler(b), "/ideas/i1").Body.String()
-	for _, want := range []string{`action="/ideas/i1/agents/prune"`, "the 2 idle agents", "Prune idle"} {
+	for _, want := range []string{`action="/ideas/i1/agents/prune"`, "the 2 idle agents", `id="prune-agents"`, `form="prune-agents" title="Remove the agents that have nothing to do: 2"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}

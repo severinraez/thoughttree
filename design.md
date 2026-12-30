@@ -738,17 +738,19 @@ The user can connect the Claude sessions they start themselves. The app shows th
 
 ### Resetting the agents
 
-The code is in `app/reset.go`. "Reset agents" at the end of the circles in the session bar starts over with new agents for one idea. Memos, inputs, images and the layout stay.
+The code is in `app/reset.go`. "Reset agents", in the menu at the end of the circles in the session bar (see [Pruning idle agents](#pruning-idle-agents)), starts over with new agents for one idea. Memos, inputs, images and the layout stay.
 
 - **Start** (`ResetAgents`): `Idea.Resetting` is set in `idea.json`, so that a stop or crash continues the reset after the restart. Subagents' queued messages are dropped; the control agent keeps its queued reports but drops queued user inputs (`Message.Input`) and "finish work". Turns in progress go on. Suspended agents stay suspended: the banner decides about them as usual.
 - **During:** subagents' results and failures reach the old control agent as usual, which puts them into memos. Each of its messages ends with a note that the agents are being reset. `spawn_agent` and `send_to_agent` are refused, input to the idea gets `store.ErrResetting` (409 in `web`), and the control agent is not rotated.
 - **End** (`finishResetLocked`, called whenever an agent may have become done): once no agent of the idea has a mailbox running, is `running` or is `suspended`, all its records and transcripts are moved to `dropped/<time>/`, the agents and their tokens are forgotten, as is the last rotation summary, and `Resetting` is cleared. The next input starts a new control agent with its first prompt.
 - **Force cancel** (`ForceCancelAgent`), only during a reset: in an agent's tooltip it takes the place of Cancel, for running and suspended agents, the control agent included. It interrupts the turn and drops the queue like Cancel, but tells nobody, so the reset need not wait for another turn of the control agent. What the agent was doing is lost.
-- **UI:** while it runs, the button becomes "Resetting… waiting for N agents" (agents running or suspended), and `#sessions` carries `data-resetting`. After each live update `live.ts` passes that on to `composer.ts` (`pauseComposers`), which makes every composer read-only, also those of cards added later: no sending, no images, and the placeholder says why. Drafts stay.
+- **UI:** while it runs, the split button becomes "Resetting… waiting for N agents" (agents running or suspended), and `#sessions` carries `data-resetting`. After each live update `live.ts` passes that on to `composer.ts` (`pauseComposers`), which makes every composer read-only, also those of cards added later: no sending, no images, and the placeholder says why. Drafts stay.
 
 ### Pruning idle agents
 
-The code is in `app/prune.go`. "Prune idle N", before "Reset agents" in the session bar, removes the agents that have nothing left to do, at once, without a reset. It is shown only when there is one, and not during a reset, which refuses it.
+The code is in `app/prune.go`. "Prune idle N", at the end of the circles in the session bar, removes the agents that have nothing left to do, at once, without a reset. It is disabled when there is none, and not shown during a reset, which refuses it.
+
+- **The button** is split like the send button, at the user's request: the larger part prunes, the arrow opens a menu with "Prune idle" and "Reset agents". The larger part never resets, not even when no agent is idle, so that what a click does doesn't change with the agents' status. With more circles than fit, it stays at the right end of the bar and lies over them (`position: sticky` in `#sessions`), as does "Resetting…". It keeps its room behind the last circle, so all circles can be scrolled out from under it. The menu is outside of `#sessions`, and only its content is live, so that updates don't close it.
 
 - **One agent:** an idle agent's tooltip has "Prune" where a running one has Cancel (`PruneAgent`, `POST /ideas/{id}/agents/{agent}/prune`). It does the same for that agent alone. The tooltip closes when its circle goes.
 - **Idle** means: no mailbox running, not `running` or `suspended`, nothing queued and no current message. So `idle`, `finished`, `failed` and `cancelled` subagents, and former control agents. The idea's last control agent always stays, also when it has retired: a restart reads the summary its successor starts with from its record.

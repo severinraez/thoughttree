@@ -973,6 +973,61 @@ const toast = (() => {
   return { say, wait, shows: (message: Message | undefined) => message !== undefined && shown === message };
 })();
 
+// popUp makes a menu that is a popover stand above the element with the ID
+// anchor, which holds the button that opens it. The browser opens and closes it.
+// The arrow keys move through its items, and it goes with the anchor when an
+// update takes that away.
+function popUp(menu: HTMLElement, anchor: string): void {
+  const isOpen = () => menu.matches(":popover-open");
+  const itemsOf = () => [...menu.querySelectorAll<HTMLElement>("[role=menuitem]:enabled")];
+  function place(): void {
+    if (!isOpen()) return;
+    const at = document.getElementById(anchor)?.getBoundingClientRect();
+    if (!at) {
+      menu.hidePopover();
+      return;
+    }
+    menu.style.left = `${Math.max(8, at.right - menu.offsetWidth)}px`;
+    menu.style.top = `${Math.max(8, at.top - menu.offsetHeight - 6)}px`;
+  }
+  // toggle comes after the menu is shown, but before it is painted.
+  menu.addEventListener("toggle", () => {
+    place();
+    if (isOpen() && !menu.contains(document.activeElement)) itemsOf()[0]?.focus();
+  });
+  document.addEventListener("live:refreshed", place);
+  window.addEventListener("resize", () => isOpen() && menu.hidePopover());
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (!isOpen() || e.isComposing) return;
+      if (e.key === "Escape") {
+        menu.hidePopover();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const items = itemsOf();
+        const at = items.indexOf(document.activeElement as HTMLElement); // -1 if none is chosen yet
+        items[e.key === "ArrowDown" ? (at + 1) % items.length : (Math.max(at, 0) + items.length - 1) % items.length]?.focus();
+      } else {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    { capture: true },
+  );
+}
+
+// The menu with what can be done with all agents, at the end of their circles.
+// It closes once an action is chosen, before the form asks.
+(() => {
+  const menu = document.getElementById("agent-actions-menu");
+  if (!menu) return;
+  popUp(menu, "agent-actions");
+  menu.addEventListener("click", (e) => {
+    if (e.target instanceof Element && e.target.closest("[role=menuitem]")) menu.hidePopover();
+  });
+})();
+
 // "Reset layout" (data-reset-layout) arranges the memos at once; the toast
 // offers to go back to how they lay before, which the server answers with. The
 // update that follows moves the cards.
@@ -1008,34 +1063,7 @@ const toast = (() => {
     }
   }
 
-  // The menu is a popover, which the browser opens and closes. It stands above
-  // its button. toggle comes before it is painted.
-  const isOpen = () => menu.matches(":popover-open");
-  menu.addEventListener("toggle", () => {
-    const at = document.getElementById("reset-tools")?.getBoundingClientRect();
-    if (!isOpen() || !at) return;
-    menu.style.left = `${Math.max(8, at.right - menu.offsetWidth)}px`;
-    menu.style.top = `${Math.max(8, at.top - menu.offsetHeight - 6)}px`;
-  });
-  window.addEventListener("resize", () => isOpen() && menu.hidePopover());
-  window.addEventListener(
-    "keydown",
-    (e) => {
-      if (!isOpen() || e.isComposing) return;
-      if (e.key === "Escape") {
-        menu.hidePopover();
-      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        const items = [...menu.querySelectorAll<HTMLElement>("[role=menuitem]")];
-        const at = items.indexOf(document.activeElement as HTMLElement); // -1 if none is chosen yet
-        items[e.key === "ArrowDown" ? (at + 1) % items.length : (Math.max(at, 0) + items.length - 1) % items.length]?.focus();
-      } else {
-        return;
-      }
-      e.preventDefault();
-      e.stopPropagation();
-    },
-    { capture: true },
-  );
+  popUp(menu, "reset-tools");
 
   // heightsOf returns how high the cards are, by memo ID, so that the server
   // leaves no more room between them than it takes. It is their height without
