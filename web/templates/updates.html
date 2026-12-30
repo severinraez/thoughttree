@@ -89,7 +89,7 @@
   {{template "agent-chip-inner" .}}
 </button>
 {{else}}
-<span title="{{if .CLI}}It was removed from the bar{{else}}Its transcript went with a reset of the agents{{end}}" class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-dashed border-stone-200 px-2 py-0.5 text-stone-400">
+<span title="{{if .CLI}}It was removed from the bar{{else}}Its transcript went when it was pruned{{end}}" class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-dashed border-stone-200 px-2 py-0.5 text-stone-400">
   {{template "agent-chip-inner" .}}
 </span>
 {{end}}

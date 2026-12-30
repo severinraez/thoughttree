@@ -829,7 +829,7 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrFileSize):
 		http.Error(w, fmt.Sprintf("A file was larger than %d MB.", store.MaxFileSize>>20), http.StatusRequestEntityTooLarge)
 	case errors.Is(err, store.ErrResetting):
-		http.Error(w, "The agents are being reset. Write again when that is done.", http.StatusConflict)
+		http.Error(w, "All agents are being pruned. Write again when that is done.", http.StatusConflict)
 	case errors.Is(err, store.ErrRunnerNotAllowed):
 		http.Error(w, "Not sent: "+strings.TrimPrefix(err.Error(), store.ErrRunnerNotAllowed.Error()+": ")+". Reload the page to see the runners this idea allows now.", http.StatusBadRequest)
 	case errors.As(err, &bad):
