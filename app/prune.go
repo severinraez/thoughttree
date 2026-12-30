@@ -93,7 +93,7 @@ func (a *App) prune(ideaID, agentID string) error {
 		return errClosed
 	}
 	if a.resetting[ideaID] {
-		return errors.New("app: prune agents: the agents are being reset")
+		return errors.New("app: prune agents: all agents are being pruned already")
 	}
 	var prune []*agent
 	if agentID != "" {

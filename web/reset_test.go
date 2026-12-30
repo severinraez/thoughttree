@@ -29,8 +29,8 @@ func TestResetAgentsRoute(t *testing.T) {
 func TestResetButtonAndIndicator(t *testing.T) {
 	b := houseBackend()
 	body := get(t, Handler(b), "/ideas/i1").Body.String()
-	if !strings.Contains(body, `action="/ideas/i1/agents/reset"`) || strings.Contains(body, "data-resetting") || strings.Contains(body, "Resetting…") {
-		t.Error("idle page: no reset button, or it shows a reset")
+	if !strings.Contains(body, `action="/ideas/i1/agents/reset"`) || strings.Contains(body, "data-resetting") || strings.Contains(body, "Pruning all…") {
+		t.Error("idle page: no button to prune all, or it shows a reset")
 	}
 
 	b.resetting = map[string]int{"i1": 2}
@@ -38,7 +38,7 @@ func TestResetButtonAndIndicator(t *testing.T) {
 	if strings.Contains(body, `action="/ideas/i1/agents/reset"`) {
 		t.Error("the reset button is there during a reset")
 	}
-	for _, want := range []string{`id="sessions" data-live data-resetting`, "Resetting…", "waiting for 2 agents"} {
+	for _, want := range []string{`id="sessions" data-live data-resetting`, "Pruning all…", "waiting for 2 agents"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page during reset lacks %q", want)
 		}
@@ -55,11 +55,13 @@ func TestResetButtonAndIndicator(t *testing.T) {
 func TestPruneButtonAndRoute(t *testing.T) {
 	b := houseBackend()
 	if body := get(t, Handler(b), "/ideas/i1").Body.String(); strings.Contains(body, "/agents/prune") {
-		t.Error("prune button with nothing to prune")
+		t.Error("prune form with nothing to prune")
+	} else if !strings.Contains(body, `form="prune-agents" disabled`) {
+		t.Error("prune button not disabled with nothing to prune")
 	}
 	b.prunable = map[string][]string{"i1": {"a2", "a4"}}
 	body := get(t, Handler(b), "/ideas/i1").Body.String()
-	for _, want := range []string{`action="/ideas/i1/agents/prune"`, "the 2 idle agents", "Prune idle"} {
+	for _, want := range []string{`action="/ideas/i1/agents/prune"`, "the 2 idle agents", `id="prune-agents"`, `form="prune-agents" title="Remove the agents that have nothing to do: 2"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}
@@ -103,7 +105,7 @@ func TestInputDuringReset(t *testing.T) {
 	b := houseBackend()
 	b.err = fmt.Errorf("app: input: %w", store.ErrResetting)
 	w := postMessage(t, Handler(b), "/ideas/i1/inputs", "hello")
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "being reset") {
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "being pruned") {
 		t.Errorf("got %d %q", w.Code, w.Body.String())
 	}
 }

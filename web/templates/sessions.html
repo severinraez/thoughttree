@@ -7,7 +7,7 @@
 {{define "sessions"}}
 <footer class="relative z-40 flex h-14 shrink-0 items-center border-t border-stone-200 bg-surface">
   {{template "runners" .}}
-  <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex h-full min-w-0 flex-1 items-center gap-3 overflow-x-auto px-4">
+  <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex h-full min-w-0 flex-1 scroll-pr-36 items-center gap-3 overflow-x-auto pl-4">
     {{with .Control}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
     {{if .Active}}
       <span class="h-6 w-px shrink-0 bg-stone-200"></span>
@@ -19,7 +19,7 @@
     {{end}}
     {{if not (or .Control .Active .Idle .CLI)}}<span class="text-xs text-stone-400">No sessions yet.</span>{{end}}
     {{template "cli" .}}
-    {{template "reset" .}}
+    {{template "agent-actions" .}}
   </div>
   {{/* Always there, so that live.ts can add the limits later. */}}
   <div id="usage" data-live class="flex h-full shrink-0">
@@ -36,6 +36,7 @@
     </form>
   </div>
 </footer>
+{{template "agent-actions-menu" .}}
 
 <section id="session-tip" hidden aria-label="Session transcript"
          class="group/tip fixed z-50 flex max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-1rem))] data-full:z-20 data-full:max-h-none data-full:w-auto flex-col overflow-hidden rounded-xl border border-stone-200 bg-surface shadow-xl data-pinned:not-data-full:border-emerald-400 [&[hidden]]:hidden">
@@ -96,31 +97,64 @@
 {{end}}
 {{end}}
 
-{{/* reset: the buttons that prune the idle agents and reset the idea's
-     agents, at the end of their circles, or while a reset runs, what it
-     waits for. #sessions, which holds
-     it, carries data-resetting then, which live.ts passes on to the
-     composers. Data: ideaPage. */}}
-{{define "reset"}}
-{{if .Resetting}}
-  <span role="status" class="ml-auto flex shrink-0 items-center gap-2 pl-2 text-xs whitespace-nowrap text-amber-800">
+{{/* agent-actions: the button that prunes the idle agents, and next to it the
+     one that opens the menu with all actions (agent-actions-menu), or while
+     all agents are pruned (a reset in the code), what that waits for. It is at the end of the circles, and stays
+     at the right end of the bar, over them, when they need more room than there
+     is. It still takes up room behind the last circle, so that all of them can
+     be scrolled out from under it. The circles it hides don't get the pointer,
+     so their tooltips stay closed; those that only fade out at its left edge
+     do. It is at least as high as a circle. #sessions, which holds it, carries
+     data-resetting during a reset, which live.ts passes on to the composers.
+     Data: ideaPage. */}}
+{{define "agent-actions"}}
+{{if or .Resetting .Control .Active .Idle}}
+<div class="pointer-events-none sticky right-0 z-10 ml-auto flex h-full min-h-12 shrink-0">
+  <div class="w-5 bg-linear-to-r from-transparent to-surface"></div>
+  <div class="pointer-events-auto flex items-center bg-surface pr-4 pl-1">
+  {{if .Resetting}}
+  <span role="status" class="flex items-center gap-2 text-xs whitespace-nowrap text-amber-800">
     <span class="size-2 animate-pulse rounded-full bg-amber-500 motion-reduce:animate-none"></span>
-    Resetting… {{if eq .ResetWaiting 0}}almost done{{else if eq .ResetWaiting 1}}waiting for 1 agent{{else}}waiting for {{.ResetWaiting}} agents{{end}}
+    Pruning all… {{if eq .ResetWaiting 0}}almost done{{else if eq .ResetWaiting 1}}waiting for 1 agent{{else}}waiting for {{.ResetWaiting}} agents{{end}}
   </span>
-{{else if or .Control .Active .Idle}}
-  <div class="ml-auto flex shrink-0 items-center gap-2 pl-2">
-    {{if .Prunable}}
-      <form data-stay method="post" action="/ideas/{{.Idea.ID}}/agents/prune"
-            data-confirm="Remove {{if eq .Prunable 1}}the idle agent{{else}}the {{.Prunable}} idle agents{{end}} from the bar? They can't be continued afterwards, and the control agent is told. Agents that are working stay, and so do memos.">
-        <button type="submit" title="Remove the agents that have nothing to do: {{.Prunable}}" class="cursor-pointer rounded-md border border-stone-200 px-2.5 py-1 text-xs whitespace-nowrap text-stone-500 hover:bg-stone-50 hover:text-stone-900">Prune idle <span class="tabular-nums text-stone-400">{{.Prunable}}</span></button>
-      </form>
-    {{end}}
-    <form data-stay method="post" action="/ideas/{{.Idea.ID}}/agents/reset"
-          data-confirm="Start over with new agents? Agents that are working finish their current turn, and the control agent puts their results into memos. Until then you can't write to this idea. Memos stay.">
-      <button type="submit" class="cursor-pointer rounded-md border border-stone-200 px-2.5 py-1 text-xs whitespace-nowrap text-stone-500 hover:bg-stone-50 hover:text-stone-900">Reset agents</button>
-    </form>
+  {{else}}
+  <div id="agent-actions" role="group" aria-label="Agent actions" class="flex h-7 items-stretch rounded-md border border-stone-200 bg-surface text-xs text-stone-600 shadow-sm">
+    <button type="submit" id="agent-actions-prune" form="prune-agents" {{if .Prunable}}title="Remove the agents that have nothing to do: {{.Prunable}}"{{else}}disabled{{end}} class="cursor-pointer rounded-l-md px-2.5 whitespace-nowrap hover:bg-stone-50 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500 disabled:pointer-events-none disabled:text-stone-400">Prune idle{{with .Prunable}} <span class="text-stone-400 tabular-nums">{{.}}</span>{{end}}</button>
+    <button type="button" id="agent-actions-more" popovertarget="agent-actions-menu" aria-haspopup="menu" aria-label="More agent actions" title="More agent actions" class="cursor-pointer rounded-r-md border-l border-stone-200 px-1 hover:bg-stone-50 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+      <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 9.5 8 6l3.5 3.5"/></svg>
+    </button>
   </div>
+  {{end}}
+  </div>
+</div>
 {{end}}
+{{end}}
+
+{{/* agent-actions-menu: what can be done with all agents of the idea. It is not
+     in #sessions, which updates replace often while agents work: only what the
+     menu holds is live, so it stays open. live.ts places it. The prune button in
+     the bar submits the form here. Data: ideaPage. */}}
+{{define "agent-actions-menu"}}
+<div id="agent-actions-menu" popover role="menu" aria-label="Agent actions"
+     class="fixed inset-auto m-0 w-72 rounded-lg border border-stone-200 bg-surface p-1 text-[13px] text-stone-900 shadow-xl">
+  <div id="agent-actions-items" data-live>
+    {{if and (not .Resetting) (or .Control .Active .Idle)}}
+    {{if .Prunable}}
+    <form id="prune-agents" data-stay method="post" action="/ideas/{{.Idea.ID}}/agents/prune"
+          data-confirm="Remove {{if eq .Prunable 1}}the idle agent{{else}}the {{.Prunable}} idle agents{{end}} from the bar? They can't be continued afterwards, and the control agent is told. Agents that are working stay, and so do memos."></form>
+    {{end}}
+    <button type="submit" role="menuitem" id="agent-actions-prune-item" form="prune-agents" {{if not .Prunable}}disabled{{end}} class="block w-full cursor-pointer rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100 disabled:pointer-events-none disabled:text-stone-400">
+      Prune idle{{with .Prunable}} <span class="text-stone-500 tabular-nums">{{.}}</span>{{end}}<span class="block text-[11px] {{if .Prunable}}text-stone-500{{end}}">{{if .Prunable}}Remove the agents that have nothing to do{{else}}No agent is idle{{end}}</span>
+    </button>
+    <form data-stay method="post" action="/ideas/{{.Idea.ID}}/agents/reset"
+          data-confirm="Remove all agents, the control agent included? Agents that are working finish their current turn first, and the control agent puts their results into memos. Messages still waiting for an agent are dropped. Until all are done, you can't write to this idea. Your next input then starts a new control agent, which knows none of the old agents. Memos stay.">
+      <button type="submit" role="menuitem" id="agent-actions-reset-item" class="block w-full cursor-pointer rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100">
+        Prune all<span class="block text-[11px] text-stone-500">Remove all agents, the control agent too, once running ones finish their turn. Your next input starts a new control agent.</span>
+      </button>
+    </form>
+    {{end}}
+  </div>
+</div>
 {{end}}
 
 {{/* tip-action-class: the look of the buttons at the top of the tooltip, which act
@@ -157,7 +191,7 @@
   {{else if .ForceCancellable}}
     <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/force-cancel"
           data-confirm="End this agent now? What it is doing is lost, and the control agent is not told.">
-      <button type="submit" title="Ends it now, so that the reset need not wait for it. Its work is lost." class="{{template "tip-action-class"}} border-red-300 font-medium text-red-600 hover:border-red-400 hover:bg-red-50 hover:text-red-800 dark:text-red-400">Force cancel</button>
+      <button type="submit" title="Ends it now, so that pruning need not wait for it. Its work is lost." class="{{template "tip-action-class"}} border-red-300 font-medium text-red-600 hover:border-red-400 hover:bg-red-50 hover:text-red-800 dark:text-red-400">Force cancel</button>
     </form>
   {{else if .Prunable}}
     <form data-stay method="post" action="/ideas/{{$.IdeaID}}/agents/{{.ID}}/prune"

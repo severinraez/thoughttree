@@ -173,7 +173,7 @@ const pausers = new Set<(on: boolean) => void>();
 // idea are being reset. live.ts changes it with pauseComposers.
 let paused = document.querySelector("[data-resetting]") !== null;
 
-const pausedLabel = "Paused while the agents are reset…";
+const pausedLabel = "Paused while all agents are pruned…";
 
 // pauseComposers disables all composers, also those added later, or enables
 // them again. Drafts stay.
