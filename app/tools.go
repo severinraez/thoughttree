@@ -260,14 +260,27 @@ type Replacement struct {
 // memo as it is now, so that a change by the user in between does not refuse
 // it unless it touched the replaced text. The report is as for CreateMemo.
 func (a *App) EditMemo(c Caller, memoID string, title *string, edits []Replacement, r MemoReport) (store.Memo, error) {
-	return a.writeMemo(c, memoID, anyVersion, r, func(m *store.Memo) error {
-		content, err := replace(m.Content, edits)
+	m, _, _, err := a.EditMemoPassages(c, memoID, title, edits, r)
+	return m, err
+}
+
+// EditMemoPassages is EditMemo that also returns the changed passages, and how
+// many there are besides those.
+func (a *App) EditMemoPassages(c Caller, memoID string, title *string, edits []Replacement, r MemoReport) (m store.Memo, changed []Passage, more int, err error) {
+	var spans []span
+	m, err = a.writeMemo(c, memoID, anyVersion, r, func(m *store.Memo) error {
+		content, at, err := replace(m.Content, edits)
 		if err != nil {
 			return err
 		}
-		m.Content = content
+		m.Content, spans = content, at
 		return setTitle(m, title)
 	})
+	if err != nil {
+		return m, nil, 0, err
+	}
+	changed, more = passages(m.Content, spans)
+	return m, changed, more, nil
 }
 
 // anyVersion tells writeMemo to change the memo as it is now.
@@ -355,28 +368,37 @@ func setTitle(m *store.Memo, title *string) error {
 	return nil
 }
 
-// replace applies the replacements to content in order. An error says which
-// replacement did not fit and how to fix it.
-func replace(content string, edits []Replacement) (string, error) {
+// replace applies the replacements to content in order, and returns the new
+// texts' places in the result. An error says which replacement did not fit and
+// how to fix it.
+func replace(content string, edits []Replacement) (string, []span, error) {
+	var spans []span
 	for i, e := range edits {
 		if e.Old == "" {
 			if strings.TrimSpace(content) == "" {
-				content = e.New
+				content = ""
 			} else {
-				content = strings.TrimRight(content, "\n") + "\n\n" + e.New
+				content = strings.TrimRight(content, "\n") + "\n\n"
 			}
+			for i := range spans { // white space at the end may be gone
+				spans[i].start, spans[i].end = min(spans[i].start, len(content)), min(spans[i].end, len(content))
+			}
+			spans = append(spans, span{len(content), len(content) + len(e.New)})
+			content += e.New
 			continue
 		}
 		switch n := strings.Count(content, e.Old); n {
 		case 1:
-			content = strings.Replace(content, e.Old, e.New, 1)
+			at := strings.Index(content, e.Old)
+			spans = moved(spans, span{at, at + len(e.Old)}, len(e.New))
+			content = content[:at] + e.New + content[at+len(e.Old):]
 		case 0:
-			return "", fmt.Errorf("edit %d: old text not found in the memo's content (after the edits before it). Nothing was changed. Read the memo with get_memo and copy the text exactly, including Markdown", i+1)
+			return "", nil, fmt.Errorf("edit %d: old text not found in the memo's content (after the edits before it). Nothing was changed. Read the memo with get_memo and copy the text exactly, including Markdown", i+1)
 		default:
-			return "", fmt.Errorf("edit %d: old text occurs %d times in the memo's content. Nothing was changed. Include more of the surrounding text, so that it occurs once", i+1, n)
+			return "", nil, fmt.Errorf("edit %d: old text occurs %d times in the memo's content. Nothing was changed. Include more of the surrounding text, so that it occurs once", i+1, n)
 		}
 	}
-	return content, nil
+	return content, spans, nil
 }
 
 // LinkMemos links two memos of the caller's idea. A subagent may only link an

@@ -102,7 +102,7 @@ func TestReplace(t *testing.T) {
 		{"a b c", []Replacement{{Old: "b ", New: ""}}, "a c"},
 		{"a b", []Replacement{{Old: "a", New: "x"}, {Old: "x b", New: "y"}}, "y"},
 	} {
-		if got, err := replace(tc.content, tc.edits); err != nil || got != tc.want {
+		if got, _, err := replace(tc.content, tc.edits); err != nil || got != tc.want {
 			t.Errorf("replace(%q, %v) = %q, %v; want %q", tc.content, tc.edits, got, err, tc.want)
 		}
 	}

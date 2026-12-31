@@ -66,21 +66,33 @@ type memoInput struct {
 	MemoID       string `json:"memo_id" jsonschema:"the memo's ID"`
 	Archived     bool   `json:"archived,omitempty" jsonschema:"also include archived links"`
 	SinceVersion int    `json:"since_version,omitempty" jsonschema:"a version of the memo you have read or written before: title, content, status and questions are then left out if they have not changed since, and only newer inputs are listed"`
+	Heading      string `json:"heading,omitempty" jsonschema:"the heading of a chapter, or its slug: content is then only that chapter with its sub-chapters, and questions and inputs are left out"`
+	Outline      bool   `json:"outline,omitempty" jsonschema:"list the chapters with their lengths; content is then only the text before the first heading"`
+}
+
+type chapterInfo struct {
+	Heading    string `json:"heading"`
+	Slug       string `json:"slug" jsonschema:"what a link to it has after the #; as heading in get_memo, it tells chapters with the same heading apart"`
+	Level      int    `json:"level" jsonschema:"1 to 6; a chapter contains the ones after it that have a higher number"`
+	Characters int    `json:"characters" jsonschema:"its length with its sub-chapters"`
 }
 
 type memoOutput struct {
-	ID         string    `json:"id"`
-	Kind       string    `json:"kind,omitempty" jsonschema:"handover or notes for an agent memo, the agents' working notes; missing for a normal memo"`
-	Version    int       `json:"version" jsonschema:"goes up with every change to the memo, including user inputs and links; pass it to update_memo, or as since_version to get_memo"`
-	Unchanged  bool      `json:"unchanged,omitempty" jsonschema:"title, content, status and questions have not changed since since_version, and are left out"`
-	Title      string    `json:"title,omitempty"`
-	Content    string    `json:"content,omitempty" jsonschema:"Markdown"`
-	Status     string    `json:"status,omitempty" jsonschema:"the memo's status, shown above its content; missing if none"`
-	Questions  []string  `json:"questions,omitempty" jsonschema:"questions for the user, each Markdown, shown above the content, numbered from 1 if there is more than one; missing if none"`
-	Links      []link    `json:"links,omitempty" jsonschema:"linked memos"`
-	Inputs     []input   `json:"inputs,omitempty" jsonschema:"the user's inputs on this memo, oldest first; with since_version only those added since"`
-	ArchivedAt time.Time `json:"archived_at,omitzero" jsonschema:"when the memo was archived; missing if not archived. An archived memo cannot be changed"`
-	ArchivedBy string    `json:"archived_by,omitempty" jsonschema:"who archived the memo: user, or the ID of the control agent that did; missing if not archived"`
+	ID        string `json:"id"`
+	Kind      string `json:"kind,omitempty" jsonschema:"handover or notes for an agent memo, the agents' working notes; missing for a normal memo"`
+	Version   int    `json:"version" jsonschema:"goes up with every change to the memo, including user inputs and links; pass it to update_memo, or as since_version to get_memo"`
+	Unchanged bool   `json:"unchanged,omitempty" jsonschema:"title, content, status and questions have not changed since since_version, and are left out"`
+	Title     string `json:"title,omitempty"`
+	Content   string `json:"content,omitempty" jsonschema:"Markdown; only a part of it with heading or outline"`
+	// Its name sorts before content, as the fields are sent in that order:
+	// claude shows an agent only the beginning of a very long answer.
+	Chapters   []chapterInfo `json:"chapters,omitempty" jsonschema:"the memo's chapters, with outline or if the whole memo is long"`
+	Status     string        `json:"status,omitempty" jsonschema:"the memo's status, shown above its content; missing if none"`
+	Questions  []string      `json:"questions,omitempty" jsonschema:"questions for the user, each Markdown, shown above the content, numbered from 1 if there is more than one; missing if none"`
+	Links      []link        `json:"links,omitempty" jsonschema:"linked memos"`
+	Inputs     []input       `json:"inputs,omitempty" jsonschema:"the user's inputs on this memo, oldest first; with since_version only those added since"`
+	ArchivedAt time.Time     `json:"archived_at,omitzero" jsonschema:"when the memo was archived; missing if not archived. An archived memo cannot be changed"`
+	ArchivedBy string        `json:"archived_by,omitempty" jsonschema:"who archived the memo: user, or the ID of the control agent that did; missing if not archived"`
 }
 
 type searchInput struct {
@@ -89,7 +101,19 @@ type searchInput struct {
 }
 
 type searchOutput struct {
-	Memos []memoRef `json:"memos"`
+	Memos []foundMemo `json:"memos"`
+}
+
+type foundMemo struct {
+	memoRef
+	Matches []match `json:"matches,omitempty" jsonschema:"the first lines that contain the query; missing if only the title does"`
+	More    int     `json:"more_matches,omitempty" jsonschema:"how many further lines contain it"`
+}
+
+type match struct {
+	Heading  string `json:"heading,omitempty" jsonschema:"the chapter the line is in, for get_memo; missing before the first heading"`
+	Question bool   `json:"question,omitempty" jsonschema:"the line is in one of the memo's questions, not in its content"`
+	Line     string `json:"line" jsonschema:"cut with … if it is long"`
 }
 
 type imageInput struct {
@@ -134,14 +158,15 @@ func report(r app.MemoReport, inputIDs []string, changes []change, minor bool) a
 }
 
 type createMemoInput struct {
-	Title    string   `json:"title" jsonschema:"short title"`
-	Content  string   `json:"content,omitempty" jsonschema:"concise Markdown; leave it out with from_result"`
-	Result   string   `json:"from_result,omitempty" jsonschema:"ID of a subagent whose latest result becomes the content, word for word, instead of content: for a result that is in no memo"`
-	LinkTo   []string `json:"link_to,omitempty" jsonschema:"IDs of memos to link the new memo to; the first is its parent on the canvas"`
-	Status   string   `json:"status,omitempty" jsonschema:"the status of the result it holds, if any: answer, built or waiting for user. The app shows it at the top of the memo"`
-	InputIDs []string `json:"input_ids" jsonschema:"IDs of the user's inputs this change is for, from their headers ([input <id> on ...]), also with minor: usually one. The user sees the change with these inputs. An empty list only if it follows from no input, and for an agent memo"`
-	Changes  []change `json:"changes,omitempty" jsonschema:"what the memo holds, for the user: usually one entry without heading. Leave it out for an agent memo"`
-	Minor    bool     `json:"minor,omitempty" jsonschema:"true if the change needs no note for the user: fixing a typo or your own last edit. Otherwise give changes"`
+	Title     string   `json:"title" jsonschema:"short title"`
+	Content   string   `json:"content,omitempty" jsonschema:"concise Markdown; leave it out with from_result"`
+	Result    string   `json:"from_result,omitempty" jsonschema:"ID of a subagent whose latest result becomes the content, word for word, instead of content: for a result that is in no memo"`
+	LinkTo    []string `json:"link_to,omitempty" jsonschema:"IDs of memos to link the new memo to; the first is its parent on the canvas"`
+	Status    string   `json:"status,omitempty" jsonschema:"the status of the result it holds, if any: answer, built or waiting for user. The app shows it at the top of the memo"`
+	Questions []string `json:"questions,omitempty" jsonschema:"questions the user has to answer, each as an entry of its own: Markdown, without a number, with its options if it has some. The app numbers them and shows them at the top of the memo, each with a button to reply to it. Omit if there are none"`
+	InputIDs  []string `json:"input_ids" jsonschema:"IDs of the user's inputs this change is for, from their headers ([input <id> on ...]), also with minor: usually one. The user sees the change with these inputs. An empty list only if it follows from no input, and for an agent memo"`
+	Changes   []change `json:"changes,omitempty" jsonschema:"required, unless minor is true or it is an agent memo: what the memo holds, for the user: usually one entry without heading."`
+	Minor     bool     `json:"minor,omitempty" jsonschema:"true if the change needs no note for the user: fixing a typo or your own last edit. Otherwise give changes"`
 }
 
 type createMemoOutput struct {
@@ -151,14 +176,15 @@ type createMemoOutput struct {
 }
 
 type updateMemoInput struct {
-	MemoID   string   `json:"memo_id" jsonschema:"the memo to change"`
-	Version  int      `json:"version" jsonschema:"the memo's version your change is based on, as returned by get_memo, create_memo or update_memo"`
-	Title    *string  `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
-	Content  *string  `json:"content,omitempty" jsonschema:"new Markdown content, replacing the old; omit to keep it"`
-	Status   string   `json:"status,omitempty" jsonschema:"the status of the result it holds: answer, built or waiting for user; omit to keep it"`
-	InputIDs []string `json:"input_ids" jsonschema:"IDs of the user's inputs this change is for, from their headers ([input <id> on ...]), also with minor: usually one. The user sees the change with these inputs. An empty list only if it follows from no input, and for an agent memo"`
-	Changes  []change `json:"changes,omitempty" jsonschema:"what changed, for the user: an entry for each chapter that matters to them, or one without heading for the whole memo. Leave it out with minor and for an agent memo"`
-	Minor    bool     `json:"minor,omitempty" jsonschema:"true if the change needs no note for the user: fixing a typo or your own last edit. Otherwise give changes"`
+	MemoID    string   `json:"memo_id" jsonschema:"the memo to change"`
+	Version   int      `json:"version" jsonschema:"the memo's version your change is based on, as returned by get_memo, create_memo or update_memo"`
+	Title     *string  `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
+	Content   *string  `json:"content,omitempty" jsonschema:"new Markdown content, replacing the old; omit to keep it"`
+	Status    string   `json:"status,omitempty" jsonschema:"the status of the result it holds: answer, built or waiting for user; omit to keep it"`
+	Questions []string `json:"questions,omitempty" jsonschema:"questions the user has to answer, each as an entry of its own: Markdown, without a number, with its options if it has some. The app numbers them and shows them at the top of the memo, each with a button to reply to it. The list replaces the memo's questions. Omit it to keep them; give an empty list to remove them once they are answered"`
+	InputIDs  []string `json:"input_ids" jsonschema:"IDs of the user's inputs this change is for, from their headers ([input <id> on ...]), also with minor: usually one. The user sees the change with these inputs. An empty list only if it follows from no input, and for an agent memo"`
+	Changes   []change `json:"changes,omitempty" jsonschema:"required, unless minor is true or it is an agent memo: what changed, for the user: an entry for each chapter that matters to them, or one without heading for the whole memo."`
+	Minor     bool     `json:"minor,omitempty" jsonschema:"true if the change needs no note for the user: fixing a typo or your own last edit. Otherwise give changes"`
 }
 
 // The fields with which subagents describe each memo they write, for the
@@ -172,7 +198,7 @@ type subagentCreateMemoInput struct {
 	Questions []string `json:"questions,omitempty" jsonschema:"questions the user has to answer, each as an entry of its own: Markdown, without a number, with its options if it has some. The app numbers them and shows them at the top of the memo, each with a button to reply to it. Omit if there are none"`
 	Kind      string   `json:"kind,omitempty" jsonschema:"notes for an agent memo: working notes for you and other agents that the user need not review; status and summary are then empty strings, and it takes no questions. Omit for a normal memo"`
 	InputIDs  []string `json:"input_ids" jsonschema:"IDs of the user's inputs this change is for, from their headers ([input <id> on ...]), also with minor: usually one, the request you are working on, not those you got as background. The user sees the change with these inputs. An empty list only if you were given no input, and for an agent memo"`
-	Changes   []change `json:"changes,omitempty" jsonschema:"what the memo holds, for the user: usually one entry without heading. Leave it out for an agent memo"`
+	Changes   []change `json:"changes,omitempty" jsonschema:"required, unless minor is true or it is an agent memo: what the memo holds, for the user: usually one entry without heading."`
 	Minor     bool     `json:"minor,omitempty" jsonschema:"true if the change needs no note for the user: fixing a typo or your own last edit. Otherwise give changes"`
 }
 
@@ -185,7 +211,7 @@ type subagentUpdateMemoInput struct {
 	Summary   string   `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user. For an agent memo, an empty string"`
 	Questions []string `json:"questions,omitempty" jsonschema:"questions the user has to answer, each as an entry of its own: Markdown, without a number, with its options if it has some. The app numbers them and shows them at the top of the memo, each with a button to reply to it. The list replaces the memo's questions. Omit it to keep them; give an empty list to remove them once they are answered"`
 	InputIDs  []string `json:"input_ids" jsonschema:"IDs of the user's inputs this change is for, from their headers ([input <id> on ...]), also with minor: usually one, the request you are working on, not those you got as background. The user sees the change with these inputs. An empty list only if you were given no input, and for an agent memo"`
-	Changes   []change `json:"changes,omitempty" jsonschema:"what changed, for the user: an entry for each chapter that matters to them, or one without heading for the whole memo. Leave it out with minor and for an agent memo"`
+	Changes   []change `json:"changes,omitempty" jsonschema:"required, unless minor is true or it is an agent memo: what changed, for the user: an entry for each chapter that matters to them, or one without heading for the whole memo."`
 	Minor     bool     `json:"minor,omitempty" jsonschema:"true if the change needs no note for the user: fixing a typo or your own last edit. Otherwise give changes"`
 }
 
@@ -202,23 +228,31 @@ type subagentEditMemoInput struct {
 	Summary   string        `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user. For an agent memo, an empty string"`
 	Questions []string      `json:"questions,omitempty" jsonschema:"questions the user has to answer, each as an entry of its own: Markdown, without a number, with its options if it has some. The app numbers them and shows them at the top of the memo, each with a button to reply to it. The list replaces the memo's questions. Omit it to keep them; give an empty list to remove them once they are answered"`
 	InputIDs  []string      `json:"input_ids" jsonschema:"IDs of the user's inputs this change is for, from their headers ([input <id> on ...]), also with minor: usually one, the request you are working on, not those you got as background. The user sees the change with these inputs. An empty list only if you were given no input, and for an agent memo"`
-	Changes   []change      `json:"changes,omitempty" jsonschema:"what changed, for the user: an entry for each chapter that matters to them, or one without heading for the whole memo. Leave it out with minor and for an agent memo"`
+	Changes   []change      `json:"changes,omitempty" jsonschema:"required, unless minor is true or it is an agent memo: what changed, for the user: an entry for each chapter that matters to them, or one without heading for the whole memo."`
 	Minor     bool          `json:"minor,omitempty" jsonschema:"true if the change needs no note for the user: fixing a typo or your own last edit. Otherwise give changes"`
 }
 
 type controlEditMemoInput struct {
-	MemoID   string        `json:"memo_id" jsonschema:"the memo to change"`
-	Edits    []replacement `json:"edits,omitempty" jsonschema:"replacements in the memo's content, applied in this order, each to the result of the ones before"`
-	Title    *string       `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
-	Status   string        `json:"status,omitempty" jsonschema:"the status of the result it holds: answer, built or waiting for user; omit to keep it, and for an agent memo"`
-	InputIDs []string      `json:"input_ids" jsonschema:"IDs of the user's inputs this change is for, from their headers ([input <id> on ...]), also with minor: usually one. The user sees the change with these inputs. An empty list only if it follows from no input, and for an agent memo"`
-	Changes  []change      `json:"changes,omitempty" jsonschema:"what changed, for the user: an entry for each chapter that matters to them, or one without heading for the whole memo. Leave it out with minor and for an agent memo"`
-	Minor    bool          `json:"minor,omitempty" jsonschema:"true if the change needs no note for the user: fixing a typo or your own last edit. Otherwise give changes"`
+	MemoID    string        `json:"memo_id" jsonschema:"the memo to change"`
+	Edits     []replacement `json:"edits,omitempty" jsonschema:"replacements in the memo's content, applied in this order, each to the result of the ones before"`
+	Title     *string       `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
+	Status    string        `json:"status,omitempty" jsonschema:"the status of the result it holds: answer, built or waiting for user; omit to keep it, and for an agent memo"`
+	Questions []string      `json:"questions,omitempty" jsonschema:"questions the user has to answer, each as an entry of its own: Markdown, without a number, with its options if it has some. The app numbers them and shows them at the top of the memo, each with a button to reply to it. The list replaces the memo's questions. Omit it to keep them; give an empty list to remove them once they are answered"`
+	InputIDs  []string      `json:"input_ids" jsonschema:"IDs of the user's inputs this change is for, from their headers ([input <id> on ...]), also with minor: usually one. The user sees the change with these inputs. An empty list only if it follows from no input, and for an agent memo"`
+	Changes   []change      `json:"changes,omitempty" jsonschema:"required, unless minor is true or it is an agent memo: what changed, for the user: an entry for each chapter that matters to them, or one without heading for the whole memo."`
+	Minor     bool          `json:"minor,omitempty" jsonschema:"true if the change needs no note for the user: fixing a typo or your own last edit. Otherwise give changes"`
 }
 
 type updateMemoOutput struct {
-	Version int    `json:"version" jsonschema:"the memo's new version"`
-	Warning string `json:"warning,omitempty" jsonschema:"links in the memo that lead to no heading or memo, for you to fix"`
+	Version int       `json:"version" jsonschema:"the memo's new version"`
+	Changed []passage `json:"changed,omitempty" jsonschema:"edit_memo: the changed passages as they are now, in the memo's order"`
+	More    int       `json:"more_changed,omitempty" jsonschema:"how many further passages were changed"`
+	Warning string    `json:"warning,omitempty" jsonschema:"links in the memo that lead to no heading or memo, for you to fix"`
+}
+
+type passage struct {
+	Heading string `json:"heading,omitempty" jsonschema:"the chapter it is in; missing before the first heading"`
+	Text    string `json:"text" jsonschema:"with a little of what is around it; cut with …"`
 }
 
 type linkInput struct {
@@ -268,19 +302,20 @@ type agentInput struct {
 }
 
 type agentInfo struct {
-	ID        string `json:"id"`
-	Role      string `json:"role" jsonschema:"control or subagent"`
-	Task      string `json:"task"`
-	Status    string `json:"status" jsonschema:"running, idle, finished, cancelled, failed or suspended (was not done when the app stopped; the user chooses whether it continues)"`
-	MemoID    string `json:"memo_id,omitempty"`
-	Context   int    `json:"context" jsonschema:"context size in tokens after its last turn"`
-	Error     string `json:"error,omitempty"`
-	Runner    string `json:"runner,omitempty" jsonschema:"the runner it runs on; missing if only host is configured"`
-	Model     string `json:"model" jsonschema:"the model it uses; opus, sonnet and haiku stand for the latest version of each"`
-	UsedModel string `json:"used_model,omitempty" jsonschema:"the exact model that answered its latest step, for example claude-opus-5-6; missing until its first one"`
-	Effort    string `json:"effort" jsonschema:"how thoroughly it thinks, from its next turn on: low, medium, high, xhigh or max"`
-	Waiting   bool   `json:"waiting,omitempty" jsonschema:"it is running but waits for its runner to start"`
-	Unread    int    `json:"unread_messages,omitempty" jsonschema:"how many of your messages it has not read yet; missing if it has read all"`
+	ID        string   `json:"id"`
+	Role      string   `json:"role" jsonschema:"control or subagent"`
+	Task      string   `json:"task"`
+	Status    string   `json:"status" jsonschema:"running, idle, finished, cancelled, failed or suspended (was not done when the app stopped; the user chooses whether it continues)"`
+	MemoID    string   `json:"memo_id,omitempty"`
+	Tools     []string `json:"tools,omitzero" jsonschema:"a subagent's built-in tools, as chosen on spawn_agent; every subagent also has thoughttree's memo tools. Empty if it was given none; missing if unknown, and for a control agent"`
+	Context   int      `json:"context" jsonschema:"context size in tokens after its last turn"`
+	Error     string   `json:"error,omitempty"`
+	Runner    string   `json:"runner,omitempty" jsonschema:"the runner it runs on; missing if only host is configured"`
+	Model     string   `json:"model" jsonschema:"the model it uses; opus, sonnet and haiku stand for the latest version of each"`
+	UsedModel string   `json:"used_model,omitempty" jsonschema:"the exact model that answered its latest step, for example claude-opus-5-6; missing until its first one"`
+	Effort    string   `json:"effort" jsonschema:"how thoroughly it thinks, from its next turn on: low, medium, high, xhigh or max"`
+	Waiting   bool     `json:"waiting,omitempty" jsonschema:"it is running but waits for its runner to start"`
+	Unread    int      `json:"unread_messages,omitempty" jsonschema:"how many of your messages it has not read yet; missing if it has read all"`
 
 	// Only while it is running.
 	TurnFor      string        `json:"turn_running_for,omitempty" jsonschema:"how long ago its current turn started, for example 12m30s; missing if it is not running"`
@@ -416,6 +451,7 @@ func addQueryTools(s *mcp.Server, a *app.App) {
 		Name: app.ToolGetMemo,
 		Description: "Get one memo: version, title, Markdown content, status, questions for the user, linked memos, and the user's inputs on it. " +
 			"To look again at a memo you have read or written before, pass its version then as since_version: if title, content, status and questions are unchanged, they are left out (unchanged: true), and only newer inputs are listed. " +
+			"To save reading a long memo, pass outline: true for its status, questions, inputs, chapters and the text before the first heading, and then heading for one chapter. " +
 			"It returns archived memos too, with archived_at set; they cannot be changed. Archived links are left out unless you pass archived: true.",
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, in memoInput) (memoOutput, error) {
@@ -423,12 +459,12 @@ func addQueryTools(s *mcp.Server, a *app.App) {
 		if err != nil {
 			return memoOutput{}, err
 		}
-		return memoView(m, in.SinceVersion, in.Archived), nil
+		return readMemo(m, in)
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: app.ToolSearchMemos,
-		Description: "Find memos whose title or content contains the query (case-insensitive substring). Returns ID and title of each match. " +
+		Description: "Find memos whose title or content contains the query (case-insensitive substring). Returns ID and title of each match, and the lines that contain the query with the chapters they are in. " +
 			"Archived memos are left out, and so are links to them, unless you pass archived: true. Archived memos cannot be changed.",
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, in searchInput) (searchOutput, error) {
@@ -436,7 +472,13 @@ func addQueryTools(s *mcp.Server, a *app.App) {
 		if err != nil {
 			return searchOutput{}, err
 		}
-		return searchOutput{Memos: memoRefs(ms, in.Archived)}, nil
+		out := searchOutput{Memos: []foundMemo{}}
+		for i, ref := range memoRefs(ms, in.Archived) {
+			f := foundMemo{memoRef: ref}
+			f.Matches, f.More = matches(ms[i], in.Query)
+			out.Memos = append(out.Memos, f)
+		}
+		return out, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -488,11 +530,11 @@ const (
 	editMemoDoc = "Change parts of a memo: replace text in its content, and change its title, status or questions. Prefer it to update_memo unless you rewrite most of the memo, since you send only what changes. " +
 		"Each edit replaces old, copied exactly from the content, by new; old must occur exactly once. No version is needed: the edits apply to the memo as it is now, " +
 		"so a change the user made in between only gets in the way if it touched the text you replace. If an edit does not fit, nothing is changed and the error says which one; read the memo again and retry. " +
-		"Archived memos cannot be changed. Returns the memo's new version."
+		"Archived memos cannot be changed. Returns the memo's new version and the changed passages, so you need not read the memo again to check them."
 	reportDoc = " Also say what the memo is now (status, summary, questions_for_user): the control agent gets this instead of the memo when your turn ends. " +
 		"If you change a memo several times, the last call counts. For an agent memo, give empty strings and no questions."
 	changeDoc = " Name the user's inputs the change is for in input_ids, and say in changes, in a few words, what changed in which chapter: the user sees this with their input, as the reply to it. " +
-		"For a change that needs no note, such as fixing a typo, set minor instead of changes. A later note on the same chapter in the same turn replaces the earlier one."
+		"For a change that needs no note, such as fixing a typo, set minor instead of changes. A call with neither is refused, except for an agent memo. A later note on the same chapter in the same turn replaces the earlier one."
 	agentMemoDoc = " With kind notes, it creates an agent memo instead: working notes for you and other agents, which the user need not review; give status and summary as empty strings and no questions then."
 )
 
@@ -518,6 +560,23 @@ func updateMemo(a *app.App, c app.Caller, id string, version int, title, content
 		return updateMemoOutput{}, err
 	}
 	return updateMemoOutput{Version: m.Version, Warning: linkWarning(a, c, m)}, nil
+}
+
+// editMemo makes the replacements in a memo, for any role.
+func editMemo(a *app.App, c app.Caller, id string, title *string, edits []replacement, r app.MemoReport) (updateMemoOutput, error) {
+	rs := make([]app.Replacement, 0, len(edits))
+	for _, e := range edits {
+		rs = append(rs, app.Replacement{Old: e.Old, New: e.New})
+	}
+	m, changed, more, err := a.EditMemoPassages(c, id, title, rs, r)
+	if err != nil {
+		return updateMemoOutput{}, err
+	}
+	out := updateMemoOutput{Version: m.Version, More: more, Warning: linkWarning(a, c, m)}
+	for _, p := range changed {
+		out.Changed = append(out.Changed, passage{Heading: p.Heading, Text: p.Text})
+	}
+	return out, nil
 }
 
 // addSubagentTools adds the tools with which a subagent writes its results
@@ -560,15 +619,7 @@ func addSubagentTools(s *mcp.Server, a *app.App) {
 		Description: editMemoDoc + changeDoc + reportDoc,
 	}, tool(func(c app.Caller, in subagentEditMemoInput) (updateMemoOutput, error) {
 		r := report(app.MemoReport{Status: in.Status, Summary: in.Summary, Questions: in.Questions}, in.InputIDs, in.Changes, in.Minor)
-		edits := make([]app.Replacement, 0, len(in.Edits))
-		for _, e := range in.Edits {
-			edits = append(edits, app.Replacement{Old: e.Old, New: e.New})
-		}
-		m, err := a.EditMemo(c, in.MemoID, in.Title, edits, r)
-		if err != nil {
-			return updateMemoOutput{}, err
-		}
-		return updateMemoOutput{Version: m.Version, Warning: linkWarning(a, c, m)}, nil
+		return editMemo(a, c, in.MemoID, in.Title, in.Edits, r)
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -647,7 +698,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		Name:        app.ToolCreateMemo,
 		Description: createMemoDoc + changeDoc,
 	}, tool(func(c app.Caller, in createMemoInput) (createMemoOutput, error) {
-		r := report(app.MemoReport{Status: in.Status}, in.InputIDs, in.Changes, in.Minor)
+		r := report(app.MemoReport{Status: in.Status, Questions: in.Questions}, in.InputIDs, in.Changes, in.Minor)
 		var m store.Memo
 		var err error
 		switch {
@@ -670,22 +721,14 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		Name:        app.ToolUpdateMemo,
 		Description: updateMemoDoc + changeDoc,
 	}, tool(func(c app.Caller, in updateMemoInput) (updateMemoOutput, error) {
-		return updateMemo(a, c, in.MemoID, in.Version, in.Title, in.Content, report(app.MemoReport{Status: in.Status}, in.InputIDs, in.Changes, in.Minor))
+		return updateMemo(a, c, in.MemoID, in.Version, in.Title, in.Content, report(app.MemoReport{Status: in.Status, Questions: in.Questions}, in.InputIDs, in.Changes, in.Minor))
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        app.ToolEditMemo,
 		Description: editMemoDoc + changeDoc,
 	}, tool(func(c app.Caller, in controlEditMemoInput) (updateMemoOutput, error) {
-		edits := make([]app.Replacement, 0, len(in.Edits))
-		for _, e := range in.Edits {
-			edits = append(edits, app.Replacement{Old: e.Old, New: e.New})
-		}
-		m, err := a.EditMemo(c, in.MemoID, in.Title, edits, report(app.MemoReport{Status: in.Status}, in.InputIDs, in.Changes, in.Minor))
-		if err != nil {
-			return updateMemoOutput{}, err
-		}
-		return updateMemoOutput{Version: m.Version, Warning: linkWarning(a, c, m)}, nil
+		return editMemo(a, c, in.MemoID, in.Title, in.Edits, report(app.MemoReport{Status: in.Status, Questions: in.Questions}, in.InputIDs, in.Changes, in.Minor))
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -739,7 +782,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "list_agents",
-		Description: "List the idea's agents, including yourself and earlier control agents: ID, role, task, status, the memo it concerns, and context size. " +
+		Description: "List the idea's agents, including yourself and earlier control agents: ID, role, task, status, the memo it concerns, and context size. For a subagent also its built-in tools, which it keeps: check them before you give it a follow-up, for example whether it can edit files. " +
 			"For a running agent also how long its turn has taken, how long ago it last did anything, and which commands it is running. An agent that has done nothing for long while a command runs is waiting for that command; one with nothing running may be stuck. unread_messages counts your messages that a subagent has not read yet.",
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, _ noInput) (listAgentsOutput, error) {
@@ -755,6 +798,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 				info.Runner = store.RunnerOrHost(r.Runner)
 			}
 			if r.Role == store.RoleSubagent {
+				info.Tools = r.Tools
 				info.Unread = r.Unread()
 			}
 			if d, ok := doing[r.ID]; ok {
