@@ -707,6 +707,38 @@
     }
   }
 }
+/* The head of a table stays in view while its rows scroll by. The line under it
+   is a shadow, as the borders of a table's parts stay where the table has them. A head
+   without text has nothing to say, and scrolls away. In a table that scrolls
+   sideways this has no effect: table.ts moves the head there. A pill at the edge
+   of the memo's header hangs into the text: the head stops below it, and covers
+   the rows above itself with another shadow. */
+:where(.memo-content, [data-zoom-table]) thead:has(th:not(:empty)) {
+  position: sticky;
+  --head: var(--color-surface);
+  top: var(--head-top, 0px);
+  z-index: 1; /* over what is positioned in the rows */
+  border-bottom-color: transparent;
+  background: var(--head);
+  box-shadow: inset 0 -1px var(--tw-prose-th-borders), 0 calc(-1 * var(--head-top, 0px)) var(--head);
+}
+.memo-content > [data-asked] thead:has(th) {
+  --head: var(--color-amber-50);
+}
+:is(.memo-content.pt-6, :is([data-unread], [data-working]) .memo-content) {
+  --head-top: 10px; /* in px for table.ts */
+}
+/* Where the table is in a box that scrolls, the pill is not at the top of that. */
+.memo-content :is([data-table-scroll]:has(+ [data-table-bar]:not([hidden])), li, blockquote) thead:has(th) {
+  top: 0;
+}
+.memo-pos[data-cols]:not([data-cols="1"], [data-columns-off]) .memo-content {
+  --head-top: 0px;
+}
+/* A box that need not scroll sideways must not be what the head sticks to. */
+[data-table-scroll]:has(+ [data-table-bar][hidden]) {
+  overflow: visible;
+}
 /* A list in a cell (celllist.go) starts on the line of the cells beside it, and
    text above or below it is close, as the cell is one line of the table. */
 .prose :where(th, td) {

@@ -52,6 +52,8 @@ function rectOf({ block, offset }) {
 // the place in it where the view starts.
 function firstFrom(root, before) {
     for (const child of root.children) {
+        if (child.matches("thead"))
+            continue; // it stays in view while the table scrolls
         const rects = [...child.getClientRects()];
         if (rects.every(before))
             continue; // also if it is hidden
@@ -190,7 +192,7 @@ function shown(point, root) {
     }
     return undefined;
 }
-const blocksOf = (root) => [...root.querySelectorAll(blockSelector)].filter((el) => !el.parentElement.closest(blockSelector));
+const blocksOf = (root) => [...root.querySelectorAll(blockSelector)].filter((el) => !el.parentElement.closest(`thead, ${blockSelector}`));
 // movePlace finds the text noted for the memo again in next, which is about to
 // replace old, the element of the memo with its text. If that text is no longer
 // there, it notes the nearest that is, where it is now.

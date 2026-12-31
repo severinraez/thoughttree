@@ -14,7 +14,7 @@ import "./selection.js";
 import { prepareSorting, stripSorting } from "./sort.js";
 import { measureClips } from "./clip.js";
 import { prepareStarters } from "./starter.js";
-import { keepSideScroll, placeTables, prepareTables, stripTables, wideTables } from "./table.js";
+import { keepSideScroll, placeHeads, placeTables, prepareTables, stripTables, wideTables } from "./table.js";
 import { startTrail, type View } from "./trail.js";
 import "./usermemo.js";
 import { startWallpaper } from "./wallpaper.js";
@@ -1854,6 +1854,8 @@ document.addEventListener("click", async (e) => {
   function layout(memo: HTMLElement): void {
     arrange(memo);
     keepPlace(memo);
+    const body = memo.querySelector<HTMLElement>(":scope > [data-scroll]");
+    if (body) placeHeads(body);
   }
 
   function arrange(memo: HTMLElement): void {
