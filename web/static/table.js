@@ -7,6 +7,10 @@
 // wider than its box scrolls sideways in it, with a scrollbar that stays in view
 // at the bottom of the memo (data-table-bar).
 //
+// The head of a table sticks to the top of the memo (input.css), but not in a
+// table that scrolls sideways, as a box that scrolls one way holds it in both.
+// There it is moved while the memo scrolls (placeHeads).
+//
 // live.ts lays the tables out with the rest of the memo, and puts those of a
 // fetched page in the same boxes, so that the text compares equal. In columns,
 // and in lists and quotes, tables have no box.
@@ -165,6 +169,42 @@ export function prepareTables(doc) {
         copy.querySelector("table").replaceWith(other);
     }
 }
+// The heads moved, each by an animation that is paused at as many milliseconds as
+// the head is moved by pixels. Unlike a style, it leaves the text as it is for
+// comparing and copying.
+const moved = new WeakMap();
+const farthest = 1e6;
+// placeHeads moves the heads of the tables that scroll sideways to the top of
+// what is in view of them. body is what the text scrolls in.
+export function placeHeads(body) {
+    const heads = [...body.querySelectorAll("[data-content] thead:has(th:not(:empty))")];
+    const view = body.getBoundingClientRect();
+    const scale = view.width / body.offsetWidth || 1; // the canvas may be zoomed
+    const offsets = heads.map((head) => {
+        const table = head.closest("table");
+        const box = table.closest("[data-table-scroll]") ?? table;
+        if (getComputedStyle(box).overflowY === "visible")
+            return 0; // it sticks by itself
+        const top = Number.parseFloat(getComputedStyle(head).getPropertyValue("--head-top")) || 0; // below a pill
+        const above = (view.top - box.getBoundingClientRect().top) / scale + top;
+        return Math.max(0, Math.min(above, box.clientHeight - head.offsetHeight));
+    });
+    heads.forEach((head, i) => {
+        const by = offsets[i];
+        let move = moved.get(head);
+        if (by === 0) {
+            move?.cancel();
+            moved.delete(head);
+            return;
+        }
+        if (!move) {
+            move = head.animate({ translate: ["0 0", `0 ${farthest}px`] }, { duration: farthest, fill: "both" });
+            move.pause();
+            moved.set(head, move);
+        }
+        move.currentTime = by;
+    });
+}
 // keepSideScroll returns a function that scrolls the tables and code blocks in
 // the memo's text, which may have been replaced since, sideways to where they
 // are now.
@@ -262,6 +302,10 @@ document.addEventListener("keydown", (e) => {
     setWidth(box, to);
     choose(box, true);
 });
+document.addEventListener("scroll", (e) => {
+    if (e.target instanceof HTMLElement && e.target.matches("[data-memo] > [data-scroll]"))
+        placeHeads(e.target);
+}, { capture: true, passive: true });
 // The table and its scrollbar scroll together. Scroll events do not bubble.
 document.addEventListener("scroll", (e) => {
     if (!(e.target instanceof HTMLElement) || !e.target.matches("[data-table-scroll], [data-table-bar]"))

@@ -81,6 +81,7 @@ type Before = (r: DOMRect) => boolean;
 // the place in it where the view starts.
 function firstFrom(root: Element, before: Before): Point | undefined {
   for (const child of root.children) {
+    if (child.matches("thead")) continue; // it stays in view while the table scrolls
     const rects = [...child.getClientRects()];
     if (rects.every(before)) continue; // also if it is hidden
     if (!child.matches(blockSelector)) {
@@ -208,7 +209,7 @@ function shown(point: Point, root: Element): { r: DOMRect; exact: boolean } | un
 }
 
 const blocksOf = (root: Element) =>
-  [...root.querySelectorAll(blockSelector)].filter((el) => !el.parentElement!.closest(blockSelector));
+  [...root.querySelectorAll(blockSelector)].filter((el) => !el.parentElement!.closest(`thead, ${blockSelector}`));
 
 // movePlace finds the text noted for the memo again in next, which is about to
 // replace old, the element of the memo with its text. If that text is no longer
