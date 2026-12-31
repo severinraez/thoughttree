@@ -176,7 +176,7 @@ func PlaceMissing(l store.Layout, memos []store.Memo, heights map[string]int, co
 //
 // The groups are then moved together in this order (see pack), within the given
 // columns. No card of a group, not even an agent memo's, is inside the bounding
-// box of another group, and groups of several memos are never side by side.
+// box of another group, and only groups of a single memo are side by side.
 func Rings(memos []store.Memo, bookmarks []string, heights map[string]int, columns int) store.Layout {
 	all, marked, adj := inOrder(memos, bookmarks)
 	var blocks []store.Layout
@@ -539,27 +539,27 @@ type cell struct{ x, y int }
 // keep their order from top to bottom.
 //
 // groups has the memos of the blocks without agent memos; blocks beyond them have
-// only agent memos. A block of several memos also stays below all such blocks
-// before it, so that no two of them are side by side. One of a single memo, with
-// or without agent memos under it, may be beside any other.
+// only agent memos. A block of several memos has no other beside it: it stays
+// below all blocks before it, and those after it stay below it. Only blocks of a
+// single memo, with or without agent memos under it, are side by side.
 func pack(blocks []store.Layout, groups [][]string, columns int) store.Layout {
 	width := columns*column - ColumnGap
 	out := store.Layout{}
 	var done []store.Frame // the bounding boxes of the blocks placed
-	below := 0             // where there is no block of several memos any more
+	below := 0             // no block may go above this any more
 	for i, b := range blocks {
 		several := i < len(groups) && len(groups[i]) > 1
 		size := extent(b)
 		f := store.Frame{X: max(width-size.W, 0), W: size.W, H: size.H}
-		top := 0
-		if len(done) > 0 {
-			top = done[len(done)-1].Y
-		}
-		if several {
-			top = max(top, below)
-		}
 		for _, o := range done {
 			f.Y = max(f.Y, o.Y+o.H+RowGap)
+		}
+		if several {
+			below = f.Y
+		}
+		top := below
+		if len(done) > 0 {
+			top = max(top, done[len(done)-1].Y)
 		}
 		for moved := true; moved; {
 			y, x := top, 0
