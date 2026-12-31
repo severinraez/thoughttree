@@ -76,7 +76,8 @@ func TestKeepSizes(t *testing.T) {
 }
 
 // However the cards lie, none overlap afterwards, all relations within groups
-// are kept, and sizes grow by at most alignWithin.
+// are kept, and sizes grow by at most alignWithin. Groups of several memos are not
+// side by side.
 func TestKeepSizesRandom(t *testing.T) {
 	for seed := range int64(1000) {
 		r := rand.New(rand.NewSource(seed))
@@ -118,6 +119,7 @@ func TestKeepSizesRandom(t *testing.T) {
 				}
 			}
 		}
+		checkNotSideBySide(t, fmt.Sprint("seed ", seed), out, memos)
 		groups, _, _ := inOrder(memos, nil)
 		for _, group := range groups {
 			for i, a := range group {
