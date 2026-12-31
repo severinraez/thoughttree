@@ -707,6 +707,19 @@
     }
   }
 }
+/* A list in a cell (celllist.go) starts on the line of the cells beside it, and
+   text above or below it is close, as the cell is one line of the table. */
+.prose :where(th, td) {
+  :is(ul, ol) {
+    margin-block: 0;
+  }
+  > :is(ul, ol) > li:first-child {
+    margin-top: 0;
+  }
+  > :is(ul, ol) > li:last-child {
+    margin-bottom: 0;
+  }
+}
 /* A table wider than the text, in its box (table.ts), --table-w wide and placed
    like the other wide parts. The margins are those of prose for the table, and
    lose to the other rules for the first and last element. */
