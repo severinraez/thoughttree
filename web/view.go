@@ -548,8 +548,8 @@ func ago(now, t time.Time) string {
 var (
 	markdown = goldmark.New(
 		goldmark.WithExtensions(extension.GFM),
-		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(chapterTransformer{}, 500), util.Prioritized(fileTransformer{}, 900), util.Prioritized(sourceTransformer{}, 950), util.Prioritized(refTransformer{}, 1000))),
-		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(refRenderer{}, 1000), util.Prioritized(chapterRenderer{}, 1000), util.Prioritized(fileRenderer{}, 1000), util.Prioritized(codeRenderer{}, 100))),
+		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(chapterTransformer{}, 500), util.Prioritized(fileTransformer{}, 900), util.Prioritized(sourceTransformer{}, 950), util.Prioritized(refTransformer{}, 1000), util.Prioritized(cellTransformer{}, 1100))),
+		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(refRenderer{}, 1000), util.Prioritized(chapterRenderer{}, 1000), util.Prioritized(fileRenderer{}, 1000), util.Prioritized(codeRenderer{}, 100), util.Prioritized(cellRenderer{}, 100))),
 	)
 	// sanitizer is safe for concurrent use once set up.
 	sanitizer = newSanitizer()
