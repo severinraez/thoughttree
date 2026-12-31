@@ -133,12 +133,13 @@ func (cs *cliSessions) askDir(ss *mcp.ServerSession, c app.Caller) {
 // often no input to name, and nobody to report to.
 type cliCreateMemoInput struct {
 	Title     string   `json:"title" jsonschema:"short title"`
-	Content   string   `json:"content" jsonschema:"concise Markdown"`
+	Content   string   `json:"content,omitempty" jsonschema:"concise Markdown"`
+	File      string   `json:"content_file,omitempty" jsonschema:"path of a Markdown file on the machine you run on, best absolute, whose text becomes the content, instead of content: for a text that is in a file already, so that you need not type it. You get a command to run"`
 	LinkTo    []string `json:"link_to,omitempty" jsonschema:"IDs of memos to link the new memo to; the first is its parent on the canvas"`
 	Status    string   `json:"status,omitempty" jsonschema:"what the memo is, if it holds a result: answer, built or waiting for user. The app shows it at the top of the memo"`
 	Questions []string `json:"questions,omitempty" jsonschema:"questions for the user, each as an entry of its own: Markdown, without a number, with its options if it has some. The app numbers them and shows them at the top of the memo, each with a button to reply to it. What the user answers there goes to thoughttree's own agents, not to you: ask in this session what you need to know yourself"`
 	InputIDs  []string `json:"input_ids,omitempty" jsonschema:"IDs of the user's inputs in thoughttree that this is for, as get_memo and get_idea list them; the user sees the change with them. Leave it out if the user asked for it in this session"`
-	Changes   []change `json:"changes,omitempty" jsonschema:"what the memo holds, for the user: usually one entry without heading"`
+	Changes   []change `json:"changes,omitempty" jsonschema:"required, unless minor is true: what the memo holds, for the user: usually one entry without heading"`
 	Minor     bool     `json:"minor,omitempty" jsonschema:"true if it needs no note for the user. Otherwise give changes"`
 }
 
@@ -146,7 +147,7 @@ type cliChange struct {
 	Status    string   `json:"status,omitempty" jsonschema:"what the memo is now: answer, built or waiting for user; omit to keep it"`
 	Questions []string `json:"questions,omitempty" jsonschema:"questions for the user, each as an entry of its own: Markdown, without a number, with its options if it has some. The app numbers them and shows them at the top of the memo, each with a button to reply to it. What the user answers there goes to thoughttree's own agents, not to you. The list replaces the memo's questions. Omit it to keep them; give an empty list to remove them once they are answered"`
 	InputIDs  []string `json:"input_ids,omitempty" jsonschema:"IDs of the user's inputs in thoughttree that the change is for, as get_memo and get_idea list them; the user sees the change with them. Leave it out if the user asked for it in this session"`
-	Changes   []change `json:"changes,omitempty" jsonschema:"what changed, for the user: an entry for each chapter that matters to them, or one without heading for the whole memo. Leave it out with minor"`
+	Changes   []change `json:"changes,omitempty" jsonschema:"required, unless minor is true: what changed, for the user: an entry for each chapter that matters to them, or one without heading for the whole memo."`
 	Minor     bool     `json:"minor,omitempty" jsonschema:"true if the change needs no note for the user: fixing a typo or your own last edit. Otherwise give changes"`
 }
 
@@ -159,6 +160,7 @@ type cliUpdateMemoInput struct {
 	Version int     `json:"version" jsonschema:"the memo's version your change is based on, as returned by get_memo, create_memo or update_memo"`
 	Title   *string `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
 	Content *string `json:"content,omitempty" jsonschema:"new Markdown content, replacing the old; omit to keep it"`
+	File    string  `json:"content_file,omitempty" jsonschema:"path of a Markdown file on the machine you run on, best absolute, whose text becomes the content, instead of content: for a text that is in a file already, so that you need not type it. You get a command to run"`
 	cliChange
 }
 
@@ -170,25 +172,34 @@ type cliEditMemoInput struct {
 }
 
 const cliChangeDoc = " Say in changes, in a few words, what changed in which chapter: the user sees it in thoughttree. " +
-	"For a change that needs no note, such as fixing a typo, set minor instead of changes."
+	"For a change that needs no note, such as fixing a typo, set minor instead of changes. A call with neither is refused."
 
 func addCLITools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        app.ToolCreateMemo,
-		Description: createMemoDoc + cliChangeDoc,
+		Description: createMemoDoc + createFileDoc + cliChangeDoc,
 	}, tool(func(c app.Caller, in cliCreateMemoInput) (createMemoOutput, error) {
 		r := report(app.MemoReport{Status: in.Status, Questions: in.Questions}, in.InputIDs, in.Changes, in.Minor)
+		if in.File != "" {
+			return createFromFile(a, c, in.Title, in.Content, in.File, "", in.LinkTo, r)
+		}
+		if in.Content == "" {
+			return createMemoOutput{}, errNoContent
+		}
 		m, err := a.CreateMemo(c, in.Title, in.Content, in.LinkTo, r)
 		if err != nil {
 			return createMemoOutput{}, err
 		}
-		return createMemoOutput{MemoID: m.ID, Version: m.Version, Warning: linkWarning(a, c, m)}, nil
+		return createMemoOutput{MemoID: m.ID, Version: m.Version, Warning: a.LinkWarning(c, m)}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        app.ToolUpdateMemo,
-		Description: updateMemoDoc + cliChangeDoc,
+		Description: updateMemoDoc + updateFileDoc + cliChangeDoc,
 	}, tool(func(c app.Caller, in cliUpdateMemoInput) (updateMemoOutput, error) {
+		if in.File != "" {
+			return updateFromFile(a, c, in.MemoID, in.Version, in.Title, in.Content, in.File, in.report())
+		}
 		return updateMemo(a, c, in.MemoID, in.Version, in.Title, in.Content, in.report())
 	}))
 
@@ -196,15 +207,7 @@ func addCLITools(s *mcp.Server, a *app.App) {
 		Name:        app.ToolEditMemo,
 		Description: editMemoDoc + cliChangeDoc,
 	}, tool(func(c app.Caller, in cliEditMemoInput) (updateMemoOutput, error) {
-		edits := make([]app.Replacement, 0, len(in.Edits))
-		for _, e := range in.Edits {
-			edits = append(edits, app.Replacement{Old: e.Old, New: e.New})
-		}
-		m, err := a.EditMemo(c, in.MemoID, in.Title, edits, in.report())
-		if err != nil {
-			return updateMemoOutput{}, err
-		}
-		return updateMemoOutput{Version: m.Version, Warning: linkWarning(a, c, m)}, nil
+		return editMemo(a, c, in.MemoID, in.Title, in.Edits, in.report())
 	}))
 }
 

@@ -34,7 +34,7 @@ func TestCLINote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.a.EditMemo(c, m.ID, nil, []Replacement{{"oak", "ash"}}, MemoReport{Minor: true}); err != nil {
+	if _, err := w.a.EditMemo(c, m.ID, nil, []Replacement{{Old: "oak", New: "ash"}}, MemoReport{Minor: true}); err != nil {
 		t.Fatal(err)
 	}
 	w.ctl.answer("ok")

@@ -12,7 +12,8 @@ import (
 )
 
 // upload takes the file an agent sends with the command from add_file or
-// add_image and answers with the Markdown reference to it. The code in the URL
+// add_image and answers with the Markdown reference to it, or with the one from
+// create_memo or update_memo and answers with what became of the memo. The code in the URL
 // is the authorization, so the agent's token stays out of its commands.
 func upload(a *app.App) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -29,12 +30,12 @@ func upload(a *app.App) http.HandlerFunc {
 		} else {
 			data, err = io.ReadAll(http.MaxBytesReader(w, r.Body, t.MaxSize()))
 		}
-		var reference string
+		var answer string
 		if err == nil {
-			reference, err = a.FinishUpload(t, data)
+			answer, err = a.FinishUpload(t, data)
 		}
 		if err == nil {
-			fmt.Fprintln(w, reference)
+			fmt.Fprintln(w, answer)
 			return
 		}
 		a.RetryTransfer(code, t)
@@ -44,6 +45,8 @@ func upload(a *app.App) http.HandlerFunc {
 			http.Error(w, fmt.Sprintf("refused: larger than %d MB", tooLarge.Limit>>20), http.StatusRequestEntityTooLarge)
 		case errors.Is(err, store.ErrImageType):
 			http.Error(w, "refused: "+err.Error()+". Use add_file for other files", http.StatusUnsupportedMediaType)
+		case t.ForMemo():
+			http.Error(w, "refused: "+err.Error(), http.StatusUnprocessableEntity)
 		default:
 			log.Printf("mcpserver: upload: %v", err)
 			http.Error(w, "upload failed: "+err.Error(), http.StatusInternalServerError)

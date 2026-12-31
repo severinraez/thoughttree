@@ -32,16 +32,26 @@ var ErrNoTransfer = errors.New("this URL is not valid (any more): each works onc
 type Transfer struct {
 	Upload bool
 
-	ideaID  string
-	name    string // upload: the file's name; download: the name it is stored under
-	image   bool   // upload: an image, to be shown in a memo
-	alt     string // upload: the image's alt text
+	ideaID string
+	name   string // upload: the file's name; download: the name it is stored under
+	image  bool   // upload: an image, to be shown in a memo
+	alt    string // upload: the image's alt text
+	// save makes an uploaded text a memo's, and returns what to tell the agent;
+	// nil for a file or image.
+	save    func(data []byte) (string, error)
+	text    []byte // download: what to send instead of a stored file
 	expires time.Time
 }
 
+// ForMemo reports whether the upload becomes a memo's text.
+func (t Transfer) ForMemo() bool { return t.save != nil }
+
 // MaxSize is how many bytes an upload may have.
 func (t Transfer) MaxSize() int64 {
-	if t.image {
+	switch {
+	case t.save != nil:
+		return maxMemoFile
+	case t.image:
 		return store.MaxImageSize
 	}
 	return store.MaxFileSize
@@ -87,6 +97,11 @@ func (ts *transfers) take(code string, upload bool) (Transfer, error) {
 // Markdown reference to the file. An image is stored as one, to be shown in
 // memos with the alt text.
 func (a *App) UploadCommand(c Caller, file string, image bool, alt string) (string, error) {
+	return a.upload(c, file, Transfer{name: path.Base(file), image: image, alt: alt})
+}
+
+// upload returns the shell command that sends the file at path to t.
+func (a *App) upload(c Caller, file string, t Transfer) (string, error) {
 	switch {
 	case file == "":
 		return "", errors.New("no path given")
@@ -95,7 +110,8 @@ func (a *App) UploadCommand(c Caller, file string, image bool, alt string) (stri
 	case strings.ContainsFunc(file, func(r rune) bool { return r < ' ' || r == 0x7f }):
 		return "", errors.New("the path has control characters; rename the file first")
 	}
-	url, err := a.newTransfer(c, Transfer{Upload: true, name: path.Base(file), image: image, alt: alt})
+	t.Upload = true
+	url, err := a.newTransfer(c, t)
 	if err != nil {
 		return "", err
 	}
@@ -115,12 +131,19 @@ func (a *App) DownloadCommand(c Caller, name string) (size int, command string, 
 	if err != nil {
 		return 0, "", err
 	}
-	url, err := a.newTransfer(c, Transfer{name: name})
+	command, err = a.download(c, Transfer{name: name})
+	return len(data), command, err
+}
+
+// download returns the shell command that saves what t sends to the agent's
+// temp dir, under t's name, and prints the path. The name must be safe in a
+// command; the store allows no special characters.
+func (a *App) download(c Caller, t Transfer) (string, error) {
+	url, err := a.newTransfer(c, t)
 	if err != nil {
-		return 0, "", err
+		return "", err
 	}
-	// The name is safe in a command: the store allows no special characters.
-	return len(data), fmt.Sprintf(`curl -fsS --noproxy '*' -w '%%{filename_effective}\n' -o "${TMPDIR:-/tmp}/%s" %s`, name, url), nil
+	return fmt.Sprintf(`curl -fsS --noproxy '*' -w '%%{filename_effective}\n' -o "${TMPDIR:-/tmp}/%s" %s`, t.name, url), nil
 }
 
 // newTransfer registers t for the caller and returns its URL.
@@ -163,8 +186,11 @@ func (a *App) StartTransfer(code string, upload bool) (Transfer, error) {
 func (a *App) RetryTransfer(code string, t Transfer) { a.transfers.add(code, t) }
 
 // FinishUpload stores the uploaded file and returns the Markdown reference to
-// it.
-func (a *App) FinishUpload(t Transfer, data []byte) (reference string, err error) {
+// it, or makes it a memo's text and returns what became of the memo.
+func (a *App) FinishUpload(t Transfer, data []byte) (answer string, err error) {
+	if t.save != nil {
+		return t.save(data)
+	}
 	if t.image {
 		name, err := a.st.AddImage(t.ideaID, data)
 		if err != nil {
@@ -181,7 +207,12 @@ func (a *App) FinishUpload(t Transfer, data []byte) (reference string, err error
 }
 
 // ReadDownload returns the contents of the file to download.
-func (a *App) ReadDownload(t Transfer) ([]byte, error) { return a.st.File(t.ideaID, t.name) }
+func (a *App) ReadDownload(t Transfer) ([]byte, error) {
+	if t.text != nil {
+		return t.text, nil
+	}
+	return a.st.File(t.ideaID, t.name)
+}
 
 // File returns the contents of a file of the idea.
 func (a *App) File(ideaID, name string) ([]byte, error) { return a.st.File(ideaID, name) }
