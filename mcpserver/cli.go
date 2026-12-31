@@ -167,6 +167,7 @@ type cliUpdateMemoInput struct {
 type cliEditMemoInput struct {
 	MemoID string        `json:"memo_id" jsonschema:"the memo to change"`
 	Edits  []replacement `json:"edits,omitempty" jsonschema:"replacements in the memo's content, applied in this order, each to the result of the ones before"`
+	Tables []tableEdit   `json:"tables,omitempty" jsonschema:"changes to tables by the names of their rows and columns, made in this order after edits"`
 	Title  *string       `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
 	cliChange
 }
@@ -207,7 +208,7 @@ func addCLITools(s *mcp.Server, a *app.App) {
 		Name:        app.ToolEditMemo,
 		Description: editMemoDoc + cliChangeDoc,
 	}, tool(func(c app.Caller, in cliEditMemoInput) (updateMemoOutput, error) {
-		return editMemo(a, c, in.MemoID, in.Title, in.Edits, in.report())
+		return editMemo(a, c, in.MemoID, in.Title, in.Edits, in.Tables, in.report())
 	}))
 }
 
