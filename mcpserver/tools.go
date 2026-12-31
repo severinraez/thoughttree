@@ -13,7 +13,6 @@ import (
 
 	"github.com/severinraez/thoughttree/agents"
 	"github.com/severinraez/thoughttree/app"
-	"github.com/severinraez/thoughttree/internal/chapter"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -134,11 +133,13 @@ type uploadOutput struct {
 }
 
 type getFileInput struct {
-	Name string `json:"name" jsonschema:"the file's name: the last part of the URL in its link, for example 1f3a9c07-test.log"`
+	Name   string `json:"name,omitempty" jsonschema:"the file's name: the last part of the URL in its link, for example 1f3a9c07-test.log"`
+	MemoID string `json:"memo_id,omitempty" jsonschema:"instead of name: the memo whose text to save as a Markdown file"`
 }
 
 type getFileOutput struct {
 	Size    int    `json:"size" jsonschema:"in bytes"`
+	Version int    `json:"version,omitempty" jsonschema:"the memo's version that you get, for update_memo"`
 	Command string `json:"command" jsonschema:"run it with Bash; it saves the file in the temp dir and prints its path. You may change where it is saved"`
 }
 
@@ -170,8 +171,9 @@ type createMemoInput struct {
 }
 
 type createMemoOutput struct {
-	MemoID  string `json:"memo_id"`
-	Version int    `json:"version"`
+	MemoID  string `json:"memo_id,omitempty"`
+	Version int    `json:"version,omitempty"`
+	Command string `json:"command,omitempty" jsonschema:"with content_file: run it with Bash, as it is; only then is the memo created. It prints the memo's ID and version"`
 	Warning string `json:"warning,omitempty" jsonschema:"links in the memo that lead to no heading or memo, for you to fix"`
 }
 
@@ -191,7 +193,8 @@ type updateMemoInput struct {
 // control agent, are required.
 type subagentCreateMemoInput struct {
 	Title     string   `json:"title" jsonschema:"short title"`
-	Content   string   `json:"content" jsonschema:"concise Markdown, without a status line or questions for the user: give those in status and questions"`
+	Content   string   `json:"content,omitempty" jsonschema:"concise Markdown, without a status line or questions for the user: give those in status and questions"`
+	File      string   `json:"content_file,omitempty" jsonschema:"path of a Markdown file on the machine you run on, best absolute, whose text becomes the content, instead of content: for a text that is in a file already, so that you need not type it. You get a command to run"`
 	LinkTo    []string `json:"link_to" jsonschema:"IDs of memos to link the new memo to, usually the memo your task concerns; the first is its parent on the canvas"`
 	Status    string   `json:"status" jsonschema:"what the memo is now: answer (it answers the task), built (it describes something you built), or waiting for user (the user has to answer or choose before the work goes on, also if the memo lays out options to choose from). The app shows it at the top of the memo. For an agent memo, an empty string"`
 	Summary   string   `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user. For an agent memo, an empty string"`
@@ -207,6 +210,7 @@ type subagentUpdateMemoInput struct {
 	Version   int      `json:"version" jsonschema:"the memo's version your change is based on, as returned by get_memo, create_memo or update_memo"`
 	Title     *string  `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
 	Content   *string  `json:"content,omitempty" jsonschema:"new Markdown content, replacing the old; omit to keep it"`
+	File      string   `json:"content_file,omitempty" jsonschema:"path of a Markdown file on the machine you run on, best absolute, whose text becomes the content, instead of content: for a text that is in a file already, so that you need not type it. You get a command to run"`
 	Status    string   `json:"status" jsonschema:"what the memo is now: answer (it answers the task), built (it describes something you built), or waiting for user (the user has to answer or choose before the work goes on, also if the memo lays out options to choose from). The app shows it at the top of the memo. For an agent memo, an empty string"`
 	Summary   string   `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user. For an agent memo, an empty string"`
 	Questions []string `json:"questions,omitempty" jsonschema:"questions the user has to answer, each as an entry of its own: Markdown, without a number, with its options if it has some. The app numbers them and shows them at the top of the memo, each with a button to reply to it. The list replaces the memo's questions. Omit it to keep them; give an empty list to remove them once they are answered"`
@@ -218,6 +222,7 @@ type subagentUpdateMemoInput struct {
 type replacement struct {
 	Old string `json:"old" jsonschema:"text in the memo's content, copied exactly, Markdown included; it must occur exactly once, so include enough of its surroundings. Empty appends new at the end"`
 	New string `json:"new" jsonschema:"the text to put in its place; empty deletes old"`
+	All bool   `json:"replace_all,omitempty" jsonschema:"old may occur more than once; replace every occurrence"`
 }
 
 type subagentEditMemoInput struct {
@@ -244,7 +249,8 @@ type controlEditMemoInput struct {
 }
 
 type updateMemoOutput struct {
-	Version int       `json:"version" jsonschema:"the memo's new version"`
+	Version int       `json:"version,omitempty" jsonschema:"the memo's new version"`
+	Command string    `json:"command,omitempty" jsonschema:"with content_file: run it with Bash, as it is; only then is the memo changed. It prints the new version"`
 	Changed []passage `json:"changed,omitempty" jsonschema:"edit_memo: the changed passages as they are now, in the memo's order"`
 	More    int       `json:"more_changed,omitempty" jsonschema:"how many further passages were changed"`
 	Warning string    `json:"warning,omitempty" jsonschema:"links in the memo that lead to no heading or memo, for you to fix"`
@@ -528,9 +534,12 @@ const (
 		"Pass the version your change is based on. The update is refused if the memo has changed since, for example because the user wrote to it: " +
 		"then read it again, reconcile your change with what is new, and retry with the new version. Archived memos cannot be changed."
 	editMemoDoc = "Change parts of a memo: replace text in its content, and change its title, status or questions. Prefer it to update_memo unless you rewrite most of the memo, since you send only what changes. " +
-		"Each edit replaces old, copied exactly from the content, by new; old must occur exactly once. No version is needed: the edits apply to the memo as it is now, " +
+		"Each edit replaces old, copied exactly from the content, by new; old must occur exactly once, unless you set replace_all. No version is needed: the edits apply to the memo as it is now, " +
 		"so a change the user made in between only gets in the way if it touched the text you replace. If an edit does not fit, nothing is changed and the error says which one; read the memo again and retry. " +
 		"Archived memos cannot be changed. Returns the memo's new version and the changed passages, so you need not read the memo again to check them."
+	createFileDoc = " For a text that is in a file already, or that you made with a script, give content_file instead of content: you get a curl command that sends the file, and running it with Bash creates the memo."
+	updateFileDoc = " With content_file instead of content, the new text comes from a file, and running the returned curl command with Bash makes the change. To change a long memo with a script or an editor, save its text with get_file (memo_id), change the file and send it back with the version you got. " +
+		"New inputs and links since then do no harm with content_file; if the text, title, status or questions have changed, nothing is saved, and you still have your file."
 	reportDoc = " Also say what the memo is now (status, summary, questions_for_user): the control agent gets this instead of the memo when your turn ends. " +
 		"If you change a memo several times, the last call counts. For an agent memo, give empty strings and no questions."
 	changeDoc = " Name the user's inputs the change is for in input_ids, and say in changes, in a few words, what changed in which chapter: the user sees this with their input, as the reply to it. " +
@@ -538,13 +547,23 @@ const (
 	agentMemoDoc = " With kind notes, it creates an agent memo instead: working notes for you and other agents, which the user need not review; give status and summary as empty strings and no questions then."
 )
 
-// linkWarning returns what to tell the caller about links in memo m that lead
-// nowhere, or "".
-func linkWarning(a *app.App, c app.Caller, m store.Memo) string {
-	return chapter.Check(m.Content, m.Questions, func(id string) (string, bool) {
-		other, err := a.GetMemo(c, id)
-		return other.Content, err == nil
-	})
+// createFromFile returns the command that creates a memo with the text of file.
+func createFromFile(a *app.App, c app.Caller, title, content, file, kind string, linkTo []string, r app.MemoReport) (createMemoOutput, error) {
+	if content != "" {
+		return createMemoOutput{}, errors.New("give either content or content_file, not both. Nothing was created")
+	}
+	cmd, err := a.CreateMemoCommand(c, title, file, kind, linkTo, r)
+	return createMemoOutput{Command: cmd}, err
+}
+
+// updateFromFile returns the command that replaces a memo's text by that of
+// file.
+func updateFromFile(a *app.App, c app.Caller, id string, version int, title, content *string, file string, r app.MemoReport) (updateMemoOutput, error) {
+	if content != nil {
+		return updateMemoOutput{}, errors.New("give either content or content_file, not both. Nothing was changed")
+	}
+	cmd, err := a.UpdateMemoCommand(c, id, version, title, file, r)
+	return updateMemoOutput{Command: cmd}, err
 }
 
 // updateMemo checks and makes a change to a memo, for either role.
@@ -559,25 +578,28 @@ func updateMemo(a *app.App, c app.Caller, id string, version int, title, content
 	if err != nil {
 		return updateMemoOutput{}, err
 	}
-	return updateMemoOutput{Version: m.Version, Warning: linkWarning(a, c, m)}, nil
+	return updateMemoOutput{Version: m.Version, Warning: a.LinkWarning(c, m)}, nil
 }
 
 // editMemo makes the replacements in a memo, for any role.
 func editMemo(a *app.App, c app.Caller, id string, title *string, edits []replacement, r app.MemoReport) (updateMemoOutput, error) {
 	rs := make([]app.Replacement, 0, len(edits))
 	for _, e := range edits {
-		rs = append(rs, app.Replacement{Old: e.Old, New: e.New})
+		rs = append(rs, app.Replacement{Old: e.Old, New: e.New, All: e.All})
 	}
 	m, changed, more, err := a.EditMemoPassages(c, id, title, rs, r)
 	if err != nil {
 		return updateMemoOutput{}, err
 	}
-	out := updateMemoOutput{Version: m.Version, More: more, Warning: linkWarning(a, c, m)}
+	out := updateMemoOutput{Version: m.Version, More: more, Warning: a.LinkWarning(c, m)}
 	for _, p := range changed {
 		out.Changed = append(out.Changed, passage{Heading: p.Heading, Text: p.Text})
 	}
 	return out, nil
 }
+
+// errNoContent is returned for a new memo without a text.
+var errNoContent = errors.New("give content or content_file. Nothing was created")
 
 // addSubagentTools adds the tools with which a subagent writes its results
 // into memos. They are the control agent's memo tools, with a report of each
@@ -585,14 +607,20 @@ func editMemo(a *app.App, c app.Caller, id string, title *string, edits []replac
 func addSubagentTools(s *mcp.Server, a *app.App) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        app.ToolCreateMemo,
-		Description: createMemoDoc + changeDoc + reportDoc + agentMemoDoc,
+		Description: createMemoDoc + createFileDoc + changeDoc + reportDoc + agentMemoDoc,
 	}, tool(func(c app.Caller, in subagentCreateMemoInput) (createMemoOutput, error) {
 		r := report(app.MemoReport{Status: in.Status, Summary: in.Summary, Questions: in.Questions}, in.InputIDs, in.Changes, in.Minor)
+		if in.File != "" {
+			return createFromFile(a, c, in.Title, in.Content, in.File, in.Kind, in.LinkTo, r)
+		}
+		if in.Content == "" {
+			return createMemoOutput{}, errNoContent
+		}
 		m, err := a.CreateMemoOfKind(c, in.Title, in.Content, in.Kind, in.LinkTo, r)
 		if err != nil {
 			return createMemoOutput{}, err
 		}
-		return createMemoOutput{MemoID: m.ID, Version: m.Version, Warning: linkWarning(a, c, m)}, nil
+		return createMemoOutput{MemoID: m.ID, Version: m.Version, Warning: a.LinkWarning(c, m)}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -608,9 +636,12 @@ func addSubagentTools(s *mcp.Server, a *app.App) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        app.ToolUpdateMemo,
-		Description: updateMemoDoc + changeDoc + reportDoc,
+		Description: updateMemoDoc + updateFileDoc + changeDoc + reportDoc,
 	}, tool(func(c app.Caller, in subagentUpdateMemoInput) (updateMemoOutput, error) {
 		r := report(app.MemoReport{Status: in.Status, Summary: in.Summary, Questions: in.Questions}, in.InputIDs, in.Changes, in.Minor)
+		if in.File != "" {
+			return updateFromFile(a, c, in.MemoID, in.Version, in.Title, in.Content, in.File, r)
+		}
 		return updateMemo(a, c, in.MemoID, in.Version, in.Title, in.Content, r)
 	}))
 
@@ -679,9 +710,17 @@ func addFileTools(s *mcp.Server, a *app.App) {
 		Name: app.ToolGetFile,
 		Description: "Download a file that a memo or a user input links to as [test.log](/ideas/<idea>/files/<name>). " +
 			"Returns the file's size and a curl command that saves it on the machine you run on; run it with Bash. " +
-			"Then search the file with Grep or read only the parts you need." + transferDoc,
+			"Then search the file with Grep or read only the parts you need. " +
+			"With memo_id instead of name, you get a memo's text as a Markdown file and its version, for example to compare it with diff, or to change it and send it back with content_file of update_memo." + transferDoc,
 		Annotations: readOnly,
 	}, tool(func(c app.Caller, in getFileInput) (getFileOutput, error) {
+		if (in.Name == "") == (in.MemoID == "") {
+			return getFileOutput{}, errors.New("give either name or memo_id")
+		}
+		if in.MemoID != "" {
+			m, cmd, err := a.MemoDownloadCommand(c, in.MemoID)
+			return getFileOutput{Size: len(m.Content), Version: m.Version, Command: cmd}, err
+		}
 		size, cmd, err := a.DownloadCommand(c, path.Base(in.Name)) // the whole URL works too
 		if errors.Is(err, store.ErrNotFound) {
 			return getFileOutput{}, fmt.Errorf("this idea has no file %q: give the name from a link, so for [test.log](/ideas/<idea>/files/<name>) the part <name>. For images, use get_image. If the name is right, the user has deleted the file", in.Name)
@@ -714,7 +753,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		if err != nil {
 			return createMemoOutput{}, err
 		}
-		return createMemoOutput{MemoID: m.ID, Version: m.Version, Warning: linkWarning(a, c, m)}, nil
+		return createMemoOutput{MemoID: m.ID, Version: m.Version, Warning: a.LinkWarning(c, m)}, nil
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{

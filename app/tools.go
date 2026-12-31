@@ -126,14 +126,22 @@ func (a *App) CreateMemoFromResult(c Caller, title, agentID string, linkTo []str
 	return a.createMemoBy(c, rec.Runner, title, rec.Result, "", linkTo, r)
 }
 
-// createMemoBy is CreateMemoOfKind for a memo whose text was written on runner.
-func (a *App) createMemoBy(c Caller, runner, title, content, kind string, linkTo []string, r MemoReport) (store.Memo, error) {
+// checkKind checks the kind an agent gives for a new memo.
+func checkKind(kind string) error {
 	switch kind {
 	case "", store.KindNotes:
+		return nil
 	case store.KindHandover:
-		return store.Memo{}, errors.New(`kind "handover": only the app creates handover memos, when an agent hands over. Use kind "notes" for other working notes`)
+		return errors.New(`kind "handover": only the app creates handover memos, when an agent hands over. Use kind "notes" for other working notes`)
 	default:
-		return store.Memo{}, fmt.Errorf(`kind %q is not one of: notes, or none for a normal memo`, kind)
+		return fmt.Errorf(`kind %q is not one of: notes, or none for a normal memo`, kind)
+	}
+}
+
+// createMemoBy is CreateMemoOfKind for a memo whose text was written on runner.
+func (a *App) createMemoBy(c Caller, runner, title, content, kind string, linkTo []string, r MemoReport) (store.Memo, error) {
+	if err := checkKind(kind); err != nil {
+		return store.Memo{}, err
 	}
 	if err := checkReport(c, r, kind != ""); err != nil {
 		return store.Memo{}, err
@@ -249,9 +257,11 @@ func (a *App) UpdateMemo(c Caller, memoID string, version int, title, content *s
 }
 
 // Replacement replaces the text Old in a memo's content by New. Old must
-// occur exactly once; an empty Old appends New to the content.
+// occur exactly once, unless All is set: then every occurrence is replaced. An
+// empty Old appends New to the content.
 type Replacement struct {
 	Old, New string
+	All      bool
 }
 
 // EditMemo changes parts of a memo's content by replacing text, in the given
@@ -374,6 +384,9 @@ func setTitle(m *store.Memo, title *string) error {
 func replace(content string, edits []Replacement) (string, []span, error) {
 	var spans []span
 	for i, e := range edits {
+		if e.Old == "" && e.All {
+			return "", nil, fmt.Errorf("edit %d: replace_all needs old. Nothing was changed", i+1)
+		}
 		if e.Old == "" {
 			if strings.TrimSpace(content) == "" {
 				content = ""
@@ -387,15 +400,19 @@ func replace(content string, edits []Replacement) (string, []span, error) {
 			content += e.New
 			continue
 		}
-		switch n := strings.Count(content, e.Old); n {
-		case 1:
-			at := strings.Index(content, e.Old)
-			spans = moved(spans, span{at, at + len(e.Old)}, len(e.New))
-			content = content[:at] + e.New + content[at+len(e.Old):]
-		case 0:
+		switch n := strings.Count(content, e.Old); {
+		case n == 1 || n > 1 && e.All:
+			from := 0
+			for range n {
+				at := from + strings.Index(content[from:], e.Old)
+				spans = moved(spans, span{at, at + len(e.Old)}, len(e.New))
+				content = content[:at] + e.New + content[at+len(e.Old):]
+				from = at + len(e.New)
+			}
+		case n == 0:
 			return "", nil, fmt.Errorf("edit %d: old text not found in the memo's content (after the edits before it). Nothing was changed. Read the memo with get_memo and copy the text exactly, including Markdown", i+1)
 		default:
-			return "", nil, fmt.Errorf("edit %d: old text occurs %d times in the memo's content. Nothing was changed. Include more of the surrounding text, so that it occurs once", i+1, n)
+			return "", nil, fmt.Errorf("edit %d: old text occurs %d times in the memo's content. Nothing was changed. Include more of the surrounding text, so that it occurs once, or set replace_all to replace all of them", i+1, n)
 		}
 	}
 	return content, spans, nil

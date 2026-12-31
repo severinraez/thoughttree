@@ -628,6 +628,7 @@ The user sends files of any type, at most 20 MB, with a message, and subagents a
 - **Deleting** (`App.DeleteFile`): the list of files at the bottom of a memo has a button for each that deletes the file from the disk, whoever attached it. No memo is changed: links to the file show as plain text. The names stay in the idea's `deleted_files` until the control agent is told with its next prompt, with the memos that link to them. Files are served with `no-store`, so that the browser keeps no copy.
 - **Upload:** `add_file` (or `add_image`) takes a path and returns a `curl` command. The agent runs it with Bash, and it prints the Markdown reference. The reference comes from the upload, not from the tool, so that no memo links to a file that never arrived.
 - **Download:** `get_file` takes the name from a link and returns the size and a `curl` command, which saves the file in the agent's temp dir and prints its path.
+- **A memo's text** (`app/memofile.go`) moves the same way, so that agents need not type a long one. `create_memo` and `update_memo` of subagents and CLI sessions take `content_file` instead of `content` and return a `curl` command; the memo is created or changed when the file arrives, and the command prints its ID and version. What can be checked without the text is checked in the tool call. The file must be UTF-8 text of at most 1 MB. `get_file` with `memo_id` gives the text as a file, as it was at the call, with the version in the result and in the file's name. `update_memo` with `content_file` compares its `version` with the memo's `content_version`, in the call and again in the same step that stores the text: inputs and links added since do no harm, any other change refuses it, and the agent still has its file.
 - **The app makes the whole command.** It never opens the agent's path, so this works on every runner, with the agent's own rights. The path is quoted for the shell. File names keep only ASCII letters, digits, `.`, `-` and `_`, as one agent chooses them and another runs a command with them. `--noproxy '*'` keeps `curl` from using a proxy.
 - **URL:** the agent's own MCP URL (`App.agentMCPURL`: `127.0.0.1` on an ssh runner) plus `/files/<code>`. It is right wherever the agent's tools work, and lies below `/mcp`, so a port that serves only `/mcp` is enough for agents.
 - **The code** is random, kept in memory, and good for one file in one direction, once, within 10 minutes. It stands in for the bearer token, which stays out of commands and transcripts. A transfer that fails, for example a refused image, can be tried again with the same command.
@@ -814,7 +815,7 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 | `get_image` | `name` (or the whole URL) | the image | all |
 | `add_image` | `path`, `alt` (optional) | `command` (`curl`, prints the Markdown reference) | subagents |
 | `add_file` | `path` | `command` (`curl`, prints the Markdown link) | subagents |
-| `get_file` | `name` (or the whole URL) | `size`, `command` (`curl`, prints the path it saved to) | subagents |
+| `get_file` | `name` (or the whole URL) or `memo_id` | `size`, `version` (of a memo), `command` (`curl`, prints the path it saved to) | subagents |
 | `create_memo` | `title`, `content` or `from_result` (a subagent's ID), `link_to` (memo IDs, optional), `status`, `questions` (optional) | `memo_id`, `version` | control |
 | `update_memo` | `memo_id`, `version`, `title` (optional), `content`, `status`, `questions` (optional) | new `version`; refused if the memo changed since `version` | control |
 | `link_memos` | `a`, `b` | ok | control |
@@ -825,7 +826,7 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 | `cancel_agent` | `agent_id` | ok | control |
 | `finish_work` | `summary` | ok | control |
 
-Subagents get `create_memo` and `update_memo` with `status`, `summary` and `questions` (see Subagent results), and `edit_memo`: `memo_id`, `edits` (`{old, new}` list), `title`, `status`, `summary`, `questions`; it returns the new `version` and the changed passages. For both roles, the three also take `input_ids` (required, may be empty), `changes` (`{heading, note}` list) and `minor`, see Replies to inputs under [Memo activity](#memo-activity).
+Subagents get `create_memo` and `update_memo` with `status`, `summary` and `questions` (see Subagent results) and `content_file` (see Files), and `edit_memo`: `memo_id`, `edits` (`{old, new, replace_all}` list), `title`, `status`, `summary`, `questions`; it returns the new `version` and the changed passages. For both roles, the three also take `input_ids` (required, may be empty), `changes` (`{heading, note}` list) and `minor`, see Replies to inputs under [Memo activity](#memo-activity).
 
 Links are `{id, archived}` records. Without `archived: true`, `get_idea` and `search_memos` leave out archived memos, and all three leave out archived links, so the agents see an idea as if archived memos were gone. Archived memos cannot be changed; the descriptions of the tools say so.
 

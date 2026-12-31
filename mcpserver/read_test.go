@@ -115,7 +115,7 @@ func TestControlQuestions(t *testing.T) {
 	id := create(t, do, parts)
 	check("created", "Which *wood*?")
 	var out updateMemoOutput
-	do("edit_memo", map[string]any{"memo_id": id, "edits": []replacement{{"Glass", "Clear glass"}}}, &out)
+	do("edit_memo", map[string]any{"memo_id": id, "edits": []replacement{{Old: "Glass", New: "Clear glass"}}}, &out)
 	check("edited without questions", "Which *wood*?")
 	if len(out.Changed) != 1 || out.Changed[0] != (passage{Heading: "Windows", Text: "Clear glass."}) {
 		t.Errorf("changed = %+v", out)

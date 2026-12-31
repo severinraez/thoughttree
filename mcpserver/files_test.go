@@ -47,8 +47,9 @@ type fileApp struct {
 func fileSetup(t *testing.T) fileApp {
 	t.Helper()
 	a, f, h, idea := setup(t)
+	f.hold = "keep working" // only a working agent may write memos
 	control := connect(t, h, f.token(t, 0))
-	call(t, control, "spawn_agent", map[string]any{"result_in": "new", "task": "t", "note": "p", "tools": []string{"Bash"}}, nil)
+	call(t, control, "spawn_agent", map[string]any{"result_in": "new", "task": "t", "note": f.hold, "tools": []string{"Bash"}}, nil)
 	sub := connect(t, h, f.token(t, 1))
 	dir, err := os.MkdirTemp("", "tt") // t.TempDir may be too long for a socket
 	if err != nil {

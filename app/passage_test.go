@@ -16,14 +16,14 @@ func TestPassages(t *testing.T) {
 		want    []Passage
 	}{
 		"none":              {"a", nil, nil},
-		"whole line":        {"# A\nred door\nb", []Replacement{{"red", "blue"}}, []Passage{{"A", "blue door"}}},
-		"in text order":     {"# A\na1" + far + "\n# B\nb1", []Replacement{{"b1", "b2"}, {"a1", "a22"}}, []Passage{{"A", "a22"}, {"B", "b2"}}},
-		"close ones joined": {"a\nb\nc", []Replacement{{"c", "z"}, {"a", "x"}}, []Passage{{"", "x\nb\nz"}}},
-		"edit of an edit":   {"a\nb", []Replacement{{"b", "b c d"}, {"c", "long"}}, []Passage{{"", "b long d"}}},
-		"deleted":           {"one two three", []Replacement{{" two", ""}}, []Passage{{"", "one three"}}},
-		"appended":          {"a" + far + "\n\n\n", []Replacement{{"", "# End\nz"}}, []Passage{{"End", "# End\nz"}}},
-		"long change":       {"a", []Replacement{{"a", long}}, []Passage{{"", strings.Repeat("é", 125) + " […] " + strings.Repeat("é", 125)}}},
-		"long line":         {long + "x" + long, []Replacement{{"x", "y"}}, []Passage{{"", "…" + strings.Repeat("é", 60) + "y" + strings.Repeat("é", 60) + "…"}}},
+		"whole line":        {"# A\nred door\nb", []Replacement{{Old: "red", New: "blue"}}, []Passage{{"A", "blue door"}}},
+		"in text order":     {"# A\na1" + far + "\n# B\nb1", []Replacement{{Old: "b1", New: "b2"}, {Old: "a1", New: "a22"}}, []Passage{{"A", "a22"}, {"B", "b2"}}},
+		"close ones joined": {"a\nb\nc", []Replacement{{Old: "c", New: "z"}, {Old: "a", New: "x"}}, []Passage{{"", "x\nb\nz"}}},
+		"edit of an edit":   {"a\nb", []Replacement{{Old: "b", New: "b c d"}, {Old: "c", New: "long"}}, []Passage{{"", "b long d"}}},
+		"deleted":           {"one two three", []Replacement{{Old: " two", New: ""}}, []Passage{{"", "one three"}}},
+		"appended":          {"a" + far + "\n\n\n", []Replacement{{Old: "", New: "# End\nz"}}, []Passage{{"End", "# End\nz"}}},
+		"long change":       {"a", []Replacement{{Old: "a", New: long}}, []Passage{{"", strings.Repeat("é", 125) + " […] " + strings.Repeat("é", 125)}}},
+		"long line":         {long + "x" + long, []Replacement{{Old: "x", New: "y"}}, []Passage{{"", "…" + strings.Repeat("é", 60) + "y" + strings.Repeat("é", 60) + "…"}}},
 	} {
 		content, spans, err := replace(tt.content, tt.edits)
 		if err != nil {
@@ -41,7 +41,7 @@ func TestPassages(t *testing.T) {
 	for i := range 60 {
 		mark := string(rune('A'+i%26)) + string(rune('a'+i/26))
 		content.WriteString(mark + strings.Repeat("ö", 300) + "\n")
-		edits = append(edits, Replacement{mark, "<" + mark + ">"})
+		edits = append(edits, Replacement{Old: mark, New: "<" + mark + ">"})
 	}
 	text, spans, err := replace(content.String(), edits)
 	if err != nil {

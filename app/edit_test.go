@@ -100,6 +100,7 @@ func TestReplace(t *testing.T) {
 		{"", []Replacement{{New: "first"}}, "first"},
 		{"a\n\n\n", []Replacement{{New: "b"}}, "a\n\nb"},
 		{"a b c", []Replacement{{Old: "b ", New: ""}}, "a c"},
+		{"a b a", []Replacement{{Old: "a", New: "aa", All: true}, {Old: "b", New: "c", All: true}}, "aa c aa"},
 		{"a b", []Replacement{{Old: "a", New: "x"}, {Old: "x b", New: "y"}}, "y"},
 	} {
 		if got, _, err := replace(tc.content, tc.edits); err != nil || got != tc.want {
