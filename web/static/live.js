@@ -8,6 +8,7 @@ import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
 import { prepareFileLinks, stripFileLinks } from "./filelink.js";
 import { prepareKeep, stripKeep } from "./keep.js";
 import { prepareFolds, stripFolds, unfold, unfoldTo } from "./fold.js";
+import { flowing, forgetPlace, keepPlace, movePlace } from "./place.js";
 import { closeSettings, settingsOpen } from "./settings.js";
 import "./selection.js";
 import { prepareSorting, stripSorting } from "./sort.js";
@@ -204,6 +205,9 @@ const live = (() => {
                 img.replaceWith(...images.splice(i, 1));
         }
         const scrollSideways = keepSideScroll(el);
+        const memo = el.closest("[data-memo]");
+        if (memo)
+            movePlace(memo, el, copy); // laid out again below, which puts the text back there
         el.replaceWith(copy);
         scrollSideways(copy);
         for (const { id, ...position } of scrolled) {
@@ -1817,7 +1821,12 @@ document.addEventListener("click", async (e) => {
     };
     // The headings of the content, not of the questions above it.
     const headingsOf = (content) => [...content.querySelectorAll("h1, h2, h3, h4")].filter((h) => !h.closest("[data-asked]"));
+    // layout lays the memo out, with what is being read staying in view.
     function layout(memo) {
+        arrange(memo);
+        keepPlace(memo);
+    }
+    function arrange(memo) {
         const p = parts(memo);
         if (!p) {
             const content = memo.querySelector("[data-content]");
@@ -1846,7 +1855,10 @@ document.addEventListener("click", async (e) => {
             contents.observe(composer);
     }
     function columns(memo, content, body) {
+        const left = content.scrollLeft;
         const at = endTurn(content);
+        if (at !== left)
+            forgetPlace(memo); // it goes to where the turn ends
         memo.toggleAttribute("data-cols-flow", false);
         memo.setAttribute("data-cols", "1");
         const wide = wideTables(content);
@@ -1936,7 +1948,6 @@ document.addEventListener("click", async (e) => {
             maxHeight: `${body.clientHeight - tocMargin}px`,
         });
     }
-    const flowing = (memo) => memo.matches("[data-cols-flow]:not([data-columns-off])");
     // showMore shows the triangles beside flowing columns. They stand halfway up the
     // columns, outside the text, and move with it when that is scrolled up to see
     // the inputs below it.
@@ -2037,6 +2048,7 @@ document.addEventListener("click", async (e) => {
             const memo = target.closest("[data-memo]");
             if (!memo)
                 continue;
+            keepPlace(memo);
             showMore(memo);
             showEnds(memo);
         }

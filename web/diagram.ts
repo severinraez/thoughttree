@@ -14,7 +14,7 @@ const version = "12.4.1";
 
 interface Mermaid {
   initialize(config: Record<string, unknown>): void;
-  render(id: string, text: string): Promise<{ svg: string }>;
+  render(id: string, text: string, container?: Element): Promise<{ svg: string }>;
 }
 
 declare global {
@@ -133,12 +133,15 @@ async function render(mermaid: Mermaid, source: string, theme: Theme): Promise<s
     themeCSS: (theme === "dark" ? darkCSS : "") + (/\bclassDef\b/.test(source) ? "" : highlightCSS(theme)),
   });
   const id = `diagram-${++count}`;
+  // Mermaid would draw at the end of the page. That gives the window a scrollbar
+  // meanwhile, which makes a maximised memo narrower and moves its text.
+  const desk = document.createElement("div");
+  desk.style.cssText = "position: fixed; inset: 0; overflow: hidden; visibility: hidden; pointer-events: none";
+  document.body.append(desk);
   try {
-    return image((await mermaid.render(id, source)).svg);
+    return image((await mermaid.render(id, source, desk)).svg);
   } finally {
-    // Mermaid draws in an element of its own, "d" and the ID, and leaves it
-    // in the page when it fails.
-    document.getElementById(`d${id}`)?.remove();
+    desk.remove();
   }
 }
 
