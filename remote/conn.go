@@ -77,7 +77,7 @@ type Conn struct {
 
 var _ agents.Executor = (*Conn)(nil)
 
-// call is one spawn or session request waiting for the runner's messages.
+// call is one spawn, session or check request waiting for the runner's messages.
 type call struct {
 	mu     sync.Mutex
 	queue  []msg
@@ -209,14 +209,14 @@ func (c *Conn) read(r *bufio.Reader, hello chan<- msg) {
 			continue
 		}
 		switch m.Type {
-		case typeOut, typeErr, typeExit, typeSession:
+		case typeOut, typeErr, typeExit, typeSession, typeCheck:
 		default:
 			c.logf("runner: ignoring a message of type %q", m.Type)
 			continue
 		}
 		c.mu.Lock()
 		cl := c.calls[m.ID]
-		if m.Type == typeExit || m.Type == typeSession {
+		if m.Type == typeExit || m.Type == typeSession || m.Type == typeCheck {
 			delete(c.calls, m.ID)
 		}
 		c.mu.Unlock()

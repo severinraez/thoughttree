@@ -52,6 +52,8 @@ type Record struct {
 //	limits    LimitsLines and nothing else
 //	garbage   a line that is not JSON
 //	sleep     waits for SIGINT (30 s at most), then an error result, as claude does
+//	notools   says at its start that it has no connection to the MCP server
+//	          thoughttree, then is like sleep
 //	hang      ignores SIGINT; only SIGKILL stops it
 //	trailing  the result, then one more line, as claude sometimes prints
 //	live      streamed JSON input, see live
@@ -166,6 +168,9 @@ func Main(mode string) int {
 	case "sleep":
 		// Like claude: on SIGINT, print an error result and exit 0.
 		print(map[string]any{"type": "system", "subtype": "init", "session_id": id})
+		return interrupted()
+	case "notools":
+		print(map[string]any{"type": "system", "subtype": "init", "session_id": id, "mcp_servers": []map[string]any{{"name": "thoughttree", "status": "failed"}}})
 		return interrupted()
 	case "hang":
 		// Ignore SIGINT; only SIGKILL stops it.

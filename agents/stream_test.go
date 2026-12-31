@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -242,5 +243,50 @@ func TestTaskEvents(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("events = %+v", got)
+	}
+}
+
+// claude goes on without a server it can't reach, so it is stopped.
+func TestNoTools(t *testing.T) {
+	cfg, _ := fake(t, "notools")
+	cfg.RequireMCP = []string{"thoughttree"}
+	cfg.OnEvent = func(e Event) { t.Errorf("event %+v", e) }
+	start := time.Now()
+	s, _, _, err := New(context.Background(), cfg, "hi", nil)
+	if !errors.Is(err, ErrNoTools) || !strings.Contains(err.Error(), `"thoughttree" (claude reports: failed)`) {
+		t.Errorf("New: %v", err)
+	}
+	if s != nil {
+		t.Errorf("New returned session %q, which can't be resumed", s.ID())
+	}
+	s = Resume(cfg, "sess-old")
+	if _, _, err := s.Send(context.Background(), "hi", nil); !errors.Is(err, ErrNoTools) || s.ID() != "sess-old" {
+		t.Errorf("Send: %v, session %q", err, s.ID())
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Errorf("took %v: claude was not stopped", d)
+	}
+}
+
+func TestMissingServer(t *testing.T) {
+	for line, missing := range map[string]bool{
+		`{}`:                 false, // a claude that doesn't say
+		`{"mcp_servers":[]}`: true,
+		`{"mcp_servers":[{"name":"thoughttree","status":"connected"}]}`:                                false,
+		`{"mcp_servers":[{"name":"thoughttree","status":"pending"}]}`:                                  false,
+		`{"mcp_servers":[{"name":"thoughttree","status":"needs-auth"}]}`:                               true,
+		`{"mcp_servers":[{"name":"x","status":"failed"},{"name":"thoughttree","status":"connected"}]}`: false,
+	} {
+		if err := missingServer([]byte(line), []string{"thoughttree"}); (err != nil) != missing {
+			t.Errorf("%s: %v", line, err)
+		}
+	}
+	// Only the first init counts: later ones come in the middle of the work.
+	p := &streamParser{require: []string{"thoughttree"}, stop: func() { t.Error("stopped") }}
+	p.Write([]byte(`{"type":"system","subtype":"init","mcp_servers":[{"name":"thoughttree","status":"connected"}]}
+{"type":"system","subtype":"init","mcp_servers":[{"name":"thoughttree","status":"failed"}]}
+`))
+	if p.noTools != nil {
+		t.Error(p.noTools)
 	}
 }

@@ -130,6 +130,15 @@ Settings sources (user, project and local `settings.json`) are separate from fil
 
 A subagent writes its result into memos itself. The app notes each `create_memo`, `update_memo` and `edit_memo` it makes during a turn, with status, summary and whether the memo has questions for the user, in its agent record (`changes`), so that they outlive a restart. Several changes to one memo count as one, with the last summary. For the user, each change also names the inputs it is for and what changed, see Replies to inputs under [Memo activity](#memo-activity).
 
+### No agent without tools
+
+`claude` works on without an MCP server that it can't reach. A subagent then can't read or write memos and returns its memo as text, which costs its tokens twice. So:
+
+- **Before a turn on an `ssh` runner**, the mailbox has the runner open an MCP session with the agent's own URL and token (`RunnerExecutor.CheckMCP`, message `check` of the runner's protocol). If it can't, claude is not started.
+- **When claude starts, on any runner and also for the control agent**, `agents` reads the state of the servers in `Config.RequireMCP` from the first init message. Unless it is `connected` or `pending`, claude is interrupted. A new session is dropped, as it can't be resumed; an existing one is kept and gets its tools back once the server answers. Later init messages of the same call are ignored, so that a connection lost during the work doesn't throw it away.
+- **Both** fail the turn with an error that wraps `agents.ErrNoTools`. The control agent is told that its message was not worked on, and its prompt has it tell the user instead of trying again or moving the work to another runner.
+- **If a result still comes back as text**, the control agent calls `create_memo` with `from_result`, the subagent's ID, instead of `content`: the app copies the agent's latest result (`App.CreateMemoFromResult`).
+
 ### Status, questions and partial edits
 
 A memo's status and its questions for the user are fields of the memo (`status`, `questions`), not lines in its content. The UI shows both at the top of the memo: the status as a pill centred on the line below the header (together with the unread mark, if there is one), the questions in a box above the content. `questions` is a list, each entry one question as Markdown without a number: the page numbers them if there is more than one. An entry that starts with a number is refused, so that agents don't put a whole list into one. Below each question, "Reply" quotes it in the memo's composer, exactly as selecting all of it and pressing "Quote" would, and so without its number (the user's decision). An agent sets them with every write: a subagent must give `status`, and gives `questions` when it has some; omitting `questions` keeps them, an empty list removes them once they are answered. The control agent may give a status, for a result it places itself. Whether a memo has questions for the user, as told to the control agent, follows from the stored questions, so it cannot disagree with the memo. Memos from before have their status line in the content; the subagent prompt asks agents to remove it when they next change such a memo.
@@ -225,6 +234,7 @@ Settings fixed when a session is created and passed on every call:
 - `AutoCompact`: context size near which `claude` compacts the conversation (`--autocompact`). The app sets 400k for subagents; the control agent rotates instead.
 - `Tools`: built-in tool allow-list (`--tools`)
 - `MCPConfig`: MCP server configuration (`--mcp-config`, always with `--strict-mcp-config`)
+- `RequireMCP`: servers of `MCPConfig` without which a call ends with `ErrNoTools` (see [No agent without tools](#no-agent-without-tools))
 - `ReportHelpers`, `MaxHelpers`, `MaxHelperDepth`: whether the session reports what its helpers do, and how many may run at once and how deep they may nest
 - `AllowedTools`: pre-approved tools (`--allowedTools`)
 - `AppendSystemPrompt`: role instructions (`--append-system-prompt`)
@@ -776,7 +786,7 @@ The code is in `app/suspend.go`.
 
 The code is in `app/runners.go`; the design is in the idea's memos (runner spec e114f87f, plan 3107c4d4).
 
-- `app.Options.Runners` is the parsed `runners.json` (package `runners`), `Options.Executors` one `app.RunnerExecutor` per `ssh` runner: an `agents.Executor` plus `Connect(ctx)`, which brings the runner up. Without a runners file only `host` exists, and nothing about runners reaches the agents: no `runner` parameter, no Runners section, no runner in `list_agents`.
+- `app.Options.Runners` is the parsed `runners.json` (package `runners`), `Options.Executors` one `app.RunnerExecutor` per `ssh` runner: an `agents.Executor` plus `Connect(ctx)`, which brings the runner up, and `CheckMCP`, which checks that agents there reach the app. Without a runners file only `host` exists, and nothing about runners reaches the agents: no `runner` parameter, no Runners section, no runner in `list_agents`.
 - **Choosing:** `spawn_agent(runner)` must name a runner the idea allows (`Idea.Runners`, empty = host) that is configured; without it the idea's default applies. The control agents' MCP server is one per idea, so the enum lists that idea's runners; `spawn_agent` is replaced when they change, which the next turn (a new MCP session) sees. The agent keeps its runner (`AgentRecord.Runner`, empty for host). `send_to_agent` is refused once the idea no longer allows it. A runner's limits are permission boundaries: the control agent's prompt tells it to ask the user before it moves work that a runner doesn't allow to another one. The app doesn't enforce this.
 - **Runners of type `host`** run claude on this machine through `agents.Local`, without an executor: any number of them, each with its `claude` command (`Runner.HostCommand` fills in `{workdir}`) and `approve_tools`. The one named `host` always exists; without a `claude` command it uses `-launcher`, with the tools approved. Without `approve_tools`, `--allowedTools` holds only the app's own tools, read-dirs are named in the prompt but not passed as `--add-dir` (auto mode doesn't check writes in those), and the prompt says what to do when an action is blocked. `main` checks at start that the command exists and logs it.
 - **Blocked actions** (`app/blocked.go`): claude lists the calls its permission check refused in the result's `permission_denials`, and the reason in a `permission_denied` system event before. `agents` joins them into `EventBlocked`; the app keeps them in `AgentRecord.Blocked` until the agent's next turn, shows them on the agent (`!` on the circle, a list in the tooltip) and adds them to the report to the control agent, which must leave the decision to the user.
@@ -803,7 +813,7 @@ Each agent gets a random bearer token (kept in memory; a new one per process, pa
 | `add_image` | `path`, `alt` (optional) | `command` (`curl`, prints the Markdown reference) | subagents |
 | `add_file` | `path` | `command` (`curl`, prints the Markdown link) | subagents |
 | `get_file` | `name` (or the whole URL) | `size`, `command` (`curl`, prints the path it saved to) | subagents |
-| `create_memo` | `title`, `content`, `link_to` (memo IDs, optional), `status` (optional) | `memo_id`, `version` | control |
+| `create_memo` | `title`, `content` or `from_result` (a subagent's ID), `link_to` (memo IDs, optional), `status` (optional) | `memo_id`, `version` | control |
 | `update_memo` | `memo_id`, `version`, `title` (optional), `content` (optional), `status` (optional) | new `version`; refused if the memo changed since `version` | control |
 | `link_memos` | `a`, `b` | ok | control |
 | `archive_memos` | `memo_ids` | `archived`, `already_archived` (IDs); nothing is archived if an ID is unknown | control |
@@ -951,7 +961,7 @@ Tests do not call the real `claude`. `agents` tests use a fake `claude` (the tes
 - Thinking blocks come without their text unless the setting `showThinkingSummaries` is on; with it they hold a summary (checked with 2.1.341).
 - `--resume` keeps the system prompt, tool descriptions and fields the session started with; a tool that is new is added. With `--system-prompt-snapshot off` they are those passed now, also for a session started without it (checked with 2.1.355).
 - `--tools ""` leaves only the internal `StructuredOutput` tool.
-- An unreachable MCP server does not fail the call; it shows as `status: "failed"` in the init message.
+- An unreachable MCP server does not fail the call; it shows as `status: "failed"` in the init message. So does one that refuses the token. `claude` waits at least 8 s for a slow one. A session started without the server gets its tools when it is resumed with it (checked with 2.1.358).
 - With `--input-format stream-json`, `claude` reads further user messages from stdin during a turn, after the running tool call, or at once if only background commands are left. With `--replay-user-messages` it prints each one with `isReplay` and its `uuid` when it reads it. Messages written before stdin was closed are still read. Each answer has a `result` line with the usage of that answer alone, but the cumulative cost (checked with 2.1.353).
 - Control requests on stdin (checked with 2.1.353): `background_tasks` moves running commands to the background, `interrupt` ends the current answer with `error_during_execution` and goes on with the next message, `stop_task` with a `task_id` stops a background command. `system` lines report commands: `task_started` (only after about 3 s for foreground ones), `task_updated`, `task_notification`, `background_tasks_changed`. Like `get_usage`, these were not found in the documentation.
 - On SIGINT with open stdin, `claude` exits without reading the messages that wait (checked with 2.1.353).

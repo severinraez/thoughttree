@@ -743,7 +743,9 @@ func (a *App) config(rec store.AgentRecord, token string) (agents.Config, error)
 	cfg := agents.Config{
 		Model:     a.modelOf(rec),
 		MCPConfig: string(mcp),
-		Dir:       a.opts.WorkDir,
+		// Without the app's tools, an agent can neither read nor write memos.
+		RequireMCP: []string{mcpServerName},
+		Dir:        a.opts.WorkDir,
 	}
 	if role == store.RoleControl {
 		cfg.AllowedTools = []string{controlAllowed}
@@ -1080,6 +1082,9 @@ func (a *App) endTurnLocked(ag *agent, msg store.Message, sess Session, answer s
 		rec.Error = err.Error()
 		log.Printf("app: agent %s of idea %s failed: %v", rec.ID, rec.IdeaID, err)
 		report = fmt.Sprintf("[agent %s failed, task %q]\n%s", rec.ID, rec.Task, err)
+		if errors.Is(err, agents.ErrNoTools) {
+			report += "\n" + noToolsNote
+		}
 		if !isControl {
 			report += "\n" + DescribeChanges(takeChangesLocked(ag)) + describeBlocked(rec.Blocked)
 		}

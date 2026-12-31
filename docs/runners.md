@@ -219,12 +219,17 @@ stateDiagram-v2
    below it, **not the web UI**, which has no login: every program on the
    runner can connect to the tunnel, and maybe others too (Tailscale in a pod
    passes on ports that listen on `127.0.0.1`).
-3. **Drop.** If the connection ends, running agents on the runner fail, the
+3. **Check.** Before every turn of an agent, the runner opens an MCP session
+   at the address and with the token that claude will get, and closes it
+   again. It tries three times, up to 10 s each. If that fails, claude is not
+   started and the agent fails: without the app's tools it could neither read
+   nor write memos.
+4. **Drop.** If the connection ends, running agents on the runner fail, the
    runner goes back to *stopped*, and the next spawn runs `start` and
    `connect` again. The agents' error says `connection to the runner lost`,
    also when the runner was told to stop and interrupted claude itself
    (`the runner was stopped`).
-4. **Stop.** At app exit the app closes the connection (the runner
+5. **Stop.** At app exit the app closes the connection (the runner
    interrupts its claude processes) and runs `stop`, but only if a `start`
    in this app session printed `started`: a VM you started yourself keeps
    running. The *Stop runner* button does the same, but always runs `stop`,
@@ -244,6 +249,7 @@ Errors the app shows:
 | `start` takes too long | `runner devvm: start: did not finish within 2m0s` (its process group is killed) |
 | the app's port is taken in the VM | `runner devvm: connect: port P in use in the VM: free it, then spawn again` |
 | ssh fails | `runner devvm: connect: exit status 255: <ssh's message>` |
+| agents on the runner can't reach the app | `runner devvm: claude was not started, because it would have no memo tools: no connection to the MCP server: <what the runner got>` |
 | no hello | `runner devvm: connect: no answer from the runner within 1m0s` |
 
 ## The start script

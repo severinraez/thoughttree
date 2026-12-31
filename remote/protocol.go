@@ -22,13 +22,15 @@
 //	app → runner  stdin   {id, data, eof}               more of its stdin; eof: that was the end
 //	app → runner  cancel  {id}                          interrupt it (SIGINT to its process group)
 //	app → runner  session {id, dir, session_id}         does a session exist, what did it cost
+//	app → runner  check   {id, url, token}              can claude reach the MCP server at url
 //	runner → app  out     {id, line}                    one line of the process's stdout
 //	runner → app  err     {id, line}                    one line of its stderr
 //	runner → app  exit    {id, code, error, stopping}   it has exited; code -1 if it did not start or was killed;
 //	                                                    stopping if the runner was stopping and interrupted it
 //	runner → app  session {id, exists, cost_usd, error} the answer to session
+//	runner → app  check   {id, error}                   the answer to check: why not, empty if it can
 //
-// The app picks the ids; spawn and session share one id space. Lines are
+// The app picks the ids; spawn, session and check share one id space. Lines are
 // passed on unchanged, without their newline: the runner does not interpret
 // claude's output, so the app finds the result line by its type, wherever
 // it comes in the stream.
@@ -43,7 +45,7 @@ import (
 
 // Protocol is the protocol version. Both sides must have the same one; it
 // changes whenever a message changes incompatibly.
-const Protocol = 2
+const Protocol = 3
 
 // Message types.
 const (
@@ -52,6 +54,7 @@ const (
 	typeStdin   = "stdin"
 	typeCancel  = "cancel"
 	typeSession = "session"
+	typeCheck   = "check"
 	typeOut     = "out"
 	typeErr     = "err"
 	typeExit    = "exit"
@@ -83,6 +86,10 @@ type msg struct {
 	Exists    bool    `json:"exists,omitempty"`
 	CostUSD   float64 `json:"cost_usd,omitempty"`
 
+	// check
+	URL   string `json:"url,omitempty"`
+	Token string `json:"token,omitempty"`
+
 	// out, err
 	Line string `json:"line,omitempty"`
 
@@ -90,7 +97,7 @@ type msg struct {
 	Code     int  `json:"code,omitempty"`
 	Stopping bool `json:"stopping,omitempty"`
 
-	// hello, exit, session: what went wrong
+	// hello, exit, session, check: what went wrong
 	Error string `json:"error,omitempty"`
 }
 

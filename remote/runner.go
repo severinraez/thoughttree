@@ -208,6 +208,14 @@ func (s *server) handle(ctx context.Context, m msg) {
 			}
 			s.send(r)
 		}()
+	case typeCheck:
+		s.wg.Go(func() {
+			r := msg{Type: typeCheck, ID: m.ID}
+			if err := checkMCP(ctx, m.URL, m.Token); err != nil {
+				r.Error = err.Error()
+			}
+			s.send(r)
+		})
 	default:
 		s.opts.Log.Printf("ignoring a message of type %q", m.Type)
 	}
