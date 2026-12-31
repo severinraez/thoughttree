@@ -551,7 +551,7 @@ func memoView(m store.Memo, since int, archived bool) memoOutput {
 const (
 	createMemoDoc = "Create a memo in the idea and show it to the user. Content is concise Markdown. " +
 		"Pass link_to to link it to the memos it grew from; the first one is its parent, and the new memo is placed below it. Returns the new memo's ID and version."
-	updateMemoDoc = "Change a memo's title and/or content. The content replaces the old content as a whole, so read the memo first with get_memo when you extend it. " +
+	updateMemoDoc = "Change a memo's title and/or content. Not for a change within a table, such as a new column or new rows, even if it touches every row: use edit_memo with tables for that. The content replaces the old content as a whole, so read the memo first with get_memo when you extend it. " +
 		"Pass the version your change is based on. The update is refused if the memo has changed since, for example because the user wrote to it: " +
 		"then read it again, reconcile your change with what is new, and retry with the new version. Archived memos cannot be changed."
 	editMemoDoc = "Change parts of a memo: replace text in its content, and change its title, status or questions. Prefer it to update_memo unless you rewrite most of the memo, since you send only what changes. " +
