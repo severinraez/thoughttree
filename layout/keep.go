@@ -56,7 +56,7 @@ func KeepSizes(l store.Layout, memos []store.Memo, bookmarks []string, heights m
 		}
 		blocks = append(blocks, block)
 	}
-	out := pack(addAgentMemos(blocks, memos, columns), columns)
+	out := pack(addAgentMemos(blocks, memos, columns), all, columns)
 	for id := range auto {
 		f := out[id]
 		f.W, f.H = l[id].W, 0

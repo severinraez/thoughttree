@@ -176,14 +176,14 @@ func PlaceMissing(l store.Layout, memos []store.Memo, heights map[string]int, co
 //
 // The groups are then moved together in this order (see pack), within the given
 // columns. No card of a group, not even an agent memo's, is inside the bounding
-// box of another group.
+// box of another group, and only groups of a single memo are side by side.
 func Rings(memos []store.Memo, bookmarks []string, heights map[string]int, columns int) store.Layout {
 	all, marked, adj := inOrder(memos, bookmarks)
 	var blocks []store.Layout
 	for i, group := range all {
 		blocks = append(blocks, ring(group, adj, marked[i], heights, columns))
 	}
-	l := pack(addAgentMemos(blocks, memos, columns), columns)
+	l := pack(addAgentMemos(blocks, memos, columns), all, columns)
 	for _, group := range all {
 		for _, id := range group {
 			f := l[id]
@@ -537,19 +537,29 @@ type cell struct{ x, y int }
 // below those before it, and goes up and then left, over and over, until others
 // are in its way. It goes no higher than the block before it, so that the blocks
 // keep their order from top to bottom.
-func pack(blocks []store.Layout, columns int) store.Layout {
+//
+// groups has the memos of the blocks without agent memos; blocks beyond them have
+// only agent memos. A block of several memos has no other beside it: it stays
+// below all blocks before it, and those after it stay below it. Only blocks of a
+// single memo, with or without agent memos under it, are side by side.
+func pack(blocks []store.Layout, groups [][]string, columns int) store.Layout {
 	width := columns*column - ColumnGap
 	out := store.Layout{}
 	var done []store.Frame // the bounding boxes of the blocks placed
-	for _, b := range blocks {
+	below := 0             // no block may go above this any more
+	for i, b := range blocks {
+		several := i < len(groups) && len(groups[i]) > 1
 		size := extent(b)
 		f := store.Frame{X: max(width-size.W, 0), W: size.W, H: size.H}
-		top := 0
-		if len(done) > 0 {
-			top = done[len(done)-1].Y
-		}
 		for _, o := range done {
 			f.Y = max(f.Y, o.Y+o.H+RowGap)
+		}
+		if several {
+			below = f.Y
+		}
+		top := below
+		if len(done) > 0 {
+			top = max(top, done[len(done)-1].Y)
 		}
 		for moved := true; moved; {
 			y, x := top, 0
@@ -572,6 +582,9 @@ func pack(blocks []store.Layout, columns int) store.Layout {
 			out[id] = c
 		}
 		done = append(done, f)
+		if several {
+			below = f.Y + f.H + RowGap
+		}
 	}
 	return out
 }

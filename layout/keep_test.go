@@ -58,12 +58,12 @@ func TestKeepSizes(t *testing.T) {
 		{"bookmarked groups first, bookmarked memos where they are",
 			[]store.Memo{link("a", "b"), link("b"), link("c")}, []string{"b"},
 			store.Layout{"a": {W: 300, H: 200}, "b": {X: 500, W: 600, H: 600}, "c": {X: 5000, W: 200, H: 200}},
-			store.Layout{"a": {W: 300, H: 200}, "b": {X: 380, W: 600, H: 600}, "c": {X: 1060, W: 200, H: 200}}},
+			store.Layout{"a": {W: 300, H: 200}, "b": {X: 380, W: 600, H: 600}, "c": {Y: 640, W: 200, H: 200}}},
 		{"agent memos under their memo, which has room for them",
 			[]store.Memo{link("a", "b"), link("b"), note("n", "a"), note("o", "n"), note("p")}, nil,
 			store.Layout{"a": {W: 200, H: 200}, "b": {Y: 300, W: 600, H: 600}, "n": {X: 900}, "o": {X: 900}, "p": {X: 900}},
 			store.Layout{"a": {W: 200, H: 200}, "n": {Y: 208, W: CardWidth, H: AgentCardHeight}, "o": {Y: 260, W: CardWidth, H: AgentCardHeight},
-				"b": {Y: 344, W: 600, H: 600}, "p": {X: 680, W: CardWidth, H: AgentCardHeight}}},
+				"b": {Y: 344, W: 600, H: 600}, "p": {Y: 984, W: CardWidth, H: AgentCardHeight}}},
 		{"leaves out archived memos",
 			[]store.Memo{link("a", "z"), gone}, nil,
 			store.Layout{"a": {X: 700, W: 300, H: 200}, "z": {W: 300, H: 210}},
@@ -76,7 +76,8 @@ func TestKeepSizes(t *testing.T) {
 }
 
 // However the cards lie, none overlap afterwards, all relations within groups
-// are kept, and sizes grow by at most alignWithin.
+// are kept, and sizes grow by at most alignWithin. Groups of several memos have
+// none beside them.
 func TestKeepSizesRandom(t *testing.T) {
 	for seed := range int64(1000) {
 		r := rand.New(rand.NewSource(seed))
@@ -118,6 +119,7 @@ func TestKeepSizesRandom(t *testing.T) {
 				}
 			}
 		}
+		checkNotSideBySide(t, fmt.Sprint("seed ", seed), out, memos)
 		groups, _, _ := inOrder(memos, nil)
 		for _, group := range groups {
 			for i, a := range group {

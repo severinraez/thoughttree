@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"math/rand"
@@ -97,9 +98,9 @@ func TestRings(t *testing.T) {
 			{ID: "a", Links: link("b")}, {ID: "b", Links: link("a", "c")}, {ID: "c", Links: link("b", "d")},
 			{ID: "d", Links: link("c", "e")}, {ID: "e", Links: link("d")}},
 			store.Layout{"a": at(0, 0), "b": at(1, 0), "c": at(2, 0), "d": at(3, 0), "e": at(4, 0)}},
-		{"groups packed side by side", []store.Memo{
+		{"a single memo below a group", []store.Memo{
 			{ID: "p", Links: link("a", "b", "c")}, {ID: "a", Links: link("p")}, {ID: "b", Links: link("p")}, {ID: "c", Links: link("p")}, {ID: "x"}},
-			store.Layout{"a": at(0, 0), "p": at(1, 0), "b": at(2, 0), "c": at(1, 1), "x": at(3, 0)}},
+			store.Layout{"a": at(0, 0), "p": at(1, 0), "b": at(2, 0), "c": at(1, 1), "x": at(0, 2)}},
 		{"archived left out", []store.Memo{
 			{ID: "p", Links: link("a", "b")}, {ID: "a", Links: link("p"), ArchivedAt: time.Now(), ArchivedBy: "user"}, {ID: "b", Links: link("p")}},
 			store.Layout{"b": at(0, 0), "p": at(1, 0)}},
@@ -154,11 +155,11 @@ func TestRingsBookmarks(t *testing.T) {
 		want      store.Layout
 	}{
 		{"its group first, itself at the top left", hub, []string{"p"},
-			store.Layout{"p": at(0, 0), "a": at(1, 0), "b": at(0, 1), "x": at(2, 0)}},
+			store.Layout{"p": at(0, 0), "a": at(1, 0), "b": at(0, 1), "x": at(0, 2)}},
 		{"groups in the order bookmarked", hub, []string{"b", "x"},
-			store.Layout{"b": at(0, 0), "p": at(1, 0), "a": at(2, 0), "x": at(3, 0)}},
+			store.Layout{"b": at(0, 0), "p": at(1, 0), "a": at(2, 0), "x": at(0, 1)}},
 		{"two in a group", hub, []string{"a", "b"},
-			store.Layout{"a": at(0, 0), "b": at(1, 0), "p": at(1, 1), "x": at(2, 0)}},
+			store.Layout{"a": at(0, 0), "b": at(1, 0), "p": at(1, 1), "x": at(0, 2)}},
 		{"unlinked side by side", many, []string{"4", "1"},
 			store.Layout{"4": at(0, 0), "1": at(1, 0), "0": at(2, 0), "2": at(3, 0), "3": at(4, 0), "x": at(5, 0), "y": at(6, 0)}},
 		{"archived, agent and missing memos ignored", []store.Memo{
@@ -283,20 +284,18 @@ func TestRingsNewestFirst(t *testing.T) {
 		{[]string{"e", "c"}, []string{"e", "c", "d", "a", "lone"}},
 	} {
 		l := Rings(memos, tt.bookmarks, nil, Columns)
-		got := slices.SortedFunc(slices.Values([]string{"a", "c", "d", "e", "lone"}), func(a, b string) int { return l[a].X - l[b].X })
+		got := slices.SortedFunc(slices.Values([]string{"a", "c", "d", "e", "lone"}), func(a, b string) int {
+			return cmp.Or(l[a].Y-l[b].Y, l[a].X-l[b].X)
+		})
 		if !slices.Equal(got, tt.want) {
 			t.Errorf("bookmarks %v: groups in the order %v; want %v", tt.bookmarks, got, tt.want)
-		}
-		for id, f := range l {
-			if id != "n" && f.Y != 0 {
-				t.Errorf("bookmarks %v: %s at %v; want it in the first row", tt.bookmarks, id, f)
-			}
 		}
 	}
 }
 
 // Whatever the groups, their bounding boxes, agent memos included, are apart,
-// within the columns, and none is higher than the one before it.
+// within the columns, and none is higher than the one before it. Those of several
+// memos have none beside them.
 func TestRingsKeepsGroupsApart(t *testing.T) {
 	for seed := range int64(200) {
 		r := rand.New(rand.NewSource(seed))
@@ -369,6 +368,36 @@ func TestRingsKeepsGroupsApart(t *testing.T) {
 			}
 			boxes = append(boxes, box)
 		}
+		checkNotSideBySide(t, fmt.Sprint("seed ", seed), l, memos)
+	}
+}
+
+// checkNotSideBySide reports groups in l that are beside one of several memos. The frames in l have the heights of the cards.
+func checkNotSideBySide(t *testing.T, what string, l store.Layout, memos []store.Memo) {
+	t.Helper()
+	normal := map[string]bool{}
+	for _, m := range memos {
+		normal[m.ID] = !m.AgentMemo()
+	}
+	var boxes []store.Frame
+	var large []bool // whether the group in each box has several memos
+	for _, ids := range members(memos) {
+		var cards []store.Frame
+		several := 0
+		for _, id := range ids {
+			cards = append(cards, l[id])
+			if normal[id] {
+				several++
+			}
+		}
+		box := bounds(cards)
+		for i, o := range boxes {
+			if (several > 1 || large[i]) && box.Y < o.Y+o.H+RowGap && o.Y < box.Y+box.H+RowGap {
+				t.Errorf("%s: the group of %s at %v is beside one at %v", what, ids[0], box, o)
+			}
+		}
+		boxes = append(boxes, box)
+		large = append(large, several > 1)
 	}
 }
 
@@ -398,8 +427,9 @@ func TestRingsHeights(t *testing.T) {
 	}
 }
 
-// Groups come in from the right: a small one fills the room beside a large one,
-// but does not go above the one before it.
+// Groups come in from the right and go up and left, but not above the one before
+// them. Those of several memos, here all that are larger than a card, have none
+// beside them.
 func TestPack(t *testing.T) {
 	box := func(w, h int) store.Layout { return store.Layout{"": {W: w*column - ColumnGap, H: h*row - RowGap}} }
 	tests := []struct {
@@ -408,19 +438,28 @@ func TestPack(t *testing.T) {
 		columns int
 		want    []cell
 	}{
-		{"side by side", []store.Layout{box(1, 1), box(2, 1), box(1, 2)}, 4, []cell{{0, 0}, {1, 0}, {3, 0}}},
+		{"single ones side by side", []store.Layout{box(1, 1), box(1, 1), box(1, 1)}, 4, []cell{{0, 0}, {1, 0}, {2, 0}}},
+		{"large ones below each other", []store.Layout{box(2, 1), box(1, 2), box(2, 2)}, 9, []cell{{0, 0}, {0, 1}, {0, 3}}},
+		{"single ones between large ones", []store.Layout{box(2, 3), box(1, 1), box(2, 1), box(1, 1)}, 9, []cell{{0, 0}, {0, 3}, {0, 4}, {0, 5}}},
+		{"a single one before large ones", []store.Layout{box(1, 1), box(2, 1), box(1, 2)}, 4, []cell{{0, 0}, {0, 1}, {0, 2}}},
 		{"a new row", []store.Layout{box(2, 1), box(2, 1)}, 3, []cell{{0, 0}, {0, 1}}},
-		{"beside a large one", []store.Layout{box(2, 2), box(1, 1), box(1, 1), box(1, 1)}, 3, []cell{{0, 0}, {2, 0}, {2, 1}, {0, 2}}},
+		{"single ones in a row below a large one", []store.Layout{box(2, 2), box(1, 1), box(1, 1), box(1, 1)}, 3, []cell{{0, 0}, {0, 2}, {1, 2}, {2, 2}}},
 		{"not above the one before", []store.Layout{box(2, 1), box(3, 1), box(1, 1)}, 3, []cell{{0, 0}, {0, 1}, {0, 2}}},
-		{"up into the gap below a short one", []store.Layout{box(2, 2), box(1, 1), box(2, 1), box(1, 1)}, 3, []cell{{0, 0}, {2, 0}, {0, 2}, {2, 2}}},
+		{"a high one, then a low one", []store.Layout{box(2, 2), box(1, 1), box(2, 1), box(1, 1)}, 3, []cell{{0, 0}, {0, 2}, {0, 3}, {0, 4}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var blocks []store.Layout
+			var groups [][]string
 			for i, b := range tt.blocks {
 				blocks = append(blocks, store.Layout{fmt.Sprint(i): b[""]})
+				group := []string{fmt.Sprint(i)}
+				if f := b[""]; f.W > CardWidth || f.H > CardHeight {
+					group = append(group, "another")
+				}
+				groups = append(groups, group)
 			}
-			l := pack(blocks, tt.columns)
+			l := pack(blocks, groups, tt.columns)
 			for i, c := range tt.want {
 				if f := l[fmt.Sprint(i)]; f.X != c.x*column || f.Y != c.y*row {
 					t.Errorf("block %d at %d,%d; want %v", i, f.X, f.Y, c)
