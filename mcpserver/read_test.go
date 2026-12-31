@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -152,5 +154,29 @@ func TestListAgentsTools(t *testing.T) {
 	}
 	if len(out.Agents) != 3 {
 		t.Errorf("%d agents", len(out.Agents))
+	}
+}
+
+func TestEditMemoTables(t *testing.T) {
+	_, f, h, _ := setup(t)
+	cs := connect(t, h, f.token(t, 0))
+	do := func(args map[string]any, out any) *mcp.CallToolResult {
+		t.Helper()
+		args["input_ids"], args["minor"] = []string{}, true
+		return call(t, cs, "edit_memo", args, out)
+	}
+	var made createMemoOutput
+	call(t, cs, "create_memo", map[string]any{"title": "t", "content": "# Doors\n\n| Door | Wood |\n|---|---|\n| front | oak |\n| back | |", "input_ids": []string{}, "minor": true}, &made)
+	var out updateMemoOutput
+	edit := map[string]any{"heading": "Doors", "merge": "| Door | Lock |\n|---|---|\n| front | steel |"}
+	if res := do(map[string]any{"memo_id": made.MemoID, "tables": []any{edit}}, &out); res.IsError {
+		t.Fatal(text(res))
+	}
+	if len(out.Tables) != 1 || !slices.Equal(out.Tables[0].Columns, []string{"Door", "Wood", "Lock"}) || !strings.Contains(out.Tables[0].Done, `1 row empty in "Lock"`) || len(out.Changed) == 0 {
+		t.Errorf("got %+v", out)
+	}
+	edit["merge"] = "| Door | Lock |\n|---|---|\n| side | steel |"
+	if res := do(map[string]any{"memo_id": made.MemoID, "tables": []any{edit}}, nil); !res.IsError || !strings.Contains(text(res), `no row "side"`) {
+		t.Errorf("unknown row: %q", text(res))
 	}
 }

@@ -225,9 +225,20 @@ type replacement struct {
 	All bool   `json:"replace_all,omitempty" jsonschema:"old may occur more than once; replace every occurrence"`
 }
 
+type tableEdit struct {
+	Heading     string   `json:"heading,omitempty" jsonschema:"the heading of the chapter the table is in, or its slug; without it, the whole memo is searched"`
+	Table       int      `json:"table,omitempty" jsonschema:"which table there, counted from 1, sub-chapters included. Only needed if more than one fits; the error then lists them"`
+	Merge       string   `json:"merge,omitempty" jsonschema:"a small Markdown table with only the rows and columns to change. Its first column is the first column of the table and names the rows, ignoring bold, code and links. A column the table lacks is added. A cell you give replaces the old one, an empty one empties it. Example: | Field | Solution |\\n|---|---|\\n| machine_name | Ignore |"`
+	AddRows     bool     `json:"add_rows,omitempty" jsonschema:"add rows of merge that the table lacks at its end; without it, they are an error"`
+	After       string   `json:"after,omitempty" jsonschema:"the column after which new columns go; without it, at the end"`
+	DropRows    []string `json:"drop_rows,omitempty" jsonschema:"rows to remove, by their first cell"`
+	DropColumns []string `json:"drop_columns,omitempty" jsonschema:"columns to remove, by their header"`
+}
+
 type subagentEditMemoInput struct {
 	MemoID    string        `json:"memo_id" jsonschema:"the memo to change"`
 	Edits     []replacement `json:"edits,omitempty" jsonschema:"replacements in the memo's content, applied in this order, each to the result of the ones before"`
+	Tables    []tableEdit   `json:"tables,omitempty" jsonschema:"changes to tables by the names of their rows and columns, made in this order after edits"`
 	Title     *string       `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
 	Status    string        `json:"status" jsonschema:"what the memo is now: answer (it answers the task), built (it describes something you built), or waiting for user (the user has to answer or choose before the work goes on, also if the memo lays out options to choose from). The app shows it at the top of the memo. For an agent memo, an empty string"`
 	Summary   string        `json:"summary" jsonschema:"two or three sentences for the control agent: what the memo now says, including any decision left to the user. For an agent memo, an empty string"`
@@ -240,6 +251,7 @@ type subagentEditMemoInput struct {
 type controlEditMemoInput struct {
 	MemoID    string        `json:"memo_id" jsonschema:"the memo to change"`
 	Edits     []replacement `json:"edits,omitempty" jsonschema:"replacements in the memo's content, applied in this order, each to the result of the ones before"`
+	Tables    []tableEdit   `json:"tables,omitempty" jsonschema:"changes to tables by the names of their rows and columns, made in this order after edits"`
 	Title     *string       `json:"title,omitempty" jsonschema:"new title; omit to keep it"`
 	Status    string        `json:"status,omitempty" jsonschema:"the status of the result it holds: answer, built or waiting for user; omit to keep it, and for an agent memo"`
 	Questions []string      `json:"questions,omitempty" jsonschema:"questions the user has to answer, each as an entry of its own: Markdown, without a number, with its options if it has some. The app numbers them and shows them at the top of the memo, each with a button to reply to it. The list replaces the memo's questions. Omit it to keep them; give an empty list to remove them once they are answered"`
@@ -249,11 +261,20 @@ type controlEditMemoInput struct {
 }
 
 type updateMemoOutput struct {
-	Version int       `json:"version,omitempty" jsonschema:"the memo's new version"`
-	Command string    `json:"command,omitempty" jsonschema:"with content_file: run it with Bash, as it is; only then is the memo changed. It prints the new version"`
-	Changed []passage `json:"changed,omitempty" jsonschema:"edit_memo: the changed passages as they are now, in the memo's order"`
-	More    int       `json:"more_changed,omitempty" jsonschema:"how many further passages were changed"`
-	Warning string    `json:"warning,omitempty" jsonschema:"links in the memo that lead to no heading or memo, for you to fix"`
+	Version int           `json:"version,omitempty" jsonschema:"the memo's new version"`
+	Command string        `json:"command,omitempty" jsonschema:"with content_file: run it with Bash, as it is; only then is the memo changed. It prints the new version"`
+	Changed []passage     `json:"changed,omitempty" jsonschema:"edit_memo: the changed passages as they are now, in the memo's order"`
+	More    int           `json:"more_changed,omitempty" jsonschema:"how many further passages were changed"`
+	Tables  []tableChange `json:"tables,omitempty" jsonschema:"edit_memo: what each entry of tables did"`
+	Warning string        `json:"warning,omitempty" jsonschema:"links in the memo that lead to no heading or memo, for you to fix"`
+}
+
+type tableChange struct {
+	Heading string   `json:"heading,omitempty" jsonschema:"the chapter the table is in"`
+	Table   int      `json:"table" jsonschema:"its number among those searched"`
+	Columns []string `json:"columns" jsonschema:"its columns now"`
+	Rows    int      `json:"rows" jsonschema:"how many rows it has now, without the header"`
+	Done    string   `json:"done" jsonschema:"what was changed; check it"`
 }
 
 type passage struct {
@@ -536,6 +557,7 @@ const (
 	editMemoDoc = "Change parts of a memo: replace text in its content, and change its title, status or questions. Prefer it to update_memo unless you rewrite most of the memo, since you send only what changes. " +
 		"Each edit replaces old, copied exactly from the content, by new; old must occur exactly once, unless you set replace_all. No version is needed: the edits apply to the memo as it is now, " +
 		"so a change the user made in between only gets in the way if it touched the text you replace. If an edit does not fit, nothing is changed and the error says which one; read the memo again and retry. " +
+		"For a table, use tables instead of edits: it finds rows and columns by name, so you can add a column, fill in cells, and add or remove rows without copying the rest. " +
 		"Archived memos cannot be changed. Returns the memo's new version and the changed passages, so you need not read the memo again to check them."
 	createFileDoc = " For a text that is in a file already, or that you made with a script, give content_file instead of content: you get a curl command that sends the file, and running it with Bash creates the memo."
 	updateFileDoc = " With content_file instead of content, the new text comes from a file, and running the returned curl command with Bash makes the change. To change a long memo with a script or an editor, save its text with get_file (memo_id), change the file and send it back with the version you got. " +
@@ -582,17 +604,24 @@ func updateMemo(a *app.App, c app.Caller, id string, version int, title, content
 }
 
 // editMemo makes the replacements in a memo, for any role.
-func editMemo(a *app.App, c app.Caller, id string, title *string, edits []replacement, r app.MemoReport) (updateMemoOutput, error) {
+func editMemo(a *app.App, c app.Caller, id string, title *string, edits []replacement, tables []tableEdit, r app.MemoReport) (updateMemoOutput, error) {
 	rs := make([]app.Replacement, 0, len(edits))
 	for _, e := range edits {
 		rs = append(rs, app.Replacement{Old: e.Old, New: e.New, All: e.All})
 	}
-	m, changed, more, err := a.EditMemoPassages(c, id, title, rs, r)
+	ts := make([]app.TableEdit, 0, len(tables))
+	for _, t := range tables {
+		ts = append(ts, app.TableEdit(t))
+	}
+	done, err := a.EditMemoParts(c, id, app.MemoEdit{Title: title, Edits: rs, Tables: ts}, r)
 	if err != nil {
 		return updateMemoOutput{}, err
 	}
-	out := updateMemoOutput{Version: m.Version, More: more, Warning: a.LinkWarning(c, m)}
-	for _, p := range changed {
+	out := updateMemoOutput{Version: done.Memo.Version, More: done.More, Warning: a.LinkWarning(c, done.Memo)}
+	for _, t := range done.Tables {
+		out.Tables = append(out.Tables, tableChange(t))
+	}
+	for _, p := range done.Changed {
 		out.Changed = append(out.Changed, passage{Heading: p.Heading, Text: p.Text})
 	}
 	return out, nil
@@ -650,7 +679,7 @@ func addSubagentTools(s *mcp.Server, a *app.App) {
 		Description: editMemoDoc + changeDoc + reportDoc,
 	}, tool(func(c app.Caller, in subagentEditMemoInput) (updateMemoOutput, error) {
 		r := report(app.MemoReport{Status: in.Status, Summary: in.Summary, Questions: in.Questions}, in.InputIDs, in.Changes, in.Minor)
-		return editMemo(a, c, in.MemoID, in.Title, in.Edits, r)
+		return editMemo(a, c, in.MemoID, in.Title, in.Edits, in.Tables, r)
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -767,7 +796,7 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		Name:        app.ToolEditMemo,
 		Description: editMemoDoc + changeDoc,
 	}, tool(func(c app.Caller, in controlEditMemoInput) (updateMemoOutput, error) {
-		return editMemo(a, c, in.MemoID, in.Title, in.Edits, report(app.MemoReport{Status: in.Status, Questions: in.Questions}, in.InputIDs, in.Changes, in.Minor))
+		return editMemo(a, c, in.MemoID, in.Title, in.Edits, in.Tables, report(app.MemoReport{Status: in.Status, Questions: in.Questions}, in.InputIDs, in.Changes, in.Minor))
 	}))
 
 	mcp.AddTool(s, &mcp.Tool{

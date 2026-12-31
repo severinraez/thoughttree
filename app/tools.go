@@ -270,27 +270,48 @@ type Replacement struct {
 // memo as it is now, so that a change by the user in between does not refuse
 // it unless it touched the replaced text. The report is as for CreateMemo.
 func (a *App) EditMemo(c Caller, memoID string, title *string, edits []Replacement, r MemoReport) (store.Memo, error) {
-	m, _, _, err := a.EditMemoPassages(c, memoID, title, edits, r)
-	return m, err
+	done, err := a.EditMemoParts(c, memoID, MemoEdit{Title: title, Edits: edits}, r)
+	return done.Memo, err
 }
 
-// EditMemoPassages is EditMemo that also returns the changed passages, and how
-// many there are besides those.
-func (a *App) EditMemoPassages(c Caller, memoID string, title *string, edits []Replacement, r MemoReport) (m store.Memo, changed []Passage, more int, err error) {
+// MemoEdit is what to change in a memo: first Edits, then Tables, each on the
+// result of the ones before. A nil Title keeps the title.
+type MemoEdit struct {
+	Title  *string
+	Edits  []Replacement
+	Tables []TableEdit
+}
+
+// EditedMemo is a memo after a MemoEdit, with what changed.
+type EditedMemo struct {
+	Memo    store.Memo
+	Changed []Passage
+	More    int // how many changed passages there are besides those
+	Tables  []TableChange
+}
+
+// EditMemoParts is EditMemo that can also change tables, by the names of their
+// rows and columns, and returns what changed.
+func (a *App) EditMemoParts(c Caller, memoID string, e MemoEdit, r MemoReport) (EditedMemo, error) {
+	var done EditedMemo
 	var spans []span
-	m, err = a.writeMemo(c, memoID, anyVersion, r, func(m *store.Memo) error {
-		content, at, err := replace(m.Content, edits)
+	m, err := a.writeMemo(c, memoID, anyVersion, r, func(m *store.Memo) error {
+		content, at, err := replace(m.Content, e.Edits)
 		if err != nil {
 			return err
 		}
+		if content, at, done.Tables, err = editTables(content, e.Tables, at); err != nil {
+			return err
+		}
 		m.Content, spans = content, at
-		return setTitle(m, title)
+		return setTitle(m, e.Title)
 	})
 	if err != nil {
-		return m, nil, 0, err
+		return EditedMemo{}, err
 	}
-	changed, more = passages(m.Content, spans)
-	return m, changed, more, nil
+	done.Memo = m
+	done.Changed, done.More = passages(m.Content, spans)
+	return done, nil
 }
 
 // anyVersion tells writeMemo to change the memo as it is now.
