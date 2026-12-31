@@ -135,7 +135,8 @@ func report(r app.MemoReport, inputIDs []string, changes []change, minor bool) a
 
 type createMemoInput struct {
 	Title    string   `json:"title" jsonschema:"short title"`
-	Content  string   `json:"content" jsonschema:"concise Markdown"`
+	Content  string   `json:"content,omitempty" jsonschema:"concise Markdown; leave it out with from_result"`
+	Result   string   `json:"from_result,omitempty" jsonschema:"ID of a subagent whose latest result becomes the content, word for word, instead of content: for a result that is in no memo"`
 	LinkTo   []string `json:"link_to,omitempty" jsonschema:"IDs of memos to link the new memo to; the first is its parent on the canvas"`
 	Status   string   `json:"status,omitempty" jsonschema:"the status of the result it holds, if any: answer, built or waiting for user. The app shows it at the top of the memo"`
 	InputIDs []string `json:"input_ids" jsonschema:"IDs of the user's inputs this change is for, from their headers ([input <id> on ...]), also with minor: usually one. The user sees the change with these inputs. An empty list only if it follows from no input, and for an agent memo"`
@@ -646,7 +647,19 @@ func addControlTools(s *mcp.Server, a *app.App) {
 		Name:        app.ToolCreateMemo,
 		Description: createMemoDoc + changeDoc,
 	}, tool(func(c app.Caller, in createMemoInput) (createMemoOutput, error) {
-		m, err := a.CreateMemo(c, in.Title, in.Content, in.LinkTo, report(app.MemoReport{Status: in.Status}, in.InputIDs, in.Changes, in.Minor))
+		r := report(app.MemoReport{Status: in.Status}, in.InputIDs, in.Changes, in.Minor)
+		var m store.Memo
+		var err error
+		switch {
+		case in.Result != "" && in.Content != "":
+			err = errors.New("give either content or from_result, not both. Nothing was created")
+		case in.Result != "":
+			m, err = a.CreateMemoFromResult(c, in.Title, in.Result, in.LinkTo, r)
+		case in.Content == "":
+			err = errors.New("give content, or from_result to use a subagent's result. Nothing was created")
+		default:
+			m, err = a.CreateMemo(c, in.Title, in.Content, in.LinkTo, r)
+		}
 		if err != nil {
 			return createMemoOutput{}, err
 		}

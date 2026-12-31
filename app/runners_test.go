@@ -46,6 +46,15 @@ type fakeExecutor struct {
 	exists  int        // calls to SessionExists
 	stops   int        // calls to Stop
 	stop    chan error // if set, Stop waits for its error
+	check   error      // what CheckMCP returns
+	checked []string   // the URL and token of each CheckMCP
+}
+
+func (f *fakeExecutor) CheckMCP(ctx context.Context, url, token string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.checked = append(f.checked, url+" "+token)
+	return f.check
 }
 
 func (f *fakeExecutor) Connect(ctx context.Context) error {
@@ -745,4 +754,86 @@ func TestRunnerWorkdir(t *testing.T) {
 			t.Errorf("%s on %q works in %q, want %q (err %v)", tc.role, tc.runner, c.Dir, tc.want, err)
 		}
 	}
+}
+
+// An agent that could not reach the app from its runner is not started, on its
+// first turn or a later one.
+func TestRunnerCannotReachApp(t *testing.T) {
+	ex := &fakeExecutor{check: errors.New("connection refused")}
+	a, f, ideaID, ctl := runnerApp(t, nil, ex)
+	c := ctl.caller(t, a)
+	id, err := a.SpawnAgent(c, Spawn{Task: "t", Note: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl.answer("ok")
+	ctl = f.next(t) // the control agent's, so no turn of the subagent began
+	for _, want := range []string{"[agent " + id + " failed", "runner devvm: claude was not started", "connection refused", noToolsNote} {
+		if !strings.Contains(ctl.prompt, want) {
+			t.Errorf("control agent told %q, want %q in it", ctl.prompt, want)
+		}
+	}
+	if rec := waitStatus(t, a, ideaID, id, store.StatusFailed); !strings.Contains(rec.Error, "connection refused") || rec.Waiting {
+		t.Errorf("record = %+v", rec)
+	}
+
+	ex.mu.Lock()
+	ex.check = nil
+	ex.mu.Unlock()
+	if err := a.SendToAgent(c, id, nil, "again", false); err != nil {
+		t.Fatal(err)
+	}
+	ctl.answer("ok")
+	sub := f.next(t)
+	if !sub.isNew || !strings.Contains(sub.prompt, "again") {
+		t.Errorf("turn = %+v", sub)
+	}
+	// It checked what claude gets.
+	ex.mu.Lock()
+	checked := slices.Clone(ex.checked)
+	ex.mu.Unlock()
+	url, token, _ := strings.Cut(checked[len(checked)-1], " ")
+	if url != mcpURLOf(t, sub.cfg) || !strings.Contains(sub.cfg.MCPConfig, "Bearer "+token+`"`) || len(checked) != 2 {
+		t.Errorf("checked %q, config %s", checked, sub.cfg.MCPConfig)
+	}
+	sub.answer("done")
+	f.next(t).answer("ok")
+}
+
+func TestCreateMemoFromResult(t *testing.T) {
+	a, f, ideaID, ctl := runnerApp(t, nil, &fakeExecutor{})
+	c := ctl.caller(t, a)
+	id, err := a.SpawnAgent(c, Spawn{Task: "t", Note: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctl.answer("ok")
+	sub := f.next(t)
+	r := MemoReport{Status: store.MemoAnswer, Minor: true}
+	if _, err := a.CreateMemoFromResult(c, "T", id, nil, r); err == nil || !strings.Contains(err.Error(), "no result") {
+		t.Errorf("before its first result: %v", err)
+	}
+	const result = "# Doors\n\n| a | b |\n|---|---|\n| 1 | 2 |"
+	sc := sub.caller(t, a)
+	sub.answer(result)
+	ctl = f.next(t)
+	m, err := a.CreateMemoFromResult(c, "T", id, nil, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Content != result || m.Title != "T" || m.Runner != "devvm" || m.Status != store.MemoAnswer {
+		t.Errorf("memo = %+v", m)
+	}
+	if _, err := a.CreateMemoFromResult(sc, "T", id, nil, r); !errors.Is(err, ErrNotControl) {
+		t.Errorf("by a subagent: %v", err)
+	}
+	for _, other := range []string{"nobody", c.AgentID} {
+		if _, err := a.CreateMemoFromResult(c, "T", other, nil, r); err == nil {
+			t.Errorf("from the result of %s: no error", other)
+		}
+	}
+	if ms, err := a.Memos(ideaID); err != nil || len(ms) != 1 {
+		t.Errorf("%d memos, %v", len(ms), err)
+	}
+	ctl.answer("ok")
 }

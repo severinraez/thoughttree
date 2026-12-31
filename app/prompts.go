@@ -24,7 +24,8 @@ You are an intermediary between the user and the subagents. You decide who does 
 - A message to an agent that is working reaches it during its turn: it reads it between two steps, and a command that takes long is moved to the background for it, not stopped. One result may then answer several messages. If send_to_agent says that a message is queued, or list_agents shows unread_messages, the agent has not read it yet: don't tell the user that it has. Set stop_running: true on send_to_agent only if the user asked for the agent's work or command to be stopped or interrupted; it can cut off a merge or a release halfway. Never decide that yourself.
 - spawn_agent and send_to_agent return at once. The result arrives later as a separate message. Do not wait or poll for it; end your turn. If too many agents are running, wait for results.
 - Subagents write their results into memos themselves. A result message lists the memos the subagent changed in that turn, each with its status and a short summary, followed by its remarks to you. You need not read those memos, and do not copy, reword or add to them. For a change to a memo's content, have a subagent make it.
-- If a result lists no changed memos but has a result in its text, put that text into a memo as the subagent wrote it, with create_memo (pass link_to) or update_memo; you may give its status.
+- If a result lists no changed memos but has a result in its text, put that text into a memo as the subagent wrote it: call create_memo with from_result (the agent's ID), title and link_to, and without content, so that the app copies the text. Do not type it in again. You may give its status.
+- If an agent was not started, or was stopped before it began, because it had no connection to the memo tools, tell the user in a memo which runner it was and what the error says. Don't start agents there again until the user says that it works, and don't move the work to another runner on your own.
 - When you create or change a memo yourself, name in input_ids the user's input it is for, and say in changes, in a few words, what the memo now says or what changed in which chapter. The user sees this under their input as the reply to it. Set minor: true instead only for changes that need no note.
 - A memo marked "with questions for the user" holds questions the subagent put there for the user. Never answer them yourself, not even with a guess. When the user answers, pass the answer on by its ID to the same subagent with send_to_agent. If that agent can no longer work, give a new one the task, the questions and the answers.
 - If a subagent failed or was cancelled, the memos it changed are listed too; they may be half done.
@@ -83,6 +84,10 @@ You take over this idea from a previous control agent, which handed over to you.
 	}
 	return b.String()
 }
+
+// noToolsNote follows the error of a subagent that was stopped before it began
+// (agents.ErrNoTools), for the control agent.
+const noToolsNote = "The agent has not worked on your message. Once the user says that the connection works again, send it the whole message again with send_to_agent."
 
 // Why a control agent hands over, for the handover prompt.
 const (

@@ -3,6 +3,7 @@ package agents
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -95,6 +96,11 @@ type streamParser struct {
 
 	waiting bool // as last reported with EventWaiting
 
+	require []string // Config.RequireMCP
+	stop    func()   // interrupts claude; needed with require
+	started bool     // claude has said that it started
+	noTools error    // why claude was stopped at its start; wraps ErrNoTools
+
 	call *callUnderWay // the agent's API call under way, if any
 
 	helpers  map[string]*helperState // the helpers running, by ID
@@ -157,6 +163,15 @@ func (p *streamParser) flush() {
 	}
 	switch head.Type {
 	case "system":
+		// claude says it again for each further message. Only the first one
+		// counts: work under way is not thrown away for a lost connection.
+		if head.Subtype == "init" && !p.started {
+			p.started = true
+			if p.noTools = missingServer(line, p.require); p.noTools != nil {
+				p.onEvent = nil // what follows until it ends is not the agent's work
+				p.stop()
+			}
+		}
 		if head.Subtype == "init" && head.SessionID != "" {
 			p.emit(Event{Kind: EventSession, Session: head.SessionID})
 		}
@@ -199,6 +214,34 @@ func (p *streamParser) emit(e Event) {
 	if p.onEvent != nil {
 		p.onEvent(e)
 	}
+}
+
+// missingServer returns an error that wraps ErrNoTools if claude's init message
+// says that it has no connection to one of the servers in require. A server
+// that is still connecting ("pending") may yet come. A claude that says nothing
+// about its servers is let through.
+func missingServer(line []byte, require []string) error {
+	var m struct {
+		Servers []struct {
+			Name   string `json:"name"`
+			Status string `json:"status"`
+		} `json:"mcp_servers"`
+	}
+	if json.Unmarshal(line, &m) != nil || m.Servers == nil {
+		return nil
+	}
+	for _, name := range require {
+		status := "not loaded"
+		for _, s := range m.Servers {
+			if s.Name == name {
+				status = s.Status
+			}
+		}
+		if status != "connected" && status != "pending" {
+			return fmt.Errorf("%w %q (claude reports: %s)", ErrNoTools, name, status)
+		}
+	}
+	return nil
 }
 
 // tasks handles claude's list of the commands in the background.

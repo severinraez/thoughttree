@@ -68,6 +68,11 @@ type Config struct {
 	// these servers are loaded.
 	MCPConfig string
 
+	// RequireMCP names servers of MCPConfig without which claude must not
+	// work. claude itself goes on without a server it can't reach, and only
+	// says so when it starts. The call then ends with ErrNoTools.
+	RequireMCP []string
+
 	// AllowedTools are pre-approved tools (--allowedTools), for example
 	// []string{"mcp__thoughttree__*"}. In -p mode nobody can answer a
 	// permission prompt, so tools that are not pre-approved are denied.
@@ -109,6 +114,11 @@ type Config struct {
 	// answered in between and at the end, joined.
 	OnInput func(Input)
 }
+
+// ErrNoTools is wrapped by the error of a call that ended before claude did
+// anything, because it had no connection to a server in Config.RequireMCP. New
+// returns no session then: claude can't resume one that was stopped so early.
+var ErrNoTools = errors.New("no connection to the MCP server")
 
 // Session stands for one Claude Code session. A Session handles one call at
 // a time: it is not safe for concurrent use.
@@ -399,7 +409,9 @@ func run(ctx context.Context, cfg Config, prompt string, schema json.RawMessage,
 	}
 	argv := append(append([]string(nil), command...), cfg.args(schema, extra...)...)
 
-	out := &streamParser{onEvent: cfg.OnEvent}
+	runCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	out := &streamParser{onEvent: cfg.OnEvent, require: cfg.RequireMCP, stop: stop}
 	var stdin io.Reader = strings.NewReader(prompt)
 	if cfg.OnInput != nil {
 		in := newInput(prompt)
@@ -408,7 +420,7 @@ func run(ctx context.Context, cfg Config, prompt string, schema json.RawMessage,
 		cfg.OnInput(in)
 	}
 	var stderr bytes.Buffer
-	runErr := cfg.executor().Run(ctx, Proc{
+	runErr := cfg.executor().Run(runCtx, Proc{
 		Argv:   argv,
 		Dir:    cfg.Dir,
 		Env:    cfg.Env,
@@ -419,6 +431,12 @@ func run(ctx context.Context, cfg Config, prompt string, schema json.RawMessage,
 	out.flush()
 	res := out.res
 
+	if out.noTools != nil && ctx.Err() == nil {
+		if res != nil {
+			res.SessionID = ""
+		}
+		return res, fmt.Errorf("agents: claude was stopped before it began: %w", out.noTools)
+	}
 	interrupted := errors.Is(runErr, ErrInterrupted)
 	if (runErr == nil || interrupted) && res != nil && !res.IsError {
 		// Finished, perhaps just before it was interrupted.

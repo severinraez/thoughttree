@@ -96,6 +96,38 @@ func (a *App) CreateMemo(c Caller, title, content string, linkTo []string, r Mem
 // or questions and is added to the subagent's agent memos. Only the app
 // creates handover memos.
 func (a *App) CreateMemoOfKind(c Caller, title, content, kind string, linkTo []string, r MemoReport) (store.Memo, error) {
+	return a.createMemoBy(c, a.callerRunner(c), title, content, kind, linkTo, r)
+}
+
+// CreateMemoFromResult is CreateMemo for the control agent with the latest
+// answer of the subagent agentID as the content, so that the control agent need
+// not write it again. The memo carries the subagent's runner, as if the
+// subagent had written it.
+func (a *App) CreateMemoFromResult(c Caller, title, agentID string, linkTo []string, r MemoReport) (store.Memo, error) {
+	if err := requireControl(c); err != nil {
+		return store.Memo{}, err
+	}
+	a.mu.Lock()
+	ag, err := a.lookupLocked(c.IdeaID, agentID)
+	var rec store.AgentRecord
+	if err == nil {
+		rec = ag.rec
+	}
+	a.mu.Unlock()
+	if err != nil {
+		return store.Memo{}, fmt.Errorf("from_result: %w", err)
+	}
+	if rec.Role != store.RoleSubagent {
+		return store.Memo{}, fmt.Errorf("from_result: agent %s is not a subagent", agentID)
+	}
+	if strings.TrimSpace(rec.Result) == "" {
+		return store.Memo{}, fmt.Errorf("from_result: agent %s has given no result with text yet", agentID)
+	}
+	return a.createMemoBy(c, rec.Runner, title, rec.Result, "", linkTo, r)
+}
+
+// createMemoBy is CreateMemoOfKind for a memo whose text was written on runner.
+func (a *App) createMemoBy(c Caller, runner, title, content, kind string, linkTo []string, r MemoReport) (store.Memo, error) {
 	switch kind {
 	case "", store.KindNotes:
 	case store.KindHandover:
@@ -117,7 +149,7 @@ func (a *App) CreateMemoOfKind(c Caller, title, content, kind string, linkTo []s
 	if err != nil {
 		return store.Memo{}, err
 	}
-	m := store.Memo{Title: title, Content: content, Status: r.Status, Kind: kind, Runner: a.callerRunner(c), Questions: cleanQuestions(r.Questions)}
+	m := store.Memo{Title: title, Content: content, Status: r.Status, Kind: kind, Runner: runner, Questions: cleanQuestions(r.Questions)}
 	m, err = a.createMemo(c.IdeaID, m, linkTo, a.withShared(c.IdeaID, note.Inputs))
 	if err != nil {
 		return m, err

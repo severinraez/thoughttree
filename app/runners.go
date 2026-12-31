@@ -23,6 +23,9 @@ type RunnerExecutor interface {
 	// is, or with the error that kept it from starting. Cancelling ctx
 	// stops the wait, not the start.
 	Connect(ctx context.Context) error
+	// CheckMCP checks, from the runner's machine, that an agent there with the
+	// given token can reach the MCP server at url. The error says why not.
+	CheckMCP(ctx context.Context, url, token string) error
 }
 
 // ErrRunnerNotAllowed is returned for a runner the idea does not allow, or
@@ -168,15 +171,22 @@ func (a *App) executorOf(rec store.AgentRecord) (RunnerExecutor, error) {
 	return ex, nil
 }
 
-// waitForRunner brings up ag's runner before a turn, marking ag as waiting
-// meanwhile. It is called without a.mu held.
+// waitForRunner brings up ag's runner before a turn and checks that the agent
+// will reach the app from there, marking ag as waiting meanwhile. The error
+// wraps agents.ErrNoTools if it won't. It is called without a.mu held.
 func (a *App) waitForRunner(ctx context.Context, ag *agent, ex RunnerExecutor) error {
 	a.mu.Lock()
 	ag.waiting = true
 	name := store.RunnerOrHost(ag.rec.Runner)
+	url, token := a.agentMCPURL(ag.rec), ag.token
 	a.events.publish(ag.rec.IdeaID)
 	a.mu.Unlock()
 	err := ex.Connect(ctx)
+	if err == nil {
+		if err = ex.CheckMCP(ctx, url, token); err != nil {
+			err = fmt.Errorf("runner %s: claude was not started, because it would have no memo tools: %w: %w", name, agents.ErrNoTools, err)
+		}
+	}
 	a.mu.Lock()
 	ag.waiting = false
 	a.events.publish(ag.rec.IdeaID)
