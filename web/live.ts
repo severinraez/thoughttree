@@ -1111,17 +1111,13 @@ function popUp(menu: HTMLElement, anchor: string): void {
   }
 
   // scrollAfterUpdate scrolls the canvas once the page shows the new layout:
-  // before, it may not be large enough. to counts from position 0 of the canvas,
-  // without it the canvas scrolls to its top left.
-  function scrollAfterUpdate(view: HTMLElement, canvas: HTMLElement, to?: { x: number; y: number }): void {
+  // before, it may not be large enough. to returns where to, once the canvas has
+  // its new size.
+  function scrollAfterUpdate(view: HTMLElement, to: () => { left: number; top: number }): void {
     live?.fitCanvas();
     document.addEventListener(
       "live:refreshed",
-      () => {
-        const zero = originOf(canvas);
-        const z = zoom.level();
-        view.scrollTo({ left: to ? to.x + zero.x * z : 0, top: to ? to.y + zero.y * z : 0, behavior: "instant" });
-      },
+      () => view.scrollTo({ ...to(), behavior: "instant" }),
       { once: true },
     );
     document.dispatchEvent(new Event("live:refresh"));
@@ -1135,8 +1131,9 @@ function popUp(menu: HTMLElement, anchor: string): void {
     const view = canvas?.parentElement;
     const { resetUrl, setUrl } = menu!.dataset;
     if (!canvas || !view || !resetUrl || !setUrl) return;
+    const { scrollLeft, scrollTop } = view;
     const zero = originOf(canvas);
-    const from = { x: view.scrollLeft - zero.x * zoom.level(), y: view.scrollTop - zero.y * zoom.level() };
+    const from = { x: scrollLeft - zero.x * zoom.level(), y: scrollTop - zero.y * zoom.level() };
     const fields: Record<string, string> = { heights: JSON.stringify(heightsOf(canvas)), width: String(widthOf(view)) };
     if (keep) fields["keep-sizes"] = "1";
     const res = await post(resetUrl, fields, "The layout could not be reset");
@@ -1148,14 +1145,19 @@ function popUp(menu: HTMLElement, anchor: string): void {
       return;
     }
     const before = await res.text();
-    // The first memos, such as the bookmarked ones, are at the top left.
-    scrollAfterUpdate(view, canvas);
+    // The first memos, such as the bookmarked ones, are at the top left. With
+    // their sizes kept, the memos often move only a little, so the canvas stays
+    // scrolled down as far as it was.
+    scrollAfterUpdate(view, () => ({ left: 0, top: keep ? scrollTop : 0 }));
     said = {
       text: "Layout reset",
       seconds: 15, // time to look around
       undo: async () => {
         if (!(await post(setUrl, { layout: before }, "The reset could not be undone"))) return false;
-        scrollAfterUpdate(view, canvas, from);
+        scrollAfterUpdate(view, () => {
+          const zero = originOf(canvas); // from counts from position 0 of the canvas
+          return { left: from.x + zero.x * zoom.level(), top: from.y + zero.y * zoom.level() };
+        });
         return true;
       },
     };
