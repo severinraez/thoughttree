@@ -401,6 +401,8 @@ export function startTrail(page: Page): Trail {
         if (p === 0 && whole) return;
         const name = place.name ?? "Start";
         const sub = chip(name, name, !memo, i, p);
+        sub.dataset.chipMemo = stop.memo; // it has no button with the ID; see chapter.ts
+        if (place.chapter) (sub.firstElementChild as HTMLElement).dataset.toChapter = place.chapter;
         sub.firstElementChild!.classList.add("memo-ref-chapter");
         sub.toggleAttribute("data-here", here && p === stop.at);
         sub.toggleAttribute("data-later", i > e.stop || (here && p > stop.at));

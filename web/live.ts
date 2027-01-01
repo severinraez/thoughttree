@@ -270,6 +270,7 @@ const live = (() => {
     "data-has-toc",
     "data-toc-open",
     "data-flash",
+    "data-pointed",
     "data-all-inputs",
   ];
   function copyAttributes(el: Element, next: Element): void {
