@@ -9,9 +9,10 @@
        unless the user turned it off. */}}
   <nav id="trail" aria-label="Trail of followed links"></nav>
 
-  {{/* The canvas, and to its right the sidebar of updates or the archive, or
-       over it in a narrow window. The session bar is always at the far right. */}}
+  {{/* The session bar, the canvas, and to its right the sidebar of updates or
+       the archive, or over it in a narrow window. */}}
   <div class="flex min-h-0 flex-1">
+  {{template "sessions" .}}
   <div class="relative flex min-w-0 flex-1">
   {{/* The wallpaper stands still behind the canvas, also where a sidebar covers
        it, so that it keeps its size when one opens. Without data-on, the
@@ -97,7 +98,6 @@
   {{template "updates" .}}
   {{template "archive" .Archive}}
   </div>
-  {{template "sessions" .}}
   </div>
 
   {{template "settings" .Settings}}

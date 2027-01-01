@@ -1,12 +1,12 @@
-{{/* sessions: the bar on the right with a circle for each agent and the
+{{/* sessions: the bar on the left with a circle for each agent and the
      composer to write to the idea, and the tooltip that shows an agent's
      transcript. Only the circles and the usage are live, so that updates of
      the page leave the composer and the tooltip alone; live.ts fills the
      tooltip from the agent's transcript stream. The bar is above the sidebars
-     (z-30), which would else hide what opens to its left. Only the circles
+     (z-30), which would else hide what opens to its right. Only the circles
      scroll. Data: ideaPage. */}}
 {{define "sessions"}}
-<aside id="agent-bar" aria-label="Agents" class="relative z-40 flex w-72 shrink-0 flex-col border-l border-stone-200 bg-surface">
+<aside id="agent-bar" aria-label="Agents" class="relative z-40 flex w-72 shrink-0 flex-col border-r border-stone-200 bg-surface">
   {{template "runners" .}}
   <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex min-h-0 flex-1 scroll-pt-4 scroll-pb-16 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-4">
     {{with .Control}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
@@ -508,9 +508,9 @@
         {{else if eq .Status.State "starting"}}<span class="size-1.5 shrink-0 animate-pulse rounded-full bg-amber-500 motion-reduce:animate-none" aria-hidden="true"></span>
         {{else if eq .Status.State "error"}}<span class="size-1.5 shrink-0 rounded-full bg-red-500" aria-hidden="true"></span>{{end}}
       </button>
-      {{/* pr-6 bridges the gap to the entry, over the edge of the bar, so that
+      {{/* pl-6 bridges the gap to the entry, over the edge of the bar, so that
            the pointer can reach the button in it. */}}
-      <div id="runner-tip-{{.Name}}" role="tooltip" class="invisible absolute top-0 right-full z-30 pr-6 group-focus-within/runner:visible group-hover/runner:visible">
+      <div id="runner-tip-{{.Name}}" role="tooltip" class="invisible absolute top-0 left-full z-30 pl-6 group-focus-within/runner:visible group-hover/runner:visible">
         <div class="w-72 rounded-lg border border-stone-200 bg-surface p-3 text-xs text-stone-600 shadow-xl">
           <div class="flex items-center justify-between gap-2">
             <p class="flex items-center gap-1.5 text-sm font-medium {{.Col.Text}}">{{.Name}}{{if .Default}} <span class="text-xs font-normal text-stone-400">default</span>{{end}}</p>

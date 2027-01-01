@@ -852,7 +852,7 @@ Built-ins a subagent may get: `WebSearch`, `WebFetch`, `Read`, `Glob`, `Grep`, `
 
 ### Sessions and transcripts
 
-A bar on the right, the session bar, goes from the header to the bottom of the window, to the right of the canvas and an open sidebar (the user's decision; it was at the bottom before). From top to bottom it has the legend of the runners, the circles, which scroll when there are many, the output graph, the usage limits and the field to write to the idea. What opens from it opens to its left.
+A bar on the left, the session bar, goes from the header to the bottom of the window; an open sidebar is on the other side of the canvas (the user's decision; it was at the bottom before). From top to bottom it has the legend of the runners, the circles, which scroll when there are many, the output graph, the usage limits and the field to write to the idea. What opens from it opens to its right.
 
 The circles are the idea's agents: the current control agent, then the running agents, then the others, each group with the latest change first. A running agent's circle is solid and pulses. Around each circle, an arc shows the agent's context budget, filled as far as it is used; from 80% on it is amber. The budget is the context size at which the control agent is replaced (`-rotate-at`) or a subagent's conversation is compacted (400k). Pointing at a circle opens a tooltip with the agent's transcript, which follows along while the agent works; a click pins it. While it is open, another circle has to be pointed at for 150 ms to take over, as the pointer passes other circles on its way to the tooltip. Its head lists the memos the agent changed and read (see Memo activity).
 

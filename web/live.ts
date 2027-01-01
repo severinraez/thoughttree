@@ -2457,7 +2457,7 @@ const shrinkTranscript = (() => {
     tip!.toggleAttribute("data-pinned", on);
   }
 
-  // place puts the tooltip to the left of the bar, as high as its circle if the
+  // place puts the tooltip to the right of the bar, as high as its circle if the
   // window has room for it there, or maximised over the canvas.
   function place(): void {
     const circle = document.getElementById(shown);
@@ -2472,9 +2472,9 @@ const shrinkTranscript = (() => {
       placeMenu();
       return;
     }
-    const right = window.innerWidth - sessionBar!.getBoundingClientRect().left + 8;
+    const left = sessionBar!.getBoundingClientRect().right + 8;
     const top = circle.getBoundingClientRect().top;
-    tip!.style.right = `${Math.max(8, Math.min(right, window.innerWidth - tip!.offsetWidth - 8))}px`;
+    tip!.style.left = `${Math.max(8, Math.min(left, window.innerWidth - tip!.offsetWidth - 8))}px`;
     tip!.style.top = `${Math.max(8, Math.min(top, window.innerHeight - tip!.offsetHeight - 8))}px`;
     placeMenu();
   }
