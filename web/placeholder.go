@@ -35,7 +35,7 @@ func (p *ideaPage) setPlaceholders(idea store.Idea, frames store.Layout, r repli
 			continue
 		}
 		size := layout.Size(f)
-		v := placeholderView{ID: id, IdeaID: idea.ID, InputID: in.ID, X: f.X + canvasPadding, Y: f.Y + canvasPadding, W: size.W}
+		v := placeholderView{ID: id, IdeaID: idea.ID, InputID: in.ID, X: f.X + canvasPaddingLeft, Y: f.Y + canvasPadding, W: size.W}
 		for _, other := range idea.Inputs {
 			if slices.Contains(r.shares.Chain(other.ID), in.ID) {
 				view := inputViews([]store.Input{other}, r.now, r.refs)[0]
@@ -46,6 +46,6 @@ func (p *ideaPage) setPlaceholders(idea store.Idea, frames store.Layout, r repli
 		p.Placeholders = append(p.Placeholders, v)
 		p.Width = max(p.Width, v.X+size.W+2*canvasPadding)
 		p.Height = max(p.Height, v.Y+size.H+2*canvasPadding)
-		p.Left, p.Top = max(p.Left, canvasPadding-v.X), max(p.Top, canvasPadding-v.Y)
+		p.Left, p.Top = max(p.Left, canvasPaddingLeft-v.X), max(p.Top, canvasPadding-v.Y)
 	}
 }

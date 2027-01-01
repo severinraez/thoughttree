@@ -567,7 +567,7 @@ func TestIdeaPage(t *testing.T) {
 		`action="/ideas/i1/inputs"`,
 		` d="M `,
 		"/static/live.js",
-		`style="--x: 440; --y: 520; --w: 320"`, // m3: its position plus the padding
+		`style="--x: 472; --y: 520; --w: 320"`, // m3: its position plus the padding
 		"--card-h: 440px",
 		`data-move="/ideas/i1/memos/m3/position"`,
 		`data-resize="/ideas/i1/memos/m3/size"`,
@@ -789,7 +789,7 @@ func TestMove(t *testing.T) {
 			t.Errorf("%v: status %d, want 400", form, w.Code)
 		}
 	}
-	if want := []string{"i1/m3/400,-10"}; !slices.Equal(b.moved, want) {
+	if want := []string{"i1/m3/368,-10"}; !slices.Equal(b.moved, want) {
 		t.Errorf("moved %q, want %q", b.moved, want)
 	}
 }
@@ -818,11 +818,11 @@ func TestResizedMemo(t *testing.T) {
 	b.layouts["i1"] = store.Layout{"m1": {W: 500, H: 900}, "m2": {X: 700}, "m3": {X: 400, Y: 1000, W: 600, H: 800}}
 	body := get(t, Handler(b), "/ideas/i1").Body.String()
 	for _, want := range []string{
-		`style="--x: 40; --y: 40; --w: 500; --h: 900"`,
-		`style="--x: 740; --y: 40; --w: 320"`,
-		"--canvas-w: 1140px; --canvas-h: 1920px",
-		`d="M 540 62 C 640 62, 640 62, 740 62"`,      // m1 to m2, side by side
-		`d="M 290 940 C 290 990, 740 990, 740 1040"`, // m1 to m3, below it: bottom edge to top edge
+		`style="--x: 72; --y: 40; --w: 500; --h: 900"`,
+		`style="--x: 772; --y: 40; --w: 320"`,
+		"--canvas-w: 1172px; --canvas-h: 1920px",
+		`d="M 572 62 C 672 62, 672 62, 772 62"`,      // m1 to m2, side by side
+		`d="M 322 940 C 322 990, 772 990, 772 1040"`, // m1 to m3, below it: bottom edge to top edge
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page does not contain %q", want)
@@ -837,9 +837,9 @@ func TestMemoBeyondPosition0(t *testing.T) {
 	b.layouts["i1"] = store.Layout{"m1": {}, "m2": {X: -300, Y: -500}, "m3": {X: 400, Y: 1000}}
 	body := get(t, Handler(b), "/ideas/i1").Body.String()
 	for _, want := range []string{
-		`style="--x: 40; --y: 40; --w: 320"`,
-		`style="--x: -260; --y: -460; --w: 320"`,
-		"--canvas-w: 840px; --canvas-h: 1560px; --canvas-left: 300px; --canvas-top: 500px",
+		`style="--x: 72; --y: 40; --w: 320"`,
+		`style="--x: -228; --y: -460; --w: 320"`,
+		"--canvas-w: 872px; --canvas-h: 1560px; --canvas-left: 300px; --canvas-top: 500px",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page does not contain %q", want)
@@ -848,7 +848,7 @@ func TestMemoBeyondPosition0(t *testing.T) {
 	if w := post(t, Handler(b), "/ideas/i1/memos/m3/position", url.Values{"x": {"-10"}, "y": {"-60"}}); w.Code != http.StatusNoContent {
 		t.Errorf("move: status %d", w.Code)
 	}
-	if want := []string{"i1/m3/-50,-100"}; !slices.Equal(b.moved, want) {
+	if want := []string{"i1/m3/-82,-100"}; !slices.Equal(b.moved, want) {
 		t.Errorf("moved %q, want %q", b.moved, want)
 	}
 }

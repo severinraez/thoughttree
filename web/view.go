@@ -57,7 +57,8 @@ type ideaPage struct {
 	CardHeight   int // the most a memo that was not resized takes up
 	MinWidth     int // the least size of a memo
 	MinHeight    int
-	Padding      int              // the least distance of a memo from the canvas's top and left edge
+	Padding      int              // the least distance of a memo from the canvas's top edge
+	PaddingLeft  int              // and from its left edge
 	LinkY        int              // where links meet cards, below their top
 	Runner       runnerSelect     // the runner select of the idea composer
 	Highlights   store.Highlights // what the user highlighted in the memos on the page
@@ -347,28 +348,32 @@ type link struct {
 
 const (
 	linkY = 22 // links meet cards this far below their top: at the title
-	// canvasPadding keeps memos at stored position 0 off the canvas edge.
-	canvasPadding = 40
+	// canvasPadding keeps memos at stored position 0 off the canvas edge. On the
+	// left, where the edge of the session bar lies over the canvas, it is
+	// canvasPaddingLeft.
+	canvasPadding     = 40
+	canvasPaddingLeft = 72
 )
 
 func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, frames store.Layout, unread store.Unread, files fileInfo, fileLinks runners.FileLinkTransform, agents []store.AgentRecord, budget func(role string) int, now time.Time) ideaPage {
 	p := ideaPage{
-		Ideas:      ideas,
-		Idea:       idea,
-		Width:      800,
-		Height:     600,
-		CardWidth:  layout.CardWidth,
-		CardHeight: layout.CardHeight,
-		MinWidth:   layout.MinWidth,
-		MinHeight:  layout.MinHeight,
-		Padding:    canvasPadding,
-		LinkY:      linkY,
+		Ideas:       ideas,
+		Idea:        idea,
+		Width:       800,
+		Height:      600,
+		CardWidth:   layout.CardWidth,
+		CardHeight:  layout.CardHeight,
+		MinWidth:    layout.MinWidth,
+		MinHeight:   layout.MinHeight,
+		Padding:     canvasPadding,
+		PaddingLeft: canvasPaddingLeft,
+		LinkY:       linkY,
 	}
 
 	// at returns where a memo is drawn.
 	at := func(id string) store.Frame {
 		f := frames[id]
-		f.X += canvasPadding
+		f.X += canvasPaddingLeft
 		f.Y += canvasPadding
 		return f
 	}
@@ -435,7 +440,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 		p.Memos = append(p.Memos, v)
 		p.Width = max(p.Width, f.X+size.W+2*canvasPadding)
 		p.Height = max(p.Height, f.Y+size.H+2*canvasPadding)
-		p.Left, p.Top = max(p.Left, canvasPadding-f.X), max(p.Top, canvasPadding-f.Y)
+		p.Left, p.Top = max(p.Left, canvasPaddingLeft-f.X), max(p.Top, canvasPadding-f.Y)
 	}
 
 	// Agents are oldest first, so the last control agent is the current one.
