@@ -3230,14 +3230,14 @@ startWallpaper(() => live?.hold());
   const framed = el("rect", {}, "fill-emerald-500/10 stroke-emerald-600");
   svg.append(picture, framed);
 
-  // room returns the height the bar has for the minimap if the circles, which
-  // scroll, are as low as they get.
+  // room returns the height the bar has for the minimap if the circles and the
+  // trail, which scroll, are as low as they get.
   function room(): number {
     const px = (of: Element, name: string) => Number.parseFloat(getComputedStyle(of).getPropertyValue(name)) || 0;
     let left = bar!.clientHeight - px(bar!, "padding-top") - px(bar!, "padding-bottom") - 2; // its own border
     for (const group of bar!.children) {
       if (!(group instanceof HTMLElement) || group === box || group.offsetHeight === 0) continue;
-      left -= (group.id === "agents" ? px(group, "min-height") : group.offsetHeight) + px(bar!, "row-gap");
+      left -= (group.id === "agents" || group.id === "trail" ? px(group, "min-height") : group.offsetHeight) + px(bar!, "row-gap");
     }
     return left;
   }

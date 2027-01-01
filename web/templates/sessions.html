@@ -34,6 +34,9 @@
     {{template "runners" .}}
     {{template "agent-actions" .}}
   </div>
+  {{/* The trail of followed links: trail.ts fills it, and shows it while there
+       is one. */}}
+  <nav id="trail" hidden aria-label="Trail of followed links" class="{{template "panel-class"}}"></nav>
   {{/* The minimap: live.ts draws it from the canvas and keeps it up to date,
        so updates leave it alone. It shows only while there are memos, and
        room for it. */}}

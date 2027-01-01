@@ -1,14 +1,14 @@
-// The trail: the memos and chapters that the user followed links through, in a
-// line under the header (#trail in idea.html), and the browser's history that
-// goes with it.
+// The trail: the memos and chapters that the user followed links through, as
+// chips in a group of the session bar (#trail in sessions.html), and the
+// browser's history that goes with it.
 //
 // A trail is a list of stops, one for each memo that a link led to, with the
 // chapters jumped between in it. Each stop is an entry in the browser's
 // history, so that Back goes from memo to memo; jumps within a memo are only in
 // the trail. The trail ends when the user goes somewhere without a link: clicks
 // in another memo or shrinks a maximised one. Going back to an entry shows its
-// trail again. The line shows also without a trail, so that the page doesn't
-// jump when one starts; only the setting hides it.
+// trail again. The group only shows while there is a trail, unless the setting
+// hides it.
 //
 // An entry of the history only holds its number. What belongs to it is in the
 // session storage of the tab, as a page can't change entries it has left.
@@ -16,7 +16,7 @@
 // View is what the window showed.
 export interface View {
   x: number; // of the canvas's position 0
-  y: number; // of the canvas's position 0, from the top of the window, as the trail's line moves it when it is turned on
+  y: number; // of the canvas's position 0, from the top of the window, as what is above the canvas may come and go
   zoom: number;
   maximised?: string; // the memo's ID
   top: number; // how far the memo's text was scrolled
@@ -26,6 +26,7 @@ export interface View {
 interface Place {
   chapter?: string; // its slug; none for the memo as a whole
   name?: string;
+  jumped?: boolean; // the first of a stop: a link led to the chapter, not to the memo
   view?: View; // when the user left it
 }
 
@@ -207,6 +208,7 @@ export function startTrail(page: Page): Trail {
   function follow(link: HTMLElement, memo: HTMLElement, chapter: string | undefined, go: () => void): void {
     const from = link.closest<HTMLElement>("[data-memo]");
     const target = placeIn(memo, chapter);
+    if (target.chapter) target.jumped = true;
     if (from) {
       let e = entry();
       let stops = stopsOf(e);
@@ -219,7 +221,8 @@ export function startTrail(page: Page): Trail {
       // The place left is where the link is, wherever the user came in.
       const place = { ...placeIn(from, chapterAround(link)), view: viewOf(from) };
       if (stop.at > 0 && stop.places[stop.at - 1]!.chapter === place.chapter) stop.at--;
-      stop.places.splice(stop.at, Infinity, place);
+      const { jumped } = placeOf(stop);
+      stop.places.splice(stop.at, Infinity, { ...place, jumped });
       if (memo !== from) {
         stops!.push(newStop(memo, target));
         push({ trail: e.trail, stop: e.stop + 1 }, addressOf(memo.id, target.chapter));
@@ -313,8 +316,7 @@ export function startTrail(page: Page): Trail {
     end();
   });
 
-  // The setting, kept in the browser for all ideas. theme.ts hides the line
-  // before the page shows.
+  // The setting, kept in the browser for all ideas.
   const setting = "trail"; // "off", or none
   let on = true;
   function read(): void {
@@ -324,10 +326,6 @@ export function startTrail(page: Page): Trail {
       // Storage is off.
     }
     for (const box of document.querySelectorAll<HTMLInputElement>("[data-trail-option]")) box.checked = on;
-    // The memos stay where they are, as far as the canvas can scroll.
-    const before = main!.getBoundingClientRect().top;
-    document.documentElement.toggleAttribute("data-trail-off", !on);
-    main!.scrollTop += main!.getBoundingClientRect().top - before;
   }
   document.addEventListener("change", (e) => {
     if (!(e.target instanceof HTMLInputElement) || !e.target.matches("[data-trail-option]")) return;
@@ -336,7 +334,7 @@ export function startTrail(page: Page): Trail {
       if (on) localStorage.removeItem(setting);
       else localStorage.setItem(setting, "off");
     } catch {
-      // Storage is off or full: the line stays as it was.
+      // Storage is off or full: the trail stays as it was.
     }
     read();
     render();
@@ -347,90 +345,104 @@ export function startTrail(page: Page): Trail {
     render();
   });
 
-  // The line. Its buttons have data-stop, and data-place for a chapter.
-  const boxes = document.createElement("div");
-  boxes.className = "trail-boxes";
-  const more = document.createElement("button");
-  more.type = "button";
-  more.id = "trail-more";
-  more.textContent = "…";
-  more.title = "The whole trail";
-  more.setAttribute("aria-label", "The whole trail");
-  more.setAttribute("popovertarget", "trail-menu");
-  const menu = document.createElement("div");
-  menu.id = "trail-menu";
-  menu.popover = "auto";
-  line.append(more, boxes, menu);
+  // The chips: one for each memo, and those of the chapters that links led to.
+  // chip returns a chip like memoChip's (memoref.go), but with a button that goes
+  // to the stop (data-stop), or to one of its places (data-place).
+  function chip(text: string, title: string, disabled: boolean, stop: number, place?: number): HTMLElement {
+    const around = document.createElement("span");
+    around.className = "memo-chip";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "memo-ref";
+    open.textContent = text;
+    open.title = title;
+    open.disabled = disabled;
+    open.dataset.stop = String(stop);
+    if (place !== undefined) open.dataset.place = String(place);
+    around.append(open);
+    return around;
+  }
 
   let drawn = "";
   function render(): void {
     const e = entry();
-    const stops = stopsOf(e) ?? [];
-    const list = document.createElement("div");
+    const stops = on ? (stopsOf(e) ?? []) : [];
+    const list = document.createElement("ol");
     stops.forEach((stop, i) => {
       const memo = memoOf(stop.memo);
       if (memo) stop.title = titleOf(memo);
-      const box = document.createElement("div");
-      box.className = "trail-box";
-      box.toggleAttribute("data-here", i === e.stop);
-      const button = (text: string, later: boolean, here: boolean, place?: number) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.textContent = text;
-        b.title = memo ? text : `${text} (archived)`;
-        b.disabled = !memo;
-        b.dataset.stop = String(i);
-        if (place !== undefined) b.dataset.place = String(place);
-        b.toggleAttribute("data-later", later);
-        if (here) b.setAttribute("aria-current", "location");
-        box.append(b);
-      };
-      const named = stop.places.length > 1 || !!stop.places[0]?.chapter;
-      button(stop.title, i > e.stop, i === e.stop && !named);
-      if (named) {
-        stop.places.forEach((place, p) => {
-          const later = i > e.stop || (i === e.stop && p > stop.at);
-          button(place.name ?? "Start", later, i === e.stop && p === stop.at, p);
-        });
-      }
-      list.append(box);
+      const here = i === e.stop;
+      const item = document.createElement("li");
+      item.toggleAttribute("data-at", here);
+      // The memo's chip stands for the first place too, unless a link led to a
+      // chapter there. It goes there once the user is at the stop, and else to
+      // where they left it.
+      const whole = !stop.places[0]?.jumped;
+      const main = chip(stop.title, `${stop.title} (${stop.memo}${memo ? "" : ", archived"})`, !memo, i, here && whole ? 0 : undefined);
+      main.classList.toggle("memo-chip-agent", !!memo?.matches("[data-agent-memo]"));
+      main.firstElementChild!.classList.toggle("memo-ref-archived", !memo);
+      main.toggleAttribute("data-here", here);
+      main.toggleAttribute("data-later", i > e.stop);
+      if (here && whole && stop.at === 0) main.firstElementChild!.setAttribute("aria-current", "location");
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "memo-copy";
+      copy.title = "Copy the memo's ID";
+      copy.dataset.copyMemo = stop.memo;
+      main.append(copy);
+      const row = document.createElement("div");
+      row.className = "trail-memo";
+      row.append(main);
+      item.append(row);
+
+      const chapters = document.createElement("div");
+      chapters.className = "trail-chapters";
+      stop.places.forEach((place, p) => {
+        if (p === 0 && whole) return;
+        const name = place.name ?? "Start";
+        const sub = chip(name, name, !memo, i, p);
+        sub.firstElementChild!.classList.add("memo-ref-chapter");
+        sub.toggleAttribute("data-here", here && p === stop.at);
+        sub.toggleAttribute("data-later", i > e.stop || (here && p > stop.at));
+        if (here && p === stop.at) sub.firstElementChild!.setAttribute("aria-current", "location");
+        const branch = document.createElement("span");
+        branch.append(sub);
+        chapters.append(branch);
+      });
+      if (chapters.childElementCount > 0) item.append(chapters);
+      list.append(item);
     });
 
-    if (list.innerHTML !== drawn) {
-      drawn = list.innerHTML;
-      const focused = document.activeElement instanceof HTMLElement && line!.contains(document.activeElement) ? document.activeElement : null;
-      menu.replaceChildren(...[...list.children].map((box) => box.cloneNode(true)));
-      boxes.replaceChildren(...list.children);
-      if (focused && !focused.isConnected) {
-        const { stop, place } = focused.dataset;
-        boxes.querySelector<HTMLElement>(`[data-stop="${stop}"]${place ? `[data-place="${place}"]` : ":not([data-place])"}`)?.focus();
-      }
+    line!.hidden = stops.length === 0;
+    if (list.innerHTML === drawn) return;
+    drawn = list.innerHTML;
+    const focused = document.activeElement instanceof HTMLElement && line!.contains(document.activeElement) ? document.activeElement : null;
+    line!.style.setProperty("--rows", String(list.querySelectorAll(".memo-chip").length));
+    line!.replaceChildren(list);
+    if (focused) {
+      const { stop, place, copyMemo } = focused.dataset;
+      const again = copyMemo
+        ? `[data-copy-memo="${copyMemo}"]`
+        : `[data-stop="${stop}"]${focused.matches(".memo-ref-chapter") ? `[data-place="${place}"]` : ":not(.memo-ref-chapter)"}`;
+      line!.querySelector<HTMLElement>(again)?.focus({ preventScroll: true });
     }
-    fit();
+    showHere();
   }
 
-  // fit hides the oldest stops if the line is too short for all; the menu has them.
-  function fit(): void {
-    const all = [...boxes.children];
-    const here = all.findIndex((box) => box.hasAttribute("data-here"));
-    const tooLong = () => boxes.scrollWidth > boxes.clientWidth;
-    for (const box of all) box.toggleAttribute("hidden", false);
-    more.hidden = true;
-    more.hidden = !tooLong();
-    for (let i = 0; i < here && tooLong(); i++) all[i]!.toggleAttribute("hidden", true);
+  // showHere scrolls the group, if it is too low for the whole trail, until the
+  // place the user is at is in its middle.
+  function showHere(): void {
+    const here = [...line!.querySelectorAll("[data-here]")].at(-1)?.getBoundingClientRect();
+    const box = line!.getBoundingClientRect();
+    if (here) line!.scrollTop += here.top + here.height / 2 - (box.top + box.height / 2);
   }
-  new ResizeObserver(fit).observe(line);
+  new ResizeObserver(showHere).observe(line);
 
   line.addEventListener("click", (e) => {
     const button = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-stop]") : null;
     if (!button) return;
-    if (menu.contains(button)) menu.hidePopover();
     const { stop, place } = button.dataset;
     goTo(Number(stop), place === undefined ? undefined : Number(place));
-  });
-  menu.addEventListener("beforetoggle", () => {
-    const at = more.getBoundingClientRect();
-    Object.assign(menu.style, { left: `${at.left}px`, top: `${at.bottom + 6}px` });
   });
 
   // A memo renamed, or archived: if it is the one the trail is at, the trail ends.
