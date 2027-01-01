@@ -150,7 +150,7 @@
 </div>
 {{end}}
 
-{{/* settings-wallpaper: the image behind the memos: the dots, those uploaded,
+{{/* settings-wallpaper: the image behind the memos: the dots, the built-in ones, those uploaded,
      and a field for another, which may also be dropped anywhere on the chapter.
      With an image, also how bright it is, and a small picture of the
      result, as the settings cover the memos. wallpaper.ts saves every change at
@@ -169,7 +169,7 @@
           <span class="wallpaper-dots {{template "wallpaper-thumb-class"}}"></span>
           <span class="mt-1.5 block truncate">Dots</span>
         </label>
-        {{range .Images}}
+        {{range .All}}
         <label title="{{.Title}}" class="{{template "wallpaper-choice-class"}}">
           <input type="radio" id="wallpaper-{{.Name}}" name="name" value="{{.Name}}" {{if eq .Name $.Current}}checked{{end}} autocomplete="off" class="peer sr-only">
           <img src="/wallpapers/{{.Name}}" alt="" loading="lazy" class="object-cover {{template "wallpaper-thumb-class"}}">
@@ -184,9 +184,10 @@
         </label>
       </div>
       <p class="mt-2 text-xs text-stone-500">Or drop an image here. PNG, JPEG or WebP, at most 10 MB.</p>
-      {{range .Images}}{{if eq .Name $.Current}}
+      {{range .All}}{{if eq .Name $.Current}}
       <div class="mt-5 grid gap-x-7 gap-y-4 @2xl:grid-cols-[minmax(0,1fr)_18.75rem]">
         <div>
+          {{if not .BuiltIn}}
           {{/* Each image has its own, so wallpaper.ts saves it apart from the rest. */}}
           <p id="settings-wallpaper-scaling" class="text-xs font-medium text-stone-800">Scaling</p>
           <div role="radiogroup" aria-labelledby="settings-wallpaper-scaling" data-wallpaper-repeat="/settings/wallpapers/{{.Name}}/repeat" class="mt-1 flex rounded-md border border-stone-200 bg-stone-50 p-0.5 text-sm">
@@ -194,10 +195,13 @@
             <label class="{{template "wallpaper-scaling-class"}}"><input type="radio" id="wallpaper-repeat" name="repeat" value="true" {{if .Repeat}}checked{{end}} autocomplete="off" class="sr-only">Repeat</label>
           </div>
           <p class="mt-1 mb-4 text-[11px] text-stone-400">{{if .Repeat}}Shows the image at its own size, over and over. For patterns.{{else}}Covers the window; what sticks out is cut off.{{end}}</p>
+          {{end}}
           <label for="wallpaper-brightness" class="flex justify-between text-xs font-medium text-stone-800">Brightness <span data-wallpaper-brightness class="font-normal text-stone-500 tabular-nums">{{if $.Brightness}}{{printf "%+d" $.Brightness}}{{else}}0{{end}}%</span></label>
           <input type="range" id="wallpaper-brightness" name="brightness" min="-{{maxWallpaperBrightness}}" max="{{maxWallpaperBrightness}}" step="5" value="{{$.Brightness}}" autocomplete="off" class="slider-middle mt-1 w-full cursor-pointer">
           <p class="mt-1 text-[11px] text-stone-400">Left is darker, right brighter. Dark mode also darkens the image by itself.</p>
+          {{if not .BuiltIn}}
           <button type="button" data-wallpaper-delete="/settings/wallpapers/{{.Name}}/delete" data-title="{{.Title}}" class="mt-4 max-w-full cursor-pointer truncate rounded text-xs text-red-700 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-500">Delete {{.Title}}</button>
+          {{end}}
         </div>
         <div aria-hidden="true">
           <p class="text-xs font-medium text-stone-800">Preview</p>

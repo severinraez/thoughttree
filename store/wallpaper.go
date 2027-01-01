@@ -1,6 +1,7 @@
 package store
 
 import (
+	_ "embed"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -32,24 +33,42 @@ func WallpaperTypes() []string {
 	return slices.DeleteFunc(ImageTypes(), func(t string) bool { return t == "image/gif" })
 }
 
-// Wallpapers are the images the user uploaded to show behind the memos, and
-// the choice among them. They are the same for all ideas.
+//go:embed wallpapers/fox.svg
+var foxSVG []byte
+
+// builtInWallpapers are the wallpapers that come with the app. They are SVGs,
+// which uploads may not be, as those can hold scripts. Their names can't be
+// those of uploads, which start with an ID.
+var builtInWallpapers = []Wallpaper{{Name: "fox.svg", Title: "Fox"}}
+
+// Wallpapers are the images to show behind the memos, and the choice among
+// them. They are the same for all ideas.
 type Wallpapers struct {
 	Current string `json:"current,omitempty"` // name of the one shown; empty for the dots
 	// Brightness is how much it is brightened or, if negative, darkened, in
 	// percent; 0 leaves it as it is.
 	Brightness int         `json:"brightness,omitempty"`
-	Images     []Wallpaper `json:"images"` // the oldest first
+	Images     []Wallpaper `json:"images"` // those the user uploaded, the oldest first
 }
 
-// Wallpaper is an uploaded image.
+// Wallpaper is an image to show behind the memos.
 type Wallpaper struct {
 	Name  string `json:"name"`  // of its file: random, with the extension for its type
-	Title string `json:"title"` // what the user's file was called
+	Title string `json:"title"` // what the user's file was called, or the name of a built-in one
 	// Repeat shows it at its own size, over and over, for patterns. Otherwise
 	// it fills the window. Each image keeps its own choice.
 	Repeat bool `json:"repeat,omitempty"`
 }
+
+// BuiltIn reports whether the wallpaper comes with the app. Such a wallpaper
+// always fills the window and can't be deleted.
+func (w Wallpaper) BuiltIn() bool {
+	return slices.ContainsFunc(builtInWallpapers, func(b Wallpaper) bool { return b.Name == w.Name })
+}
+
+// All returns the wallpapers to choose from: the built-in ones, then the
+// uploaded ones.
+func (w Wallpapers) All() []Wallpaper { return slices.Concat(builtInWallpapers, w.Images) }
 
 // Repeats reports whether the wallpaper shown is repeated.
 func (w Wallpapers) Repeats() bool {
@@ -57,13 +76,14 @@ func (w Wallpapers) Repeats() bool {
 	return img.Repeat
 }
 
-// Get returns the wallpaper with the given name.
+// Get returns the wallpaper with the given name, built-in or uploaded.
 func (w Wallpapers) Get(name string) (Wallpaper, bool) {
-	i := slices.IndexFunc(w.Images, func(img Wallpaper) bool { return img.Name == name })
+	all := w.All()
+	i := slices.IndexFunc(all, func(img Wallpaper) bool { return img.Name == name })
 	if i < 0 {
 		return Wallpaper{}, false
 	}
-	return w.Images[i], true
+	return all[i], true
 }
 
 // Wallpapers returns the wallpapers and which one is shown.
@@ -121,7 +141,7 @@ func (s *Store) SetWallpaper(name string, brightness int) (bool, error) {
 	return true, writeJSON(s.wallpapersFile(), w)
 }
 
-// RepeatWallpaper sets whether a wallpaper is repeated at its own size or fills
+// RepeatWallpaper sets whether an uploaded wallpaper is repeated at its own size or fills
 // the window. It reports whether that changed.
 func (s *Store) RepeatWallpaper(name string, on bool) (bool, error) {
 	s.mu.Lock()
@@ -150,7 +170,7 @@ func (s *Store) DeleteWallpaper(name string) error {
 	if err != nil {
 		return err
 	}
-	if _, ok := w.Get(name); !ok {
+	if img, ok := w.Get(name); !ok || img.BuiltIn() {
 		return notFound("wallpaper", name, fs.ErrNotExist)
 	}
 	w.Images = slices.DeleteFunc(w.Images, func(img Wallpaper) bool { return img.Name == name })
@@ -169,6 +189,9 @@ func (s *Store) DeleteWallpaper(name string) error {
 
 // WallpaperImage returns the image of the wallpaper with the given name.
 func (s *Store) WallpaperImage(name string) (Image, error) {
+	if name == "fox.svg" {
+		return Image{Type: "image/svg+xml", Data: foxSVG}, nil
+	}
 	// Only names of the form AddWallpaper makes get through, so none leads out
 	// of the folder.
 	id, ext, _ := strings.Cut(name, ".")
