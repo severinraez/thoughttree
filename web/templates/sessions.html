@@ -16,7 +16,7 @@
       <p class="min-w-0 flex-1 text-sm font-medium">Control agent<span class="block truncate text-xs font-normal {{if .Error}}text-red-700{{else}}text-stone-500{{end}}">{{if .Waiting}}waiting for {{.Runner}}{{else}}{{.StatusLabel}}{{end}}</span></p>
     {{end}}
   </div>
-  <div class="mb-auto flex min-h-44 flex-col {{template "panel-class"}}">
+  <div id="agents" class="mb-auto flex min-h-44 flex-col {{template "panel-class"}}">
     <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex min-h-18 scroll-py-3 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
       {{if .Active}}
         <div class="flex shrink-0 flex-wrap gap-3 border-t border-stone-200 pt-3 first:border-t-0 first:pt-0">
@@ -34,6 +34,10 @@
     {{template "runners" .}}
     {{template "agent-actions" .}}
   </div>
+  {{/* The minimap: live.ts draws it from the canvas and keeps it up to date,
+       so updates leave it alone. It shows only while there are memos, and
+       room for it. */}}
+  <div id="minimap" hidden class="group/minimap relative shrink-0 p-3 data-closed:p-1 {{template "panel-class"}}"></div>
   {{template "canvas-tools" .}}
   {{/* Always there, so that live.ts can add the limits later. */}}
   <div id="usage" data-live class="relative flex shrink-0 divide-x divide-stone-200 {{template "panel-class"}}">

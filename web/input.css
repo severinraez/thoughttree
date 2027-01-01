@@ -1524,13 +1524,10 @@ html[data-trail-off] #trail {
 .canvas:has([data-maximised]) > :not([data-maximised]) {
   interactivity: inert;
 }
-body:has(main [data-maximised], #session-tip[data-full]) #canvas-tools {
+body:has(main [data-maximised], #session-tip[data-full]) :is(#canvas-tools, #minimap) {
   interactivity: inert;
   pointer-events: none;
   opacity: 0.5;
-}
-main:has([data-maximised]) ~ #minimap {
-  visibility: hidden;
 }
 
 /* Composers: Quill's bubble theme, made to look like the other fields. It
@@ -1546,9 +1543,10 @@ main:has([data-maximised]) ~ #minimap {
   overflow-wrap: anywhere;
 }
 
-/* In the session bar, lines are short, but there is room above. */
+/* In the session bar, lines are short, but there is room above: what the other
+   groups leave at their least height, without the minimap. */
 #idea-composer .ql-editor {
-  max-height: 40vh;
+  max-height: min(40vh, max(4rem, 100vh - 35.5rem));
 }
 
 [data-composer="idea"] .ql-editor {

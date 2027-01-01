@@ -3146,29 +3146,32 @@ document.addEventListener("change", async (e) => {
 
 startWallpaper(() => live?.hold());
 
-// The minimap, at the top right of the canvas: the whole canvas in small, with
+// The minimap, a group of the session bar: the whole canvas in small, with
 // its memos and links, and the part the view shows as a frame. Pressing it
 // moves the view there; dragging moves it along, the frame where it was
-// grabbed, anywhere else its middle. It can be closed to a button; the choice
+// grabbed, anywhere else its middle. It gets lower, and then goes, if the bar
+// lacks the height for it. It can be closed to a button; the choice
 // is kept in the browser, for all ideas. It is drawn again, at most once a
 // frame, whenever the view scrolls or zooms or the canvas changes.
 (() => {
   const box = document.getElementById("minimap");
   const canvas = document.getElementById("canvas");
   const view = canvas?.closest<HTMLElement>("main");
-  if (!box || !canvas || !view) return;
-  const maxW = 208; // the most room it takes, in pixels
-  const maxH = 156;
+  const bar = box?.parentElement;
+  if (!box || !canvas || !view || !bar) return;
+  const maxW = 246; // the most room it takes, in pixels: the width of its group
+  const maxH = 160;
+  const minH = 48;
   const key = "minimap:closed";
 
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("aria-hidden", "true");
-  svg.classList.add("block", "cursor-pointer", "touch-none", "overflow-visible");
+  svg.classList.add("mx-auto", "block", "cursor-pointer", "touch-none", "overflow-visible");
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.className =
-    "absolute top-1 right-1 flex cursor-pointer items-center justify-center rounded p-1 text-stone-500 bg-surface/80 opacity-0 group-hover/minimap:opacity-100 hover:bg-stone-100 hover:text-stone-900 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-emerald-500 in-data-closed:static in-data-closed:p-1.5 in-data-closed:opacity-100";
+    "absolute top-1 right-1 flex cursor-pointer items-center justify-center rounded p-1 text-stone-500 bg-surface/80 opacity-0 group-hover/minimap:opacity-100 hover:bg-stone-100 hover:text-stone-900 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-emerald-500 in-data-closed:static in-data-closed:w-full in-data-closed:gap-1.5 in-data-closed:p-1.5 in-data-closed:text-xs in-data-closed:opacity-100";
   box.append(svg, toggle);
 
   let closed = false;
@@ -3181,9 +3184,9 @@ startWallpaper(() => live?.hold());
   function showToggle(): void {
     box!.toggleAttribute("data-closed", closed);
     svg.style.display = closed ? "none" : "";
-    toggle.title = closed ? "Show the minimap" : "Hide the minimap";
+    toggle.title = closed ? "" : "Hide the minimap";
     toggle.innerHTML = closed
-      ? `<span class="sr-only">Show the minimap</span><svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5l4-1.5 5 2 4-1.5v10l-4 1.5-5-2-4 1.5zM5.5 2v10M10.5 4v10"/></svg>`
+      ? `<svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5l4-1.5 5 2 4-1.5v10l-4 1.5-5-2-4 1.5zM5.5 2v10M10.5 4v10"/></svg>Show the minimap`
       : `<span class="sr-only">Hide the minimap</span><svg viewBox="0 0 16 16" class="size-3 fill-none stroke-current stroke-2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>`;
   }
   toggle.addEventListener("click", () => {
@@ -3212,16 +3215,29 @@ startWallpaper(() => live?.hold());
     return e;
   };
 
+  // room returns the height the bar has for the minimap if the circles, which
+  // scroll, are as low as they get.
+  function room(): number {
+    const px = (of: Element, name: string) => Number.parseFloat(getComputedStyle(of).getPropertyValue(name)) || 0;
+    let left = bar!.clientHeight - px(bar!, "padding-top") - px(bar!, "padding-bottom") - 26; // its own padding and border
+    for (const group of bar!.children) {
+      if (!(group instanceof HTMLElement) || group === box || group.offsetHeight === 0) continue;
+      left -= (group.id === "agents" ? px(group, "min-height") : group.offsetHeight) + px(bar!, "row-gap");
+    }
+    return left;
+  }
+
   function draw(): void {
     drawing = 0;
     const memos = [...canvas!.querySelectorAll<HTMLElement>(":scope > [data-memo]")];
-    box!.hidden = memos.length === 0;
+    const height = Math.min(maxH, room());
+    box!.hidden = memos.length === 0 || height < (closed ? 12 : minH);
     if (box!.hidden || closed) return;
     const z = zoom.level();
     // The canvas fills the view at least.
     const w = view!.scrollWidth / z;
     const h = view!.scrollHeight / z;
-    scale = Math.min(maxW / w, maxH / h);
+    scale = Math.min(maxW / w, height / h);
     svg.setAttribute("width", String(Math.round(w * scale)));
     svg.setAttribute("height", String(Math.round(h * scale)));
     const zero = originOf(canvas!);
@@ -3320,6 +3336,8 @@ startWallpaper(() => live?.hold());
   const sizes = new ResizeObserver(schedule);
   const observe = () => {
     sizes.observe(view);
+    sizes.observe(bar);
+    for (const group of bar.children) if (group !== box) sizes.observe(group);
     for (const memo of canvas.querySelectorAll(":scope > [data-memo]")) sizes.observe(memo);
   };
   document.addEventListener("live:refreshed", () => {
