@@ -328,3 +328,38 @@ func TestStopRunnerHandler(t *testing.T) {
 		t.Errorf("stopped %v", b.stopped)
 	}
 }
+
+// While the bar is out of view, badges show what runs: an empty one for the
+// control agent, and the number of running agents for each runner that has some,
+// those included that wait for it. Without runners, all are counted together.
+func TestBarBadges(t *testing.T) {
+	badges := func(b *fakeBackend) (got []string) {
+		_, all, ok := strings.Cut(get(t, Handler(b), "/ideas/i1").Body.String(), `id="bar-badges"`)
+		if !ok {
+			t.Fatal("no badges element")
+		}
+		all, _, _ = strings.Cut(all, "</aside>")
+		for _, m := range regexp.MustCompile(`<span ([^>]*?) ?style="--at: var\(--badge-(\d)\)"><span class="([^"]*)">(\d*)</span>`).FindAllStringSubmatch(all, -1) {
+			got = append(got, strings.Join(m[1:], "|"))
+		}
+		return got
+	}
+
+	b := legendBackend(t)
+	if got, want := badges(b), []string{"|0|bg-sky-500|", `data-badge-of="host"|1|bg-sky-500|1`, `data-badge-of="devvm"|2|bg-pink-500|2`}; !slices.Equal(got, want) {
+		t.Errorf("badges %q, want %q", got, want)
+	}
+
+	b.legend = nil
+	b.agents["i1"][0].Status = store.StatusIdle // the control agent
+	if got, want := badges(b), []string{`data-badge-of=""|0|bg-sky-500|3`}; !slices.Equal(got, want) {
+		t.Errorf("without runners: badges %q, want %q", got, want)
+	}
+
+	for i := range b.agents["i1"] {
+		b.agents["i1"][i].Status = store.StatusIdle
+	}
+	if got := badges(b); got != nil {
+		t.Errorf("nothing runs: badges %q", got)
+	}
+}
