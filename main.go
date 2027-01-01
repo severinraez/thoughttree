@@ -80,7 +80,7 @@ func run() error {
 	model := flag.String("model", app.DefaultModel, "model for the control agent, and for subagents for which it chooses none")
 	effort := flag.String("effort", app.DefaultEffort, "effort level of the agents, unless another one is chosen for the idea or the agent: "+strings.Join(agents.EffortLevels, ", "))
 	migrateTo := flag.Int("migrate-to", -1, "migrate the ideas directory to this schema version, then exit without starting the app; -1 means don't")
-	label := flag.String("label", "", "mark every page with this label, on amber, to tell a test instance apart; empty leaves the pages unmarked")
+	label := flag.String("label", "", "mark every page with this label, on an amber pill, to tell a test instance apart; empty leaves the pages unmarked")
 	var readDirs []string
 	flag.Func("read-dir", "directory subagents may read but not write; repeat for several (nthoughttree passes those from ~/.config/thoughttree/read-dirs)", func(v string) error {
 		d, err := filepath.Abs(v)

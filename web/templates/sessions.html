@@ -90,11 +90,11 @@
 {{end}}
 
 {{/* bar-head: the first group of the session bar: the logo, the idea's title,
-     the label of a test instance, which also makes it amber, and the buttons
+     the label of a test instance, and the buttons
      for what opens beside the bar. Data: ideaPage. */}}
 {{define "bar-head"}}
 <div class="shrink-0 {{template "panel-class"}}">
-  <div {{with label}}data-label{{end}} class="flex items-center gap-2.5 rounded-t-[7px] px-3 py-2 data-label:bg-amber-100">
+  <div class="flex items-center gap-2.5 px-3 py-2">
     {{template "logo"}}
     <h1 id="idea-title" data-live title="{{.Idea.Title}}" class="min-w-0 flex-1 truncate text-sm font-medium">{{.Idea.Title}}</h1>
     {{with label}}<span title="{{.}}: a test instance, started with -label" class="max-w-28 shrink-0 truncate rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-semibold text-white">{{.}}</span>{{end}}
@@ -102,7 +102,7 @@
   {{/* One connected control, like the send button and its menu. The borders of
        neighbours overlap; the button of what is open lies on top, so that its
        green border is whole. */}}
-  <div role="group" aria-label="Open beside the bar" class="isolate flex p-3 {{if not label}}pt-1{{end}}">
+  <div role="group" aria-label="Open beside the bar" class="isolate flex p-3 pt-1">
     {{template "updates-toggle"}}
     {{template "archive-toggle"}}
     {{template "settings-toggle"}}
