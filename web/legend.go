@@ -100,6 +100,30 @@ func (p ideaPage) AgentGroups() []agentGroup {
 	return groups
 }
 
+// barBadge stands for running agents at the edge of the session bar while the
+// bar is out of view: for the control agent, or for those on a runner.
+type barBadge struct {
+	Control bool
+	Runner  string // as in the agentGroup; empty for the control agent
+	Color   string // the class of its background
+	Count   int    // the runner's running agents; 0 for the control agent
+}
+
+// BarBadges returns the badges from top to bottom. Who has no running agents
+// has none.
+func (p ideaPage) BarBadges() []barBadge {
+	var badges []barBadge
+	if p.Control != nil && p.Control.Status == store.StatusRunning {
+		badges = append(badges, barBadge{Control: true, Color: p.Control.activeColor()})
+	}
+	for _, g := range p.AgentGroups() {
+		if len(g.Active) > 0 {
+			badges = append(badges, barBadge{Runner: g.Name, Color: g.Active[0].activeColor(), Count: len(g.Active)})
+		}
+	}
+	return badges
+}
+
 // UnusedRunners returns the runners without agents.
 func (p ideaPage) UnusedRunners() []runnerView {
 	return slices.DeleteFunc(slices.Clone(p.Legend), func(r runnerView) bool {
@@ -185,6 +209,14 @@ func (a agentView) Circle() string {
 		return "animate-breathe text-white motion-reduce:animate-none " + c.Active
 	}
 	return c.Inactive + " " + c.InactiveText
+}
+
+// activeColor returns the class of the background of a running agent's circle.
+func (a agentView) activeColor() string {
+	if !a.byRunner {
+		return "bg-sky-500"
+	}
+	return a.RunnerColor.Active
 }
 
 // ArcColor returns the class of the used part of the agent's context arc,

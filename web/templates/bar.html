@@ -54,6 +54,14 @@
   </div>
 
   {{template "canvas-tools" .}}
+
+  {{/* What runs, for while the bar is out of view. badges.ts sets --badge-0 and so
+       on, at which height each one is. Screen readers have the circles. */}}
+  <div id="bar-badges" data-live aria-hidden="true" class="absolute inset-y-0 right-2 z-20 w-0">
+    {{- range $i, $b := .BarBadges}}
+    <span {{if not .Control}}data-badge-of="{{.Runner}}"{{end}} style="--at: var(--badge-{{$i}})"><span class="{{.Color}}">{{with .Count}}{{.}}{{end}}</span></span>
+    {{- end}}
+  </div>
 </aside>
 {{end}}
 

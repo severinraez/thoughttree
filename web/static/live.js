@@ -10,6 +10,7 @@ import { prepareKeep, stripKeep } from "./keep.js";
 import { prepareFolds, stripFolds, unfold, unfoldTo } from "./fold.js";
 import { prepareInactive } from "./inactive.js";
 import { flowing, forgetPlace, keepPlace, movePlace } from "./place.js";
+import "./badges.js";
 import { closeSettings } from "./settings.js";
 import { closeSidebar, coveredBySidebar } from "./sidebar.js";
 import "./slide.js";

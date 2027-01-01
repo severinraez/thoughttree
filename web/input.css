@@ -371,6 +371,47 @@
       box-shadow: 0 0 1rem rgb(0 0 0 / 0.25);
     }
   }
+  /* The badges show only while the bar is out of view. Each is centred on the
+     right edge of the groups, which bulges around it: ::before is the bulge. It
+     has the border of the groups and covers it where the two meet. */
+  > #bar-badges > * {
+    position: absolute;
+    top: var(--at, -2rem);
+    isolation: isolate;
+    translate: -50% -50%;
+    opacity: 0;
+    pointer-events: none;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -3px -3px -3px calc(50% - 1px);
+      z-index: -1;
+      border: 1px solid var(--color-surface);
+      border-left: 0;
+      border-radius: 0 999px 999px 0;
+      background: var(--color-surface);
+      @variant dark {
+        border-color: var(--color-stone-200);
+      }
+    }
+    > * {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1rem;
+      height: 1rem;
+      padding: 0 0.25rem;
+      border-radius: 999px;
+      color: white;
+      font-size: 11px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  &:not([data-open]) > #bar-badges > * {
+    opacity: 1;
+    pointer-events: auto; /* pointing at it opens the bar */
+  }
 }
 #wallpaper[data-on] ~ div {
   .canvas {
