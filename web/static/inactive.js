@@ -1,91 +1,78 @@
 "use strict";
 // The inactive agents in the session bar: pointing at a section of the running
-// agents shows the section's other agents, in a panel below the group of the
-// agents. Until then, a circle in the section only counts them.
+// agents shows the section's other agents below them. Until then, a circle in
+// the section only counts them.
 //
-// An update replaces the sections and the lists, so what shows goes by a style
-// sheet instead of by attributes, which would be lost for a moment each time.
+// The sections below move down for that. So a section stays open until the
+// pointer leaves the whole group of the agents: if it closed on the way to the
+// next one, that would move away from under the pointer.
+//
+// An update replaces the sections, so what shows goes by a style sheet instead
+// of by attributes, which would be lost for a moment each time.
 const agents = document.getElementById("agents");
-const panel = document.getElementById("inactive-agents");
-if (agents && panel) {
+if (agents) {
     const sheet = new CSSStyleSheet();
     document.adoptedStyleSheets.push(sheet);
     // Sections are known by their runner, which is "" if there is only host.
-    let pointed; // the section pointed at, or opened with a click
-    let held; // the section of the agent whose transcript is open
-    let keyboard = false; // it was opened with the keyboard
+    const open = new Set();
+    let inside = false; // the pointer is in the group of the agents
+    let held = false; // the transcript of an inactive agent is open
+    let keyboard = false; // a section was opened with the keyboard
+    let opening;
     let closing;
-    let switching;
-    let next; // the section to switch to
-    const listOf = (runner) => panel.querySelector(`[data-inactive-of="${CSS.escape(runner)}"]`);
-    const sectionAt = (target) => target instanceof Element ? target.closest("[data-agents-of]")?.dataset.agentsOf : undefined;
-    const inTip = (target) => target instanceof Element && target.closest("#session-tip") !== null;
+    const listOf = (runner) => agents.querySelector(`[data-inactive-of="${CSS.escape(runner)}"]`);
+    const sectionAt = (target) => target?.closest("[data-agents-of]")?.dataset.agentsOf;
+    const inTip = (target) => target.closest("#session-tip") !== null;
     function render() {
-        const runner = pointed ?? held;
-        if (runner === undefined || !listOf(runner)) {
-            sheet.replaceSync("");
-            return;
-        }
-        const name = `"${CSS.escape(runner)}"`;
-        sheet.replaceSync(`
-      #agents { z-index: 20; }
-      #inactive-agents { display: flex; }
-      #inactive-agents [data-inactive-of=${name}] { display: block; }
-      [data-agents-of=${name}] [data-inactive-preview] { opacity: 0; }`);
-        // It scrolls if the window ends before it does.
-        panel.style.maxHeight = `${Math.max(96, window.innerHeight - panel.getBoundingClientRect().top - 8)}px`;
+        const rules = [...open].map((runner) => {
+            const name = `"${CSS.escape(runner)}"`;
+            return `
+        [data-agents-of=${name}] :is([data-inactive-preview], [data-preview-alone]) { display: none; }
+        [data-inactive-of=${name}] { display: flex; }`;
+        });
+        sheet.replaceSync(rules.join(""));
     }
-    function stay() {
-        clearTimeout(closing);
-        clearTimeout(switching);
-        closing = switching = next = undefined;
-    }
-    function open(runner) {
-        stay();
-        keyboard = false;
-        if (runner === pointed)
+    function show(runner) {
+        if (open.has(runner))
             return;
-        pointed = runner;
+        open.add(runner);
         render();
     }
-    // On the way down to the panel, the pointer passes the sections in between. So
-    // another section shows its agents only once the pointer no longer moves down.
-    function switchTo(runner) {
-        clearTimeout(switching);
-        next = runner;
-        switching = window.setTimeout(() => open(runner), 200);
+    function close() {
+        clearTimeout(opening);
+        clearTimeout(closing);
+        closing = undefined;
+        keyboard = false;
+        if (open.size === 0)
+            return;
+        open.clear();
+        render();
+    }
+    // closeSoon leaves time to come back, or to go on to a transcript.
+    function closeSoon() {
+        if (!held && !keyboard && open.size > 0)
+            closing ??= window.setTimeout(close, 300);
     }
     document.addEventListener("pointerover", (e) => {
-        if (e.pointerType === "touch")
+        if (e.pointerType === "touch" || !(e.target instanceof Element))
             return; // a tap is a click
+        clearTimeout(opening);
+        inside = agents.contains(e.target);
+        if (!inside)
+            return closeSoon();
+        clearTimeout(closing);
+        closing = undefined;
+        // Not while the pointer only passes, for example on its way to "Prune idle".
         const runner = sectionAt(e.target);
-        if (runner !== undefined && runner !== pointed) {
-            clearTimeout(closing);
-            closing = undefined;
-            if (pointed === undefined)
-                open(runner);
-            else if (next !== runner)
-                switchTo(runner);
-        }
-        else if (e.target instanceof Node && agents.contains(e.target)) {
-            stay();
-        }
-        else if (pointed !== undefined && !keyboard) {
-            clearTimeout(switching);
-            next = undefined;
-            // Leave time to cross the gap.
-            closing ??= window.setTimeout(() => open(undefined), 300);
-        }
-    });
-    agents.addEventListener("pointermove", (e) => {
-        if (next !== undefined && e.movementY > 0)
-            switchTo(next);
+        if (runner !== undefined && !open.has(runner))
+            opening = window.setTimeout(() => show(runner), 100);
     });
     document.documentElement.addEventListener("pointerleave", (e) => {
         if (e.pointerType === "touch")
             return; // the finger is lifted
-        if (pointed !== undefined && !keyboard)
-            closing ??= window.setTimeout(() => open(undefined), 300);
+        clearTimeout(opening);
+        inside = false;
+        closeSoon();
     });
     document.addEventListener("click", (e) => {
         if (!(e.target instanceof Element))
@@ -93,37 +80,44 @@ if (agents && panel) {
         const preview = e.target.closest("[data-inactive-preview]");
         if (preview) {
             const runner = sectionAt(preview);
-            open(runner);
+            show(runner);
             if (e.detail === 0) {
                 keyboard = true;
                 listOf(runner)?.querySelector("button")?.focus();
             }
         }
-        else if (!agents.contains(e.target) && !inTip(e.target)) {
-            open(undefined);
+        else if (!agents.contains(e.target) && !inTip(e.target) && !e.target.closest("[data-open-session]")) {
+            close();
         }
     });
     document.addEventListener("focusin", (e) => {
-        if (keyboard && e.target instanceof Node && !panel.contains(e.target) && !inTip(e.target))
-            open(undefined);
+        if (keyboard && e.target instanceof Element && !e.target.closest("[data-inactive-of]") && !inTip(e.target))
+            close();
     });
     // Escape closes an open transcript first (live.ts).
     window.addEventListener("keydown", (e) => {
-        if (e.key !== "Escape" || !keyboard || held !== undefined || !panel.contains(document.activeElement))
+        const runner = document.activeElement?.closest("[data-inactive-of]")?.dataset.inactiveOf;
+        if (e.key !== "Escape" || !keyboard || held || runner === undefined)
             return;
-        document.querySelector(`[data-agents-of="${CSS.escape(pointed)}"] [data-inactive-preview]`)?.focus();
+        close();
+        agents.querySelector(`[data-agents-of="${CSS.escape(runner)}"] [data-inactive-preview]`)?.focus();
     }, { capture: true });
-    // While an inactive agent's transcript is open, its circle stays in view.
+    // While an inactive agent's transcript is open, its circle stays in view. It
+    // may have been opened from elsewhere, such as the updates.
     document.addEventListener("session:shown", (e) => {
         const circle = document.getElementById(e.detail);
         const runner = circle?.closest("[data-inactive-of]")?.dataset.inactiveOf;
-        if (runner === held)
+        held = runner !== undefined;
+        if (runner === undefined) {
+            if (!inside)
+                closeSoon();
             return;
-        held = runner;
-        render();
-        if (held !== undefined && pointed === undefined)
+        }
+        clearTimeout(closing); // another transcript was open before
+        closing = undefined;
+        if (!open.has(runner)) {
+            show(runner);
             circle.scrollIntoView({ block: "nearest" });
+        }
     });
-    document.addEventListener("live:refreshed", render);
-    window.addEventListener("resize", render);
 }
