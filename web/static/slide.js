@@ -1,11 +1,14 @@
-"use strict";
 // The session bar slides out of view at the left edge of the window, so that the
 // canvas has all of its width. Only the right padding of its groups stays in view
 // (--bar-edge in input.css). Pointing at that edge slides the bar in, over the
 // memos (data-open), and it slides out once the pointer leaves it.
 //
+// Escape closes it too, and then it stays closed until the pointer comes back to
+// the edge.
+//
 // It stays while it is in use without the pointer: see inUse. What opens beside
 // the bar and the menus of its buttons are not inside it, so they are watched.
+import { escapeCloses } from "./settings.js";
 const bar = document.getElementById("agent-bar");
 const openAfter = 30; // ms, so that it doesn't open if the pointer only passes
 const closeAfter = 150; // ms, to come back, or to go on to what is beside it
@@ -17,6 +20,7 @@ if (bar) {
     let tabbed = false; // the focus last moved with the Tab key
     let sent = false; // the message is sent, so its field is no longer in use
     let inPlace = 0; // the time at which the bar has slid in
+    let gone = 0; // the time at which it has slid out after Escape
     let opening;
     let closing;
     const isOpen = () => bar.hasAttribute("data-open");
@@ -39,9 +43,12 @@ if (bar) {
         bar.toggleAttribute("data-open", true);
     }
     function close() {
-        closing = undefined;
+        stay();
         if (over || inUse())
             return;
+        hide();
+    }
+    function hide() {
         bar.removeAttribute("data-open");
         bar.removeAttribute("data-ready");
     }
@@ -63,7 +70,8 @@ if (bar) {
         over = at instanceof Node && bar.contains(at);
         if (over !== before) {
             clearTimeout(opening);
-            if (over)
+            // While it slides out after Escape, parts of it may pass below the pointer.
+            if (over && performance.now() > gone)
                 opening = window.setTimeout(open, openAfter);
         }
         update();
@@ -106,6 +114,31 @@ if (bar) {
             tabbed = true;
         else if (e.key === "Escape")
             tabbed = false;
+    }, { capture: true });
+    // After the listeners of the settings and the sidebars, which close before the
+    // bar does, and before those of live.ts, which are about what is behind it. Of
+    // what Escape closes, it always closes only one thing.
+    window.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape" || e.isComposing || !isOpen() || pressed || !escapeCloses(bar, bar))
+            return;
+        const focused = document.activeElement;
+        if (focused instanceof HTMLElement && bar.contains(focused)) {
+            // In the field for a link's address, it goes back to the text.
+            if (focused.closest("[data-editor]") && focused.matches("input"))
+                return;
+            // A draft stays, but the next keys must not go on into it unseen.
+            focused.blur();
+        }
+        tabbed = false;
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        // While the settings or a sidebar are open, it only leaves the field.
+        if (inUse())
+            return;
+        clearTimeout(opening);
+        stay();
+        gone = performance.now() + slides;
+        hide();
     }, { capture: true });
     for (const type of ["focusin", "input"]) {
         bar.addEventListener(type, () => {
