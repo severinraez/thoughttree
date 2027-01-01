@@ -22,28 +22,22 @@
       {{template "editor" (barEditor "Message the control agent…" "send-idea" "The control agent first writes its handover memo for this message; a new control agent then gets the message." .Runner)}}
     </form>
   </div>
-  <div id="agents" class="mb-auto flex min-h-44 flex-col {{template "panel-class"}}">
-    {{/* By runner once there are others than host, each with its legend entry
-         below its agents. The entry sticks to the bottom while its agents
-         scroll, so what is in view always has its name. */}}
+  <div id="agents" class="relative mb-auto flex {{if .Legend}}min-h-35{{else}}min-h-28{{end}} has-[[data-agents-of]~[data-agents-of]]:min-h-44 flex-col {{template "panel-class"}}">
+    {{/* The running agents, by runner once there are others than host, each
+         with its legend entry below its agents. The entry sticks to the bottom
+         while its agents scroll, so what is in view always has its name. The
+         other agents are only counted, in a circle after the running ones;
+         pointing at the section shows them (inactive.ts). */}}
     <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="isolate min-h-18 scroll-pt-3 {{if .Legend}}scroll-pb-9{{else}}scroll-pb-3{{end}} divide-y divide-stone-200 overflow-y-auto overscroll-contain">
       {{if not (or .Active .Idle .CLI)}}<p class="p-3 text-xs text-stone-400">{{if .Control}}No subagents yet.{{else}}No sessions yet.{{end}}</p>{{end}}
-      {{if .Legend}}
-        {{range .RunnerGroups}}
-          <div role="group" aria-label="Agents on {{.Name}}">
-            <div class="flex flex-wrap gap-3 px-3 pt-3 pb-1">
-              {{range .Agents}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
-            </div>
-            <div class="sticky bottom-0 z-10 bg-surface px-3 pt-1 pb-2">{{template "runner-entry" .}}</div>
+      {{range .AgentGroups}}
+        <div role="group" aria-label="Agents{{with .Name}} on {{.}}{{end}}" data-agents-of="{{.Name}}">
+          <div class="flex flex-wrap gap-3 px-3 pt-3 {{if .Name}}pb-1{{else}}pb-3{{end}}">
+            {{range .Active}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
+            {{if .Inactive}}{{template "inactive-preview" .}}{{end}}
           </div>
-        {{end}}
-      {{else}}
-        {{if .Active}}
-          <div class="flex flex-wrap gap-3 p-3">{{range .Active}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}</div>
-        {{end}}
-        {{if .Idle}}
-          <div class="flex flex-wrap gap-3 p-3">{{range .Idle}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}</div>
-        {{end}}
+          {{if .Name}}<div class="sticky bottom-0 z-10 bg-surface px-3 pt-1 pb-2">{{template "runner-entry" .}}</div>{{end}}
+        </div>
       {{end}}
       {{template "cli" .}}
       {{with .UnusedRunners}}
@@ -51,6 +45,18 @@
       {{end}}
     </div>
     {{template "agent-actions" .}}
+    {{/* The inactive agents of the section pointed at, in a panel of their own
+         over what is below. inactive.ts shows it and the list in it. */}}
+    <div id="inactive-agents" class="absolute -inset-x-px top-full mt-2 hidden flex-col {{template "panel-class"}}">
+      <div id="inactive-lists" data-live class="min-h-0 scroll-py-3 overflow-y-auto overscroll-contain">
+        {{range .AgentGroups}}{{if .Inactive}}
+          <div role="group" aria-label="Inactive agents{{with .Name}} on {{.}}{{end}}" data-inactive-of="{{.Name}}" class="hidden p-3">
+            <p class="mb-2 text-[11px] leading-4 text-stone-500" aria-hidden="true">Inactive{{with .Name}} on {{.}}{{end}}</p>
+            <div class="flex flex-wrap gap-3">{{range .Inactive}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}</div>
+          </div>
+        {{end}}{{end}}
+      </div>
+    </div>
   </div>
   {{/* The trail of followed links: trail.ts fills it, and shows it while there
        is one. */}}
@@ -190,6 +196,22 @@
   {{with .Helpers}}<span data-helpers aria-hidden="true" title="Helpers running" class="absolute top-0 right-0 flex h-4.5 min-w-4.5 items-center justify-center rounded-full border-2 border-surface bg-sky-700 px-0.5 text-[10px] leading-none font-bold text-white tabular-nums dark:bg-sky-600">{{.}}</span>{{end}}
 </button>
 {{end}}
+{{end}}
+
+{{/* inactive-preview: an empty, pale circle with the number of the section's
+     agents that are not running. It goes while they are shown, but keeps its
+     place, so that the section stays as it is under the pointer. A click shows
+     them too, for touch and the keyboard (inactive.ts). Data: agentGroup. */}}
+{{define "inactive-preview"}}
+<button type="button" id="inactive-of-{{.Name}}" data-inactive-preview aria-controls="inactive-agents"
+        aria-label="{{len .Inactive}} inactive {{if eq (len .Inactive) 1}}agent{{else}}agents{{end}}{{with .Name}} on {{.}}{{end}}"
+        class="relative flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-emerald-500">
+  <svg viewBox="0 0 48 48" class="absolute inset-0 size-12 fill-none stroke-3" aria-hidden="true">
+    <circle cx="24" cy="24" r="21.5" pathLength="360" stroke-dasharray="270 360" transform="rotate(135 24 24)" stroke-linecap="round" class="stroke-stone-200"/>
+  </svg>
+  <span class="size-9 rounded-full {{.Col.Inactive}}"></span>
+  <span aria-hidden="true" class="absolute top-0 right-0 flex h-4.5 min-w-4.5 items-center justify-center rounded-full border-2 border-surface bg-stone-600 px-1 text-[10px] leading-none font-bold text-surface tabular-nums">{{len .Inactive}}</span>
+</button>
 {{end}}
 
 {{/* agent-actions: the button that prunes the idle agents, and next to it the
@@ -579,7 +601,7 @@
 {{/* runner-entry: a runner's entry in the session bar, below its agents: a swatch
      (full for running agents, pale for the others) and its name. Hovering or
      focusing it shows the runner's state, and for runners other than host the
-     Stop runner button, which asks first. Data: runnerView or runnerGroup. */}}
+     Stop runner button, which asks first. Data: runnerView or agentGroup. */}}
 {{define "runner-entry"}}
 <div class="group/runner text-[11px] leading-4">
   {{/* Fixed, so that the scrolling circles don't cut it off. Without a top it

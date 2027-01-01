@@ -134,19 +134,22 @@ func TestAgentBarByRunner(t *testing.T) {
 	}
 }
 
-// The agents are grouped by runner, running ones first, with the runner's entry
-// below them. Runners without agents come last, and the control agent is in no
-// group.
+// The running agents are grouped by runner, followed by a circle that counts the
+// runner's other agents, and by the runner's entry. Runners without agents come
+// last, and the control agent is in no group. The other agents are in a list of
+// their own for each runner, hidden at first.
 func TestAgentsGroupedByRunner(t *testing.T) {
-	l := legend(t, get(t, Handler(legendBackend(t)), "/ideas/i1").Body.String())
+	_, all, _ := strings.Cut(get(t, Handler(legendBackend(t)), "/ideas/i1").Body.String(), `id="sessions"`)
+	all, _, _ = strings.Cut(all, `id="session-tip"`)
 	var got []string
-	for _, m := range regexp.MustCompile(`aria-label="(Agents on \w+|Runners without agents)"|id="(session-\w+|runner-tip-\w+)"`).FindAllStringSubmatch(l, -1) {
+	for _, m := range regexp.MustCompile(`aria-label="(Agents on \w+|Runners without agents|\d+ inactive agents? on \w+|Inactive agents on \w+)"|id="(session-\w+|runner-tip-\w+)"`).FindAllStringSubmatch(all, -1) {
 		got = append(got, m[1]+m[2])
 	}
 	want := []string{
 		"Agents on host", "session-hostrun", "runner-tip-host",
-		"Agents on devvm", "session-waiting", "session-vmrun", "session-vmdone", "session-vmfail", "session-vmidle", "runner-tip-devvm",
+		"Agents on devvm", "session-waiting", "session-vmrun", "3 inactive agents on devvm", "runner-tip-devvm",
 		"Runners without agents", "runner-tip-lab",
+		"Inactive agents on devvm", "session-vmdone", "session-vmfail", "session-vmidle",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("bar shows\n%q, want\n%q", got, want)

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 
 	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
@@ -97,19 +96,25 @@ func (p *ideaPage) setLegend(states []runners.IdeaRunner) {
 	}
 }
 
-// runnerGroup is a runner in the agent bar with its agents.
-type runnerGroup struct {
+// agentGroup is a section of the agent bar: the agents on a runner, or all of
+// them, with a runnerView without a name, if only host is configured.
+type agentGroup struct {
 	runnerView
-	Agents []agentView // running ones first, then the others, each the latest first
+	Active   []agentView // the running ones, the latest first
+	Inactive []agentView // the others, the latest first; the bar only counts them until pointed at
 }
 
-// RunnerGroups returns the runners that have agents, in the legend's order.
+// AgentGroups returns the sections that have agents, in the legend's order.
 // The control agent is not in them: it has its own place.
-func (p ideaPage) RunnerGroups() []runnerGroup {
-	var gs []runnerGroup
+func (p ideaPage) AgentGroups() []agentGroup {
+	var gs []agentGroup
+	if len(p.Legend) == 0 && len(p.Active)+len(p.Idle) > 0 {
+		return []agentGroup{{Active: p.Active, Inactive: p.Idle}}
+	}
 	for _, r := range p.Legend {
-		if as := p.agentsOn(r.Name); len(as) > 0 {
-			gs = append(gs, runnerGroup{r, as})
+		g := agentGroup{r, agentsOn(p.Active, r.Name), agentsOn(p.Idle, r.Name)}
+		if len(g.Active)+len(g.Inactive) > 0 {
+			gs = append(gs, g)
 		}
 	}
 	return gs
@@ -119,16 +124,16 @@ func (p ideaPage) RunnerGroups() []runnerGroup {
 func (p ideaPage) UnusedRunners() []runnerView {
 	var rs []runnerView
 	for _, r := range p.Legend {
-		if len(p.agentsOn(r.Name)) == 0 {
+		if len(agentsOn(p.Active, r.Name))+len(agentsOn(p.Idle, r.Name)) == 0 {
 			rs = append(rs, r)
 		}
 	}
 	return rs
 }
 
-func (p ideaPage) agentsOn(runner string) []agentView {
+func agentsOn(agents []agentView, runner string) []agentView {
 	var as []agentView
-	for _, a := range slices.Concat(p.Active, p.Idle) {
+	for _, a := range agents {
 		if a.Runner == runner {
 			as = append(as, a)
 		}

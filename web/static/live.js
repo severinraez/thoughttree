@@ -17,6 +17,7 @@ import { measureClips } from "./clip.js";
 import { prepareStarters } from "./starter.js";
 import { keepSideScroll, placeHeads, placeTables, prepareTables, stripTables, wideTables } from "./table.js";
 import { startTrail } from "./trail.js";
+import "./inactive.js";
 import "./newmemo.js";
 import "./usermemo.js";
 import { startWallpaper } from "./wallpaper.js";
@@ -2351,6 +2352,9 @@ const shrinkTranscript = (() => {
     let switching;
     const circleAt = (target) => target instanceof Element ? target.closest("[data-session]") : null;
     const inTip = (target) => target instanceof Node && tip.contains(target);
+    // tell says whose transcript is shown, for the list its circle may be in
+    // (inactive.ts).
+    const tell = () => document.dispatchEvent(new CustomEvent("session:shown", { detail: shown }));
     // show opens the tooltip of an agent, or keeps it open. It shows the agent's
     // transcript, or that of its helper at the URL given.
     function show(circle, helper = "") {
@@ -2367,6 +2371,7 @@ const shrinkTranscript = (() => {
                 hide();
             }
             shown = circle.id;
+            tell();
             load(helper || (circle.dataset.session ?? ""));
         }
         else if (helper && helper !== url) {
@@ -2473,6 +2478,7 @@ const shrinkTranscript = (() => {
         stream?.close();
         stream = undefined;
         shown = url = "";
+        tell();
         cards = [];
         pin(false);
         maximise(false);
@@ -3424,6 +3430,7 @@ startWallpaper(() => live?.hold());
     };
     document.addEventListener("live:refreshed", () => {
         observe();
+        measure(); // the least height of the circles depends on the agents
         schedule();
     });
     observe();
