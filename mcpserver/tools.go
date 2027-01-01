@@ -44,6 +44,7 @@ type input struct {
 	Target string    `json:"target,omitempty" jsonschema:"what the input is about within the memo, for example a list item"`
 	Text   string    `json:"text"`
 	Time   time.Time `json:"time"`
+	AddsTo string    `json:"adds_to,omitempty" jsonschema:"the input that this one adds to, for the same new memo"`
 }
 
 type ideaOutput struct {
@@ -418,7 +419,7 @@ type listHelperChangesOutput struct {
 func inputs(ins []store.Input) []input {
 	out := make([]input, 0, len(ins))
 	for _, in := range ins {
-		out = append(out, input{ID: in.ID, Target: in.Target, Text: in.Text, Time: in.Time})
+		out = append(out, input{ID: in.ID, Target: in.Target, Text: in.Text, Time: in.Time, AddsTo: in.AddsTo})
 	}
 	return out
 }

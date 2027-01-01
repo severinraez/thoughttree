@@ -1,5 +1,5 @@
 {{/* sessions: the bar on the left with the idea's title, the buttons for the
-     sidebars and the settings, the control agent, a circle for each other agent and the composer to write to the idea, and the tooltip that shows an agent's
+     sidebars and the settings, the control agent with the composer to message it, a circle for each other agent, and the tooltip that shows an agent's
      transcript. Only the circles and the usage are live, so that updates of
      the page leave the composer and the tooltip alone; live.ts fills the
      tooltip from the agent's transcript stream. The bar is above the sidebars
@@ -9,12 +9,18 @@
 {{define "sessions"}}
 <aside id="agent-bar" aria-label="Agents" class="relative z-40 flex w-72 shrink-0 flex-col gap-2 p-2">
   {{template "bar-head" .}}
-  {{/* The control agent, in a group of its own. */}}
-  <div id="control" data-live class="{{if .Control}}flex shrink-0 items-center gap-3 p-3 {{template "panel-class"}}{{else}}hidden{{end}}">
+  {{/* The control agent, in a group of its own, with the composer to message it,
+       which grows downwards with its text; the circles give way. */}}
+  <div class="relative z-10 shrink-0 {{template "panel-class"}}">
+  <div id="control" data-live class="{{if .Control}}flex items-center gap-3 px-3 pt-3 pb-1{{else}}hidden{{end}}">
     {{with .Control}}
       {{template "session" (sessionIn . $.Idea.ID)}}
       <p class="min-w-0 flex-1 text-sm font-medium">Control agent<span class="block truncate text-xs font-normal {{if .Error}}text-red-700{{else}}text-stone-500{{end}}">{{if .Waiting}}waiting for {{.Runner}}{{else}}{{.StatusLabel}}{{end}}</span></p>
     {{end}}
+  </div>
+    <form id="idea-composer" method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" data-stacked class="relative rounded-lg bg-surface p-2">
+      {{template "editor" (barEditor "Message the control agent…" "send-idea" "The control agent first writes its handover memo for this message; a new control agent then gets the message." .Runner)}}
+    </form>
   </div>
   <div id="agents" class="mb-auto flex min-h-44 flex-col {{template "panel-class"}}">
     <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex min-h-18 scroll-py-3 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
@@ -46,12 +52,6 @@
   <div id="usage" data-live class="relative flex shrink-0 divide-x divide-stone-200 {{template "panel-class"}}">
     {{template "rate" .Rate}}
     {{if .Limits.Rings}}{{template "limits" .Limits}}{{end}}
-  </div>
-  {{/* It grows upwards with its text; the circles give way. */}}
-  <div class="relative shrink-0 {{template "panel-class"}}">
-    <form id="idea-composer" method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" class="relative rounded-lg bg-surface p-1">
-      {{template "editor" (barEditor "Write to the idea…" "send-idea" "The control agent first writes its handover memo for this message; a new control agent then gets the message." .Runner)}}
-    </form>
   </div>
 </aside>
 {{template "agent-actions-menu" .}}

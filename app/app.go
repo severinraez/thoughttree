@@ -500,7 +500,7 @@ func (a *App) StartIdeaWithRunners(text string, files map[string]store.Attachmen
 	if idea, err = a.st.Idea(idea.ID); err != nil {
 		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
 	}
-	a.addPlaceholder(idea.ID, in.ID)
+	a.addPlaceholder(idea.ID, in)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.inputProgressLocked(idea.ID, store.InputProgress{InputID: in.ID, Kind: store.InputSent})
@@ -550,6 +550,13 @@ func (a *App) input(ideaID, memoID, target, text string, files map[string]store.
 	if _, resetting := a.Resetting(ideaID); resetting {
 		return ErrResetting
 	}
+	joins := "" // the input whose placeholder shows this one too
+	if memoID == "" && o.AddsTo != "" {
+		var err error
+		if memoID, joins, err = a.addsTo(ideaID, o.AddsTo); err != nil {
+			return fmt.Errorf("app: input: %w", err)
+		}
+	}
 	var memo *store.Memo
 	if memoID != "" {
 		m, err := a.st.Memo(ideaID, memoID)
@@ -574,18 +581,22 @@ func (a *App) input(ideaID, memoID, target, text string, files map[string]store.
 	if err != nil {
 		return fmt.Errorf("app: input: %w", err)
 	}
-	in, err := a.st.AddInput(ideaID, memoID, store.Input{Target: target, Text: text, Runner: runner})
+	input := store.Input{Target: target, Text: text, Runner: runner}
+	if memo == nil {
+		input.At, input.AddsTo = o.At, o.AddsTo
+	}
+	in, err := a.st.AddInput(ideaID, memoID, input)
 	if err != nil {
 		return fmt.Errorf("app: input: %w", err)
 	}
-	if memo == nil {
-		a.addPlaceholder(ideaID, in.ID)
+	if memo == nil && joins == "" {
+		a.addPlaceholder(ideaID, in)
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.events.publish(ideaID)
 	a.inputProgressLocked(ideaID, store.InputProgress{InputID: in.ID, Kind: store.InputSent})
-	msg := store.Message{Text: inputHeader(in, memo) + "\n" + text, Input: true, Inputs: []string{in.ID}}
+	msg := store.Message{Text: inputHeader(in, memo) + "\n" + text, Input: true, Inputs: []string{in.ID}, ResultOf: joins}
 	if handover && memo != nil {
 		msg.Text = inputHeader(in, memo) + "\n" + handoverFirstNote + "\n" + text
 	}

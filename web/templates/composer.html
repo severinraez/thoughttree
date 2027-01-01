@@ -26,7 +26,8 @@
     <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 7.3 8 12.8a3.3 3.3 0 0 1-4.7-4.7l5.6-5.6a2.2 2.2 0 0 1 3.1 3.1l-5.5 5.6a1.1 1.1 0 0 1-1.6-1.6l5-5"/></svg>
   </button>
   <input type="file" data-image-types="{{imageTypes}}" data-max-image-size="{{maxImageSize}}" data-max-files="{{maxFiles}}" data-max-file-size="{{maxFileSize}}" multiple hidden>
-  {{if .SendMenu}}{{template "send" .}}{{end}}
+  {{if .SendMenu}}{{template "send" .}}{{else if .Send}}
+  <button type="submit" data-send disabled title="Send (Enter)" aria-label="Send" class="flex h-6 w-6.5 shrink-0 cursor-pointer items-center justify-center rounded-md bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:pointer-events-none disabled:bg-stone-200 disabled:text-stone-400 dark:hover:bg-emerald-500">{{template "send-icon"}}</button>{{end}}
 </div>
 {{end}}
 

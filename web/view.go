@@ -60,6 +60,7 @@ type ideaPage struct {
 	Padding      int              // the least distance of a memo from the canvas's top and left edge
 	LinkY        int              // where links meet cards, below their top
 	Runner       runnerSelect     // the runner select of the idea composer
+	DraftRunner  runnerSelect     // that of a new memo the user adds
 	Highlights   store.Highlights // what the user highlighted in the memos on the page
 	FilePlaces   []filePlace      // where the files that memos link to can be opened; empty if only on this machine
 }
@@ -67,7 +68,7 @@ type ideaPage struct {
 // setRunners gives the idea composer and every memo's composer its runner
 // select.
 func (p *ideaPage) setRunners(c runnerChoices) {
-	p.Runner = c.forIdea()
+	p.Runner, p.DraftRunner = c.forIdea(), c.forDraft()
 	for i := range p.Memos {
 		p.Memos[i].RunnerSelect = c.forMemo(p.Memos[i].ID, p.Memos[i].Runner)
 	}
@@ -139,6 +140,7 @@ type memoView struct {
 
 	Runner       string       // of the agent that wrote it, as stored: empty for host
 	RunnerSelect runnerSelect // under its composer
+	CreatedFor   string       // the IDs of the inputs it was created for, with spaces between
 	QuickReplies []string     // in the menu of its composer
 }
 
@@ -623,6 +625,9 @@ var funcs = template.FuncMap{
 	"editor": func(placeholder string) editorView { return editorView{Placeholder: placeholder, TextWidth: "16rem"} },
 	"barEditor": func(placeholder, sendMenu, handover string, runner runnerSelect) editorView {
 		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover, Runner: &runner, TextWidth: "8.5rem"}
+	},
+	"addEditor": func(placeholder string) editorView {
+		return editorView{Placeholder: placeholder, Send: true, TextWidth: "10.5rem"}
 	},
 	"cardEditor": func(m memoView, placeholder, handover string) editorView {
 		return editorView{

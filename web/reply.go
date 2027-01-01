@@ -3,6 +3,7 @@ package web
 import (
 	"html/template"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/severinraez/thoughttree/runners"
@@ -46,7 +47,8 @@ type replyLine struct {
 type replies struct {
 	acts   map[string][]store.Activity // by input, the oldest first
 	ends   map[string]store.InputProgress
-	of     map[string]string    // the input whose new memo an input that is worked on will share
+	shares store.Shares         // the inputs worked on that will share a new memo
+	made   map[string]string    // the memo created for an input
 	sent   map[string]bool      // the inputs whose progress is recorded
 	latest map[string]time.Time // when a memo last changed
 	refs   textRefs
@@ -60,18 +62,11 @@ type replies struct {
 
 func newReplies(acts []store.Activity, progress []store.InputProgress, memos []store.Memo, agents []store.AgentRecord, cfg *runners.Config, unread store.Unread, files fileInfo, now time.Time) replies {
 	r := replies{
-		acts: map[string][]store.Activity{}, ends: map[string]store.InputProgress{}, sent: map[string]bool{}, of: map[string]string{}, latest: map[string]time.Time{},
+		acts: map[string][]store.Activity{}, ends: map[string]store.InputProgress{}, sent: map[string]bool{}, shares: store.SharesOf(agents), made: map[string]string{}, latest: map[string]time.Time{},
 		refs: textRefs{refsOf(memos), files, cfg.FileLinkTransform}, memos: memos, agents: agents, byID: map[string]store.AgentRecord{}, cfg: cfg, unread: unread, now: now,
 	}
 	for _, a := range agents {
 		r.byID[a.ID] = a
-		for _, m := range a.OpenMessages() {
-			for _, id := range m.Inputs {
-				if m.ResultOf != "" && m.ResultOf != id {
-					r.of[id] = m.ResultOf
-				}
-			}
-		}
 	}
 	for _, a := range acts {
 		if _, ok := r.refs.memos[a.MemoID]; !ok {
@@ -80,6 +75,11 @@ func newReplies(acts []store.Activity, progress []store.InputProgress, memos []s
 		r.latest[a.MemoID] = a.Time
 		for _, id := range a.Inputs {
 			r.acts[id] = append(r.acts[id], a)
+		}
+		if a.Kind == store.ActivityCreated {
+			for _, id := range slices.Concat(a.Inputs, a.Shared) {
+				r.made[id] = a.MemoID
+			}
 		}
 	}
 	for _, p := range progress {
@@ -148,28 +148,14 @@ func (r replies) to(inputID, here string) (v replyView, last time.Time) {
 	return v, last
 }
 
-// shared returns the first of the inputs that will share a new memo with the
-// given one, or the input itself.
-func (r replies) shared(inputID string) string {
-	for range len(r.of) { // at most, should they go in a circle
-		next, ok := r.of[inputID]
-		if !ok {
-			break
-		}
-		inputID = next
-	}
-	return inputID
-}
-
 // createdFor returns the memo that was created for an input, "" if none was.
-func (r replies) createdFor(inputID string) string {
-	memo := ""
-	for _, a := range r.acts[inputID] {
-		if a.Kind == store.ActivityCreated {
-			memo = a.MemoID
-		}
-	}
-	return memo
+func (r replies) createdFor(inputID string) string { return r.made[inputID] }
+
+// read reports whether a subagent has read the input.
+func (r replies) read(inputID string) bool {
+	return slices.ContainsFunc(r.agents, func(a store.AgentRecord) bool {
+		return a.Role == store.RoleSubagent && slices.Contains(a.Inputs, inputID)
+	})
 }
 
 // background reports whether an agent that has the input now got it only as
@@ -295,7 +281,7 @@ func (p *ideaPage) setWorking(r replies) {
 		for _, msg := range a.OpenMessages() {
 			memo := msg.ResultMemo
 			if msg.ResultOf != "" {
-				memo = r.createdFor(r.shared(msg.ResultOf))
+				memo = r.createdFor(msg.ResultOf)
 			}
 			if memo != "" {
 				working[memo], found = true, true
@@ -364,11 +350,12 @@ func (p *ideaPage) setStarters(idea store.Idea, memos []store.Memo, acts []store
 	created := map[string][]string{} // the inputs by the memo created for them
 	for _, a := range acts {
 		if a.Kind == store.ActivityCreated {
-			created[a.MemoID] = a.Inputs
+			created[a.MemoID] = slices.Concat(a.Inputs, a.Shared)
 		}
 	}
 	for i := range p.Memos {
 		m := &p.Memos[i]
+		m.CreatedFor = strings.Join(created[m.ID], " ")
 		for _, id := range created[m.ID] {
 			in, ok := inputs[id]
 			if !ok {

@@ -25,6 +25,7 @@ type fakeBackend struct {
 	layouts      map[string]store.Layout
 	agents       map[string][]store.AgentRecord
 	inputs       []string                    // "idea/memo/target/text"; target "handover" for "Hand over first"
+	options      store.InputOptions          // of the last input
 	inputRunners []string                    // the runner chosen with each input
 	runners      *runners.Config             // nil: host only
 	files        map[string]store.Attachment // the files of the last message
@@ -113,6 +114,10 @@ func (f *fakeBackend) UserMemo(ideaID, memoID string) (store.UserMemo, error) {
 	return f.st.UserMemo(ideaID, memoID)
 }
 
+func (f *fakeBackend) FreePlace(ideaID string, p store.Position) (store.Position, error) {
+	return p, f.err
+}
+
 func (f *fakeBackend) CreateUserMemo(ideaID string, p store.Position) (store.UserMemo, error) {
 	f.created = append(f.created, fmt.Sprintf("%s/%d,%d", ideaID, p.X, p.Y))
 	return f.st.CreateUserMemo(ideaID)
@@ -175,7 +180,7 @@ func (f *fakeBackend) InputWith(ideaID, memoID, target, text string, files map[s
 			return fmt.Errorf("%w: runner %q is not one of the runners this idea allows: %s", store.ErrRunnerNotAllowed, o.Runner, strings.Join(allowed, ", "))
 		}
 	}
-	f.files = files
+	f.files, f.options = files, o
 	if o.Handover {
 		target = "handover"
 	}
@@ -734,7 +739,7 @@ func TestComposers(t *testing.T) {
 		count      int
 	}{
 		{"/ideas/new", "idea", 1},
-		{"/ideas/i1", "message", 4}, // three memos and the idea
+		{"/ideas/i1", "message", 5}, // three memos, the control agent and a new memo
 	} {
 		body := get(t, h, tt.path).Body.String()
 		count := 0

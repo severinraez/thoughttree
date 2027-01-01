@@ -1393,7 +1393,7 @@ pre:hover > [data-copy-code] {
   color: var(--color-stone-600);
   font-size: 0.875rem;
   scrollbar-width: thin;
-  @media (max-height: 639px) {
+  @media (max-height: 679px) {
     display: none;
   }
 
@@ -1510,10 +1510,19 @@ body:has(main [data-maximised], #session-tip[data-full]) :is(#canvas-tools, #min
 /* In the session bar, lines are short, but there is room above: what the other
    groups leave at their least height, without the minimap. */
 #idea-composer .ql-editor {
-  max-height: min(40vh, max(4rem, 100vh - 35.5rem));
+  max-height: min(40vh, max(3rem, 100vh - 36.5rem));
 }
 body:has(#trail:not([hidden])) #idea-composer .ql-editor {
-  max-height: min(40vh, max(3.5rem, 100vh - 40.5rem));
+  max-height: min(40vh, max(3rem, 100vh - 41.5rem));
+}
+
+/* A new memo that the user adds has room for more than a line. */
+[data-memo-draft] {
+  z-index: 99999;
+  .ql-editor {
+    min-height: 7.5rem;
+    max-height: 20rem;
+  }
 }
 
 [data-composer="idea"] .ql-editor {

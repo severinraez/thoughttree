@@ -44,7 +44,10 @@ type Activity struct {
 	Status    string `json:"status,omitempty"`
 	Questions bool   `json:"questions,omitempty"`
 
-	Inputs []string     `json:"inputs,omitempty"`
+	Inputs []string `json:"inputs,omitempty"`
+	// Shared are the inputs that the agent did not name for a new memo, but
+	// that were to share it with those it named.
+	Shared []string     `json:"shared,omitempty"`
 	Notes  []ChangeNote `json:"notes,omitempty"`
 	Turn   time.Time    `json:"turn,omitzero"`
 }

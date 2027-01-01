@@ -43,25 +43,31 @@
             </span>
             <p class="max-w-sm text-sm text-stone-500">Memos appear here as soon as it creates them.</p>
           {{else}}
-            <p class="text-sm text-stone-500">No memos yet. Write to the idea to get started.</p>
+            <p class="text-sm text-stone-500">No memos yet. Click anywhere to add one.</p>
           {{end}}
         </div>
       {{end}}
       </div>
-      {{/* Below the memos, which the user can drag onto them. */}}
-      <div id="placeholders" data-live>{{range .Placeholders}}{{template "placeholder" .}}{{end}}</div>
+      {{/* Before the memos, which the user can drag onto them. */}}
+      {{range .Placeholders}}{{template "placeholder" .}}{{end}}
       {{range .Memos}}{{template "memo" .}}{{end}}
     </div>
   </main>
-  {{/* Opens where the user clicks the background; usermemo.ts handles it. */}}
+  {{/* Opens where the user clicks the background; usermemo.ts opens it, and newmemo.ts
+       and usermemo.ts add what was chosen. */}}
   <div id="canvas-menu" popover role="menu" aria-label="Add to the canvas" class="fixed inset-auto m-0 rounded-lg border border-stone-200 bg-surface p-1 shadow-xl">
-    <button type="button" role="menuitem" autofocus data-new-user-memo="/ideas/{{.Idea.ID}}/user-memos" title="Write a note to yourself. Agents don't see or edit it." class="flex cursor-pointer items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium text-stone-600 outline-none hover:bg-stone-100 hover:text-stone-900 focus-visible:bg-stone-100">
+    <button type="button" role="menuitem" autofocus data-new-memo-draft="/ideas/{{.Idea.ID}}/free-place" title="Say what the memo should be about. An agent writes it." class="flex w-full cursor-pointer items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium text-stone-600 outline-none hover:bg-stone-100 hover:text-stone-900 focus-visible:bg-stone-100">
+      <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 7V4A1.5 1.5 0 0 0 12 2.5H4A1.5 1.5 0 0 0 2.5 4v8A1.5 1.5 0 0 0 4 13.5h4M5.3 5.8h5.4M5.3 8.5h3M12 9.8v4.4M9.8 12h4.4"/></svg>Add Memo
+    </button>
+    <button type="button" role="menuitem" data-new-user-memo="/ideas/{{.Idea.ID}}/user-memos" title="Write a note to yourself. Agents don't see or edit it." class="flex w-full cursor-pointer items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium text-stone-600 outline-none hover:bg-stone-100 hover:text-stone-900 focus-visible:bg-stone-100">
       <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 14.3v-2.1C3.5 11.2 2.3 9.4 2.3 7.2a5.3 5.3 0 0 1 10.6-.2l1.2 2.5-1.3.6v1.3a1.2 1.2 0 0 1-1.2 1.2H10v1.7M5.6 5.8h4M5.6 8.3h2.6"/></svg>Add Note to self
     </button>
   </div>
   </div>
   {{template "settings" .}}
   </div>
+
+  {{template "memo-draft" .}}
 
   {{/* Where the files that a memo links to can be opened, for filelink.ts,
        which fills the menu with them and shows it below a link. */}}
