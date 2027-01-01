@@ -172,7 +172,7 @@ const live = (() => {
             form.addEventListener("composer:done", schedule, { once: true });
             return;
         }
-        const composerOf = (el) => el?.querySelector(":scope > form[data-composer]");
+        const composerOf = (el) => el?.querySelector("form[data-composer=message]");
         const at = (el) => `${el.style.getPropertyValue("--x")} ${el.style.getPropertyValue("--y")}`;
         const memo = canvas.querySelector(`[data-created-for~="${CSS.escape(card.dataset.newMemo)}"]`);
         const others = [...canvas.querySelectorAll("[data-new-memo]")];

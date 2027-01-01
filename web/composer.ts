@@ -1108,7 +1108,7 @@ document.addEventListener("drop", (e) => {
   const files = e.dataTransfer?.files;
   if (e.defaultPrevented || !files?.length || !(e.target instanceof Element)) return;
   const card = e.target.closest("[data-memo], [data-new-memo], [data-memo-draft]");
-  const form = card?.querySelector<HTMLFormElement>(":scope > form[data-composer]");
+  const form = card?.querySelector<HTMLFormElement>("form[data-composer=message]");
   if (!form) return;
   e.preventDefault();
   adders.get(form)?.(files);

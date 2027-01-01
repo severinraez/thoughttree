@@ -445,7 +445,7 @@
       {{else}}<span title="The agent that has this input is suspended" class="rounded-full border border-stone-200 bg-stone-100 px-2 py-px text-xs font-medium text-stone-600">paused</span>{{end}}
     </div>
   </header>
-  <div id="inputs-{{.ID}}" data-live class="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pt-5 pb-3 text-xs">
+  <div id="inputs-{{.ID}}" data-live data-scroll class="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pt-5 pb-3 text-xs">
     <p class="mb-1 font-medium text-stone-700">Your input{{if gt (len .Inputs) 1}}s{{end}}</p>
     {{range .Inputs}}
     <div>
@@ -456,10 +456,14 @@
     </div>
     {{end}}
   </div>
-  <form method="post" action="/ideas/{{.IdeaID}}/inputs" enctype="multipart/form-data" data-composer="message" class="shrink-0 border-t border-stone-100 p-2">
-    <input type="hidden" name="adds_to" value="{{.InputID}}">
-    {{template "editor" (addEditor "Add to your input…")}}
-  </form>
+  {{/* Not right in the card, where a composer only shows while the card is
+       pointed at or used (input.css). */}}
+  <div class="shrink-0 border-t border-stone-100 p-2">
+    <form method="post" action="/ideas/{{.IdeaID}}/inputs" enctype="multipart/form-data" data-composer="message">
+      <input type="hidden" name="adds_to" value="{{.InputID}}">
+      {{template "editor" (addEditor "Add to your input…")}}
+    </form>
+  </div>
 </article>
 {{end}}
 
@@ -475,11 +479,13 @@
         <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button>
     </header>
-    <form method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" class="px-2 pt-1 pb-2">
-      <input type="hidden" name="x">
-      <input type="hidden" name="y">
-      {{template "editor" (draftEditor "What should this memo be about?" "The control agent first writes its handover memo for this message; a new control agent then gets the message." .Runner)}}
-    </form>
+    <div class="px-2 pt-1 pb-2">
+      <form method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message">
+        <input type="hidden" name="x">
+        <input type="hidden" name="y">
+        {{template "editor" (draftEditor "What should this memo be about?" "The control agent first writes its handover memo for this message; a new control agent then gets the message." .Runner)}}
+      </form>
+    </div>
   </article>
 </template>
 {{end}}

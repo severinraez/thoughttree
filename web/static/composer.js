@@ -1099,7 +1099,7 @@ document.addEventListener("drop", (e) => {
     if (e.defaultPrevented || !files?.length || !(e.target instanceof Element))
         return;
     const card = e.target.closest("[data-memo], [data-new-memo], [data-memo-draft]");
-    const form = card?.querySelector(":scope > form[data-composer]");
+    const form = card?.querySelector("form[data-composer=message]");
     if (!form)
         return;
     e.preventDefault();
