@@ -1,6 +1,8 @@
 package web
 
 import (
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +44,7 @@ func TestPlaceholderOnPage(t *testing.T) {
 	id := b.ideas[0].ID
 	b.layouts[id][store.PlaceholderID("in9")] = store.Frame{X: 800}
 	page := get(t, Handler(b), "/ideas/"+id).Body.String()
-	for _, want := range []string{`id="new-in9" data-new-memo`, "Compare roofs", "New memo"} {
+	for _, want := range []string{`id="new-in9" data-new-memo="in9"`, "Compare roofs", "not read yet", `name="adds_to" value="in9"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)
 		}
@@ -108,5 +110,55 @@ func TestResultInOnPage(t *testing.T) {
 	}
 	if !p.Memos[0].Working || !p.Memos[1].Working || p.Memos[2].Working {
 		t.Errorf("working: %v %v %v", p.Memos[0].Working, p.Memos[1].Working, p.Memos[2].Working)
+	}
+}
+
+// An addition shows on the placeholder at once, and as read once a subagent got
+// to it.
+func TestAdditionOnPlaceholder(t *testing.T) {
+	now := time.Now()
+	idea := store.Idea{ID: "i1", Inputs: []store.Input{{ID: "a"}, {ID: "b", AddsTo: "a"}}}
+	progress := []store.InputProgress{{InputID: "a", Kind: store.InputSent}, {InputID: "b", Kind: store.InputSent}}
+	show := func(agents ...store.AgentRecord) []cardInput {
+		t.Helper()
+		var p ideaPage
+		p.setPlaceholders(idea, store.Layout{store.PlaceholderID("a"): {}}, newReplies(nil, progress, nil, agents, runners.Default(), nil, nil, now))
+		if len(p.Placeholders) != 1 || len(p.Placeholders[0].Inputs) != 2 {
+			t.Fatalf("placeholders: %+v", p.Placeholders)
+		}
+		return p.Placeholders[0].Inputs
+	}
+	added := store.Message{Inputs: []string{"b"}, ResultOf: "a"}
+	sub := store.AgentRecord{ID: "s", Role: store.RoleSubagent, Status: store.StatusRunning, Current: &store.Message{Inputs: []string{"a"}}, Inputs: []string{"a"}}
+	ctl := store.AgentRecord{ID: "c", Role: store.RoleControl, Status: store.StatusRunning, Queue: []store.Message{added}, Inputs: []string{"a", "b"}}
+	in := show(ctl, sub)
+	if in[0].Added || !in[0].Read || !in[1].Added || in[1].Read {
+		t.Errorf("with the control agent: %+v", in)
+	}
+	sub.Read, sub.Inputs = []store.Message{added}, []string{"a", "b"}
+	if in := show(sub); !in[1].Read {
+		t.Errorf("read by the subagent: %+v", in)
+	}
+}
+
+// A new memo's place and the input that one adds to get to the app.
+func TestInputForPlace(t *testing.T) {
+	b := houseBackend()
+	h := Handler(b)
+	send := func(form url.Values) int { return post(t, h, "/ideas/i1/inputs", form).Code }
+	if code := send(url.Values{"text": {"x"}, "x": {"140"}, "y": {"-60"}}); code != http.StatusNoContent {
+		t.Fatalf("status %d", code)
+	}
+	if at := b.options.At; at == nil || *at != (store.Position{X: 140 - canvasPadding, Y: -60 - canvasPadding}) {
+		t.Errorf("at %v", at)
+	}
+	if send(url.Values{"text": {"x"}, "adds_to": {"in1"}}); b.options.AddsTo != "in1" || b.options.At != nil {
+		t.Errorf("options %+v", b.options)
+	}
+	if code := send(url.Values{"text": {"x"}, "x": {"no"}, "y": {"1"}}); code != http.StatusBadRequest {
+		t.Errorf("a bad place: status %d", code)
+	}
+	if got := get(t, h, "/ideas/i1/free-place?x=50&y=60").Body.String(); got != "{\"X\":50,\"Y\":60}\n" {
+		t.Errorf("free place %q", got)
 	}
 }

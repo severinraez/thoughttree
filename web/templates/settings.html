@@ -1,5 +1,6 @@
-{{/* settings: the idea's settings, over the whole page below the header: its
-     name, the runners its subagents may run on, how thoroughly its agents
+{{/* settings: in a panel beside the session bar, over a part of the canvas: the
+     ideas, to go to another one, and the settings of this one: its name, the
+     runners its subagents may run on, how thoroughly its agents
      think, the user's instructions for its control agent and its subagents,
      the keys for CLI sessions, and what applies to all ideas. All chapters are
      on one page, with a list to jump to them; settings.ts shows and hides it.
@@ -8,29 +9,41 @@
      The runners are live (their states change); a change
      to a checkbox or radio is saved at once (live.ts). The instructions are
      a composer (composer.ts, data-composer="instructions") that updates
-     leave alone, saved with its button. Data: settingsView. */}}
+     leave alone, saved with its button. The layout goes by the width of the
+     panel (@container). Data: ideaPage. */}}
 {{define "settings"}}
-<div id="settings" hidden role="dialog" aria-label="Settings" class="fixed inset-x-0 top-12 bottom-0 z-[60] flex flex-col bg-surface [&[hidden]]:hidden">
+<div id="settings" hidden role="dialog" aria-label="Settings" class="@container absolute inset-y-2 left-72 z-35 flex w-192 max-w-[calc(100%-18.5rem)] flex-col overflow-hidden {{template "panel-class"}} max-md:inset-0 max-md:z-50 max-md:w-auto max-md:max-w-none max-md:rounded-none [&[hidden]]:hidden">
   <div class="flex h-10 shrink-0 items-center gap-1 border-b border-stone-200 pr-2 pl-4">
     <h2 class="mr-auto text-sm font-medium">Settings</h2>
     <button type="button" data-settings-close aria-label="Close the settings" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
   </div>
-  <div class="flex min-h-0 flex-1 flex-col md:flex-row">
-    <nav aria-label="Chapters of the settings" class="flex shrink-0 overflow-x-auto border-b border-stone-200 px-2 max-md:[scrollbar-width:none] md:w-52 md:flex-col md:overflow-x-visible md:overflow-y-auto md:border-r md:border-b-0 md:px-0 md:py-4">
-      <p class="hidden px-5 pb-1 text-xs text-stone-500 md:block">This idea</p>
+  <div class="flex min-h-0 flex-1 flex-col @xl:flex-row">
+    <nav aria-label="Chapters of the settings" class="flex shrink-0 overflow-x-auto border-b border-stone-200 px-2 @max-xl:[scrollbar-width:none] @xl:w-40 @xl:flex-col @xl:overflow-x-visible @xl:overflow-y-auto @xl:border-r @xl:border-b-0 @xl:px-0 @xl:py-4">
+      {{template "settings-jump" "Ideas"}}
+      <p class="hidden px-5 pt-5 pb-1 text-xs text-stone-500 @xl:block">This idea</p>
       {{template "settings-jump" "Name"}}
       {{template "settings-jump" "Runners"}}
       {{template "settings-jump" "Effort"}}
       {{template "settings-jump" "Instructions"}}
       {{template "settings-jump" "CLI sessions"}}
-      <p class="hidden px-5 pt-5 pb-1 text-xs text-stone-500 md:block">All ideas</p>
+      <p class="hidden px-5 pt-5 pb-1 text-xs text-stone-500 @xl:block">All ideas</p>
       {{template "settings-jump" "Quick replies"}}
       {{template "settings-jump" "Appearance"}}
       {{template "settings-jump" "Wallpaper"}}
     </nav>
     {{/* It can have the focus, so that the keys scroll it. */}}
-    <div data-settings-scroll tabindex="-1" class="relative min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 outline-none md:px-10">
-      <div class="max-w-250 divide-y divide-stone-200">
+    <div data-settings-scroll tabindex="-1" class="relative min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 outline-none @xl:px-6">
+      <div class="divide-y divide-stone-200">
+        <section data-settings-chapter="Ideas" aria-labelledby="settings-ideas-head" class="{{template "settings-chapter-class"}}">
+          <h3 id="settings-ideas-head" class="text-sm font-semibold text-stone-900">Ideas</h3>
+          {{/* The links also close the settings, so that they are not open when
+               the user comes back to this idea. */}}
+          <nav id="ideas-nav" data-live aria-labelledby="settings-ideas-head" class="-mx-3 text-sm">
+            {{range .Ideas}}<a href="/ideas/{{.ID}}" data-settings-close {{if eq .ID $.Idea.ID}}aria-current="page"{{end}} class="block truncate rounded-md px-3 py-1.5 text-stone-700 hover:bg-stone-50 hover:text-stone-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500 aria-[current]:bg-emerald-50 aria-[current]:font-medium aria-[current]:text-emerald-800">{{.Title}}</a>{{end}}
+            <a href="/ideas/new" data-settings-close class="block rounded-md px-3 py-1.5 font-medium text-emerald-700 hover:bg-stone-50 hover:text-emerald-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">+ New idea</a>
+          </nav>
+        </section>
+        {{with .Settings}}
         <section data-settings-chapter="Name" aria-labelledby="settings-title-head" class="{{template "settings-chapter-class"}}">
           <h3 id="settings-title-head" class="text-sm font-semibold text-stone-900">Name</h3>
           <form id="settings-title-form" data-live data-stay method="post" action="/ideas/{{.IdeaID}}/settings/title" class="flex min-w-0 items-center gap-2">
@@ -125,11 +138,12 @@
             <label class="mt-3 flex cursor-pointer items-start gap-2 text-sm text-stone-700">
               <input type="checkbox" data-trail-option checked autocomplete="off" class="mt-0.5 size-3.5 shrink-0 cursor-pointer accent-emerald-600">
               <span>Show the trail of followed links
-                <span class="block text-xs text-stone-500">Under the header, to go back to any memo or chapter you came through.</span></span>
+                <span class="block text-xs text-stone-500">In the left bar, to go back to any memo or chapter you came through.</span></span>
             </label>
           </div>
         </section>
         {{template "settings-wallpaper" .Wallpapers}}
+        {{end}}
       </div>
     </div>
   </div>
@@ -171,7 +185,7 @@
       </div>
       <p class="mt-2 text-xs text-stone-500">Or drop an image here. PNG, JPEG or WebP, at most 10 MB.</p>
       {{range .Images}}{{if eq .Name $.Current}}
-      <div class="mt-5 grid gap-x-7 gap-y-4 sm:grid-cols-[minmax(0,1fr)_18.75rem]">
+      <div class="mt-5 grid gap-x-7 gap-y-4 @2xl:grid-cols-[minmax(0,1fr)_18.75rem]">
         <div>
           {{/* Each image has its own, so wallpaper.ts saves it apart from the rest. */}}
           <p id="settings-wallpaper-scaling" class="text-xs font-medium text-stone-800">Scaling</p>
@@ -190,9 +204,7 @@
           <div class="relative isolate mt-1 flex h-47 flex-col justify-between overflow-hidden rounded-md border border-stone-200">
             {{/* As in a window five times the size, so that a pattern is in scale. */}}
             <div {{if .Repeat}}data-repeat {{end}}class="wallpaper absolute top-0 left-0 -z-1 size-[500%] origin-top-left scale-20" style="--wallpaper: url('/wallpapers/{{.Name}}'); --wallpaper-brightness: {{$.Brightness}}"></div>
-            <div class="h-4.5 border-b border-stone-200 bg-surface"></div>
             <div class="flex flex-1 items-start gap-4 px-5 py-4">{{template "wallpaper-memo"}}{{template "wallpaper-memo"}}</div>
-            <div class="h-5 border-t border-stone-200 bg-surface"></div>
           </div>
         </div>
       </div>
@@ -212,14 +224,14 @@
 
 {{define "wallpaper-memo"}}<div class="w-22 space-y-1.5 rounded bg-surface p-2 pb-6 shadow"><div class="h-1 w-3/5 rounded-full bg-stone-700"></div><div class="h-0.5 bg-stone-300"></div><div class="h-0.5 w-4/5 bg-stone-300"></div></div>{{end}}
 
-{{/* settings-chapter-class: a chapter's heading and explanation on the left,
-     and the settings on the right, or below them in a narrow window. */}}
-{{define "settings-chapter-class"}}grid gap-x-10 gap-y-3 py-6 lg:grid-cols-[16rem_minmax(0,1fr)]{{end}}
+{{/* settings-chapter-class: a chapter: its heading and explanation, and below
+     them the settings. */}}
+{{define "settings-chapter-class"}}grid grid-cols-[minmax(0,1fr)] gap-y-3 py-6{{end}}
 
 {{/* settings-jump: the button in the list that goes to a chapter; settings.ts
      marks the one the user is at. Data: the chapter's name. */}}
 {{define "settings-jump"}}
-<button type="button" data-settings-jump="{{.}}" class="shrink-0 cursor-pointer border-b-2 border-transparent px-3 py-2 text-left text-sm whitespace-nowrap text-stone-600 hover:text-stone-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500 aria-[current]:border-emerald-500 aria-[current]:font-medium aria-[current]:text-emerald-800 md:border-b-0 md:border-l-3 md:px-4 md:py-1.5">{{.}}</button>
+<button type="button" data-settings-jump="{{.}}" class="shrink-0 cursor-pointer border-b-2 border-transparent px-3 py-2 text-left text-sm whitespace-nowrap text-stone-600 hover:text-stone-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500 aria-[current]:border-emerald-500 aria-[current]:font-medium aria-[current]:text-emerald-800 @xl:border-b-0 @xl:border-l-3 @xl:px-4 @xl:py-1.5">{{.}}</button>
 {{end}}
 
 {{define "instructions-editor"}}
@@ -334,7 +346,7 @@
   <input type="hidden" name="runners" value="1">
   <table class="w-full text-xs">
     <thead class="text-left text-[11px] text-stone-400">
-      <tr><th class="w-12 pb-1 font-normal">Allowed</th><th class="w-12 pb-1 font-normal">Default</th><th class="pb-1 font-normal">Runner</th><th class="hidden w-1/3 pb-1 pl-3 font-normal sm:table-cell">For</th></tr>
+      <tr><th class="w-12 pb-1 font-normal">Allowed</th><th class="w-12 pb-1 font-normal">Default</th><th class="pb-1 font-normal">Runner</th><th class="hidden w-1/3 pb-1 pl-3 font-normal @md:table-cell">For</th></tr>
     </thead>
     <tbody class="align-top">
     {{range .Runners}}
@@ -356,10 +368,10 @@
             {{template "runner-state" .}}
           </div>
           {{with .Description}}<p class="mt-0.5 text-stone-500">{{.}}</p>{{end}}
-          {{with .UseFor}}<p class="mt-0.5 text-stone-400 sm:hidden">For: {{.}}</p>{{end}}
+          {{with .UseFor}}<p class="mt-0.5 text-stone-400 @md:hidden">For: {{.}}</p>{{end}}
           {{with .Err}}<p class="mt-0.5 break-words text-red-700">{{.}}</p>{{end}}
         </td>
-        <td class="hidden py-2 pl-3 text-stone-500 sm:table-cell">{{.UseFor}}</td>
+        <td class="hidden py-2 pl-3 text-stone-500 @md:table-cell">{{.UseFor}}</td>
       </tr>
     {{end}}
     </tbody>
@@ -385,16 +397,6 @@
   <span class="rounded-full bg-stone-100 px-1.5 py-px text-[11px] text-stone-500" title="Started with the first agent that runs on it">stopped</span>
 {{- end}}
 {{- end}}
-
-{{/* settings-toggle: the button in the header, next to those of the sidebars,
-     but not joined to them, that shows or hides the
-     settings; settings.ts marks it pressed while they are open. */}}
-{{define "settings-toggle"}}
-<button type="button" id="settings-toggle" data-settings-toggle aria-controls="settings" aria-label="Settings" title="Settings: name, runners, effort and instructions for this idea, and more"
-        class="flex size-8.5 shrink-0 cursor-pointer items-center justify-center rounded-md border border-stone-200 bg-surface text-stone-600 in-data-label:border-amber-500 hover:bg-stone-50 hover:text-stone-900 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
-  <svg viewBox="0 0 24 24" class="size-4 fill-none stroke-current" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.8L10.5 2.1L13.5 2.1L13.7 4.8L15.9 5.7L17.9 4.0L20.0 6.1L18.3 8.1L19.2 10.3L21.9 10.5L21.9 13.5L19.2 13.7L18.3 15.9L20.0 17.9L17.9 20.0L15.9 18.3L13.7 19.2L13.5 21.9L10.5 21.9L10.3 19.2L8.1 18.3L6.1 20.0L4.0 17.9L5.7 15.9L4.8 13.7L2.1 13.5L2.1 10.5L4.8 10.3L5.7 8.1L4.0 6.1L6.1 4.0L8.1 5.7z"/><circle cx="12" cy="12" r="3.2"/></svg>
-</button>
-{{end}}
 
 {{/* new-idea-runners: the row on the new-idea page to choose the runners the
      idea allows and its default, prefilled from runners.json. Data:

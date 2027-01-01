@@ -73,10 +73,10 @@ func TestRateInSessionBar(t *testing.T) {
 		{Start: now.Add(-20 * time.Minute), End: now.Add(-20 * time.Minute), Usage: agents.Usage{OutputTokens: 5000}},
 	}
 	body = get(t, Handler(b), "/ideas/i1").Body.String()
-	_, body, _ = strings.Cut(body, `id="rate"`)
-	body, _, ok := strings.Cut(body, `id="limits"`)
-	if !ok {
-		t.Error("the graph is not before the limits")
+	before, body, _ := strings.Cut(body, `id="rate"`)
+	body, _, _ = strings.Cut(body, `id="canvas-tools"`)
+	if !strings.Contains(before, `id="limits"`) {
+		t.Error("the limits are not before the graph")
 	}
 	for _, want := range []string{
 		"Output tokens per minute: 1.2k in the last 60 seconds", "output tok/min", "fill-sky-300",

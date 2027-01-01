@@ -2,20 +2,24 @@
 // with its transcripts.
 import { chapterInView, flashChapter, headingOf, prepareChapters } from "./chapter.js";
 import { edge, endTurn, placeArrows, restsAt, settle, stopTurning, turn, turnTo } from "./columns.js";
-import { composeAll, pauseComposers } from "./composer.js";
+import { composeAll, moveDraft, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
 import { prepareFileLinks, stripFileLinks } from "./filelink.js";
 import { prepareKeep, stripKeep } from "./keep.js";
 import { prepareFolds, stripFolds, unfold, unfoldTo } from "./fold.js";
+import { prepareInactive } from "./inactive.js";
 import { flowing, forgetPlace, keepPlace, movePlace } from "./place.js";
-import { closeSettings, settingsOpen } from "./settings.js";
+import { closeSettings } from "./settings.js";
+import { closeSidebar, coveredBySidebar } from "./sidebar.js";
+import "./slide.js";
 import "./selection.js";
 import { prepareSorting, stripSorting } from "./sort.js";
 import { measureClips } from "./clip.js";
 import { prepareStarters } from "./starter.js";
 import { keepSideScroll, placeHeads, placeTables, prepareTables, stripTables, wideTables } from "./table.js";
 import { startTrail } from "./trail.js";
+import "./newmemo.js";
 import "./usermemo.js";
 import { startWallpaper } from "./wallpaper.js";
 import { placeWide, prepareWide, stripWide, wideParts, wideReach } from "./wide.js";
@@ -105,7 +109,7 @@ const live = (() => {
         // Diagrams already drawn, headings in boxes and folded, the chapter highlighted, code
         // blocks with their copy buttons, tables sorted and wide ones in their boxes,
         // long starters with their "Show all", links to source code as the user
-        // chose, so that the memos with them compare equal.
+        // chose, and inactive agents shown, so that what has them compares equal.
         showDiagrams(doc);
         prepareKeep(doc);
         prepareFolds(doc);
@@ -116,14 +120,18 @@ const live = (() => {
         prepareWide(doc);
         prepareStarters(doc);
         prepareFileLinks(doc);
+        prepareInactive(doc);
         const focusID = document.activeElement?.id;
         if (document.title !== doc.title)
             document.title = doc.title; // the idea was renamed
         keepView(() => copyAttributes(canvas, nextCanvas));
-        for (const card of canvas.querySelectorAll("[data-memo]")) {
+        const gone = []; // placeholders
+        for (const card of canvas.querySelectorAll("[data-memo], [data-new-memo]")) {
             const next = doc.getElementById(card.id);
             if (next)
                 copyAttributes(card, next);
+            else if (card.matches("[data-new-memo]"))
+                gone.push(card);
             else
                 card.remove();
         }
@@ -135,13 +143,18 @@ const live = (() => {
             if (next && !el.isEqualNode(next) && !el.querySelector("[data-card-editor]"))
                 replace(el, next);
         }
-        for (const next of nextCanvas.querySelectorAll("[data-memo]")) {
+        for (const next of nextCanvas.querySelectorAll("[data-memo], [data-new-memo]")) {
             if (document.getElementById(next.id))
                 continue;
             const card = document.importNode(next, true);
-            canvas.append(card);
+            if (card.matches("[data-new-memo]"))
+                document.getElementById("backdrop").after(card); // below the memos
+            else
+                canvas.append(card);
             composeAll(card);
         }
+        for (const card of gone)
+            removePlaceholder(card); // what takes its place is there now
         // The composers are not replaced, so they learn from the session bar
         // whether the agents are being reset.
         pauseComposers(document.querySelector("[data-resetting]") !== null);
@@ -149,6 +162,27 @@ const live = (() => {
             document.getElementById(focusID)?.focus({ preventScroll: true });
         }
         document.dispatchEvent(new Event("live:refreshed"));
+    }
+    // removePlaceholder removes a placeholder whose memo is there, or whose input
+    // is done. What the user is writing in it goes along: to the memo, or to the
+    // placeholder that took its place, or else to the control agent's composer.
+    // While it is being sent, the card stays, as that may fail.
+    function removePlaceholder(card) {
+        const form = card.querySelector("form[data-composer]");
+        if (form.hasAttribute("data-sending")) {
+            form.addEventListener("composer:done", schedule, { once: true });
+            return;
+        }
+        const composerOf = (el) => el?.querySelector("form[data-composer=message]");
+        const at = (el) => `${el.style.getPropertyValue("--x")} ${el.style.getPropertyValue("--y")}`;
+        const memo = canvas.querySelector(`[data-created-for~="${CSS.escape(card.dataset.newMemo)}"]`);
+        const others = [...canvas.querySelectorAll("[data-new-memo]")];
+        const next = composerOf(memo) ?? composerOf(others.find((other) => other !== card && at(other) === at(card)));
+        if (next)
+            moveDraft(form, next);
+        else if (form.hasAttribute("data-draft"))
+            moveDraft(form, document.getElementById("idea-composer"));
+        card.remove();
     }
     // keepView lets change give the canvas another size, and keeps what is in view
     // in its place in the window: it scrolls by as much as the canvas now begins
@@ -234,6 +268,7 @@ const live = (() => {
         "data-has-toc",
         "data-toc-open",
         "data-flash",
+        "data-pointed",
         "data-all-inputs",
     ];
     function copyAttributes(el, next) {
@@ -888,7 +923,7 @@ const toast = (() => {
         "absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-4 rounded-lg bg-stone-800 px-4 py-2.5 text-sm text-surface shadow-lg";
     el.innerHTML = `<div><p data-text></p><p data-note class="text-xs text-stone-400"></p></div>
     <button type="button" data-undo class="cursor-pointer rounded-md px-2 py-1 font-semibold text-emerald-300 hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-emerald-500">Undo</button>`;
-    document.getElementById("canvas-tools")?.parentElement?.append(el);
+    document.querySelector("main")?.parentElement?.append(el);
     const text = el.querySelector("[data-text]");
     const note = el.querySelector("[data-note]");
     const button = el.querySelector("[data-undo]");
@@ -1559,6 +1594,13 @@ document.addEventListener("click", async (e) => {
         await new Promise((resolve) => setTimeout(resolve, 100));
     }
 });
+// maximiseMemo also closes what lies over a part of the canvas, as the memo then
+// fills it.
+function maximiseMemo(memo) {
+    closeSettings();
+    closeSidebar();
+    memo.toggleAttribute("data-maximised", true);
+}
 // Maximising a memo with the button in its header, until the button or Escape
 // shrinks it again, Escape also while writing in the memo's composer. The state
 // is the memo's data-maximised; input.css does the rest.
@@ -1569,7 +1611,10 @@ document.addEventListener("click", async (e) => {
             return;
         const memo = e.target.closest("[data-maximise]")?.closest("[data-move]");
         if (memo) {
-            memo.toggleAttribute("data-maximised");
+            if (memo.hasAttribute("data-maximised"))
+                memo.toggleAttribute("data-maximised", false);
+            else
+                maximiseMemo(memo);
             return;
         }
         // A link to another memo, which is behind this one: maximise that one instead, and
@@ -1583,7 +1628,7 @@ document.addEventListener("click", async (e) => {
             return;
         open.toggleAttribute("data-maximised", false);
         next.scrollIntoView();
-        next.toggleAttribute("data-maximised", true);
+        maximiseMemo(next);
     });
     document.addEventListener("keydown", (e) => {
         if (e.key !== "Escape" || e.isComposing)
@@ -2269,8 +2314,8 @@ document.addEventListener("click", async (e) => {
     void document.fonts.ready.then(() => update(true));
     update();
 })();
-// The session bar: pointing at an agent's circle opens a tooltip above it that
-// streams the agent's transcript. A click pins the tooltip. The circles are
+// The session bar: pointing at an agent's circle opens a tooltip to the right
+// of the bar that streams the agent's transcript. A click pins the tooltip. The circles are
 // replaced when the page updates, so the listeners are on the document and a
 // circle is remembered by its ID.
 //
@@ -2291,21 +2336,29 @@ const shrinkTranscript = (() => {
     const background = tip?.querySelector("[data-tip-background]");
     const bar = tip?.querySelector("[data-tip-bar]");
     const canvas = document.querySelector("main")?.parentElement;
-    if (!tip || !head || !body || !entries || !partial || !none || !background || !bar || !canvas)
+    const sessionBar = document.getElementById("agent-bar");
+    if (!sessionBar || !tip || !head || !body || !entries || !partial || !none || !background || !bar || !canvas)
         return () => { };
     let shown = ""; // ID of the circle whose transcript is shown
     let url = ""; // of the transcript shown: the agent's, or one of its helpers'
     let cards = []; // of the agent's helpers
     let pinned = false;
+    let beside = sessionBar; // what it is to the right of: the bar, or the sidebar it was opened from
     let stream;
     let hiding;
+    let next = ""; // ID of a circle pointed at while the tooltip of another one is open
+    let switching;
     const circleAt = (target) => target instanceof Element ? target.closest("[data-session]") : null;
     const inTip = (target) => target instanceof Node && tip.contains(target);
+    // tell says whose transcript is shown, for the group its circle is in
+    // (inactive.ts).
+    const tell = () => document.dispatchEvent(new CustomEvent("session:shown", { detail: shown }));
     // show opens the tooltip of an agent, or keeps it open. It shows the agent's
     // transcript, or that of its helper at the URL given.
     function show(circle, helper = "") {
         clearTimeout(hiding);
         hiding = undefined;
+        dontSwitch();
         if (shown !== circle.id) {
             if (full()) {
                 // It stays, with what it showed, until the other transcript is there.
@@ -2316,11 +2369,31 @@ const shrinkTranscript = (() => {
                 hide();
             }
             shown = circle.id;
+            tell();
             load(helper || (circle.dataset.session ?? ""));
         }
         else if (helper && helper !== url) {
             load(helper);
         }
+    }
+    // switchTo shows another agent once the pointer has rested on its circle: on
+    // the way to the open tooltip, it passes the circles in between.
+    function switchTo(id) {
+        clearTimeout(hiding);
+        hiding = undefined;
+        if (next === id)
+            return;
+        dontSwitch();
+        next = id;
+        switching = window.setTimeout(() => {
+            const circle = document.getElementById(id); // an update may have replaced it
+            if (circle)
+                show(circle);
+        }, 150);
+    }
+    function dontSwitch() {
+        clearTimeout(switching);
+        next = "";
     }
     // load streams the transcript at the URL into the open tooltip. What it showed
     // before stays until the first event, so that it does not flicker.
@@ -2399,12 +2472,15 @@ const shrinkTranscript = (() => {
     function hide() {
         clearTimeout(hiding);
         hiding = undefined;
+        dontSwitch();
         stream?.close();
         stream = undefined;
         shown = url = "";
+        tell();
         cards = [];
         pin(false);
         maximise(false);
+        beside = sessionBar;
         tip.hidden = true;
         for (const el of [head, entries, partial, background, bar])
             el.replaceChildren();
@@ -2423,15 +2499,16 @@ const shrinkTranscript = (() => {
         pinned = on;
         tip.toggleAttribute("data-pinned", on);
     }
-    // place puts the tooltip above its circle, inside the window, or maximised over
-    // the canvas.
+    // place puts the tooltip to the right of the bar or the sidebar, level with its
+    // circle as far as it fits into the window, or maximised over the canvas.
     function place() {
         const circle = document.getElementById(shown);
         if (!circle || tip.hidden)
             return;
         if (full()) {
             const over = canvas.getBoundingClientRect();
-            tip.style.left = `${over.left + 4}px`; // the margin of a maximised memo
+            // The margins of a maximised memo (input.css).
+            tip.style.left = `calc(${over.left + 8}px + var(--bar-edge))`;
             tip.style.top = `${over.top + 4}px`;
             tip.style.right = `${document.documentElement.clientWidth - over.right + 4}px`;
             tip.style.bottom = `${window.innerHeight - over.bottom + 4}px`;
@@ -2439,10 +2516,12 @@ const shrinkTranscript = (() => {
             placeMenu();
             return;
         }
-        const at = circle.getBoundingClientRect();
-        const left = at.left + at.width / 2 - tip.offsetWidth / 2;
+        // A sidebar closed since has no size.
+        // The bar may still slide in, so its place is not the one it will have.
+        const left = Math.max(sessionBar.offsetLeft + sessionBar.offsetWidth, beside.getBoundingClientRect().right) + 8;
+        const top = circle.getBoundingClientRect().top;
         tip.style.left = `${Math.max(8, Math.min(left, window.innerWidth - tip.offsetWidth - 8))}px`;
-        tip.style.bottom = `${window.innerHeight - at.top + 10}px`;
+        tip.style.top = `${Math.max(8, Math.min(top, window.innerHeight - tip.offsetHeight - 8))}px`;
         placeMenu();
     }
     // openMenu returns the menu of the effort levels if it is open.
@@ -2594,6 +2673,10 @@ const shrinkTranscript = (() => {
     function maximise(on) {
         if (on === full())
             return;
+        if (on) {
+            closeSettings();
+            closeSidebar();
+        }
         keepPlace(() => {
             tip.toggleAttribute("data-full", on);
             canvas.inert = on;
@@ -2693,12 +2776,12 @@ const shrinkTranscript = (() => {
     });
     body.addEventListener("toggle", (e) => e.target instanceof HTMLDetailsElement && resized(e.target), true);
     body.addEventListener("load", () => resized(), true);
-    // The canvas gets another size with the window and the sidebars, and the
-    // transcript also when the head or the bars change.
+    // The tooltip grows with its transcript, and maximised it gets another size
+    // with the window, and the transcript also when the head or the bars change.
     const sizes = new ResizeObserver(() => {
+        place();
         if (!full())
             return;
-        place();
         if (ended)
             toEnd();
         else if (flowing())
@@ -2748,6 +2831,9 @@ const shrinkTranscript = (() => {
         if (pinned || e.pointerType === "touch")
             return; // a tap is a click
         const circle = circleAt(e.target);
+        if (circle && shown && shown !== circle.id)
+            return switchTo(circle.id);
+        dontSwitch();
         if (circle) {
             show(circle);
         }
@@ -2761,6 +2847,7 @@ const shrinkTranscript = (() => {
         }
     });
     document.documentElement.addEventListener("pointerleave", () => {
+        dontSwitch();
         if (!pinned && shown)
             hiding ??= window.setTimeout(hide, 250);
     });
@@ -2774,13 +2861,14 @@ const shrinkTranscript = (() => {
             return;
         }
         // An agent or helper named in the updates sidebar: show its transcript,
-        // pinned, above the agent's circle.
+        // pinned, next to the sidebar.
         const chip = e.target instanceof Element ? e.target.closest("[data-open-session]") : null;
         const named = chip ? document.getElementById(chip.dataset.openSession ?? "") : null;
         if (named?.matches("[data-session]")) {
             named.scrollIntoView({ block: "nearest", inline: "nearest" });
             show(named, chip.dataset.openHelper || named.dataset.session);
             pin(true);
+            beside = chip.closest("#updates, #archive") ?? sessionBar;
             place();
             return;
         }
@@ -2789,7 +2877,9 @@ const shrinkTranscript = (() => {
             const unpin = pinned && shown === circle.id;
             if (unpin)
                 maximise(false);
+            beside = sessionBar;
             show(circle);
+            place();
             pin(!unpin);
         }
         else if (inTip(e.target)) {
@@ -2848,7 +2938,9 @@ const shrinkTranscript = (() => {
 // Showing a memo from its chip (memoChip in memoref.go, marked data-jump), or
 // one just restored from the archive: the canvas scrolls until the memo is in
 // the middle of the view (its top, if it is higher than the view), brings it
-// to the front and lets it flash. While a memo is maximised, a chip maximises
+// to the front and lets it flash. An open sidebar stays, so that the user can go
+// on in its list, and the middle is that of what it leaves free; but it closes if
+// the canvas can't scroll the memo out from under it. While a memo is maximised, a chip maximises
 // the other one instead. If the chip is of a chapter, the memo then goes to it.
 // A click with a modifier key is left to the browser. The trail (trail.ts)
 // goes to memos the same way, and back to what the window showed.
@@ -2868,13 +2960,25 @@ const { showMemo, visit, restore } = (() => {
         if (!view)
             return;
         shrinkTranscript();
+        closeSettings();
         const open = document.querySelector("[data-maximised]");
         if (open && open !== memo)
             open.toggleAttribute("data-maximised", false);
         const box = view.getBoundingClientRect();
         const at = memo.getBoundingClientRect();
         const margin = 24;
-        const dx = at.left + at.width / 2 - (box.left + box.width / 2);
+        // scrollTo returns how far to scroll to the right of something that covers
+        // the left of the view, as far as the canvas reaches.
+        const scrollTo = (cover) => {
+            const to = view.scrollLeft + at.left + at.width / 2 - (box.left + (cover + box.width) / 2);
+            return Math.max(0, Math.min(to, view.scrollWidth - view.clientWidth)) - view.scrollLeft;
+        };
+        const cover = coveredBySidebar(view);
+        let dx = scrollTo(cover);
+        if (cover > 0 && at.left - dx < box.left + cover) {
+            closeSidebar();
+            dx = scrollTo(0);
+        }
         const dy = at.height + 2 * margin > box.height ? at.top - box.top - margin : at.top + at.height / 2 - (box.top + box.height / 2);
         view.scrollBy({ left: dx, top: dy, behavior: "smooth" });
         memo.dispatchEvent(new Event("memo:raise", { bubbles: true }));
@@ -2883,6 +2987,7 @@ const { showMemo, visit, restore } = (() => {
     // visit goes to the memo, or the chapter of it, from the link, if there is one.
     function visit(memo, slug, link) {
         shrinkTranscript();
+        closeSettings();
         // While a memo is maximised, a memo chip (memoChip in memoref.go)
         // maximises the memo it links to in its place. In an agent's tooltip, the
         // chip of an agent memo always does, and that of a chapter of one anywhere,
@@ -2892,7 +2997,7 @@ const { showMemo, visit, restore } = (() => {
         if ((!link || link.matches(".memo-ref")) && (open || agentMemo) && open !== memo) {
             open?.toggleAttribute("data-maximised", false);
             memo.scrollIntoView();
-            memo.toggleAttribute("data-maximised", true);
+            maximiseMemo(memo);
         }
         else {
             showMemo(memo);
@@ -2905,12 +3010,13 @@ const { showMemo, visit, restore } = (() => {
         if (!view)
             return;
         shrinkTranscript();
+        closeSettings();
         const open = document.querySelector("[data-maximised]");
         const next = to.maximised ? document.getElementById(to.maximised) : null;
         if (open !== next) {
             open?.toggleAttribute("data-maximised", false);
             if (next?.matches("[data-memo]"))
-                next.toggleAttribute("data-maximised", true);
+                maximiseMemo(next);
         }
         if (to.zoom === zoom.level()) {
             const zero = canvas ? originOf(canvas) : { x: 0, y: 0 };
@@ -2923,7 +3029,7 @@ const { showMemo, visit, restore } = (() => {
             // The memo was moved since, or the canvas zoomed.
             const box = view.getBoundingClientRect();
             const at = memo.getBoundingClientRect();
-            if (at.right < box.left || at.left > box.right || at.bottom < box.top || at.top > box.bottom || to.zoom !== zoom.level()) {
+            if (at.right < box.left + coveredBySidebar(view) || at.left > box.right || at.bottom < box.top || at.top > box.bottom || to.zoom !== zoom.level()) {
                 showMemo(memo);
             }
         }
@@ -2957,97 +3063,6 @@ document.addEventListener("click", (e) => {
         }, () => alert("Could not copy."));
     }
 });
-// The sidebars, updates and archive, shown or hidden with their
-// buttons in the header or the × in the sidebar. At most one is open: opening
-// one hides the other. The settings cover them. The choice is kept in the browser, for each idea. The
-// buttons may be replaced when the page updates, so they are marked again then.
-(() => {
-    const names = ["updates", "archive"].filter((name) => document.getElementById(name));
-    if (names.length === 0)
-        return;
-    const key = `sidebar:${location.pathname}`;
-    const legacy = `updates:${location.pathname}`; // before there was an archive
-    let open = "";
-    try {
-        open = localStorage.getItem(key) ?? (localStorage.getItem(legacy) !== null ? "updates" : "");
-        localStorage.removeItem(legacy);
-    }
-    catch {
-        // Storage is off.
-    }
-    if (!names.includes(open))
-        open = ""; // the settings were a sidebar once
-    function show() {
-        for (const name of names)
-            document.getElementById(name).hidden = name !== open;
-        for (const button of document.querySelectorAll("header [data-sidebar-toggle]")) {
-            button.setAttribute("aria-pressed", String(button.getAttribute("data-sidebar-toggle") === open && !settingsOpen()));
-        }
-    }
-    function choose(name) {
-        open = name;
-        try {
-            if (open)
-                localStorage.setItem(key, open);
-            else
-                localStorage.removeItem(key);
-        }
-        catch {
-            // Storage is off or full: the choice lasts until the page is left.
-        }
-        show();
-    }
-    let flashing;
-    document.addEventListener("click", (e) => {
-        if (!(e.target instanceof Element))
-            return;
-        const button = e.target.closest("[data-sidebar-toggle]");
-        if (button) {
-            const name = button.getAttribute("data-sidebar-toggle") ?? "";
-            // A sidebar that the settings covered comes back into view.
-            choose(!closeSettings() && open === name ? "" : name);
-            return;
-        }
-        // A memo reference to an archived memo (memoref.go) opens the archive
-        // and lets the memo's row flash there.
-        const ref = e.target.closest("[data-archived-ref]");
-        if (!ref || !names.includes("archive") || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)
-            return;
-        e.preventDefault();
-        choose("archive");
-        const row = document.querySelector(`#archive-list [data-archived="${ref.dataset.archivedRef ?? ""}"]`);
-        if (!row)
-            return;
-        row.scrollIntoView({ block: "nearest", behavior: "smooth" });
-        for (const other of document.querySelectorAll("[data-archived][data-flash]"))
-            other.removeAttribute("data-flash");
-        void row.offsetWidth; // start the animation again if it was running
-        row.toggleAttribute("data-flash", true);
-        clearTimeout(flashing);
-        flashing = window.setTimeout(() => row.removeAttribute("data-flash"), 1600);
-    });
-    document.addEventListener("live:refreshed", show);
-    document.addEventListener("settings:toggled", show);
-    show();
-})();
-// The part of the session bar with the composer grows upwards while it is in
-// use (stack in composer.ts), over the bottom right corner of what is above the
-// bar. --bar-rise is how far it sticks out: the sidebars leave that free at
-// their bottom, so that it doesn't cover the end of them.
-(() => {
-    const part = document.getElementById("bar-composer");
-    const bar = part?.parentElement;
-    if (!part || !bar)
-        return;
-    let last = 0;
-    new ResizeObserver(() => {
-        const rise = Math.max(0, bar.getBoundingClientRect().top - part.getBoundingClientRect().top);
-        if (rise === last)
-            return;
-        last = rise;
-        document.documentElement.style.setProperty("--bar-rise", `${rise}px`);
-    }).observe(part);
-})();
 // The checkboxes of the updates sidebar: which rows it shows (input.css). The
 // choice is kept in the browser, for each idea; until there is one, the boxes
 // are as in updates.html.
@@ -3149,29 +3164,38 @@ document.addEventListener("change", async (e) => {
     notice.hidden = problem === "";
 });
 startWallpaper(() => live?.hold());
-// The minimap, at the top right of the canvas: the whole canvas in small, with
-// its memos and links, and the part the view shows as a frame. Pressing it
-// moves the view there; dragging moves it along, the frame where it was
-// grabbed, anywhere else its middle. It can be closed to a button; the choice
-// is kept in the browser, for all ideas. It is drawn again, at most once a
-// frame, whenever the view scrolls or zooms or the canvas changes.
+// The minimap, a group of the session bar: the whole canvas in small, with its
+// memos and links, and the part the view shows as a frame. Pressing it moves the
+// view there; dragging moves it along, the frame where it was grabbed, anywhere
+// else its middle. It can be closed to a button; the choice is kept in the
+// browser, for all ideas.
+//
+// It is as wide as the bar, and as high as the canvas then needs, up to a limit,
+// beyond which the canvas is squeezed. In a low window the bar makes it lower
+// (see bar.html), and if that leaves too little, it goes.
+//
+// draw draws the memos and links, when the canvas changes, at most once a frame.
+// fit gives the picture its size, which also changes with the window and the
+// other groups of the bar, and follow moves the frame when the view scrolls.
 (() => {
     const box = document.getElementById("minimap");
     const canvas = document.getElementById("canvas");
     const view = canvas?.closest("main");
-    if (!box || !canvas || !view)
+    const bar = box?.parentElement;
+    if (!box || !canvas || !view || !bar)
         return;
-    const maxW = 208; // the most room it takes, in pixels
-    const maxH = 156;
+    const minH = 48; // of the picture, in pixels
+    const maxH = 184;
     const key = "minimap:closed";
     const ns = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(ns, "svg");
     svg.setAttribute("aria-hidden", "true");
-    svg.classList.add("block", "cursor-pointer", "touch-none", "overflow-visible");
+    svg.classList.add("block", "size-full", "bg-page", "cursor-pointer", "touch-none");
+    svg.setAttribute("preserveAspectRatio", "none");
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className =
-        "absolute top-1 right-1 flex cursor-pointer items-center justify-center rounded p-1 text-stone-500 bg-surface/80 opacity-0 group-hover/minimap:opacity-100 hover:bg-stone-100 hover:text-stone-900 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-emerald-500 in-data-closed:static in-data-closed:p-1.5 in-data-closed:opacity-100";
+        "absolute top-1 right-1 flex cursor-pointer items-center justify-center rounded p-1 text-stone-500 bg-surface/80 opacity-0 group-hover/minimap:opacity-100 hover:bg-stone-100 hover:text-stone-900 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-emerald-500 in-data-closed:static in-data-closed:w-full in-data-closed:gap-1.5 in-data-closed:p-1.5 in-data-closed:text-xs in-data-closed:opacity-100";
     box.append(svg, toggle);
     let closed = false;
     try {
@@ -3183,9 +3207,9 @@ startWallpaper(() => live?.hold());
     function showToggle() {
         box.toggleAttribute("data-closed", closed);
         svg.style.display = closed ? "none" : "";
-        toggle.title = closed ? "Show the minimap" : "Hide the minimap";
+        toggle.title = closed ? "" : "Hide the minimap";
         toggle.innerHTML = closed
-            ? `<span class="sr-only">Show the minimap</span><svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5l4-1.5 5 2 4-1.5v10l-4 1.5-5-2-4 1.5zM5.5 2v10M10.5 4v10"/></svg>`
+            ? `<svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5l4-1.5 5 2 4-1.5v10l-4 1.5-5-2-4 1.5zM5.5 2v10M10.5 4v10"/></svg>Show the minimap`
             : `<span class="sr-only">Hide the minimap</span><svg viewBox="0 0 16 16" class="size-3 fill-none stroke-current stroke-2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>`;
     }
     toggle.addEventListener("click", () => {
@@ -3200,12 +3224,13 @@ startWallpaper(() => live?.hold());
             // Storage is off or full: the choice lasts until the page is left.
         }
         showToggle();
-        schedule();
+        fit();
     });
     showToggle();
-    // How the minimap was drawn last: the size of a canvas pixel in it, and
-    // the frame of the view, in pixels of the canvas, from its top left corner.
-    let scale = 1;
+    // How the minimap was fitted last: the size of a canvas pixel in it, across
+    // and down, and the frame of the view, in pixels of the canvas, from its top
+    // left corner.
+    let scale = { x: 1, y: 1 };
     let frame = { x: 0, y: 0, w: 0, h: 0 };
     const el = (name, attrs, classes) => {
         const e = document.createElementNS(ns, name);
@@ -3213,29 +3238,54 @@ startWallpaper(() => live?.hold());
             e.setAttribute(k, String(v));
         e.setAttribute("class", classes);
         e.setAttribute("vector-effect", "non-scaling-stroke");
+        e.setAttribute("stroke-width", "1");
         return e;
     };
-    function draw() {
-        drawing = 0;
-        const memos = [...canvas.querySelectorAll(":scope > [data-memo]")];
-        box.hidden = memos.length === 0;
-        if (box.hidden || closed)
+    const picture = document.createElementNS(ns, "g");
+    const outline = el("rect", {}, "fill-emerald-500/10 stroke-emerald-600");
+    svg.append(picture, outline);
+    function fit() {
+        box.hidden = !canvas.querySelector(":scope > [data-memo]");
+        if (box.hidden)
             return;
         const z = zoom.level();
         // The canvas fills the view at least.
         const w = view.scrollWidth / z;
         const h = view.scrollHeight / z;
-        scale = Math.min(maxW / w, maxH / h);
-        svg.setAttribute("width", String(Math.round(w * scale)));
-        svg.setAttribute("height", String(Math.round(h * scale)));
+        const wanted = Math.max(minH, Math.min(maxH, Math.round((box.clientWidth * h) / w)));
+        box.style.height = closed ? "" : `${wanted + box.offsetHeight - box.clientHeight}px`; // with the border
+        // What the bar leaves of it: closed, all of the button must show.
+        const { clientWidth, clientHeight } = box;
+        box.hidden = clientHeight < (closed ? box.scrollHeight : minH);
+        if (box.hidden || closed)
+            return;
+        scale = { x: clientWidth / w, y: clientHeight / h };
         const zero = originOf(canvas);
         svg.setAttribute("viewBox", `${-zero.x} ${-zero.y} ${w} ${h}`);
+        svg.style.setProperty("--corner-x", `${2 / scale.x}px`); // input.css
+        svg.style.setProperty("--corner-y", `${2 / scale.y}px`);
+        follow();
+    }
+    function follow() {
+        if (box.hidden || closed)
+            return;
+        const z = zoom.level();
         frame = { x: view.scrollLeft / z, y: view.scrollTop / z, w: view.clientWidth / z, h: view.clientHeight / z };
+        // Half a pixel further in, as its line would else be cut off at the edges.
+        const inset = { x: 0.5 / scale.x, y: 0.5 / scale.y };
+        const zero = originOf(canvas);
+        outline.setAttribute("x", String(frame.x - zero.x + inset.x));
+        outline.setAttribute("y", String(frame.y - zero.y + inset.y));
+        outline.setAttribute("width", String(Math.max(0, frame.w - 2 * inset.x)));
+        outline.setAttribute("height", String(Math.max(0, frame.h - 2 * inset.y)));
+    }
+    function draw() {
+        drawing = 0;
         const parts = [];
         for (const path of canvas.querySelectorAll("path.link")) {
             parts.push(el("path", { d: path.getAttribute("d") ?? "" }, "fill-none stroke-stone-400"));
         }
-        for (const memo of memos) {
+        for (const memo of canvas.querySelectorAll(":scope > [data-memo]")) {
             const b = boxOf(canvas, memo);
             // The colours of the card's border (memo.html), where unread wins, and
             // pink for "have a look", which the card shows with a ribbon.
@@ -3246,26 +3296,23 @@ startWallpaper(() => live?.hold());
                     : memo.hasAttribute("data-working")
                         ? "fill-surface stroke-sky-300"
                         : "fill-surface stroke-stone-200 dark:stroke-stone-300";
-            // Slightly rounded, like the cards, whatever the scale.
-            const rect = el("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 2 / scale }, state);
+            const rect = el("rect", { x: b.x, y: b.y, width: b.w, height: b.h }, state);
             const title = document.createElementNS(ns, "title");
             title.textContent = links.titleOf(memo);
             rect.append(title);
             parts.push(rect);
         }
-        for (const card of canvas.querySelectorAll("[data-new-memo]")) {
+        for (const card of canvas.querySelectorAll("[data-new-memo], [data-memo-draft]")) {
             const b = boxOf(canvas, card);
-            const attrs = { x: b.x, y: b.y, width: b.w, height: b.h, rx: 2 / scale, "stroke-dasharray": "3 2" };
+            const attrs = { x: b.x, y: b.y, width: b.w, height: b.h, "stroke-dasharray": "3 2" };
             const rect = el("rect", attrs, "fill-none stroke-sky-300");
             const title = document.createElementNS(ns, "title");
             title.textContent = "New memo";
             rect.append(title);
             parts.push(rect);
         }
-        parts.push(el("rect", { x: frame.x - zero.x, y: frame.y - zero.y, width: frame.w, height: frame.h }, "fill-emerald-500/10 stroke-emerald-600"));
-        for (const part of parts)
-            part.setAttribute("stroke-width", "1");
-        svg.replaceChildren(...parts);
+        picture.replaceChildren(...parts);
+        fit();
     }
     let drawing = 0;
     function schedule() {
@@ -3276,7 +3323,7 @@ startWallpaper(() => live?.hold());
     let held;
     const pointAt = (e) => {
         const at = svg.getBoundingClientRect();
-        return { x: (e.clientX - at.left) / scale, y: (e.clientY - at.top) / scale };
+        return { x: (e.clientX - at.left) / scale.x, y: (e.clientY - at.top) / scale.y };
     };
     function go(e) {
         if (!held)
@@ -3310,18 +3357,23 @@ startWallpaper(() => live?.hold());
         held = undefined;
         svg.classList.remove("cursor-grabbing");
     });
-    // What changes the picture: scrolling, zooming (on the view's style), memos
-    // that come, go, move, grow or change their state, and links redrawn.
-    view.addEventListener("scroll", schedule, { passive: true });
+    view.addEventListener("scroll", follow, { passive: true });
+    // What changes the picture: zooming (on the view's style), memos that come,
+    // go, move, grow or change their state, and links redrawn.
     // Not the memos' content, which changes with every key typed into them.
     const changes = new MutationObserver(schedule);
     changes.observe(view, { subtree: true, attributes: true, attributeFilter: ["style", "d", "data-unread", "data-look", "data-working"] });
     changes.observe(canvas, { childList: true });
-    const sizes = new ResizeObserver(schedule);
+    const grown = new ResizeObserver(schedule);
+    // What changes its size: the window and the groups of the bar, other than the
+    // agents, whose size follows from that of the minimap.
+    const sizes = new ResizeObserver(fit);
+    for (const el of [view, bar, ...bar.children])
+        if (el !== box && el.id !== "agents")
+            sizes.observe(el);
     const observe = () => {
-        sizes.observe(view);
         for (const memo of canvas.querySelectorAll(":scope > [data-memo]"))
-            sizes.observe(memo);
+            grown.observe(memo);
     };
     document.addEventListener("live:refreshed", () => {
         observe();

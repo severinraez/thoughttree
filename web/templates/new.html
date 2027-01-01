@@ -1,7 +1,7 @@
 {{/* new: the page to start an idea. Data: newPage. */}}
 {{define "new"}}{{template "head" "New idea"}}
 <div class="flex h-full flex-col">
-  {{template "header" (nav .Ideas "new")}}
+  {{template "header" .}}
   <main class="flex flex-1 items-start justify-center overflow-auto p-8">
     <form method="post" action="/ideas" enctype="multipart/form-data" data-composer="idea" class="mt-[12vh] w-full max-w-xl rounded-lg border border-stone-200 bg-surface p-6 shadow-sm">
       <h1 class="text-lg font-semibold tracking-tight">What do you want to think about?</h1>

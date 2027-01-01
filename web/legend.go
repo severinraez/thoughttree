@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
@@ -11,11 +12,11 @@ import (
 
 // The agent bar is colour-coded by runner (81ed729a) once runners other than
 // host are configured: each agent's circle is in its runner's colour, full
-// while it runs and pale otherwise, and a legend at the left of the bar
-// names the runners with their state. With only host, the bar looks as it
-// did before runners existed.
+// while it runs and pale otherwise. The bar groups the agents by runner, and
+// names the runner, with its state, below its agents. With only host, there is
+// one group without a name.
 
-// runnerView is a runner in the agent bar's legend.
+// runnerView is a runner in the agent bar.
 type runnerView struct {
 	runners.IdeaRunner
 	IdeaID string
@@ -75,11 +76,50 @@ func (r runnerView) StopQuestion() string {
 	return q + " The next agent on it starts it again."
 }
 
-// legendColumns is from how many runners on the legend takes two columns.
-const legendColumns = 4
+// agentGroup is the part of the agent bar with the agents on a runner.
+type agentGroup struct {
+	runnerView
+	Active   []agentView // the running ones, the latest first
+	Inactive []agentView // the others, the latest first
+}
 
-// TwoColumns reports whether the legend takes two columns.
-func (p ideaPage) TwoColumns() bool { return len(p.Legend) >= legendColumns }
+// AgentGroups returns the groups of the agent bar, in the legend's order. With
+// only host, there is one, whose runner has no name. The control agent is in
+// none of them, as it has its own place.
+func (p ideaPage) AgentGroups() []agentGroup {
+	rs := p.Legend
+	if len(rs) == 0 {
+		rs = []runnerView{{IdeaID: p.Idea.ID}}
+	}
+	var groups []agentGroup
+	for _, r := range rs {
+		if g := p.agentsOn(r); len(g.Active)+len(g.Inactive) > 0 {
+			groups = append(groups, g)
+		}
+	}
+	return groups
+}
+
+// UnusedRunners returns the runners without agents.
+func (p ideaPage) UnusedRunners() []runnerView {
+	return slices.DeleteFunc(slices.Clone(p.Legend), func(r runnerView) bool {
+		g := p.agentsOn(r)
+		return len(g.Active)+len(g.Inactive) > 0
+	})
+}
+
+// agentsOn returns the group of a runner. One without a name has all agents.
+func (p ideaPage) agentsOn(r runnerView) agentGroup {
+	on := func(agents []agentView) (found []agentView) {
+		for _, a := range agents {
+			if r.Name == "" || a.Runner == r.Name {
+				found = append(found, a)
+			}
+		}
+		return found
+	}
+	return agentGroup{r, on(p.Active), on(p.Idle)}
+}
 
 // setLegend puts the runners into the page's legend and colours the agents
 // by runner. Without runners (only host configured) it leaves the bar as it

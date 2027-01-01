@@ -6,6 +6,8 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,14 +91,14 @@ func classes(t *testing.T, c string) (arc, inner string) {
 	return arc, inner
 }
 
-// legend returns the HTML of the agent bar's legend.
+// legend returns the HTML of the agent bar's agents and runners.
 func legend(t *testing.T, body string) string {
 	t.Helper()
-	_, l, ok := strings.Cut(body, `id="runners"`)
+	_, l, ok := strings.Cut(body, `id="sessions"`)
 	if !ok {
-		t.Fatal("no legend element")
+		t.Fatal("no agents element")
 	}
-	l, _, _ = strings.Cut(l, `id="sessions"`)
+	l, _, _ = strings.Cut(l, `id="agent-tools"`)
 	return l
 }
 
@@ -132,6 +134,28 @@ func TestAgentBarByRunner(t *testing.T) {
 	}
 }
 
+// The running agents are grouped by runner, followed by a circle that counts the
+// runner's other agents, and by the runner's entry. Runners without agents come
+// last, and the control agent is in no group. The other agents are in a list of
+// their own in the same group, hidden at first.
+func TestAgentsGroupedByRunner(t *testing.T) {
+	_, all, _ := strings.Cut(get(t, Handler(legendBackend(t)), "/ideas/i1").Body.String(), `id="sessions"`)
+	all, _, _ = strings.Cut(all, `id="session-tip"`)
+	var got []string
+	for _, m := range regexp.MustCompile(`aria-label="(Agents on \w+|Runners without agents|\d+ inactive agents? on \w+|Inactive agents on \w+)"|id="(session-\w+|runner-tip-\w+)"`).FindAllStringSubmatch(all, -1) {
+		got = append(got, m[1]+m[2])
+	}
+	want := []string{
+		"Agents on host", "session-hostrun", "runner-tip-host",
+		"Agents on devvm", "session-waiting", "session-vmrun", "3 inactive agents on devvm",
+		"Inactive agents on devvm", "session-vmdone", "session-vmfail", "session-vmidle", "runner-tip-devvm",
+		"Runners without agents", "runner-tip-lab",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("bar shows\n%q, want\n%q", got, want)
+	}
+}
+
 // Without runners other than host, the bar looks as it did before: no
 // legend, and the circles tinted by status.
 func TestAgentBarHostOnly(t *testing.T) {
@@ -142,7 +166,7 @@ func TestAgentBarHostOnly(t *testing.T) {
 		b.agents["i1"][i].Context = 100_000
 	}
 	body := get(t, Handler(b), "/ideas/i1").Body.String()
-	if !strings.Contains(body, `id="runners" data-live class="hidden"`) || strings.Contains(body, `aria-label="Runners"`) {
+	if strings.Contains(body, `id="runner-tip-`) || strings.Contains(body, `aria-label="Agents on `) {
 		t.Errorf("legend shown without runners:\n%s", legend(t, body))
 	}
 	for id, want := range map[string]struct{ arc, inner string }{
@@ -162,7 +186,7 @@ func TestAgentBarHostOnly(t *testing.T) {
 }
 
 // The legend lists every runner it gets, also one without agents, each with
-// its swatch, state, versions and, except for host, a Stop button that asks
+// its name in its colour, state, versions and, except for host, a Stop button that asks
 // first.
 func TestRunnerLegend(t *testing.T) {
 	b := legendBackend(t)
@@ -180,8 +204,8 @@ func TestRunnerLegend(t *testing.T) {
 	host, devvm, lab := entry(l, "host"), entry(l, "devvm"), entry(l, "lab")
 	for name, e := range map[string]string{"host": host, "devvm": devvm, "lab": lab} {
 		col := map[string]string{"host": "sky", "devvm": "pink", "lab": "violet"}[name]
-		if !strings.Contains(e, `<span class="w-2 bg-`+col+`-500"></span><span class="w-2 bg-`+col+`-200"></span>`) {
-			t.Errorf("%s: no %s swatch:\n%s", name, col, e)
+		if !strings.Contains(e, `text-`+col+`-700">`+name) {
+			t.Errorf("%s: name not in %s:\n%s", name, col, e)
 		}
 	}
 	if !strings.Contains(host, "this machine") || strings.Contains(host, "Stop runner") {
@@ -199,14 +223,10 @@ func TestRunnerLegend(t *testing.T) {
 			t.Errorf("lab entry lacks %q:\n%s", want, lab)
 		}
 	}
-	if strings.Contains(l, "grid-cols-2") {
-		t.Error("two columns for three runners")
-	}
 
-	// From four runners on, two columns.
 	b.legend["i1"] = append(b.legend["i1"], runners.IdeaRunner{Name: "fourth", Color: testColors(t)[3], Configured: true, Allowed: true})
-	if l := legend(t, get(t, Handler(b), "/ideas/i1").Body.String()); !strings.Contains(l, "grid-cols-2") || !strings.Contains(l, "bg-lime-600") {
-		t.Error("four runners: not two columns, or no lime swatch")
+	if l := legend(t, get(t, Handler(b), "/ideas/i1").Body.String()); !regexp.MustCompile(`text-lime-\d+">fourth`).MatchString(l) {
+		t.Error("four runners: name not in lime")
 	}
 
 	// While its stop command runs, the runner shows as stopping, without a
@@ -217,15 +237,15 @@ func TestRunnerLegend(t *testing.T) {
 	if devvm := entry(l, "devvm"); !strings.Contains(devvm, "stopping") || strings.Contains(devvm, "Stop runner") {
 		t.Errorf("stopping devvm:\n%s", devvm)
 	}
-	if lab := entry(l, "lab"); !strings.Contains(lab, "not configured") || !strings.Contains(lab, "bg-stone-500") || !strings.Contains(lab, "line-through") {
+	if lab := entry(l, "lab"); !strings.Contains(lab, "not configured") || !strings.Contains(lab, `text-stone-500">lab`) || !strings.Contains(lab, "line-through") {
 		t.Errorf("unconfigured lab:\n%s", lab)
 	}
 }
 
 // entry returns the HTML of a runner's entry in the legend l.
 func entry(l, name string) string {
-	_, e, _ := strings.Cut(l, `aria-describedby="runner-tip-`+name+`"`)
-	e, _, _ = strings.Cut(e, "</li>")
+	_, e, _ := strings.Cut(l, `id="runner-tip-`+name+`"`)
+	e, _, _ = strings.Cut(e, "</button>\n</div>")
 	return e
 }
 

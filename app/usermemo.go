@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/severinraez/thoughttree/layout"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -29,31 +28,21 @@ const (
 	userMemoHeight = 360
 )
 
-// CreateUserMemo adds an empty user memo to the idea, centred at p on the
-// canvas or at the free place nearest to that.
+// CreateUserMemo adds an empty user memo to the idea, with its top left corner
+// at p on the canvas, or at the free place nearest to that.
 func (a *App) CreateUserMemo(ideaID string, p store.Position) (store.UserMemo, error) {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
-	l, err := a.st.Layout(ideaID)
+	c, err := a.cards(ideaID)
 	if err != nil {
 		return store.UserMemo{}, err
 	}
-	memos, err := a.st.CanvasMemos(ideaID)
-	if err != nil {
-		return store.UserMemo{}, err
-	}
-	d, err := a.st.Drawn(ideaID)
-	if err != nil {
-		return store.UserMemo{}, err
-	}
-	heights, _ := drawn(d, memos)
 	u, err := a.st.CreateUserMemo(ideaID)
 	if err != nil {
 		return store.UserMemo{}, err
 	}
-	f := store.Frame{X: p.X - userMemoWidth/2, Y: p.Y - userMemoHeight/2, W: userMemoWidth, H: userMemoHeight}
-	l[u.ID] = layout.PlaceNear(l, withPlaceholders(memos, l), f, heights)
-	if err := a.st.SetLayout(ideaID, l); err != nil {
+	c.layout[u.ID] = c.near(store.Frame{X: p.X, Y: p.Y, W: userMemoWidth, H: userMemoHeight})
+	if err := a.st.SetLayout(ideaID, c.layout); err != nil {
 		return store.UserMemo{}, err
 	}
 	a.events.publish(ideaID)

@@ -457,7 +457,7 @@ function compose(form: HTMLFormElement): void {
 
   const quill = new Quill(editor, {
     theme: "bubble",
-    bounds: form.closest("main") ?? document.body, // keeps the toolbar in view
+    bounds: form.closest("main, #agent-bar") ?? document.body, // keeps the toolbar in view
     placeholder: label,
     formats: ["bold", "italic", "code", "link", "list", "indent", "blockquote", "code-block", "image", "file"],
     modules: {
@@ -558,13 +558,12 @@ function compose(form: HTMLFormElement): void {
   // buttons below it, once the text has the focus, until the focus leaves the
   // form; and while there is a draft. Otherwise they are all on one line. The
   // focus on the select or a button alone doesn't do it: they may move, and the
-  // press that brought the focus would miss them. The form of the session bar,
-  // which is as wide as its field, keeps its width: a minimum in percent
-  // doesn't count for that.
+  // press that brought the focus would miss them. With data-stacked, the page
+  // has them like that at all times.
   const controls = form.querySelector<HTMLElement>("[data-controls]")!;
   let stacked = false;
   function stack(): void {
-    if (startsIdea) return;
+    if (startsIdea || editor.closest("[data-stacked]")) return;
     // Also while the window is in the background: the focus comes back then.
     const active = document.activeElement;
     const on = form.hasAttribute("data-draft") || editor.contains(active) || (stacked && form.contains(active));
@@ -732,6 +731,7 @@ function compose(form: HTMLFormElement): void {
   async function send(submitter: HTMLElement | null = null, reply = ""): Promise<void> {
     if (sending || paused) return;
     sending = true;
+    form.toggleAttribute("data-sending", true);
     const selection = quill.getSelection();
     try {
       await adding;
@@ -769,6 +769,9 @@ function compose(form: HTMLFormElement): void {
       // After a redirect the idea exists, even if its page cannot be shown.
       if (!res.ok && !res.redirected) throw new Error((await res.text()).trim() || `Not sent: ${res.statusText}`);
 
+      // A card that goes once it is sent keeps its text until then (newmemo.ts).
+      if (!form.dispatchEvent(new Event("composer:sent", { bubbles: true, cancelable: true }))) return;
+
       quill.setContents(new Delta());
       quill.history.clear();
       // The idea composer's runner is for this one message; a memo's stays as
@@ -784,6 +787,8 @@ function compose(form: HTMLFormElement): void {
       if (reply) append(reply);
     } finally {
       sending = false;
+      form.removeAttribute("data-sending");
+      form.dispatchEvent(new Event("composer:done"));
     }
   }
 
@@ -869,6 +874,22 @@ function compose(form: HTMLFormElement): void {
     form.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
 
+  drafts.set(form, {
+    give: () => ({ text: quill.getContents(), cursor: quill.hasFocus() ? quill.getSelection() : null }),
+    take({ text, cursor }) {
+      const end = quill.getLength() - 1; // before the "\n" that ends the last line
+      const change = new Delta().retain(end);
+      if (end > 0) change.insert("\n", lineFormat(quill.getFormat(end)));
+      for (const op of text.ops) change.insert(op.insert!, op.attributes);
+      change.delete(1); // the draft ends its own last line
+      quill.updateContents(change, "user");
+      if (!cursor) return;
+      quill.focus({ preventScroll: true });
+      if (end > 0) quill.setSelection(quill.getLength() - 1, 0, "silent");
+      else quill.setSelection(cursor.index, cursor.length, "silent");
+    },
+  });
+
   if (paused) pause(true);
   if (startsIdea) quill.focus();
 }
@@ -927,6 +948,22 @@ window.addEventListener(
 function lineFormat(formats: Record<string, unknown>): Record<string, unknown> {
   const names = ["blockquote", "list", "indent", "code-block"];
   return Object.fromEntries(Object.entries(formats).filter(([name]) => names.includes(name)));
+}
+
+interface Draft {
+  text: QuillDelta;
+  cursor: QuillRange | null; // if the composer has the focus
+}
+
+// What gives and takes the draft of a composer, by its form.
+const drafts = new WeakMap<HTMLFormElement, { give: () => Draft; take: (draft: Draft) => void }>();
+
+// moveDraft adds what is written in a composer that is about to go to another
+// one. Its images and files go along: they are kept for the whole page. The
+// cursor moves too, if it was there.
+export function moveDraft(from: HTMLFormElement, to: HTMLFormElement): void {
+  const draft = drafts.get(from)?.give();
+  if (draft && (from.hasAttribute("data-draft") || draft.cursor)) drafts.get(to)?.take(draft);
 }
 
 // The function that quotes into a composer, by its form.
@@ -1070,7 +1107,8 @@ composeAll(document);
 document.addEventListener("drop", (e) => {
   const files = e.dataTransfer?.files;
   if (e.defaultPrevented || !files?.length || !(e.target instanceof Element)) return;
-  const form = e.target.closest("[data-memo]")?.querySelector<HTMLFormElement>(":scope > form[data-composer]");
+  const card = e.target.closest("[data-memo], [data-new-memo], [data-memo-draft]");
+  const form = card?.querySelector<HTMLFormElement>("form[data-composer=message]");
   if (!form) return;
   e.preventDefault();
   adders.get(form)?.(files);

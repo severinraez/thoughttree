@@ -139,6 +139,7 @@ type memoView struct {
 
 	Runner       string       // of the agent that wrote it, as stored: empty for host
 	RunnerSelect runnerSelect // under its composer
+	CreatedFor   string       // the IDs of the inputs it was created for, with spaces between
 	QuickReplies []string     // in the menu of its composer
 }
 
@@ -604,13 +605,6 @@ func render(src string, fileLinks runners.FileLinkTransform, opts ...parser.Pars
 	return template.HTML(openFileLinks(string(sanitizer.SanitizeBytes(buf.Bytes())), fileLinks))
 }
 
-// navData is the data for the "header" template.
-type navData struct {
-	Ideas   []store.Idea
-	Current string       // ID of the idea shown, "new" on the new-idea page
-	Updates *updatesView // on an idea's page, for the buttons of the updates and archive sidebars
-}
-
 var funcs = template.FuncMap{
 	"memoStatus":   memoStatus,
 	"workingTitle": workingTitle,
@@ -626,10 +620,18 @@ var funcs = template.FuncMap{
 	"maxFiles":    func() int { return maxAttachments },
 	"maxFileSize": func() int { return store.MaxFileSize },
 
-	// The editors of the new-idea page, of the session bar and of a memo card.
+	// The editors of the new-idea page, of the session bar, of a card for a new
+	// memo, of its placeholder and of a memo card.
 	"editor": func(placeholder string) editorView { return editorView{Placeholder: placeholder, TextWidth: "16rem"} },
-	"barEditor": func(placeholder, sendMenu, handover string, runner runnerSelect) editorView {
-		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover, Runner: &runner, TextWidth: "16rem"}
+	"barEditor": func(placeholder, handover string, runner runnerSelect) editorView {
+		return editorView{Placeholder: placeholder, SendMenu: "send-idea", Handover: handover, Runner: &runner, Stacked: true}
+	},
+	"draftEditor": func(placeholder, handover string, runner runnerSelect) editorView {
+		runner.ID = "runner-draft"
+		return editorView{Placeholder: placeholder, SendMenu: "send-draft", Handover: handover, Runner: &runner, Stacked: true}
+	},
+	"addEditor": func(placeholder string) editorView {
+		return editorView{Placeholder: placeholder, Send: true, TextWidth: "10.5rem"}
 	},
 	"cardEditor": func(m memoView, placeholder, handover string) editorView {
 		return editorView{
@@ -638,11 +640,7 @@ var funcs = template.FuncMap{
 			TextWidth: "10.5rem", // the placeholder
 		}
 	},
-	"sessionIn": func(a agentView, ideaID string) sessionHead { return sessionHead{Agent: a, IdeaID: ideaID} },
-	"nav":       func(ideas []store.Idea, current string) navData { return navData{Ideas: ideas, Current: current} },
-	"navIdea": func(p ideaPage) navData {
-		return navData{Ideas: p.Ideas, Current: p.Idea.ID, Updates: &p.Updates}
-	},
+	"sessionIn":     func(a agentView, ideaID string) sessionHead { return sessionHead{Agent: a, IdeaID: ideaID} },
 	"memoChip":      memoChip,
 	"chapterChip":   chapterChip,
 	"memoChipLabel": memoChipLabel,

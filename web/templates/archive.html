@@ -1,13 +1,13 @@
 {{/* archive: the sidebar of the idea's archived memos, the latest archived
      first, each with a button to restore it to the canvas. It takes the same
-     place as the updates sidebar; live.ts shows at most one of them (the
-     user's choice, kept in the browser) and handles the buttons, which are
+     place as the updates sidebar; sidebar.ts shows at most one of them (the
+     user's choice, kept in the browser). live.ts handles the buttons, which are
      marked data-unarchive like the link chips of archived memos. Only the
      list is live, so that the sidebar stays open or closed across updates.
      Data: archiveView. */}}
 {{define "archive"}}
 <aside id="archive" hidden aria-label="Archived memos"
-       class="absolute inset-y-0 right-0 z-30 flex w-80 max-w-[85vw] flex-col pb-(--bar-rise) border-l border-stone-200 bg-surface shadow-xl lg:static lg:shadow-none [&[hidden]]:hidden">
+       class="{{template "sidebar-class"}}">
   <div class="flex h-10 shrink-0 items-center justify-between border-b border-stone-200 pr-2 pl-4">
     <h2 class="text-sm font-medium">Archived memos</h2>
     <button type="button" data-sidebar-toggle="archive" aria-label="Hide the archive" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
@@ -19,18 +19,14 @@
 </aside>
 {{end}}
 
-{{/* archive-toggle: the button in the header that shows or hides the
-     sidebar; live.ts marks it pressed while the sidebar is open. */}}
-{{define "archive-toggle"}}
-<button type="button" id="archive-toggle" data-sidebar-toggle="archive" aria-controls="archive" title="Archived memos"
-        class="-ml-px cursor-pointer border border-stone-200 bg-surface px-3 py-1.5 text-sm text-stone-600 in-data-label:border-amber-500 first:ml-0 first:rounded-l-md last:rounded-r-md hover:bg-stone-50 hover:text-stone-900 focus-visible:z-20 aria-pressed:z-10 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
-  Archive
-</button>
-{{end}}
+{{/* sidebar-class: the place and the look of the updates and archive sidebars.
+     They lie over the canvas, as wide as the groups of the session bar beside
+     them, and as far from those as those are from each other. */}}
+{{define "sidebar-class"}}absolute inset-y-2 left-72 z-30 flex w-68 flex-col overflow-hidden {{template "panel-class"}} max-sm:left-2 max-sm:z-50 [&[hidden]]:hidden{{end}}
 
 {{/* archive-row: an archived memo, with when and by whom it was archived
      and a button to restore it. A memo reference to it in a text shows it
-     (data-archived, see live.ts). Data: archivedView. */}}
+     (data-archived, see sidebar.ts). Data: archivedView. */}}
 {{define "archive-row"}}
 <div data-archived="{{.ID}}" class="px-4 py-2.5 text-xs">
   <div class="flex items-start gap-2">

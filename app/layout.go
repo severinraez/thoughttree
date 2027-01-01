@@ -170,6 +170,56 @@ func drawn(d store.Drawn, memos []store.Memo) (heights map[string]int, columns i
 	return heights, columns
 }
 
+// canvasCards are the cards on an idea's canvas, for finding a place for
+// another one.
+type canvasCards struct {
+	layout  store.Layout
+	memos   []store.Memo // without the placeholders, which are in layout
+	heights map[string]int
+	columns int
+}
+
+func (a *App) cards(ideaID string) (c canvasCards, err error) {
+	if c.layout, err = a.st.Layout(ideaID); err != nil {
+		return c, err
+	}
+	if c.memos, err = a.st.CanvasMemos(ideaID); err != nil {
+		return c, err
+	}
+	d, err := a.st.Drawn(ideaID)
+	c.heights, c.columns = drawn(d, c.memos)
+	return c, err
+}
+
+// placeNew puts m in the layout, see layout.PlaceNew.
+func (c canvasCards) placeNew(m store.Memo, links []string) {
+	layout.PlaceNew(c.layout, withPlaceholders(c.memos, c.layout), m, links, c.heights, c.columns)
+}
+
+// near returns f moved to the free place nearest to it.
+func (c canvasCards) near(f store.Frame) store.Frame {
+	return layout.PlaceNear(c.layout, withPlaceholders(c.memos, c.layout), f, c.heights)
+}
+
+// nearNew returns the place nearest to p with room for a new memo, which may
+// grow to the height of a card.
+func (c canvasCards) nearNew(p store.Position) store.Position {
+	f := c.near(store.Frame{X: p.X, Y: p.Y, W: layout.CardWidth, H: layout.CardHeight})
+	return store.Position{X: f.X, Y: f.Y}
+}
+
+// FreePlace returns where a new memo would go now if the user asked for it at p
+// (see store.Input.At).
+func (a *App) FreePlace(ideaID string, p store.Position) (store.Position, error) {
+	a.layoutMu.Lock()
+	defer a.layoutMu.Unlock()
+	c, err := a.cards(ideaID)
+	if err != nil {
+		return store.Position{}, err
+	}
+	return c.nearNew(p), nil
+}
+
 // restoreLayout places the idea's memos that have no position.
 func (a *App) restoreLayout(ideaID string) error {
 	a.layoutMu.Lock()

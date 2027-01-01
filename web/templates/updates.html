@@ -1,7 +1,6 @@
 {{/* updates: the sidebar of the user's inputs with the replies, and the latest
-     changes by agents. live.ts shows or
-     hides it (the user's choice, kept in the browser; at most one sidebar is
-     open) and handles the rows:
+     changes by agents. sidebar.ts shows or hides it (the user's choice, kept in
+     the browser; at most one sidebar is open). live.ts handles the rows:
      the memo chip (memoChip) shows the memo on the canvas, data-open-session the agent's
      transcript. The checkboxes set data-inputs and data-changes on the sidebar,
      also kept in the browser, and input.css shows the rows that go with
@@ -9,7 +8,7 @@
      closed across updates. Data: ideaPage. */}}
 {{define "updates"}}
 <aside id="updates" hidden data-changes aria-label="Latest updates"
-       class="absolute inset-y-0 right-0 z-30 flex w-80 max-w-[85vw] flex-col pb-(--bar-rise) border-l border-stone-200 bg-surface shadow-xl lg:static lg:shadow-none [&[hidden]]:hidden">
+       class="{{template "sidebar-class"}}">
   <div class="flex h-10 shrink-0 items-center justify-between border-b border-stone-200 pr-2 pl-4">
     <h2 class="text-sm font-medium">Latest updates</h2>
     <button type="button" data-sidebar-toggle="updates" aria-label="Hide the updates" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
@@ -50,16 +49,6 @@
     {{end}}{{end}}
   </div>
 </div>
-{{end}}
-
-{{/* updates-toggle: the button in the header that shows or hides the
-     sidebar; live.ts marks it pressed while the sidebar is open. Data:
-     updatesView. */}}
-{{define "updates-toggle"}}
-<button type="button" id="updates-toggle" data-sidebar-toggle="updates" aria-controls="updates" title="Your inputs and the latest updates by the agents"
-        class="-ml-px cursor-pointer border border-stone-200 bg-surface px-3 py-1.5 text-sm text-stone-600 in-data-label:border-amber-500 first:ml-0 first:rounded-l-md last:rounded-r-md hover:bg-stone-50 hover:text-stone-900 focus-visible:z-20 aria-pressed:z-10 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800">
-  Updates
-</button>
 {{end}}
 
 {{/* update-row: what an agent did to a memo, with a button to show the memo

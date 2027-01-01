@@ -1,6 +1,8 @@
 package app
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/severinraez/thoughttree/store"
@@ -248,4 +250,149 @@ func TestPlaceholderPassesOn(t *testing.T) {
 		t.Errorf("the addition's placeholder is at %v, %v, want %v", got, ok, at)
 	}
 	other.answer("done")
+}
+
+// userInput has the user write on the idea and returns the input.
+func userInput(t *testing.T, a *App, ideaID string, o InputOptions) store.Input {
+	t.Helper()
+	if err := a.InputWith(ideaID, "", "", "more", nil, o); err != nil {
+		t.Fatal(err)
+	}
+	idea, err := a.Idea(ideaID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return idea.Inputs[len(idea.Inputs)-1]
+}
+
+// The user chose the place: the memo stays there, also with links.
+func TestMemoAtChosenPlace(t *testing.T) {
+	a, f := newApp(t, Options{})
+	c, _, sub, sc := passInput(t, a, f)
+	doors, err := a.CreateMemo(c, "doors", "", nil, forInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := store.Position{X: 2000, Y: 700}
+	in := userInput(t, a, c.IdeaID, InputOptions{At: &at})
+	ctl := f.next(t)
+	if !strings.Contains(ctl.prompt, "[input "+in.ID+" on the idea, for a new memo]") {
+		t.Errorf("prompt %q", ctl.prompt)
+	}
+	if p, ok := placeholder(t, a, c.IdeaID, in.ID); !ok || p.X != at.X || p.Y != at.Y {
+		t.Errorf("placeholder at %v, %v", p, ok)
+	}
+	// A second one there goes beside it.
+	near, err := a.FreePlace(c.IdeaID, at)
+	if err != nil || near == at {
+		t.Errorf("free place %v, %v", near, err)
+	}
+	// It comes back there after the control agent's turn ended too early.
+	ctl.answer("too many agents")
+	waitStatus(t, a, c.IdeaID, c.AgentID, store.StatusIdle)
+	if _, err := a.Send(c, sc.AgentID, Send{Inputs: []string{in.ID}, ResultIn: ResultInNew}); err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := placeholder(t, a, c.IdeaID, in.ID); !ok || p.X != at.X || p.Y != at.Y {
+		t.Errorf("back at %v, %v", p, ok)
+	}
+	m, err := a.CreateMemo(sc, "new", "", []string{doors.ID}, forInput(in.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := frameOf(t, a, c.IdeaID, m.ID); p.X != at.X || p.Y != at.Y {
+		t.Errorf("memo at %v", p)
+	}
+	sub.answer("done")
+}
+
+// What the user writes on a placeholder joins it at once.
+func TestAddition(t *testing.T) {
+	a, f := newApp(t, Options{})
+	c, first, sub, sc := passInput(t, a, f)
+	has := func(id string) bool { _, ok := placeholder(t, a, c.IdeaID, id); return ok }
+	in := userInput(t, a, c.IdeaID, InputOptions{AddsTo: first})
+	if has(in.ID) || !has(first) {
+		t.Errorf("placeholder %v, that of the first %v", has(in.ID), has(first))
+	}
+	ctl := f.next(t)
+	if !strings.Contains(ctl.prompt, "[input "+in.ID+" on the idea, adds to input "+first+"]") {
+		t.Errorf("prompt %q", ctl.prompt)
+	}
+	if _, err := a.Send(c, sc.AgentID, Send{Inputs: []string{in.ID}, ResultIn: first}); err != nil {
+		t.Fatal(err)
+	}
+	ctl.answer("ok")
+	waitStatus(t, a, c.IdeaID, c.AgentID, store.StatusIdle)
+	// The agent names only the addition, and still the first input has the memo:
+	// another addition to it is an input on that memo.
+	m, err := a.CreateMemo(sc, "new", "", nil, forInput(in.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if has(first) {
+		t.Error("the placeholder is still there")
+	}
+	if err := a.InputWith(c.IdeaID, "", "", "late", nil, InputOptions{AddsTo: first}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.st.Memo(c.IdeaID, m.ID); err != nil || len(got.Inputs) != 1 {
+		t.Errorf("inputs of the memo: %v, %v", got.Inputs, err)
+	}
+	if err := a.InputWith(c.IdeaID, "", "", "x", nil, InputOptions{AddsTo: "nope"}); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("an unknown input: %v", err)
+	}
+	f.next(t).answer("ok")
+	sub.answer("done")
+}
+
+// The control agent passes an input and an addition to it on together.
+func TestAdditionPassedOnTogether(t *testing.T) {
+	a, f := newApp(t, Options{})
+	idea, err := a.StartIdea("idea", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := idea.Inputs[0].ID
+	ctl := f.next(t)
+	c := ctl.caller(t, a)
+	in := userInput(t, a, idea.ID, InputOptions{AddsTo: first})
+	if _, err := a.SpawnAgent(c, Spawn{Task: "work", Inputs: []string{first, in.ID}, ResultIn: ResultInNew}); err != nil {
+		t.Fatal(err)
+	}
+	_, one := placeholder(t, a, idea.ID, first)
+	_, two := placeholder(t, a, idea.ID, in.ID)
+	if !one || two {
+		t.Errorf("placeholders: %v, %v", one, two)
+	}
+	sub := f.next(t)
+	ctl.answer("ok")
+	f.next(t).answer("ok") // its turn for the addition
+	sub.answer("done")
+}
+
+// The work on the input ends without a memo before the control agent passed the
+// addition on: the addition keeps the placeholder, and takes further ones.
+func TestAdditionKeepsPlaceholder(t *testing.T) {
+	a, f := newApp(t, Options{})
+	c, first, sub, sc := passInput(t, a, f)
+	at, _ := placeholder(t, a, c.IdeaID, first)
+	in := userInput(t, a, c.IdeaID, InputOptions{AddsTo: first})
+	ctl := f.next(t)
+	sub.answer("no memo")
+	waitStatus(t, a, c.IdeaID, sc.AgentID, store.StatusFinished)
+	if p, ok := placeholder(t, a, c.IdeaID, in.ID); !ok || p != at {
+		t.Errorf("the addition's placeholder is at %v, %v, want %v", p, ok, at)
+	}
+	again := userInput(t, a, c.IdeaID, InputOptions{AddsTo: in.ID})
+	if _, ok := placeholder(t, a, c.IdeaID, again.ID); ok {
+		t.Error("an addition to the addition has a placeholder of its own")
+	}
+	if _, err := a.SpawnAgent(c, Spawn{Task: "more", Inputs: []string{in.ID}, ResultIn: first}); err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := placeholder(t, a, c.IdeaID, in.ID); !ok || p != at {
+		t.Errorf("passed on, it is at %v, %v, want %v", p, ok, at)
+	}
+	ctl.answer("ok")
 }

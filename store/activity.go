@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -44,9 +45,17 @@ type Activity struct {
 	Status    string `json:"status,omitempty"`
 	Questions bool   `json:"questions,omitempty"`
 
-	Inputs []string     `json:"inputs,omitempty"`
+	Inputs []string `json:"inputs,omitempty"`
+	// Shared are inputs that a new memo is for too, though the agent did not
+	// name them: they were to share it with Inputs (see Shares).
+	Shared []string     `json:"shared,omitempty"`
 	Notes  []ChangeNote `json:"notes,omitempty"`
 	Turn   time.Time    `json:"turn,omitzero"`
+}
+
+// For reports whether the change is for the input, named or shared.
+func (a Activity) For(inputID string) bool {
+	return slices.Contains(a.Inputs, inputID) || slices.Contains(a.Shared, inputID)
 }
 
 // ChangeNote says in a few words what changed in a chapter of a memo. Chapter
