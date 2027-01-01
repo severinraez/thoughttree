@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/severinraez/thoughttree/layout"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -158,7 +157,8 @@ func (a *App) createMemoBy(c Caller, runner, title, content, kind string, linkTo
 		return store.Memo{}, err
 	}
 	m := store.Memo{Title: title, Content: content, Status: r.Status, Kind: kind, Runner: runner, Questions: cleanQuestions(r.Questions)}
-	m, err = a.createMemo(c.IdeaID, m, linkTo, a.withShared(c.IdeaID, note.Inputs))
+	note.Shared = a.sharing(c.IdeaID, note.Inputs)
+	m, err = a.createMemo(c.IdeaID, m, linkTo, slices.Concat(note.Inputs, note.Shared))
 	if err != nil {
 		return m, err
 	}
@@ -217,29 +217,28 @@ func (a *App) createMemo(ideaID string, m store.Memo, linkTo, inputs []string) (
 
 // place puts a new memo on the canvas, near the memos in links, which it is
 // about to be linked to. Groups of memos that are in its way move down (see
-// layout.PlaceNew). Without links it takes the place of the placeholder for one
-// of inputs, if there is one. The caller holds a.layoutMu.
+// layout.PlaceNew). Without links, or where the user chose its place, it takes that
+// of the placeholder for one of inputs, if there is one. The caller holds
+// a.layoutMu.
 func (a *App) place(ideaID string, m store.Memo, links, inputs []string) error {
-	l, err := a.st.Layout(ideaID)
+	c, err := a.cards(ideaID)
 	if err != nil {
 		return err
 	}
-	memos, err := a.st.CanvasMemos(ideaID)
-	if err != nil {
-		return err
-	}
-	d, err := a.st.Drawn(ideaID)
-	if err != nil {
-		return err
-	}
-	heights, columns := drawn(d, memos)
-	p, reserved := takePlaceholders(l, inputs)
-	if reserved && len(links) == 0 {
-		l[m.ID] = store.Frame{X: p.X, Y: p.Y}
+	p, reserved := takePlaceholders(c.layout, inputs)
+	if reserved && (len(links) == 0 || a.chosePlace(ideaID, inputs)) {
+		c.layout[m.ID] = store.Frame{X: p.X, Y: p.Y}
 	} else {
-		layout.PlaceNew(l, withPlaceholders(memos, l), m, links, heights, columns)
+		c.placeNew(m, links)
 	}
-	return a.st.SetLayout(ideaID, l)
+	return a.st.SetLayout(ideaID, c.layout)
+}
+
+// chosePlace reports whether the user chose the place of the memo that one of
+// the inputs asks for.
+func (a *App) chosePlace(ideaID string, inputs []string) bool {
+	found, err := a.findInputs(ideaID, inputs)
+	return err == nil && slices.ContainsFunc(found, func(in placedInput) bool { return in.At != nil })
 }
 
 // UpdateMemo changes a memo's title and/or content; nil leaves a field
@@ -571,7 +570,7 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 	if a.resetting[c.IdeaID] {
 		return "", errResettingTool
 	}
-	if msg.ResultMemo, msg.ResultOf, err = a.resultLocked(c.IdeaID, s.ResultIn); err != nil {
+	if err := a.setResultLocked(c.IdeaID, &msg, s.ResultIn); err != nil {
 		return "", err
 	}
 	if err := a.checkLimitLocked(); err != nil {
@@ -718,7 +717,7 @@ func (a *App) Send(c Caller, agentID string, s Send) (Delivery, error) {
 	if s.Stop && ag.handingOver() {
 		return 0, fmt.Errorf("agent %s is handing over, or will before it gets further messages, so it cannot be stopped for this one: nothing was sent. Send it without stop_running, or cancel the agent with cancel_agent if the user wants that", agentID)
 	}
-	if msg.ResultMemo, msg.ResultOf, err = a.resultLocked(c.IdeaID, s.ResultIn); err != nil {
+	if err := a.setResultLocked(c.IdeaID, &msg, s.ResultIn); err != nil {
 		return 0, err
 	}
 	if s.Effort != "" {

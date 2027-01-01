@@ -64,7 +64,7 @@ func TestQuickReplies(t *testing.T) {
 		t.Fatalf("status %d, stored %q", w.Code, b.quickReplies)
 	}
 	page := get(t, h, "/ideas/i1").Body.String()
-	memos := strings.Count(page, `data-composer="message"`) - 1
+	memos := strings.Count(page, `data-composer="message"`) - 2 // the control agent, and a new memo
 	if got := strings.Count(page, `data-reply="Merge &amp; archive"`); got != memos || memos == 0 {
 		t.Errorf("the reply is offered %d times, want once for each of %d memos", got, memos)
 	}

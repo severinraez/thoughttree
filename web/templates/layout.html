@@ -24,43 +24,23 @@
      mode. The favicon, static/logo.svg, is the same drawing. */}}
 {{define "logo"}}<a href="/" title="thoughttree" aria-label="thoughttree" class="shrink-0 text-stone-900"><svg viewBox="0 0 64 64" class="size-7 fill-current" aria-hidden="true"><path d="M32 25C18 26 8 18 8 4C23 3 32 12 32 25zM32 22C32 10 40 3 56 4C56 17 46 23 32 22z"/><path d="M32 21V33" class="stroke-current" stroke-width="5"/><rect x="6" y="34" width="52" height="24" rx="4" class="fill-none stroke-current" stroke-width="4"/><rect x="16" y="40" width="32" height="4" rx="1.5"/><rect x="16" y="48" width="20" height="4" rx="1.5"/></svg></a>{{end}}
 
-{{/* header: the top bar with the ideas and, on an idea's page, the buttons
-     for the updates and archive sidebars and the settings on the right. Data:
-     navData. */}}
+{{/* header: the top bar of the new-idea page, with the ideas. An idea's page has
+     the session bar instead. Data: newPage. */}}
 {{define "header"}}
 {{/* With a label (a test instance), the header is amber and shows it. */}}
-{{- with label}}
-<header data-label class="flex h-12 shrink-0 items-center gap-4 border-b border-amber-300 bg-amber-100 px-4">
+<header class="flex h-12 shrink-0 items-center gap-4 border-b px-4 {{if label}}border-amber-300 bg-amber-100{{else}}border-stone-200 bg-surface{{end}}">
   {{template "logo"}}
-  <span title="A test instance, started with -label" class="max-w-48 shrink-0 truncate rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-semibold text-white">{{.}}</span>
-{{- else}}
-<header class="flex h-12 shrink-0 items-center gap-4 border-b border-stone-200 bg-surface px-4">
-  {{template "logo"}}
-{{- end}}
-  <nav id="ideas-nav" data-live class="flex min-w-0 gap-1 overflow-x-auto text-sm">
-    {{range .Ideas}}
-      {{if eq .ID $.Current}}
-        <a href="/ideas/{{.ID}}" class="shrink-0 rounded-md bg-stone-100 px-3 py-1.5 font-medium text-stone-900">{{.Title}}</a>
-      {{else}}
-        <a href="/ideas/{{.ID}}" class="shrink-0 rounded-md px-3 py-1.5 text-stone-500 hover:bg-stone-50 hover:text-stone-900">{{.Title}}</a>
-      {{end}}
-    {{end}}
-    {{if eq .Current "new"}}
-      <a href="/ideas/new" class="shrink-0 rounded-md bg-stone-100 px-3 py-1.5 font-medium text-stone-900">+ New idea</a>
-    {{else}}
-      <a href="/ideas/new" class="shrink-0 rounded-md px-3 py-1.5 text-stone-400 hover:text-stone-900">+ New idea</a>
-    {{end}}
+  {{template "label"}}
+  <nav aria-label="Ideas" class="flex min-w-0 gap-1 overflow-x-auto text-sm">
+    {{range .Ideas}}<a href="/ideas/{{.ID}}" class="shrink-0 rounded-md px-3 py-1.5 text-stone-500 hover:bg-stone-50 hover:text-stone-900">{{.Title}}</a>{{end}}
+    <a href="/ideas/new" aria-current="page" class="shrink-0 rounded-md bg-stone-100 px-3 py-1.5 font-medium text-stone-900">+ New idea</a>
   </nav>
-  {{if .Updates}}
-    {{/* One connected control, like the send button and its menu. The borders
-         of neighbours overlap; the open sidebar's button lies on top, so that
-         its green border is whole. On the amber header (data-label) the
-         borders are amber, as grey ones hardly show there. */}}
-    <div role="group" aria-label="Sidebars" class="isolate ml-auto flex shrink-0">
-      {{template "updates-toggle" .Updates}}
-      {{template "archive-toggle"}}
-    </div>
-    {{template "settings-toggle"}}
-  {{end}}
 </header>
 {{end}}
+
+{{/* label: the pill that marks a test instance. */}}
+{{define "label"}}{{with label}}<span title="{{.}}: a test instance, started with -label" class="max-w-28 shrink-0 truncate rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-semibold text-white">{{.}}</span>{{end}}{{end}}
+
+{{/* panel-class: the look of what floats above the background: the groups of the
+     session bar, and the sidebars and settings beside it. */}}
+{{define "panel-class"}}rounded-lg border border-surface bg-surface shadow-md dark:border-stone-200{{end}}

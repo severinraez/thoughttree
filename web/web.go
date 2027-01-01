@@ -40,6 +40,7 @@ type Backend interface {
 	// CanvasMemos returns all memos, with the user memos.
 	CanvasMemos(ideaID string) ([]store.Memo, error)
 	UserMemo(ideaID, memoID string) (store.UserMemo, error)
+	FreePlace(ideaID string, p store.Position) (store.Position, error)      // for a new memo, near p
 	CreateUserMemo(ideaID string, p store.Position) (store.UserMemo, error) // near p
 	// SaveUserMemo returns an error wrapping store.ErrConflict if version is
 	// no longer the memo's.
@@ -237,7 +238,9 @@ func WithLabel(label string) Option {
 //	POST /ideas                            start an idea (form field "text", and files: see readMessage;
 //	                                       with "runners" set, the fields "allowed" and "default" too)
 //	GET  /ideas/{id}                       an idea's memos and agents
-//	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text", "handover", "runner", and files)
+//	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text", "handover", "runner", and files;
+//	                                       on the idea also "x" and "y", where its memo goes, or "adds_to", the input it adds to)
+//	GET  /ideas/{id}/free-place            the free place for a new memo nearest to "x" and "y" (pixels on the canvas), as JSON
 //	GET  /ideas/{id}/images/{name}         an image of the idea
 //	GET  /ideas/{id}/files/{name}          an attached file: text is shown, others are downloaded
 //	POST /ideas/{id}/files/{name}/delete   delete an attached file
@@ -314,6 +317,7 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	mux.HandleFunc("POST /ideas", s.startIdea)
 	mux.HandleFunc("GET /ideas/{id}", s.idea)
 	mux.HandleFunc("POST /ideas/{id}/inputs", s.input)
+	mux.HandleFunc("GET /ideas/{id}/free-place", s.freePlace)
 	mux.HandleFunc("GET /ideas/{id}/images/{name}", s.image)
 	mux.HandleFunc("GET /ideas/{id}/files/{name}", s.file)
 	mux.HandleFunc("POST /ideas/{id}/files/{name}/delete", s.deleteFile)
@@ -544,7 +548,15 @@ func (s *server) input(w http.ResponseWriter, r *http.Request) {
 	memo := r.FormValue("memo")
 	if m.text != "" {
 		target := strings.TrimSpace(r.FormValue("target"))
-		o := store.InputOptions{Handover: r.FormValue("handover") != "", Runner: r.FormValue("runner")}
+		o := store.InputOptions{Handover: r.FormValue("handover") != "", Runner: r.FormValue("runner"), AddsTo: r.FormValue("adds_to")}
+		if r.FormValue("x") != "" {
+			p, err := readPosition(r)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			o.At = &p
+		}
 		if err := s.b.InputWith(id, memo, target, m.text, m.files, o); err != nil {
 			s.fail(w, err)
 			return
@@ -554,16 +566,35 @@ func (s *server) input(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// move stores where the user dropped a memo. The script calls it, so it
-// answers without a page.
-func (s *server) move(w http.ResponseWriter, r *http.Request) {
-	x, errX := strconv.Atoi(r.FormValue("x"))
-	y, errY := strconv.Atoi(r.FormValue("y"))
-	if err := errors.Join(errX, errY); err != nil {
+// freePlace answers with the free place for a new memo nearest to the given one.
+func (s *server) freePlace(w http.ResponseWriter, r *http.Request) {
+	p, err := readPosition(r)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	p := store.Position{X: x - canvasPadding, Y: y - canvasPadding}
+	if p, err = s.b.FreePlace(r.PathValue("id"), p); err != nil {
+		s.fail(w, err)
+		return
+	}
+	sendJSON(w, http.StatusOK, store.Position{X: p.X + canvasPadding, Y: p.Y + canvasPadding})
+}
+
+// readPosition reads a place on the canvas from the form fields x and y.
+func readPosition(r *http.Request) (store.Position, error) {
+	x, errX := strconv.Atoi(r.FormValue("x"))
+	y, errY := strconv.Atoi(r.FormValue("y"))
+	return store.Position{X: x - canvasPadding, Y: y - canvasPadding}, errors.Join(errX, errY)
+}
+
+// move stores where the user dropped a memo. The script calls it, so it
+// answers without a page.
+func (s *server) move(w http.ResponseWriter, r *http.Request) {
+	p, err := readPosition(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	if err := s.b.MoveMemo(r.PathValue("id"), r.PathValue("memo"), p); err != nil {
 		s.fail(w, err)
 		return

@@ -48,6 +48,9 @@ type InputOptions struct {
 	// means the memo's runner, or the idea's default for an input on the
 	// idea. Input.Runner stores it if it differs from that.
 	Runner string
+	// At and AddsTo are as in Input, for an input on the idea.
+	At     *Position
+	AddsTo string
 }
 
 // Idea is what is being worked on. Its inputs are the ones not about a memo,
@@ -301,6 +304,10 @@ type Size struct{ W, H int }
 // the runner the user chose for the message where it differs from the
 // memo's runner (for an input on the idea, from the idea's default); empty
 // means no other runner was chosen.
+//
+// An input on the idea may be about one new memo in particular. At is where on
+// the canvas the user asked for it. AddsTo is the input whose placeholder the
+// user wrote this one on, to add to it before the memo is there.
 type Input struct {
 	ID      string    `json:"id"`
 	Target  string    `json:"target,omitempty"`
@@ -308,6 +315,8 @@ type Input struct {
 	Time    time.Time `json:"time"`
 	Version int       `json:"version,omitempty"`
 	Runner  string    `json:"runner,omitempty"`
+	At      *Position `json:"at,omitempty"`
+	AddsTo  string    `json:"adds_to,omitempty"`
 }
 
 // Agent roles.
@@ -351,7 +360,8 @@ type Message struct {
 	Inputs []string `json:"inputs,omitempty"`
 	// Where the control agent expects the result, if not in a new memo:
 	// ResultMemo is the ID of an existing memo, ResultOf that of an input whose
-	// memo, which was not there yet, will hold this result too.
+	// memo, which was not there yet, will hold this result too. In a message
+	// to the control agent, ResultOf is the input that the user's adds to.
 	ResultMemo string `json:"result_memo,omitempty"`
 	ResultOf   string `json:"result_of,omitempty"`
 }

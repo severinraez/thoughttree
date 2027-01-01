@@ -10,6 +10,7 @@
 //
 // The text is saved a moment after the last change. Live updates leave the
 // editor alone, as it is not data-live, and the card keeps data-editing.
+import { clickedAt } from "./canvasmenu.js";
 import { bindings, copyFile, fitZoom, imageRef, keepFilePath, prepare, type Limits } from "./composer.js";
 import { toMarkdown } from "./markdown.js";
 import { countSpecials, hasSpecials, withRaw } from "./rawmarkdown.js";
@@ -579,7 +580,7 @@ async function request(url: string, body?: BodyInit, keepalive = false): Promise
 const problemOf = async (res: Response) => (await res.text()).trim() || res.statusText;
 
 // refreshed updates the page and waits for it, but not for long.
-function refreshed(): Promise<void> {
+export function refreshed(): Promise<void> {
   return new Promise((resolve) => {
     const done = () => {
       document.removeEventListener("live:refreshed", done);
@@ -646,24 +647,15 @@ window.addEventListener("beforeunload", (e) => {
   if ([...editors.values()].some((editor) => editor.atRisk)) e.preventDefault();
 });
 
-// "Add Note to self" adds a user memo near the middle of what is in view, and opens it.
+// "Add Note to self" adds a user memo where the menu was opened, and opens it.
 let creating = false;
 document.addEventListener("click", async (e) => {
   const button = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-new-user-memo]") : null;
   if (!button || creating) return;
   creating = true;
   try {
-    const view = document.querySelector("main")!.getBoundingClientRect();
-    const canvas = document.querySelector<HTMLElement>("#canvas.canvas");
-    let [x, y] = [view.width / 2, view.height / 2];
-    if (canvas) {
-      const at = canvas.getBoundingClientRect();
-      const zoom = at.width / canvas.offsetWidth || 1;
-      const origin = (name: string) => Number.parseFloat(canvas.style.getPropertyValue(name)) || 0;
-      x = (view.left + x - at.left) / zoom - origin("--canvas-left");
-      y = (view.top + y - at.top) / zoom - origin("--canvas-top");
-    }
-    const res = await request(button.dataset.newUserMemo!, new URLSearchParams({ x: String(Math.round(x)), y: String(Math.round(y)) }));
+    const { x, y } = clickedAt();
+    const res = await request(button.dataset.newUserMemo!, new URLSearchParams({ x: String(x), y: String(y) }));
     if (!res.ok) throw new Error(await problemOf(res));
     const id = await res.text();
     // A refresh may have begun before the memo was there.

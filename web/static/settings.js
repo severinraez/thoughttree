@@ -1,5 +1,6 @@
-// The settings (settings.html), over the whole page below the header. They open
-// with their button in the header, and close with it, the × or Escape. What is
+// The settings (settings.html), beside the session bar, over a part of the
+// canvas, which can still be used. They open with their button in the bar, and
+// close with it, the × or Escape, and when something shows a memo. What is
 // written in them and not saved stays, as they are only hidden.
 //
 // The list of chapters goes to a chapter and marks the one the user is at. The
@@ -32,6 +33,18 @@ export function closeSettings() {
         document.getElementById("settings-toggle")?.focus({ preventScroll: true });
     return true;
 }
+// escapeCloses reports whether Escape, pressed at the target, is for a panel
+// beside the session bar: the settings or a sidebar. What is open or dragged in
+// front of it comes first, and so does what is being written beside it.
+export function escapeCloses(panel, target) {
+    const front = "#session-tip:not([hidden], [data-full]), :popover-open, [data-zoom]:not([hidden]), " +
+        "#selection-tools:not([hidden]), [data-dragging], [data-resizing], [data-linking]";
+    if (document.querySelector(front))
+        return false;
+    if (!(target instanceof Element) || panel.contains(target))
+        return true;
+    return !target.closest("[data-editor], input, textarea, select");
+}
 function openSettings() {
     if (!root || !scroller)
         return;
@@ -52,16 +65,11 @@ function openSettings() {
     mark();
     scroller.focus({ preventScroll: true });
 }
-// update makes the rest of the page fit whether the settings are open: what
-// they cover must not get the focus. The buttons may be replaced when the page
-// updates, so it runs again then.
+// update makes the rest of the page fit whether the settings are open. The button
+// may be replaced when the page updates, so it runs again then.
 function update() {
     const open = settingsOpen();
     document.getElementById("settings-toggle")?.setAttribute("aria-pressed", String(open));
-    for (const el of root?.parentElement?.children ?? []) {
-        if (el !== root && !el.matches("header"))
-            el.toggleAttribute("inert", open);
-    }
     try {
         if (open)
             sessionStorage.setItem(openKey, String(scroller?.scrollTop ?? 0));
@@ -134,10 +142,10 @@ if (root && scroller) {
     for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) {
         scroller.addEventListener(type, () => (byUser = true), { passive: true });
     }
-    // Before the other listeners for Escape, which are about what is covered.
+    // Before the other listeners for Escape, which are about what is behind them.
     // live.ts, which has most of them, runs after this module.
     window.addEventListener("keydown", (e) => {
-        if (e.key !== "Escape" || e.isComposing || !settingsOpen())
+        if (e.key !== "Escape" || e.isComposing || !settingsOpen() || !escapeCloses(root, e.target))
             return;
         const target = e.target instanceof HTMLElement ? e.target : null;
         const editor = target?.closest("[data-editor]");
@@ -156,7 +164,7 @@ if (root && scroller) {
             closeSettings();
         }
     }, { capture: true });
-    // Other keys are not for what is covered either, such as the arrow keys for
+    // Other keys are not for what is behind them either, such as the arrow keys for
     // the columns of a maximised memo.
     root.addEventListener("keydown", (e) => e.stopPropagation());
     // Back and Forward go to memos, which should then be seen.

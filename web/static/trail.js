@@ -1,22 +1,22 @@
-// The trail: the memos and chapters that the user followed links through, in a
-// line under the header (#trail in idea.html), and the browser's history that
-// goes with it.
+// The trail: the memos and chapters that the user followed links through, as
+// chips in a group of the session bar (#trail in bar.html), and the browser's
+// history that goes with it.
 //
 // A trail is a list of stops, one for each memo that a link led to, with the
 // chapters jumped between in it. Each stop is an entry in the browser's
 // history, so that Back goes from memo to memo; jumps within a memo are only in
 // the trail. The trail ends when the user goes somewhere without a link: clicks
 // in another memo or shrinks a maximised one. Going back to an entry shows its
-// trail again. The line shows also without a trail, so that the page doesn't
-// jump when one starts; only the setting hides it.
+// trail again. The group shows while there is a trail, unless the setting hides
+// it.
 //
 // An entry of the history only holds its number. What belongs to it is in the
 // session storage of the tab, as a page can't change entries it has left.
 export function startTrail(page) {
-    const line = document.getElementById("trail");
+    const group = document.getElementById("trail");
     const main = document.querySelector("main");
     const canvas = document.getElementById("canvas");
-    if (!line || !main || !canvas)
+    if (!group || !main || !canvas)
         return { follow: (_link, _memo, _chapter, go) => go(), end: () => { } };
     const memoOf = (id) => {
         const memo = document.getElementById(id);
@@ -155,6 +155,8 @@ export function startTrail(page) {
     function follow(link, memo, chapter, go) {
         const from = link.closest("[data-memo]");
         const target = placeIn(memo, chapter);
+        if (target.chapter)
+            target.jumped = true;
         if (from) {
             let e = entry();
             let stops = stopsOf(e);
@@ -168,6 +170,7 @@ export function startTrail(page) {
             const place = { ...placeIn(from, chapterAround(link)), view: viewOf(from) };
             if (stop.at > 0 && stop.places[stop.at - 1].chapter === place.chapter)
                 stop.at--;
+            place.jumped = placeOf(stop).jumped;
             stop.places.splice(stop.at, Infinity, place);
             if (memo !== from) {
                 stops.push(newStop(memo, target));
@@ -271,8 +274,7 @@ export function startTrail(page) {
         leave();
         end();
     });
-    // The setting, kept in the browser for all ideas. theme.ts hides the line
-    // before the page shows.
+    // The setting, kept in the browser for all ideas.
     const setting = "trail"; // "off", or none
     let on = true;
     function read() {
@@ -284,10 +286,6 @@ export function startTrail(page) {
         }
         for (const box of document.querySelectorAll("[data-trail-option]"))
             box.checked = on;
-        // The memos stay where they are, as far as the canvas can scroll.
-        const before = main.getBoundingClientRect().top;
-        document.documentElement.toggleAttribute("data-trail-off", !on);
-        main.scrollTop += main.getBoundingClientRect().top - before;
     }
     document.addEventListener("change", (e) => {
         if (!(e.target instanceof HTMLInputElement) || !e.target.matches("[data-trail-option]"))
@@ -300,7 +298,7 @@ export function startTrail(page) {
                 localStorage.setItem(setting, "off");
         }
         catch {
-            // Storage is off or full: the line stays as it was.
+            // Storage is off or full: the trail stays as it was.
         }
         read();
         render();
@@ -311,93 +309,110 @@ export function startTrail(page) {
         read();
         render();
     });
-    // The line. Its buttons have data-stop, and data-place for a chapter.
-    const boxes = document.createElement("div");
-    boxes.className = "trail-boxes";
-    const more = document.createElement("button");
-    more.type = "button";
-    more.id = "trail-more";
-    more.textContent = "…";
-    more.title = "The whole trail";
-    more.setAttribute("aria-label", "The whole trail");
-    more.setAttribute("popovertarget", "trail-menu");
-    const menu = document.createElement("div");
-    menu.id = "trail-menu";
-    menu.popover = "auto";
-    line.append(more, boxes, menu);
+    // chip returns a chip like memoChip's (memoref.go), but with a button that goes
+    // to the stop (data-stop), or to one of its places (data-place).
+    function chip(text, title, stop, place) {
+        const around = document.createElement("span");
+        around.className = "memo-chip";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "memo-ref";
+        button.textContent = text;
+        button.title = title;
+        button.dataset.stop = String(stop);
+        if (place !== undefined)
+            button.dataset.place = String(place);
+        around.append(button);
+        return { around, button };
+    }
+    // mark says where a chip is from the place that the user is at: there, or
+    // after it, as they went back.
+    function mark({ around, button }, here, later, place = here) {
+        around.toggleAttribute("data-here", here);
+        around.toggleAttribute("data-later", later);
+        if (place)
+            button.setAttribute("aria-current", "location");
+    }
+    // itemOf returns the chip of a stop's memo, and below it those of the chapters
+    // that links led to.
+    function itemOf(stop, i, now) {
+        const memo = memoOf(stop.memo);
+        if (memo)
+            stop.title = titleOf(memo);
+        const here = i === now;
+        // The memo's chip stands for the first place too, unless a link led to a
+        // chapter there. It goes there if the user is at the stop, and else to where
+        // they left it.
+        const whole = !stop.places[0]?.jumped;
+        const main = chip(stop.title, `${stop.title} (${stop.memo}${memo ? "" : ", archived"})`, i, here && whole ? 0 : undefined);
+        main.button.disabled = !memo;
+        main.button.classList.toggle("memo-ref-archived", !memo);
+        main.around.classList.toggle("memo-chip-agent", !!memo?.matches("[data-agent-memo]"));
+        mark(main, here, i > now, here && whole && stop.at === 0);
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.className = "memo-copy";
+        copy.title = "Copy the memo's ID";
+        copy.dataset.copyMemo = stop.memo;
+        main.around.append(copy);
+        const chapters = document.createElement("ul");
+        stop.places.forEach((place, p) => {
+            if (p === 0 && whole)
+                return;
+            const name = place.name ?? "Start";
+            const sub = chip(name, name, i, p);
+            sub.button.disabled = !memo;
+            sub.button.classList.add("memo-ref-chapter");
+            sub.around.dataset.chipMemo = stop.memo; // for chapter.ts, as it has no button with the ID
+            if (place.chapter)
+                sub.button.dataset.toChapter = place.chapter;
+            mark(sub, here && p === stop.at, i > now || (here && p > stop.at));
+            const branch = document.createElement("li");
+            branch.append(sub.around);
+            chapters.append(branch);
+        });
+        const item = document.createElement("li");
+        item.toggleAttribute("data-at", here);
+        item.append(main.around);
+        if (chapters.childElementCount > 0)
+            item.append(chapters);
+        return item;
+    }
     let drawn = "";
     function render() {
         const e = entry();
-        const stops = stopsOf(e) ?? [];
-        const list = document.createElement("div");
-        stops.forEach((stop, i) => {
-            const memo = memoOf(stop.memo);
-            if (memo)
-                stop.title = titleOf(memo);
-            const box = document.createElement("div");
-            box.className = "trail-box";
-            box.toggleAttribute("data-here", i === e.stop);
-            const button = (text, later, here, place) => {
-                const b = document.createElement("button");
-                b.type = "button";
-                b.textContent = text;
-                b.title = memo ? text : `${text} (archived)`;
-                b.disabled = !memo;
-                b.dataset.stop = String(i);
-                if (place !== undefined)
-                    b.dataset.place = String(place);
-                b.toggleAttribute("data-later", later);
-                if (here)
-                    b.setAttribute("aria-current", "location");
-                box.append(b);
-            };
-            const named = stop.places.length > 1 || !!stop.places[0]?.chapter;
-            button(stop.title, i > e.stop, i === e.stop && !named);
-            if (named) {
-                stop.places.forEach((place, p) => {
-                    const later = i > e.stop || (i === e.stop && p > stop.at);
-                    button(place.name ?? "Start", later, i === e.stop && p === stop.at, p);
-                });
-            }
-            list.append(box);
-        });
-        if (list.innerHTML !== drawn) {
-            drawn = list.innerHTML;
-            const focused = document.activeElement instanceof HTMLElement && line.contains(document.activeElement) ? document.activeElement : null;
-            menu.replaceChildren(...[...list.children].map((box) => box.cloneNode(true)));
-            boxes.replaceChildren(...list.children);
-            if (focused && !focused.isConnected) {
-                const { stop, place } = focused.dataset;
-                boxes.querySelector(`[data-stop="${stop}"]${place ? `[data-place="${place}"]` : ":not([data-place])"}`)?.focus();
-            }
-        }
-        fit();
+        const stops = on ? (stopsOf(e) ?? []) : [];
+        const list = document.createElement("ol");
+        list.append(...stops.map((stop, i) => itemOf(stop, i, e.stop)));
+        group.hidden = stops.length === 0;
+        if (list.innerHTML === drawn)
+            return;
+        drawn = list.innerHTML;
+        // The button that had the focus gets it back.
+        const buttons = () => [...group.querySelectorAll("button")];
+        const same = (a, b) => a.className === b.className && a.dataset.stop === b.dataset.stop && a.dataset.copyMemo === b.dataset.copyMemo &&
+            (a.dataset.place === b.dataset.place || !a.matches(".memo-ref-chapter"));
+        const focused = buttons().find((button) => button === document.activeElement);
+        group.replaceChildren(list);
+        if (focused)
+            buttons().find((button) => same(button, focused))?.focus({ preventScroll: true });
+        showHere();
     }
-    // fit hides the oldest stops if the line is too short for all; the menu has them.
-    function fit() {
-        const all = [...boxes.children];
-        const here = all.findIndex((box) => box.hasAttribute("data-here"));
-        const tooLong = () => boxes.scrollWidth > boxes.clientWidth;
-        for (const box of all)
-            box.toggleAttribute("hidden", false);
-        more.hidden = true;
-        more.hidden = !tooLong();
-        for (let i = 0; i < here && tooLong(); i++)
-            all[i].toggleAttribute("hidden", true);
+    // showHere scrolls the group, if it is too low for the whole trail, until the
+    // place that the user is at is in its middle.
+    function showHere() {
+        const here = [...group.querySelectorAll("[data-here]")].at(-1)?.getBoundingClientRect();
+        const box = group.getBoundingClientRect();
+        if (here)
+            group.scrollTop += here.top + here.height / 2 - (box.top + box.height / 2);
     }
-    new ResizeObserver(fit).observe(line);
-    line.addEventListener("click", (e) => {
+    new ResizeObserver(showHere).observe(group);
+    group.addEventListener("click", (e) => {
         const button = e.target instanceof Element ? e.target.closest("[data-stop]") : null;
         if (!button)
             return;
-        if (menu.contains(button))
-            menu.hidePopover();
         const { stop, place } = button.dataset;
         goTo(Number(stop), place === undefined ? undefined : Number(place));
-    });
-    menu.addEventListener("beforetoggle", () => {
-        const at = more.getBoundingClientRect();
-        Object.assign(menu.style, { left: `${at.left}px`, top: `${at.bottom + 6}px` });
     });
     // A memo renamed, or archived: if it is the one the trail is at, the trail ends.
     let present = true;

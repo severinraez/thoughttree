@@ -11,6 +11,9 @@
 // While the chapter of a link pointed at is in columns out of view, the triangle
 // (data-cols-more) on that side of the text is marked too.
 //
+// Pointing at the chip of a memo (memoref.go, trail.ts) gives the card of that
+// memo an outline (data-pointed), also if the chip is of a chapter.
+//
 // The memo's text is data-live, so live.ts calls prepareChapters on the fetched
 // page too, as it does for folds: the highlight does not make a memo differ.
 import { nextOf, previousOf } from "./keep.js";
@@ -25,19 +28,27 @@ const level = (el) => (/^H[1-6]$/.test(el.tagName) ? Number(el.tagName[1]) : 7);
 export function headingOf(memo, slug) {
     return memo.querySelector(`[data-content] [data-chapter="${CSS.escape(slug)}"]`);
 }
+// shownHeading returns the heading of the chapter that has the border, if it is
+// in root, a document or a memo.
+function shownHeading(root) {
+    const { memo: id, slug } = reached ?? pointed ?? {};
+    if (!id || !slug)
+        return null;
+    const memo = root instanceof Document ? root.getElementById(id) : root.id === id ? root : null;
+    return memo && headingOf(memo, slug);
+}
 const boxesSelector = "[data-chapter-boxes]";
 // prepareChapters puts the border around the chapter in root, a document or a
 // memo, and marks its entry in the contents, and nothing else there.
 export function prepareChapters(root) {
-    const at = reached ?? pointed;
-    const memo = at && (root instanceof Document ? root.getElementById(at.memo) : root.id === at.memo ? root : null);
-    const heading = memo && headingOf(memo, at.slug);
+    const heading = shownHeading(root);
     for (const old of root.querySelectorAll(boxesSelector)) {
         if (old.parentElement !== heading?.closest("[data-content]"))
             old.remove();
     }
-    if (!at)
+    if (!(reached ?? pointed)?.slug)
         lightArrow();
+    const memo = heading?.closest("[data-memo]");
     if (heading) {
         const content = heading.closest("[data-content]");
         if (heading.ownerDocument === document) {
@@ -47,22 +58,20 @@ export function prepareChapters(root) {
         else {
             // The fetched page is not laid out: it gets the boxes there are. If its
             // text differs, live.ts lays the memo out again, which draws them anew.
-            const boxes = document.getElementById(at.memo)?.querySelector(boxesSelector)?.cloneNode(true);
+            const boxes = document.getElementById(memo.id)?.querySelector(boxesSelector)?.cloneNode(true);
             if (boxes)
                 content.append(boxes);
         }
     }
     for (const entry of root.querySelectorAll("[data-toc-entry]")) {
-        const here = heading && memo.contains(entry) && entry.dataset.tocChapter === at.slug;
-        entry.toggleAttribute("data-chapter-lit", !!here);
+        const here = !!memo?.contains(entry) && entry.dataset.tocChapter === heading.dataset.chapter;
+        entry.toggleAttribute("data-chapter-lit", here);
     }
 }
 // follow keeps the border around the chapter in every frame while it shows.
 function follow() {
     following = undefined;
-    const at = reached ?? pointed;
-    const memo = at && document.getElementById(at.memo);
-    const heading = memo && headingOf(memo, at.slug);
+    const heading = shownHeading(document);
     if (!heading)
         return;
     draw(heading, heading.closest("[data-content]"));
@@ -167,6 +176,7 @@ function draw(heading, content) {
 export function flashChapter(memo, slug) {
     reached = clicked = { memo, slug };
     pointed = undefined; // the border goes, even if the pointer rests on the link
+    outlineMemo();
     prepareChapters(document);
     clearTimeout(leaving);
     leaving = window.setTimeout(() => {
@@ -174,8 +184,24 @@ export function flashChapter(memo, slug) {
         prepareChapters(document);
     }, 1600);
 }
-// chapterAt returns the chapter that the link at the target leads to, if it is one.
-function chapterAt(target) {
+// outlineMemo marks the card of the memo whose chip is pointed at, and no other.
+function outlineMemo() {
+    const memo = pointed?.chip ? document.getElementById(pointed.memo) : null;
+    for (const other of document.querySelectorAll("[data-pointed]")) {
+        if (other !== memo)
+            other.removeAttribute("data-pointed");
+    }
+    if (memo?.matches("[data-memo]"))
+        memo.toggleAttribute("data-pointed", true);
+}
+// targetAt returns what the chip, or the link to a chapter, at the target leads
+// to. Both parts of a chip count, also the one that copies the ID.
+function targetAt(target) {
+    const chip = target instanceof Element ? target.closest(".memo-chip") : null;
+    const chipMemo = chip?.dataset.chipMemo ?? chip?.querySelector("[data-copy-memo]")?.dataset.copyMemo;
+    if (chipMemo) {
+        return { memo: chipMemo, slug: chip.querySelector("[data-to-chapter]")?.dataset.toChapter, chip: true };
+    }
     const link = target instanceof Element ? target.closest("a[data-to-chapter]") : null;
     const memo = link && (link.dataset.jump ?? link.closest("[data-memo]")?.id);
     return link && memo ? { memo, slug: link.dataset.toChapter } : undefined;
@@ -184,6 +210,7 @@ function point(next) {
     if (same(next, pointed))
         return;
     pointed = next;
+    outlineMemo();
     prepareChapters(document);
 }
 // Only a pointer that moves points at a link. When the text scrolls or changes
@@ -197,7 +224,7 @@ function hover(e) {
     const rests = e.clientX === x && e.clientY === y;
     x = e.clientX;
     y = e.clientY;
-    const next = chapterAt(e.target);
+    const next = targetAt(e.target);
     if (!same(next, clicked))
         clicked = undefined;
     if (same(next, pointed))
@@ -209,6 +236,14 @@ document.addEventListener("pointermove", hover, { passive: true });
 document.documentElement.addEventListener("pointerleave", () => point(undefined));
 document.addEventListener("focusin", (e) => {
     if (e.target instanceof Element && e.target.matches(":focus-visible"))
-        point(chapterAt(e.target));
+        point(targetAt(e.target));
 });
 document.addEventListener("focusout", () => point(undefined));
+// A click on a chip goes to the memo, which flashes: the outline goes, until the
+// pointer has left the chip. The part that copies the ID goes nowhere.
+document.addEventListener("click", (e) => {
+    if (!pointed?.chip || !(e.target instanceof Element) || !e.target.closest(".memo-ref"))
+        return;
+    clicked = pointed;
+    point(undefined);
+});

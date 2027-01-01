@@ -3,19 +3,16 @@
      cards around their forms, and takes over the attributes of the canvas. */}}
 {{define "idea"}}{{template "head" .Idea.Title}}
 <div class="flex h-full flex-col" data-events="/ideas/{{.Idea.ID}}/events">
-  {{template "header" (navIdea .)}}
   {{template "suspended" .Suspended}}
-  {{/* The trail of followed links: trail.ts fills it. It always takes its line,
-       unless the user turned it off. */}}
-  <nav id="trail" aria-label="Trail of followed links"></nav>
-
-  {{/* The canvas, and the sidebar of updates or the archive to its right,
-       or over it in a narrow window. */}}
+  {{/* The session bar on the left and the canvas. The sidebars and the settings
+       lie over the canvas, beside the bar. */}}
   <div class="relative flex min-h-0 flex-1">
-  {{/* The wallpaper stands still behind the canvas, also where a sidebar covers
-       it, so that it keeps its size when one opens. Without data-on, the
-       canvas has its dots. */}}
+  {{/* The wallpaper stands still behind the canvas and the bar. Without
+       data-on, both have dots instead. */}}
   <div id="wallpaper" data-live aria-hidden="true" {{with .Wallpapers}}{{if .Current}}data-on {{if .Repeats}}data-repeat {{end}}class="wallpaper absolute inset-0" style="--wallpaper: url('/wallpapers/{{.Current}}'); --wallpaper-brightness: {{.Brightness}}"{{end}}{{end}}></div>
+  {{template "session-bar" .}}
+  {{template "updates" .}}
+  {{template "archive" .Archive}}
   {{/* contain-layout: a maximised memo, which is fixed, fills this box. */}}
   <div class="relative min-w-0 flex-1 contain-layout">
   <main class="h-full overflow-auto">
@@ -42,63 +39,33 @@
             </span>
             <p class="max-w-sm text-sm text-stone-500">Memos appear here as soon as it creates them.</p>
           {{else}}
-            <p class="text-sm text-stone-500">No memos yet. Write to the idea to get started.</p>
+            <p class="text-sm text-stone-500">No memos yet. Click anywhere to add one.</p>
           {{end}}
         </div>
       {{end}}
       </div>
       {{/* Below the memos, which the user can drag onto them. */}}
-      <div id="placeholders" data-live>{{range .Placeholders}}{{template "placeholder" .}}{{end}}</div>
+      {{range .Placeholders}}{{template "placeholder" .}}{{end}}
       {{range .Memos}}{{template "memo" .}}{{end}}
     </div>
   </main>
-  <div id="canvas-tools" data-live class="absolute right-5 bottom-5 z-20 flex items-center gap-2">
-    {{/* usermemo.ts handles it. */}}
-    <button type="button" id="new-user-memo" data-new-user-memo="/ideas/{{.Idea.ID}}/user-memos" title="Write a note to yourself. Agents don't see or edit it." class="flex cursor-pointer items-center gap-1.5 rounded-md border border-stone-200 bg-surface px-3 py-1.5 text-sm font-medium text-stone-600 shadow-sm hover:bg-stone-50 hover:text-stone-900">
-      <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 14.3v-2.1C3.5 11.2 2.3 9.4 2.3 7.2a5.3 5.3 0 0 1 10.6-.2l1.2 2.5-1.3.6v1.3a1.2 1.2 0 0 1-1.2 1.2H10v1.7M5.6 5.8h4M5.6 8.3h2.6"/></svg>Add Note to self
-    </button>
-    {{if .Memos}}
-      {{/* live.ts handles these and fills in the level. */}}
-      <div role="group" aria-label="Zoom" class="flex items-center rounded-md border border-stone-200 bg-surface text-sm text-stone-600 shadow-sm">
-        <button type="button" id="zoom-out" aria-label="Zoom out" class="cursor-pointer rounded-l-md px-3 py-1.5 hover:bg-stone-50 hover:text-stone-900">−</button>
-        <output id="zoom-level" class="w-11 text-center text-xs tabular-nums">100%</output>
-        <button type="button" id="zoom-in" aria-label="Zoom in" class="cursor-pointer px-3 py-1.5 hover:bg-stone-50 hover:text-stone-900">+</button>
-        <button type="button" id="zoom-reset" aria-label="Reset zoom" title="Reset zoom to 100%" class="cursor-pointer rounded-r-md border-l border-stone-200 px-3 py-2 hover:bg-stone-50 hover:text-stone-900">
-          <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5 4.5 3.5v9M11 5l2-1.5v9M8 6.5v.01M8 10.5v.01"/></svg>
-        </button>
-      </div>
-      {{/* Two buttons, of which only the one for the action chosen last shows
-           (data-keep-sizes on an element around it). The menu is outside of
-           this part, which updates replace. */}}
-      <div id="reset-tools" role="group" aria-label="Arrange memos" class="flex items-stretch rounded-md border border-stone-200 bg-surface text-stone-600 shadow-sm">
-        <button type="button" id="reset-layout" data-reset-layout aria-label="Reset layout" title="Reset layout: arrange all memos automatically, bookmarked and last changed first" class="cursor-pointer px-3 py-2 hover:bg-stone-50 hover:text-stone-900 rounded-l-md in-data-keep-sizes:hidden">{{template "reset-icon"}}</button>
-        <button type="button" id="reset-layout-keep" data-reset-layout="keep" aria-label="Reset layout, keep sizes" title="Reset layout, keep sizes: move the memos together, in the sizes and the order you gave them" class="cursor-pointer px-3 py-2 hover:bg-stone-50 hover:text-stone-900 hidden rounded-l-md in-data-keep-sizes:block">{{template "keep-sizes-icon"}}</button>
-        <button type="button" id="reset-more" popovertarget="reset-menu" aria-haspopup="menu" aria-label="Ways to reset the layout" title="Ways to reset the layout" class="cursor-pointer rounded-r-md border-l border-stone-200 px-1 hover:bg-stone-50 hover:text-stone-900">
-          <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 9.5 8 6l3.5 3.5"/></svg>
-        </button>
-      </div>
-    {{end}}
   </div>
-  {{/* live.ts places this menu and remembers what was chosen. */}}
-  <div id="reset-menu" popover role="menu" aria-label="Ways to reset the layout" data-reset-url="/ideas/{{.Idea.ID}}/layout/reset" data-set-url="/ideas/{{.Idea.ID}}/layout"
-       class="fixed inset-auto m-0 w-72 rounded-lg border border-stone-200 bg-surface p-1 text-[13px] text-stone-900 shadow-xl">
-    <button type="button" role="menuitem" data-reset-layout autofocus class="flex w-full cursor-pointer items-start gap-2.5 rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100">
-      <span class="mt-0.5 text-stone-600">{{template "reset-icon"}}</span><span>Reset layout<span class="block text-[11px] text-stone-500">All cards go back to the standard size</span></span>
-    </button>
-    <button type="button" role="menuitem" data-reset-layout="keep" class="flex w-full cursor-pointer items-start gap-2.5 rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100">
-      <span class="mt-0.5 text-stone-600">{{template "keep-sizes-icon"}}</span><span>Reset layout, keep sizes<span class="block text-[11px] text-stone-500">Linked cards also stay in the order you gave them</span></span>
-    </button>
-  </div>
-  {{/* The minimap: live.ts draws it from the canvas and keeps it up to date,
-       so updates leave it alone. It shows only while there are memos. */}}
-  <div id="minimap" hidden class="group/minimap absolute top-5 right-5 z-20 rounded-md p-1 data-closed:p-0 border border-stone-200 bg-page/90 shadow-sm backdrop-blur-sm data-closed:bg-surface"></div>
-  </div>
-  {{template "updates" .}}
-  {{template "archive" .Archive}}
+  {{template "settings" .}}
   </div>
 
-  {{template "sessions" .}}
-  {{template "settings" .Settings}}
+  {{/* Opens where the user clicks the background (canvasmenu.ts). */}}
+  <div id="canvas-menu" popover role="menu" aria-label="Add to the canvas" class="fixed inset-auto m-0 rounded-lg border border-stone-200 bg-surface p-1 shadow-xl">
+    <button type="button" role="menuitem" autofocus data-add-memo="/ideas/{{.Idea.ID}}/free-place" title="Say what the memo should be about. An agent writes it." class="flex w-full cursor-pointer items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium text-stone-600 outline-none hover:bg-stone-100 hover:text-stone-900 focus-visible:bg-stone-100">
+      <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 7V4A1.5 1.5 0 0 0 12 2.5H4A1.5 1.5 0 0 0 2.5 4v8A1.5 1.5 0 0 0 4 13.5h4M5.3 5.8h5.4M5.3 8.5h3M12 9.8v4.4M9.8 12h4.4"/></svg>Add Memo
+    </button>
+    <button type="button" role="menuitem" data-new-user-memo="/ideas/{{.Idea.ID}}/user-memos" title="Write a note to yourself. Agents don't see or edit it." class="flex w-full cursor-pointer items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium text-stone-600 outline-none hover:bg-stone-100 hover:text-stone-900 focus-visible:bg-stone-100">
+      <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 14.3v-2.1C3.5 11.2 2.3 9.4 2.3 7.2a5.3 5.3 0 0 1 10.6-.2l1.2 2.5-1.3.6v1.3a1.2 1.2 0 0 1-1.2 1.2H10v1.7M5.6 5.8h4M5.6 8.3h2.6"/></svg>Add Note to self
+    </button>
+  </div>
+  {{template "memo-draft" .}}
+  {{template "agent-actions-menu" .}}
+  {{template "reset-menu" .}}
+  {{template "session-tip" .}}
 
   {{/* Where the files that a memo links to can be opened, for filelink.ts,
        which fills the menu with them and shows it below a link. */}}
@@ -123,8 +90,3 @@
 <script src="/static/quill/quill.js" defer></script>
 <script src="/static/live.js" type="module"></script>
 {{template "foot"}}{{end}}
-
-{{define "reset-icon"}}<svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5h4v4h-4zM10.5 10.5h4v4h-4zM8.5 3.5h4v4M10.7 6l1.8 1.8L14.3 6M7.5 12.5h-4v-4M1.7 10l1.8-1.8L5.3 10"/></svg>{{end}}
-
-{{/* keep-sizes-icon: cards of different sizes, close together. */}}
-{{define "keep-sizes-icon"}}<svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5h8v6h-8zM12.5 1.5h2v6h-2zM1.5 10.5h3v4h-3zM7.5 10.5h7v4h-7z"/></svg>{{end}}

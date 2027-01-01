@@ -28,13 +28,12 @@ type userMemoText struct {
 // createUserMemo adds an empty user memo near the point of the canvas in the
 // form, and answers with its ID as text.
 func (s *server) createUserMemo(w http.ResponseWriter, r *http.Request) {
-	x, errX := strconv.Atoi(r.FormValue("x"))
-	y, errY := strconv.Atoi(r.FormValue("y"))
-	if err := errors.Join(errX, errY); err != nil {
+	p, err := readPosition(r)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	u, err := s.b.CreateUserMemo(r.PathValue("id"), store.Position{X: x - canvasPadding, Y: y - canvasPadding})
+	u, err := s.b.CreateUserMemo(r.PathValue("id"), p)
 	if err != nil {
 		s.fail(w, err)
 		return

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The idea page has the line for the trail of followed links, which trail.ts
+// The idea page has the group for the trail of followed links, which trail.ts
 // fills, and the setting for it, on by default.
 func TestTrail(t *testing.T) {
 	body := get(t, Handler(houseBackend()), "/ideas/i1").Body.String()
