@@ -320,12 +320,12 @@
 .canvas-links path[data-edge] {
   display: none;
 }
-/* Behind the session bar and the sidebars, the dots go on. live.ts keeps them in line with those
+/* Behind the session bar, the dots go on. live.ts keeps them in line with those
    of the canvas. */
 #wallpaper:not([data-on]) ~ #left-side {
   background: radial-gradient(var(--color-stone-300) 1px, transparent 1px) var(--dots-x, 0) var(--dots-y, 0) / var(--dots, 24px) var(--dots, 24px);
 }
-/* Memos scrolled sideways fade out at the left edge, where the bar or a sidebar has none. */
+/* Memos scrolled sideways fade out at the left edge, where the bar has none. */
 main[data-scrolled]:not(:has([data-maximised])) {
   mask: linear-gradient(to right, transparent, black 1rem);
 }

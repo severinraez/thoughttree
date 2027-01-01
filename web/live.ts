@@ -9,7 +9,8 @@ import { prepareFileLinks, stripFileLinks } from "./filelink.js";
 import { prepareKeep, stripKeep } from "./keep.js";
 import { prepareFolds, stripFolds, unfold, unfoldTo } from "./fold.js";
 import { flowing, forgetPlace, keepPlace, movePlace } from "./place.js";
-import { closeSettings, settingsOpen } from "./settings.js";
+import { closeSettings } from "./settings.js";
+import { closeSidebar, coveredBySidebar } from "./sidebar.js";
 import "./selection.js";
 import { prepareSorting, stripSorting } from "./sort.js";
 import { measureClips } from "./clip.js";
@@ -1630,6 +1631,12 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+// uncover closes what lies over a part of the canvas, before something fills it.
+function uncover(): void {
+  closeSettings();
+  closeSidebar();
+}
+
 // Maximising a memo with the button in its header, until the button or Escape
 // shrinks it again, Escape also while writing in the memo's composer. The state
 // is the memo's data-maximised; input.css does the rest.
@@ -1641,7 +1648,7 @@ document.addEventListener("click", async (e) => {
     const memo = e.target.closest("[data-maximise]")?.closest("[data-move]");
     if (memo) {
       memo.toggleAttribute("data-maximised");
-      if (memo.hasAttribute("data-maximised")) closeSettings(); // they would cover a part of it
+      if (memo.hasAttribute("data-maximised")) uncover();
       return;
     }
     // A link to another memo, which is behind this one: maximise that one instead, and
@@ -1652,6 +1659,7 @@ document.addEventListener("click", async (e) => {
     const next = document.getElementById(link.hash.slice(1));
     if (!next?.matches("[data-move]") || next === open) return;
     open.toggleAttribute("data-maximised", false);
+    uncover();
     next.scrollIntoView();
     next.toggleAttribute("data-maximised", true);
   });
@@ -2662,7 +2670,7 @@ const shrinkTranscript = (() => {
   // maximise maximises the tooltip or shrinks it. What it covers can't be used.
   function maximise(on: boolean): void {
     if (on === full()) return;
-    if (on) closeSettings(); // they would cover a part of it
+    if (on) uncover();
     keepPlace(() => {
       tip!.toggleAttribute("data-full", on);
       canvas!.inert = on;
@@ -2746,7 +2754,7 @@ const shrinkTranscript = (() => {
   body.addEventListener("toggle", (e) => e.target instanceof HTMLDetailsElement && resized(e.target), true);
   body.addEventListener("load", () => resized(), true);
 
-  // The canvas gets another size with the window and the sidebars, and the
+  // The canvas gets another size with the window, and the
   // transcript also when the head or the bars change, or while it grows.
   const sizes = new ResizeObserver(() => {
     place();
@@ -2890,7 +2898,9 @@ const shrinkTranscript = (() => {
 // Showing a memo from its chip (memoChip in memoref.go, marked data-jump), or
 // one just restored from the archive: the canvas scrolls until the memo is in
 // the middle of the view (its top, if it is higher than the view), brings it
-// to the front and lets it flash. While a memo is maximised, a chip maximises
+// to the front and lets it flash. An open sidebar stays, so that the user can go
+// on in its list, unless the memo would be below it: the middle is that of what
+// it leaves free. While a memo is maximised, a chip maximises
 // the other one instead. If the chip is of a chapter, the memo then goes to it.
 // A click with a modifier key is left to the browser. The trail (trail.ts)
 // goes to memos the same way, and back to what the window showed.
@@ -2916,7 +2926,17 @@ const { showMemo, visit, restore } = (() => {
     const box = view.getBoundingClientRect();
     const at = memo.getBoundingClientRect();
     const margin = 24;
-    const dx = at.left + at.width / 2 - (box.left + box.width / 2);
+    const over = coveredBySidebar(view);
+    const left = (cover: number) => {
+      const to = view.scrollLeft + at.left + at.width / 2 - (box.left + (cover + box.width) / 2);
+      return Math.max(0, Math.min(to, view.scrollWidth - view.clientWidth));
+    };
+    let to = left(over);
+    if (over > 0 && at.left - (to - view.scrollLeft) < box.left + over) {
+      closeSidebar();
+      to = left(0);
+    }
+    const dx = to - view.scrollLeft;
     const dy = at.height + 2 * margin > box.height ? at.top - box.top - margin : at.top + at.height / 2 - (box.top + box.height / 2);
     view.scrollBy({ left: dx, top: dy, behavior: "smooth" });
     memo.dispatchEvent(new Event("memo:raise", { bubbles: true }));
@@ -2935,6 +2955,7 @@ const { showMemo, visit, restore } = (() => {
     const agentMemo = memo.matches("[data-agent-memo]") && (slug || link?.closest("#session-tip"));
     if ((!link || link.matches(".memo-ref")) && (open || agentMemo) && open !== memo) {
       open?.toggleAttribute("data-maximised", false);
+      closeSidebar();
       memo.scrollIntoView();
       memo.toggleAttribute("data-maximised", true);
     } else {
@@ -2954,6 +2975,7 @@ const { showMemo, visit, restore } = (() => {
       open?.toggleAttribute("data-maximised", false);
       if (next?.matches("[data-memo]")) next.toggleAttribute("data-maximised", true);
     }
+    if (next) closeSidebar();
     if (to.zoom === zoom.level()) {
       const zero = canvas ? originOf(canvas) : { x: 0, y: 0 };
       view.scrollTo({ left: to.x + zero.x * to.zoom, top: to.y + zero.y * to.zoom + view.getBoundingClientRect().top, behavior: "instant" });
@@ -2964,7 +2986,7 @@ const { showMemo, visit, restore } = (() => {
       // The memo was moved since, or the canvas zoomed.
       const box = view.getBoundingClientRect();
       const at = memo.getBoundingClientRect();
-      if (at.right < box.left || at.left > box.right || at.bottom < box.top || at.top > box.bottom || to.zoom !== zoom.level()) {
+      if (at.right < box.left + coveredBySidebar(view) || at.left > box.right || at.bottom < box.top || at.top > box.bottom || to.zoom !== zoom.level()) {
         showMemo(memo);
       }
     }
@@ -3000,73 +3022,7 @@ document.addEventListener("click", (e) => {
   }
 });
 
-// The sidebars, updates and archive, shown or hidden with their
-// buttons in the session bar or the × in the sidebar. At most one is open: opening
-// one hides the other. The settings cover them. The choice is kept in the browser, for each idea. The
-// buttons may be replaced when the page updates, so they are marked again then.
-(() => {
-  const names = ["updates", "archive"].filter((name) => document.getElementById(name));
-  if (names.length === 0) return;
-  const key = `sidebar:${location.pathname}`;
-  const legacy = `updates:${location.pathname}`; // before there was an archive
-  let open = "";
-  try {
-    open = localStorage.getItem(key) ?? (localStorage.getItem(legacy) !== null ? "updates" : "");
-    localStorage.removeItem(legacy);
-  } catch {
-    // Storage is off.
-  }
-  if (!names.includes(open)) open = ""; // the settings were a sidebar once
-
-  function show(): void {
-    for (const name of names) document.getElementById(name)!.hidden = name !== open;
-    for (const button of document.querySelectorAll("#agent-bar [data-sidebar-toggle]")) {
-      button.setAttribute("aria-pressed", String(button.getAttribute("data-sidebar-toggle") === open && !settingsOpen()));
-    }
-  }
-
-  function choose(name: string): void {
-    open = name;
-    try {
-      if (open) localStorage.setItem(key, open);
-      else localStorage.removeItem(key);
-    } catch {
-      // Storage is off or full: the choice lasts until the page is left.
-    }
-    show();
-  }
-
-  let flashing: number | undefined;
-  document.addEventListener("click", (e) => {
-    if (!(e.target instanceof Element)) return;
-    const button = e.target.closest("[data-sidebar-toggle]");
-    if (button) {
-      const name = button.getAttribute("data-sidebar-toggle") ?? "";
-      // A sidebar that the settings covered comes back into view.
-      choose(!closeSettings() && open === name ? "" : name);
-      return;
-    }
-    // A memo reference to an archived memo (memoref.go) opens the archive
-    // and lets the memo's row flash there.
-    const ref = e.target.closest<HTMLElement>("[data-archived-ref]");
-    if (!ref || !names.includes("archive") || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    choose("archive");
-    const row = document.querySelector<HTMLElement>(`#archive-list [data-archived="${ref.dataset.archivedRef ?? ""}"]`);
-    if (!row) return;
-    row.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    for (const other of document.querySelectorAll("[data-archived][data-flash]")) other.removeAttribute("data-flash");
-    void row.offsetWidth; // start the animation again if it was running
-    row.toggleAttribute("data-flash", true);
-    clearTimeout(flashing);
-    flashing = window.setTimeout(() => row.removeAttribute("data-flash"), 1600);
-  });
-  document.addEventListener("live:refreshed", show);
-  document.addEventListener("settings:toggled", show);
-  show();
-})();
-
-// The dots of the canvas go on behind the session bar and the sidebars
+// The dots of the canvas go on behind the session bar
 // (input.css): they scroll and zoom with it there too.
 (() => {
   const view = document.querySelector<HTMLElement>("main");
@@ -3087,7 +3043,7 @@ document.addEventListener("click", (e) => {
   // The zoom and the size of the canvas are in their styles.
   const styles = new MutationObserver(follow);
   for (const el of [view, canvas]) styles.observe(el, { attributeFilter: ["style"] });
-  // A sidebar that opens or closes moves the canvas.
+  // The window gets another size.
   new ResizeObserver(follow).observe(view);
   follow();
 })();
@@ -3410,7 +3366,7 @@ startWallpaper(() => live?.hold());
   changes.observe(view, { subtree: true, attributes: true, attributeFilter: ["style", "d", "data-unread", "data-look", "data-working"] });
   changes.observe(canvas, { childList: true });
   const grown = new ResizeObserver(schedule);
-  // The window, a sidebar or a group of the bar. The page has just been laid out
+  // The window or a group of the bar. The page has just been laid out
   // here, so reading the sizes costs nothing. Not the group of the circles,
   // whose size follows from the minimap's.
   const sizes = new ResizeObserver(() => {

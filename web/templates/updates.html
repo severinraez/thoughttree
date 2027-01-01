@@ -1,7 +1,7 @@
 {{/* updates: the sidebar of the user's inputs with the replies, and the latest
-     changes by agents. live.ts shows or
+     changes by agents. sidebar.ts shows or
      hides it (the user's choice, kept in the browser; at most one sidebar is
-     open) and handles the rows:
+     open), and live.ts handles the rows:
      the memo chip (memoChip) shows the memo on the canvas, data-open-session the agent's
      transcript. The checkboxes set data-inputs and data-changes on the sidebar,
      also kept in the browser, and input.css shows the rows that go with
@@ -10,21 +10,19 @@
 {{define "updates"}}
 <aside id="updates" hidden data-changes aria-label="Latest updates"
        class="{{template "sidebar-class"}}">
-  <div class="flex min-h-0 flex-1 flex-col {{template "panel-class"}}">
-    <div class="flex h-10 shrink-0 items-center justify-between border-b border-stone-200 pr-2 pl-4">
-      <h2 class="text-sm font-medium">Latest updates</h2>
-      <button type="button" data-sidebar-toggle="updates" aria-label="Hide the updates" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
-    </div>
-    <div class="flex shrink-0 items-center gap-4 border-b border-stone-200 px-4 py-2 text-xs text-stone-600">
-      <label class="flex cursor-pointer items-center gap-1.5 hover:text-stone-900"><input type="checkbox" data-updates-show="inputs" autocomplete="off" class="size-3.5 accent-emerald-600">Your inputs</label>
-      <label class="flex cursor-pointer items-center gap-1.5 hover:text-stone-900"><input type="checkbox" data-updates-show="changes" checked autocomplete="off" class="size-3.5 accent-emerald-600">Agent changes</label>
-    </div>
-    <ol id="updates-list" data-live class="min-h-0 flex-1 divide-y divide-stone-100 overflow-y-auto overscroll-contain">
-      {{range .Updates.Rows}}<li data-row="{{.Kind}}">{{with .Input}}{{template "input-row" .}}{{end}}{{with .Change}}{{template "update-row" .}}{{end}}</li>{{end}}
-      {{if not .Updates.Changes}}<li data-row="linked" class="px-4 py-3 text-xs text-stone-400">No updates yet. Changes agents make to memos appear here.</li>{{end}}
-      <li data-row="nothing" class="px-4 py-3 text-xs text-stone-400">Tick a box above to see your inputs or what the agents changed.</li>
-    </ol>
+  <div class="flex h-10 shrink-0 items-center justify-between border-b border-stone-200 pr-2 pl-4">
+    <h2 class="text-sm font-medium">Latest updates</h2>
+    <button type="button" data-sidebar-toggle="updates" aria-label="Hide the updates" class="cursor-pointer rounded-md px-2 py-1 text-stone-400 hover:bg-stone-50 hover:text-stone-900">×</button>
   </div>
+  <div class="flex shrink-0 items-center gap-4 border-b border-stone-200 px-4 py-2 text-xs text-stone-600">
+    <label class="flex cursor-pointer items-center gap-1.5 hover:text-stone-900"><input type="checkbox" data-updates-show="inputs" autocomplete="off" class="size-3.5 accent-emerald-600">Your inputs</label>
+    <label class="flex cursor-pointer items-center gap-1.5 hover:text-stone-900"><input type="checkbox" data-updates-show="changes" checked autocomplete="off" class="size-3.5 accent-emerald-600">Agent changes</label>
+  </div>
+  <ol id="updates-list" data-live class="min-h-0 flex-1 divide-y divide-stone-100 overflow-y-auto overscroll-contain">
+    {{range .Updates.Rows}}<li data-row="{{.Kind}}">{{with .Input}}{{template "input-row" .}}{{end}}{{with .Change}}{{template "update-row" .}}{{end}}</li>{{end}}
+    {{if not .Updates.Changes}}<li data-row="linked" class="px-4 py-3 text-xs text-stone-400">No updates yet. Changes agents make to memos appear here.</li>{{end}}
+    <li data-row="nothing" class="px-4 py-3 text-xs text-stone-400">Tick a box above to see your inputs or what the agents changed.</li>
+  </ol>
 </aside>
 {{end}}
 
@@ -55,7 +53,7 @@
 {{end}}
 
 {{/* updates-toggle: the button in the session bar that shows or hides the
-     sidebar; live.ts marks it pressed while the sidebar is open. */}}
+     sidebar; sidebar.ts marks it pressed while the sidebar is open. */}}
 {{define "updates-toggle"}}
 <button type="button" id="updates-toggle" data-sidebar-toggle="updates" aria-controls="updates" title="Your inputs and the latest updates by the agents"
         class="{{template "bar-toggle-class"}}">

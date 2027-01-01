@@ -4,12 +4,11 @@
 {{define "idea"}}{{template "head" .Idea.Title}}
 <div class="flex h-full flex-col" data-events="/ideas/{{.Idea.ID}}/events">
   {{template "suspended" .Suspended}}
-  {{/* The session bar, beside it the sidebar of updates or the archive, or in a
-       narrow window over the canvas, and the canvas. The settings lie over
-       the last two. */}}
+  {{/* The session bar and the canvas. The sidebar of updates or the archive, and
+       the settings, lie over the canvas, beside the bar. */}}
   <div class="relative flex min-h-0 flex-1">
-  {{/* The wallpaper stands still behind all of them, so that it keeps its size
-       when a sidebar opens. Without data-on, the canvas has its dots. */}}
+  {{/* The wallpaper stands still behind all of them, so that it goes on
+       behind the bar. Without data-on, the canvas has its dots. */}}
   <div id="wallpaper" data-live aria-hidden="true" {{with .Wallpapers}}{{if .Current}}data-on {{if .Repeats}}data-repeat {{end}}class="wallpaper absolute inset-0" style="--wallpaper: url('/wallpapers/{{.Current}}'); --wallpaper-brightness: {{.Brightness}}"{{end}}{{end}}></div>
   {{/* The dots of the canvas go on behind this (input.css). */}}
   <div id="left-side" class="flex shrink-0">
