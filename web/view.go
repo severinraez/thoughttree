@@ -629,7 +629,7 @@ var funcs = template.FuncMap{
 	// The editors of the new-idea page, of the session bar and of a memo card.
 	"editor": func(placeholder string) editorView { return editorView{Placeholder: placeholder, TextWidth: "16rem"} },
 	"barEditor": func(placeholder, sendMenu, handover string, runner runnerSelect) editorView {
-		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover, Runner: &runner, TextWidth: "16rem"}
+		return editorView{Placeholder: placeholder, SendMenu: sendMenu, Handover: handover, Runner: &runner, TextWidth: "10.5rem"}
 	},
 	"cardEditor": func(m memoView, placeholder, handover string) editorView {
 		return editorView{

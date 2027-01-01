@@ -75,12 +75,6 @@ func (r runnerView) StopQuestion() string {
 	return q + " The next agent on it starts it again."
 }
 
-// legendColumns is from how many runners on the legend takes two columns.
-const legendColumns = 4
-
-// TwoColumns reports whether the legend takes two columns.
-func (p ideaPage) TwoColumns() bool { return len(p.Legend) >= legendColumns }
-
 // setLegend puts the runners into the page's legend and colours the agents
 // by runner. Without runners (only host configured) it leaves the bar as it
 // was.

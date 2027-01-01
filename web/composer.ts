@@ -558,9 +558,7 @@ function compose(form: HTMLFormElement): void {
   // buttons below it, once the text has the focus, until the focus leaves the
   // form; and while there is a draft. Otherwise they are all on one line. The
   // focus on the select or a button alone doesn't do it: they may move, and the
-  // press that brought the focus would miss them. The form of the session bar,
-  // which is as wide as its field, keeps its width: a minimum in percent
-  // doesn't count for that.
+  // press that brought the focus would miss them.
   const controls = form.querySelector<HTMLElement>("[data-controls]")!;
   let stacked = false;
   function stack(): void {

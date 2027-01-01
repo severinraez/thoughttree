@@ -1532,6 +1532,11 @@ main:has([data-maximised]) ~ #minimap {
   overflow-wrap: anywhere;
 }
 
+/* In the session bar, lines are short, but there is room above. */
+#idea-composer .ql-editor {
+  max-height: 40vh;
+}
+
 [data-composer="idea"] .ql-editor {
   min-height: 8rem;
   max-height: 50vh;

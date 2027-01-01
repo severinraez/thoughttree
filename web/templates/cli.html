@@ -4,8 +4,7 @@
      session is connected. Data: ideaPage. */}}
 {{define "cli"}}
 {{if .CLI}}
-  <span class="h-6 w-px shrink-0 bg-stone-200"></span>
-  <div role="group" aria-label="CLI sessions" class="flex shrink-0 items-center gap-3.5">
+  <div role="group" aria-label="CLI sessions" class="flex shrink-0 flex-wrap items-center gap-3.5 border-t border-stone-200 pt-3">
     {{range .CLI}}
     <button type="button" id="session-{{.ID}}" data-session="{{.URL}}" aria-controls="session-tip"
             aria-label="CLI session {{.Name}}{{with .Clock}}, started {{.}}{{end}}, {{if .Connected}}connected{{else}}closed{{end}}"

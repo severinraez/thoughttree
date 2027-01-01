@@ -1,41 +1,41 @@
-{{/* sessions: the bar at the bottom with a circle for each agent and the
+{{/* sessions: the bar on the right with a circle for each agent and the
      composer to write to the idea, and the tooltip that shows an agent's
      transcript. Only the circles and the usage are live, so that updates of
      the page leave the composer and the tooltip alone; live.ts fills the
      tooltip from the agent's transcript stream. The bar is above the sidebars
-     (z-30), which would else hide what sticks out of it. Data: ideaPage. */}}
+     (z-30), which would else hide what opens to its left. Only the circles
+     scroll. Data: ideaPage. */}}
 {{define "sessions"}}
-<footer class="relative z-40 flex h-14 shrink-0 items-center border-t border-stone-200 bg-surface">
+<aside id="agent-bar" aria-label="Agents" class="relative z-40 flex w-72 shrink-0 flex-col border-l border-stone-200 bg-surface max-lg:w-60">
   {{template "runners" .}}
-  <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex h-full min-w-0 flex-1 scroll-pr-36 items-center gap-3 overflow-x-auto pl-4">
+  <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex min-h-0 flex-1 scroll-pt-4 scroll-pb-16 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-4">
     {{with .Control}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
     {{if .Active}}
-      <span class="h-6 w-px shrink-0 bg-stone-200"></span>
-      {{range .Active}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
+      <div class="flex shrink-0 flex-wrap gap-3 border-t border-stone-200 pt-3">
+        {{range .Active}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
+      </div>
     {{end}}
     {{if .Idle}}
-      <span class="h-6 w-px shrink-0 bg-stone-200"></span>
-      {{range .Idle}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
+      <div class="flex shrink-0 flex-wrap gap-3 border-t border-stone-200 pt-3">
+        {{range .Idle}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
+      </div>
     {{end}}
     {{if not (or .Control .Active .Idle .CLI)}}<span class="text-xs text-stone-400">No sessions yet.</span>{{end}}
     {{template "cli" .}}
     {{template "agent-actions" .}}
   </div>
   {{/* Always there, so that live.ts can add the limits later. */}}
-  <div id="usage" data-live class="flex h-full shrink-0">
+  <div id="usage" data-live class="shrink-0">
     {{template "rate" .Rate}}
     {{if .Limits.Rings}}{{template "limits" .Limits}}{{end}}
   </div>
-  {{/* This part of the bar grows upwards over the canvas with its form. Its
-       line at the top lies on the bar's while it is as high as the bar. The
-       form is as wide as its field, which has a runner select or not. The
-       sidebars end above it: live.ts sets --bar-rise to what sticks out. */}}
-  <div id="bar-composer" style="min-height: calc(100% + 1px)" class="relative flex max-w-1/2 shrink-0 items-end self-end border-t border-l border-stone-200 bg-surface px-2 pt-2 pb-1.5">
-    <form id="idea-composer" method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" class="relative min-w-0 rounded-lg bg-surface p-1">
+  {{/* It grows upwards with its text; the circles give way. */}}
+  <div class="relative shrink-0 border-t border-stone-200 p-2">
+    <form id="idea-composer" method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" class="relative rounded-lg bg-surface p-1">
       {{template "editor" (barEditor "Write to the idea…" "send-idea" "The control agent first writes its handover memo for this message; a new control agent then gets the message." .Runner)}}
     </form>
   </div>
-</footer>
+</aside>
 {{template "agent-actions-menu" .}}
 
 <section id="session-tip" hidden aria-label="Session transcript"
@@ -99,19 +99,19 @@
 
 {{/* agent-actions: the button that prunes the idle agents, and next to it the
      one that opens the menu with all actions (agent-actions-menu), or while
-     all agents are pruned (a reset in the code), what that waits for. It is at the end of the circles, and stays
-     at the right end of the bar, over them, when they need more room than there
-     is. It still takes up room behind the last circle, so that all of them can
+     all agents are pruned (a reset in the code), what that waits for. It is at the
+     lower end of #sessions, over the circles when they need more room than there
+     is. It still takes up room below the last circle, so that all of them can
      be scrolled out from under it. The circles it hides don't get the pointer,
-     so their tooltips stay closed; those that only fade out at its left edge
-     do. It is at least as high as a circle. #sessions, which holds it, carries
+     so their tooltips stay closed; those that only fade out at its upper edge
+     do. #sessions, which holds it, carries
      data-resetting during a reset, which live.ts passes on to the composers.
      Data: ideaPage. */}}
 {{define "agent-actions"}}
 {{if or .Resetting .Control .Active .Idle}}
-<div class="pointer-events-none sticky right-0 z-10 ml-auto flex h-full min-h-12 shrink-0">
-  <div class="w-5 bg-linear-to-r from-transparent to-surface"></div>
-  <div class="pointer-events-auto flex items-center bg-surface pr-4 pl-1">
+<div class="pointer-events-none sticky bottom-0 z-10 mt-auto shrink-0">
+  <div class="h-4 bg-linear-to-b from-transparent to-surface"></div>
+  <div class="pointer-events-auto flex bg-surface pb-3">
   {{if .Resetting}}
   <span role="status" class="flex items-center gap-2 text-xs whitespace-nowrap text-amber-800">
     <span class="size-2 animate-pulse rounded-full bg-amber-500 motion-reduce:animate-none"></span>
@@ -230,7 +230,7 @@
 {{/* background: the bar at the bottom of the tooltip while the agent has
      commands running in the background. Pointing at it for a moment lists them
      above it, over the transcript; the delay keeps the list closed when the
-     pointer only passes on its way up from the circle. live.ts writes how long
+     pointer only passes on its way from the circle. live.ts writes how long
      ago each data-since (in ms) was. Data: []agents.Task, the oldest first. */}}
 {{define "background"}}
 <button type="button" aria-describedby="background-list" class="flex w-full cursor-default items-center gap-2 px-4 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">
@@ -488,29 +488,29 @@
 {{end}}
 
 
-{{/* runners: the legend at the left of the agent bar, with a swatch (full
+{{/* runners: the legend at the top of the session bar, with a swatch (full
      for running agents, pale for the others) and the name of each runner the
      idea allows, and of runners its agents still run on. Hovering or
      focusing an entry shows the runner's state, and for runners other than
      host the Stop runner button, which asks first. Empty and hidden when only
      host is configured. Data: ideaPage. */}}
 {{define "runners"}}
-<div id="runners" data-live class="{{if .Legend}}flex h-full shrink-0 items-center border-r border-stone-200 pr-2 pl-3{{else}}hidden{{end}}">
+<div id="runners" data-live class="{{if .Legend}}shrink-0 border-b border-stone-200 px-4 py-2.5{{else}}hidden{{end}}">
   {{if .Legend}}
-  <ul aria-label="Runners" class="grid {{if .TwoColumns}}grid-cols-2 gap-x-3{{end}} gap-y-0.5 text-[11px] leading-4">
+  <ul aria-label="Runners" class="space-y-0.5 text-[11px] leading-4">
     {{range .Legend}}
     <li class="group/runner relative">
       <button type="button" aria-describedby="runner-tip-{{.Name}}" aria-label="{{.Title}}"
-              class="flex cursor-default items-center gap-1.5 rounded px-0.5 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-emerald-500">
+              class="flex w-full cursor-default items-center gap-1.5 rounded px-0.5 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-emerald-500">
         <span class="flex h-2.5 shrink-0 overflow-hidden rounded-sm" aria-hidden="true"><span class="w-2 {{.Col.Active}}"></span><span class="w-2 {{.Col.Inactive}}"></span></span>
         <span class="{{if .Configured}}text-stone-600{{else}}text-stone-400 line-through{{end}}">{{.Name}}</span>
         {{if .Stopping}}<span class="size-1.5 shrink-0 animate-pulse rounded-full bg-stone-400 motion-reduce:animate-none" aria-hidden="true"></span>
         {{else if eq .Status.State "starting"}}<span class="size-1.5 shrink-0 animate-pulse rounded-full bg-amber-500 motion-reduce:animate-none" aria-hidden="true"></span>
         {{else if eq .Status.State "error"}}<span class="size-1.5 shrink-0 rounded-full bg-red-500" aria-hidden="true"></span>{{end}}
       </button>
-      {{/* pb-2 bridges the gap to the entry, so that the pointer can reach
-           the button in it. */}}
-      <div id="runner-tip-{{.Name}}" role="tooltip" class="invisible absolute bottom-full left-0 z-30 pb-2 group-focus-within/runner:visible group-hover/runner:visible">
+      {{/* pr-6 bridges the gap to the entry, over the edge of the bar, so that
+           the pointer can reach the button in it. */}}
+      <div id="runner-tip-{{.Name}}" role="tooltip" class="invisible absolute top-0 right-full z-30 pr-6 group-focus-within/runner:visible group-hover/runner:visible">
         <div class="w-72 rounded-lg border border-stone-200 bg-surface p-3 text-xs text-stone-600 shadow-xl">
           <div class="flex items-center justify-between gap-2">
             <p class="flex items-center gap-1.5 text-sm font-medium {{.Col.Text}}">{{.Name}}{{if .Default}} <span class="text-xs font-normal text-stone-400">default</span>{{end}}</p>

@@ -199,14 +199,10 @@ func TestRunnerLegend(t *testing.T) {
 			t.Errorf("lab entry lacks %q:\n%s", want, lab)
 		}
 	}
-	if strings.Contains(l, "grid-cols-2") {
-		t.Error("two columns for three runners")
-	}
 
-	// From four runners on, two columns.
 	b.legend["i1"] = append(b.legend["i1"], runners.IdeaRunner{Name: "fourth", Color: testColors(t)[3], Configured: true, Allowed: true})
-	if l := legend(t, get(t, Handler(b), "/ideas/i1").Body.String()); !strings.Contains(l, "grid-cols-2") || !strings.Contains(l, "bg-lime-600") {
-		t.Error("four runners: not two columns, or no lime swatch")
+	if l := legend(t, get(t, Handler(b), "/ideas/i1").Body.String()); !strings.Contains(l, "bg-lime-600") {
+		t.Error("four runners: no lime swatch")
 	}
 
 	// While its stop command runs, the runner shows as stopping, without a

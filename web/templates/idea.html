@@ -9,9 +9,10 @@
        unless the user turned it off. */}}
   <nav id="trail" aria-label="Trail of followed links"></nav>
 
-  {{/* The canvas, and the sidebar of updates or the archive to its right,
-       or over it in a narrow window. */}}
-  <div class="relative flex min-h-0 flex-1">
+  {{/* The canvas, and to its right the sidebar of updates or the archive, or
+       over it in a narrow window. The session bar is always at the far right. */}}
+  <div class="flex min-h-0 flex-1">
+  <div class="relative flex min-w-0 flex-1">
   {{/* The wallpaper stands still behind the canvas, also where a sidebar covers
        it, so that it keeps its size when one opens. Without data-on, the
        canvas has its dots. */}}
@@ -96,8 +97,9 @@
   {{template "updates" .}}
   {{template "archive" .Archive}}
   </div>
-
   {{template "sessions" .}}
+  </div>
+
   {{template "settings" .Settings}}
 
   {{/* Where the files that a memo links to can be opened, for filelink.ts,

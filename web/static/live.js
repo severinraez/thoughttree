@@ -2269,7 +2269,7 @@ document.addEventListener("click", async (e) => {
     void document.fonts.ready.then(() => update(true));
     update();
 })();
-// The session bar: pointing at an agent's circle opens a tooltip above it that
+// The session bar: pointing at an agent's circle opens a tooltip next to the bar that
 // streams the agent's transcript. A click pins the tooltip. The circles are
 // replaced when the page updates, so the listeners are on the document and a
 // circle is remembered by its ID.
@@ -2291,7 +2291,8 @@ const shrinkTranscript = (() => {
     const background = tip?.querySelector("[data-tip-background]");
     const bar = tip?.querySelector("[data-tip-bar]");
     const canvas = document.querySelector("main")?.parentElement;
-    if (!tip || !head || !body || !entries || !partial || !none || !background || !bar || !canvas)
+    const sessionBar = document.getElementById("agent-bar");
+    if (!sessionBar || !tip || !head || !body || !entries || !partial || !none || !background || !bar || !canvas)
         return () => { };
     let shown = ""; // ID of the circle whose transcript is shown
     let url = ""; // of the transcript shown: the agent's, or one of its helpers'
@@ -2299,6 +2300,8 @@ const shrinkTranscript = (() => {
     let pinned = false;
     let stream;
     let hiding;
+    let next = ""; // ID of the circle pointed at, if another one's tooltip is still open
+    let switching;
     const circleAt = (target) => target instanceof Element ? target.closest("[data-session]") : null;
     const inTip = (target) => target instanceof Node && tip.contains(target);
     // show opens the tooltip of an agent, or keeps it open. It shows the agent's
@@ -2306,6 +2309,7 @@ const shrinkTranscript = (() => {
     function show(circle, helper = "") {
         clearTimeout(hiding);
         hiding = undefined;
+        stay();
         if (shown !== circle.id) {
             if (full()) {
                 // It stays, with what it showed, until the other transcript is there.
@@ -2321,6 +2325,25 @@ const shrinkTranscript = (() => {
         else if (helper && helper !== url) {
             load(helper);
         }
+    }
+    // showSoon shows another agent once the pointer has rested on its circle: on
+    // the way to the open tooltip, the pointer passes the circles in between.
+    function showSoon(id) {
+        clearTimeout(hiding);
+        hiding = undefined;
+        if (next === id)
+            return;
+        stay();
+        next = id;
+        switching = window.setTimeout(() => {
+            const circle = document.getElementById(id); // an update may have replaced it
+            if (circle)
+                show(circle);
+        }, 150);
+    }
+    function stay() {
+        clearTimeout(switching);
+        next = "";
     }
     // load streams the transcript at the URL into the open tooltip. What it showed
     // before stays until the first event, so that it does not flicker.
@@ -2399,6 +2422,7 @@ const shrinkTranscript = (() => {
     function hide() {
         clearTimeout(hiding);
         hiding = undefined;
+        stay();
         stream?.close();
         stream = undefined;
         shown = url = "";
@@ -2423,8 +2447,8 @@ const shrinkTranscript = (() => {
         pinned = on;
         tip.toggleAttribute("data-pinned", on);
     }
-    // place puts the tooltip above its circle, inside the window, or maximised over
-    // the canvas.
+    // place puts the tooltip to the left of the bar, as high as its circle if the
+    // window has room for it there, or maximised over the canvas.
     function place() {
         const circle = document.getElementById(shown);
         if (!circle || tip.hidden)
@@ -2439,10 +2463,10 @@ const shrinkTranscript = (() => {
             placeMenu();
             return;
         }
-        const at = circle.getBoundingClientRect();
-        const left = at.left + at.width / 2 - tip.offsetWidth / 2;
-        tip.style.left = `${Math.max(8, Math.min(left, window.innerWidth - tip.offsetWidth - 8))}px`;
-        tip.style.bottom = `${window.innerHeight - at.top + 10}px`;
+        const right = window.innerWidth - sessionBar.getBoundingClientRect().left + 8;
+        const top = circle.getBoundingClientRect().top;
+        tip.style.right = `${Math.max(8, Math.min(right, window.innerWidth - tip.offsetWidth - 8))}px`;
+        tip.style.top = `${Math.max(8, Math.min(top, window.innerHeight - tip.offsetHeight - 8))}px`;
         placeMenu();
     }
     // openMenu returns the menu of the effort levels if it is open.
@@ -2694,11 +2718,11 @@ const shrinkTranscript = (() => {
     body.addEventListener("toggle", (e) => e.target instanceof HTMLDetailsElement && resized(e.target), true);
     body.addEventListener("load", () => resized(), true);
     // The canvas gets another size with the window and the sidebars, and the
-    // transcript also when the head or the bars change.
+    // transcript also when the head or the bars change, or while it grows.
     const sizes = new ResizeObserver(() => {
+        place();
         if (!full())
             return;
-        place();
         if (ended)
             toEnd();
         else if (flowing())
@@ -2748,6 +2772,9 @@ const shrinkTranscript = (() => {
         if (pinned || e.pointerType === "touch")
             return; // a tap is a click
         const circle = circleAt(e.target);
+        if (circle && shown && shown !== circle.id)
+            return showSoon(circle.id);
+        stay();
         if (circle) {
             show(circle);
         }
@@ -2761,6 +2788,7 @@ const shrinkTranscript = (() => {
         }
     });
     document.documentElement.addEventListener("pointerleave", () => {
+        stay();
         if (!pinned && shown)
             hiding ??= window.setTimeout(hide, 250);
     });
@@ -2774,7 +2802,7 @@ const shrinkTranscript = (() => {
             return;
         }
         // An agent or helper named in the updates sidebar: show its transcript,
-        // pinned, above the agent's circle.
+        // pinned, next to the agent's circle.
         const chip = e.target instanceof Element ? e.target.closest("[data-open-session]") : null;
         const named = chip ? document.getElementById(chip.dataset.openSession ?? "") : null;
         if (named?.matches("[data-session]")) {
@@ -3029,24 +3057,6 @@ document.addEventListener("click", (e) => {
     document.addEventListener("live:refreshed", show);
     document.addEventListener("settings:toggled", show);
     show();
-})();
-// The part of the session bar with the composer grows upwards while it is in
-// use (stack in composer.ts), over the bottom right corner of what is above the
-// bar. --bar-rise is how far it sticks out: the sidebars leave that free at
-// their bottom, so that it doesn't cover the end of them.
-(() => {
-    const part = document.getElementById("bar-composer");
-    const bar = part?.parentElement;
-    if (!part || !bar)
-        return;
-    let last = 0;
-    new ResizeObserver(() => {
-        const rise = Math.max(0, bar.getBoundingClientRect().top - part.getBoundingClientRect().top);
-        if (rise === last)
-            return;
-        last = rise;
-        document.documentElement.style.setProperty("--bar-rise", `${rise}px`);
-    }).observe(part);
 })();
 // The checkboxes of the updates sidebar: which rows it shows (input.css). The
 // choice is kept in the browser, for each idea; until there is one, the boxes
