@@ -9,8 +9,8 @@
 const bar = document.getElementById("agent-bar");
 
 const openAfter = 30; // ms, so that it doesn't open if the pointer only passes
-const closeAfter = 300; // ms, to come back, or to go on to what is beside it
-const slides = 110; // ms, a little more than sliding in takes (input.css)
+const closeAfter = 150; // ms, to come back, or to go on to what is beside it
+const slides = 110; // ms, a little more than the transition in input.css takes
 
 if (bar) {
   const beside = ["updates", "archive", "settings", "session-tip"].map((id) => document.getElementById(id)).filter((el) => el !== null);

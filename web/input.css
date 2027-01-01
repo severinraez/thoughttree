@@ -329,7 +329,7 @@
 #agent-bar {
   --out: calc(100% - 0.5rem - var(--bar-edge)); /* without the padding of the bar */
   translate: calc(-1 * var(--out)) 0;
-  transition: translate 180ms ease-out;
+  transition: translate 90ms ease-out;
   pointer-events: none;
   @media (prefers-reduced-motion: reduce) {
     transition: none;
@@ -359,14 +359,13 @@
      they go when the bar is out of view. */
   &:not([data-open]) > * > * {
     opacity: 0;
-    transition: opacity 80ms 120ms;
+    transition: opacity 40ms 60ms;
   }
   &:not([data-ready]) > * > * {
     pointer-events: none;
   }
   &[data-open] {
     translate: 0 0;
-    transition-duration: 90ms; /* quicker in than out */
     pointer-events: auto;
     &::before {
       box-shadow: 0 0 1rem rgb(0 0 0 / 0.25);
