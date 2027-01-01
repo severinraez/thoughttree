@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
@@ -11,11 +12,11 @@ import (
 
 // The agent bar is colour-coded by runner (81ed729a) once runners other than
 // host are configured: each agent's circle is in its runner's colour, full
-// while it runs and pale otherwise, and a legend at the left of the bar
-// names the runners with their state. With only host, the bar looks as it
+// while it runs and pale otherwise. The agents are grouped by runner, and an
+// entry below each group names the runner with its state. With only host, the bar looks as it
 // did before runners existed.
 
-// runnerView is a runner in the agent bar's legend.
+// runnerView is a runner's entry in the agent bar.
 type runnerView struct {
 	runners.IdeaRunner
 	IdeaID string
@@ -94,6 +95,45 @@ func (p *ideaPage) setLegend(states []runners.IdeaRunner) {
 	for i := range p.Idle {
 		p.Idle[i].colour(states)
 	}
+}
+
+// runnerGroup is a runner in the agent bar with its agents.
+type runnerGroup struct {
+	runnerView
+	Agents []agentView // running ones first, then the others, each the latest first
+}
+
+// RunnerGroups returns the runners that have agents, in the legend's order.
+// The control agent is not in them: it has its own place.
+func (p ideaPage) RunnerGroups() []runnerGroup {
+	var gs []runnerGroup
+	for _, r := range p.Legend {
+		if as := p.agentsOn(r.Name); len(as) > 0 {
+			gs = append(gs, runnerGroup{r, as})
+		}
+	}
+	return gs
+}
+
+// UnusedRunners returns the runners without agents, in the legend's order.
+func (p ideaPage) UnusedRunners() []runnerView {
+	var rs []runnerView
+	for _, r := range p.Legend {
+		if len(p.agentsOn(r.Name)) == 0 {
+			rs = append(rs, r)
+		}
+	}
+	return rs
+}
+
+func (p ideaPage) agentsOn(runner string) []agentView {
+	var as []agentView
+	for _, a := range slices.Concat(p.Active, p.Idle) {
+		if a.Runner == runner {
+			as = append(as, a)
+		}
+	}
+	return as
 }
 
 // colour gives the agent its runner's colour from the legend's runners, if

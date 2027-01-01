@@ -6,6 +6,8 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,12 +91,12 @@ func classes(t *testing.T, c string) (arc, inner string) {
 	return arc, inner
 }
 
-// legend returns the HTML of the agent bar's legend.
+// legend returns the HTML of the agent bar's agents and runners.
 func legend(t *testing.T, body string) string {
 	t.Helper()
-	_, l, ok := strings.Cut(body, `id="runners"`)
+	_, l, ok := strings.Cut(body, `id="sessions"`)
 	if !ok {
-		t.Fatal("no legend element")
+		t.Fatal("no agents element")
 	}
 	l, _, _ = strings.Cut(l, `id="agent-tools"`)
 	return l
@@ -132,6 +134,25 @@ func TestAgentBarByRunner(t *testing.T) {
 	}
 }
 
+// The agents are grouped by runner, running ones first, with the runner's entry
+// below them. Runners without agents come last, and the control agent is in no
+// group.
+func TestAgentsGroupedByRunner(t *testing.T) {
+	l := legend(t, get(t, Handler(legendBackend(t)), "/ideas/i1").Body.String())
+	var got []string
+	for _, m := range regexp.MustCompile(`aria-label="(Agents on \w+|Runners without agents)"|id="(session-\w+|runner-tip-\w+)"`).FindAllStringSubmatch(l, -1) {
+		got = append(got, m[1]+m[2])
+	}
+	want := []string{
+		"Agents on host", "session-hostrun", "runner-tip-host",
+		"Agents on devvm", "session-waiting", "session-vmrun", "session-vmdone", "session-vmfail", "session-vmidle", "runner-tip-devvm",
+		"Runners without agents", "runner-tip-lab",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("bar shows\n%q, want\n%q", got, want)
+	}
+}
+
 // Without runners other than host, the bar looks as it did before: no
 // legend, and the circles tinted by status.
 func TestAgentBarHostOnly(t *testing.T) {
@@ -142,7 +163,7 @@ func TestAgentBarHostOnly(t *testing.T) {
 		b.agents["i1"][i].Context = 100_000
 	}
 	body := get(t, Handler(b), "/ideas/i1").Body.String()
-	if !strings.Contains(body, `id="runners" data-live class="hidden"`) || strings.Contains(body, `aria-label="Runners"`) {
+	if strings.Contains(body, `id="runner-tip-`) || strings.Contains(body, `aria-label="Agents on `) {
 		t.Errorf("legend shown without runners:\n%s", legend(t, body))
 	}
 	for id, want := range map[string]struct{ arc, inner string }{
@@ -220,8 +241,8 @@ func TestRunnerLegend(t *testing.T) {
 
 // entry returns the HTML of a runner's entry in the legend l.
 func entry(l, name string) string {
-	_, e, _ := strings.Cut(l, `aria-describedby="runner-tip-`+name+`"`)
-	e, _, _ = strings.Cut(e, "</li>")
+	_, e, _ := strings.Cut(l, `id="runner-tip-`+name+`"`)
+	e, _, _ = strings.Cut(e, "</button>\n</div>")
 	return e
 }
 
