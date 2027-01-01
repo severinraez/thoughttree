@@ -540,6 +540,14 @@ main[data-scrolled]:not(:has([data-maximised])) {
   cursor: nwse-resize;
 }
 
+/* The memo whose chip is hovered (chapter.ts sets data-pointed) has an outline
+   like the border around a chapter, no thinner when the canvas is zoomed out. A
+   maximised memo fills the view, so there is nothing to find. */
+.memo-pos[data-pointed]:not([data-maximised]) {
+  outline: calc(2px / min(1, var(--zoom, 1))) solid var(--color-emerald-500);
+  outline-offset: 3px;
+}
+
 /* A memo shown from the updates sidebar or an agent's tooltip (live.ts sets
    data-flash) flashes, so that the eye finds it. An outline, because the
    memo's ring and shadow are box shadows. */
