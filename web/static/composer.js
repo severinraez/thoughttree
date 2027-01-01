@@ -442,7 +442,7 @@ function compose(form) {
     const label = editor.dataset.placeholder ?? "";
     const quill = new Quill(editor, {
         theme: "bubble",
-        bounds: form.closest("main") ?? document.body, // keeps the toolbar in view
+        bounds: form.closest("main, #agent-bar") ?? document.body, // keeps the toolbar in view
         placeholder: label,
         formats: ["bold", "italic", "code", "link", "list", "indent", "blockquote", "code-block", "image", "file"],
         modules: {
