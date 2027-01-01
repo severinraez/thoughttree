@@ -90,6 +90,14 @@ func (c runnerChoices) forIdea() runnerSelect {
 	return runnerSelect{ID: "runner-idea", Once: true, Options: c.options, Preset: c.idea()}
 }
 
+// forDraft is the select for a new memo that the user adds on the canvas.
+// newmemo.ts makes its ID unique.
+func (c runnerChoices) forDraft() runnerSelect {
+	s := c.forIdea()
+	s.ID = "runner-draft"
+	return s
+}
+
 // idea returns the runner the idea's work goes to without a choice: its
 // default, or the first allowed runner if the default is not configured.
 func (c runnerChoices) idea() string {

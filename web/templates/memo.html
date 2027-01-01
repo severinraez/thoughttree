@@ -2,7 +2,7 @@
      alone and swaps the rest. Data: memoView. */}}
 {{define "memo"}}
 {{if .Kind}}{{template "agent-memo" .}}{{else}}
-<article id="{{.ID}}" data-memo {{if .User}}data-user-memo="/ideas/{{.IdeaID}}/user-memos/{{.ID}}" {{end}}class="memo-pos group/memo flex flex-col rounded-lg border bg-surface shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}} data-unread:border-violet-400 data-unread:ring-2 data-unread:ring-violet-200"
+<article id="{{.ID}}" data-memo {{with .CreatedFor}}data-created-for="{{.}}" {{end}}{{if .User}}data-user-memo="/ideas/{{.IdeaID}}/user-memos/{{.ID}}" {{end}}class="memo-pos group/memo flex flex-col rounded-lg border bg-surface shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}} data-unread:border-violet-400 data-unread:ring-2 data-unread:ring-violet-200"
          style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-resize="/ideas/{{.IdeaID}}/memos/{{.ID}}/size" data-link-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/link" data-unlink-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/unlink"{{if .Working}} data-working{{end}} data-see="/ideas/{{.IdeaID}}/memos/{{.ID}}/seen"{{if .Look}} data-look{{end}}{{with .Unread}} data-unread="{{.Version}}"{{end}}>
   {{/* The header is the handle to drag the memo by; see live.ts. */}}
   <header id="head-{{.ID}}" data-live data-drag class="relative flex cursor-grab touch-none select-none shrink-0 border-b {{if .User}}rounded-t-[7px] border-blue-200 bg-blue-100{{else}}border-stone-100{{end}} px-4 pt-2.5 {{if or .Status .User}}pb-4.5{{else}}pb-2.5 group-data-unread/memo:pb-4.5 group-data-working/memo:pb-4.5{{end}}">
@@ -434,29 +434,58 @@
 {{end}}
 
 {{/* placeholder: stands in the place of the memo that an input on the idea is
-     expected to lead to, until it is there. It is no memo, so it lacks
-     data-memo and can't be moved. Data: placeholderView. */}}
+     expected to lead to, until an agent creates it. It is not a memo: it has no
+     data-memo and can't be moved. live.ts updates it around its composer, in
+     which the user adds to the input, and moves a draft there to the memo once
+     that is there (data-created-for). Data: placeholderView. */}}
 {{define "placeholder"}}
-<article id="{{.ID}}" data-new-memo aria-label="Placeholder for a new memo" class="memo-pos flex flex-col rounded-lg border-2 border-dashed bg-surface {{if .Working}}border-sky-300{{else}}border-stone-300{{end}}" style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}">
-  <header class="relative flex shrink-0 border-b border-stone-100 px-4 pt-2.5 pb-4.5">
-    <h2 class="h-10 min-w-0 flex-1 text-sm font-semibold text-stone-500">New memo</h2>
+<article id="{{.ID}}" data-new-memo="{{.InputID}}" aria-label="Placeholder for a new memo" class="memo-pos flex flex-col rounded-lg border-2 border-dashed bg-surface {{if .Working}}border-sky-300{{else}}border-stone-300{{end}}" style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}">
+  <header id="head-{{.ID}}" data-live class="relative h-6 shrink-0 border-b border-stone-100">
     <div class="absolute inset-x-4 bottom-0 flex translate-y-1/2 justify-center">
       {{if .Working}}{{template "working-pill" "An agent is working on your input. Its memo will appear here."}}
       {{else}}<span title="The agent that has this input is suspended" class="rounded-full border border-stone-200 bg-stone-100 px-2 py-px text-xs font-medium text-stone-600">paused</span>{{end}}
     </div>
   </header>
-  <div class="min-h-0 space-y-2 overflow-y-auto px-4 pt-5 pb-3 text-xs">
+  <div id="inputs-{{.ID}}" data-live data-scroll class="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pt-5 pb-3 text-xs">
     <p class="mb-1 font-medium text-stone-700">Your input{{if gt (len .Inputs) 1}}s{{end}}</p>
     {{range .Inputs}}
     <div>
       <div class="rounded-md bg-amber-50 px-2 py-1.5 text-amber-900">
         <div class="input-text prose prose-stone line-clamp-4 max-w-none text-xs leading-5 break-words text-amber-900">{{.Text}}</div>
       </div>
-      <p class="mt-0.5 text-stone-400"><time title="{{.Time}}">asked {{.When}}</time></p>
+      <p class="mt-0.5 text-stone-400"><time title="{{.Time}}">{{if .Added}}added{{else}}asked{{end}} {{.When}}</time> · {{if .Read}}<span title="The agent that works on it has read it">read</span>{{else}}<span title="The agent that works on it has not read it yet" class="font-medium text-stone-700">not read yet</span>{{end}}</p>
     </div>
     {{end}}
   </div>
+  <div class="shrink-0 border-t border-stone-100 p-2">
+    <form method="post" action="/ideas/{{.IdeaID}}/inputs" enctype="multipart/form-data" data-composer="message">
+      <input type="hidden" name="adds_to" value="{{.InputID}}">
+      {{template "editor" (addEditor "Add to your input…")}}
+    </form>
+  </div>
 </article>
+{{end}}
+
+{{/* memo-draft: the card in which the user writes what a new memo should be about.
+     newmemo.ts puts a copy on the canvas and fills in the place; only the browser
+     knows of it until it is sent. Data: ideaPage. */}}
+{{define "memo-draft"}}
+<template id="memo-draft">
+  <article data-memo-draft aria-label="New memo" class="memo-pos flex flex-col rounded-lg border-2 border-dashed border-sky-300 bg-surface" style="--w: {{.CardWidth}}">
+    <header class="flex shrink-0 justify-end px-2 pt-1">
+      <button type="button" data-discard-draft title="Discard (Esc while empty)" aria-label="Discard" class="flex size-7 cursor-pointer items-center justify-center rounded-md text-stone-500 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+        <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button>
+    </header>
+    <div class="px-2 pt-1 pb-2">
+      <form method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" data-stacked>
+        <input type="hidden" name="x">
+        <input type="hidden" name="y">
+        {{template "editor" (barEditor "What should this memo be about?" "send-draft" "The control agent first writes its handover memo for this message; a new control agent then gets the message." .DraftRunner)}}
+      </form>
+    </div>
+  </article>
+</template>
 {{end}}
 
 {{/* working-dot: stands in a pill while an agent is at work. The pill's title

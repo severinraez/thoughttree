@@ -31,9 +31,10 @@ func withPlaceholders(memos []store.Memo, l store.Layout) []store.Memo {
 	return all
 }
 
-// addPlaceholder puts a placeholder for an input on the canvas, at the first
-// free place. A failure is only logged, as it must not stop the input.
-func (a *App) addPlaceholder(ideaID, inputID string) {
+// addPlaceholder puts a placeholder for an input on the canvas: where the user
+// asked for the memo, or else at the first free place. A failure is only logged,
+// as it must not stop the input.
+func (a *App) addPlaceholder(ideaID string, in store.Input) {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
 	err := func() error {
@@ -50,12 +51,45 @@ func (a *App) addPlaceholder(ideaID, inputID string) {
 			return err
 		}
 		heights, columns := drawn(d, memos)
-		layout.PlaceNew(l, withPlaceholders(memos, l), store.Memo{ID: store.PlaceholderID(inputID)}, nil, heights, columns)
+		id := store.PlaceholderID(in.ID)
+		if in.At != nil {
+			p := placeNear(l, memos, heights, *in.At)
+			l[id] = store.Frame{X: p.X, Y: p.Y}
+		} else {
+			layout.PlaceNew(l, withPlaceholders(memos, l), store.Memo{ID: id}, nil, heights, columns)
+		}
 		return a.st.SetLayout(ideaID, l)
 	}()
 	if err != nil {
-		log.Printf("app: placeholder for input %s: %v", inputID, err)
+		log.Printf("app: placeholder for input %s: %v", in.ID, err)
 	}
+}
+
+// placeNear returns the place nearest to p with room for a new memo, which may
+// grow to the height of a card.
+func placeNear(l store.Layout, memos []store.Memo, heights map[string]int, p store.Position) store.Position {
+	f := store.Frame{X: p.X, Y: p.Y, W: layout.CardWidth, H: layout.CardHeight}
+	f = layout.PlaceNear(l, withPlaceholders(memos, l), f, heights)
+	return store.Position{X: f.X, Y: f.Y}
+}
+
+// FreePlace returns where a new memo goes that the user asks for at p (see
+// store.Input.At), as things are now. It changes nothing.
+func (a *App) FreePlace(ideaID string, p store.Position) (store.Position, error) {
+	l, err := a.Layout(ideaID)
+	if err != nil {
+		return p, err
+	}
+	memos, err := a.st.CanvasMemos(ideaID)
+	if err != nil {
+		return p, err
+	}
+	d, err := a.st.Drawn(ideaID)
+	if err != nil {
+		return p, err
+	}
+	heights, _ := drawn(d, memos)
+	return placeNear(l, memos, heights, p), nil
 }
 
 // dropPlaceholders removes the idea's placeholders for the inputs for which
@@ -132,13 +166,13 @@ func (a *App) resultLocked(ideaID, in string) (memo, of string, err error) {
 	if err != nil {
 		return "", "", fmt.Errorf("result_in: %q is not new, none, the ID of a memo or the ID of an input. Nothing was done", in)
 	}
-	in = a.sharedLocked(ideaID, in)
+	in = a.cardLocked(ideaID, in)
 	acts, err := a.st.Activities(ideaID)
 	if err != nil {
 		return "", "", err
 	}
 	for _, act := range acts {
-		if act.Kind == store.ActivityCreated && slices.Contains(act.Inputs, in) {
+		if act.Kind == store.ActivityCreated && (slices.Contains(act.Inputs, in) || slices.Contains(act.Shared, in)) {
 			memo = act.MemoID
 		}
 	}
@@ -154,41 +188,100 @@ func (a *App) resultLocked(ideaID, in string) (memo, of string, err error) {
 	return memo, "", nil
 }
 
-// sharedLocked returns the first of the inputs that will share a new memo with
-// the given one: the input itself, unless the control agent said otherwise.
-func (a *App) sharedLocked(ideaID, inputID string) string {
-	of := map[string]string{}
+// setResultLocked notes in msg, which passes user inputs on, where its result
+// goes: in, see Spawn.ResultIn. An input and one that the user added to it get
+// one new memo.
+func (a *App) setResultLocked(ideaID string, msg *store.Message, in string) (err error) {
+	if msg.ResultMemo, msg.ResultOf, err = a.resultLocked(ideaID, in); err != nil || in != ResultInNew {
+		return err
+	}
+	ins, err := a.findInputs(ideaID, msg.Inputs)
+	if err != nil {
+		return err
+	}
+	for _, in := range ins {
+		if in.AddsTo != "" && slices.Contains(msg.Inputs, in.AddsTo) {
+			msg.ResultOf = in.AddsTo
+		}
+	}
+	return nil
+}
+
+// addsTo returns where an input goes that the user wrote on the placeholder of
+// another one: to the memo, if that is there by now, or else to the input whose
+// placeholder shows it too. Both are empty if there is neither any more; then it
+// is an input like any other.
+func (a *App) addsTo(ideaID, inputID string) (memo, joins string, err error) {
+	if _, err := a.findInputs(ideaID, []string{inputID}); err != nil {
+		return "", "", fmt.Errorf("input %s: %w", inputID, store.ErrNotFound)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if memo, joins, err = a.resultLocked(ideaID, inputID); err != nil || joins == "" {
+		return memo, "", err
+	}
+	l, err := a.Layout(ideaID)
+	if err != nil {
+		return "", "", err
+	}
+	if _, ok := l[store.PlaceholderID(joins)]; !ok {
+		joins = ""
+	}
+	return "", joins, nil
+}
+
+// sharesLocked returns which of the idea's inputs will share a new memo.
+func (a *App) sharesLocked(ideaID string) store.Shares {
+	var recs []store.AgentRecord
 	for _, ag := range a.agents {
-		if ag.rec.IdeaID != ideaID {
-			continue
-		}
-		for _, m := range ag.rec.OpenMessages() {
-			for _, in := range m.Inputs {
-				if m.ResultOf != "" && m.ResultOf != in {
-					of[in] = m.ResultOf
-				}
-			}
+		if ag.rec.IdeaID == ideaID {
+			recs = append(recs, ag.rec)
 		}
 	}
-	for range len(of) { // at most, should they go in a circle
-		next, ok := of[inputID]
-		if !ok {
-			break
-		}
-		inputID = next
+	return store.SharesOf(recs)
+}
+
+// cardLocked returns the input whose placeholder stands for the memo that the
+// given one gets: one that it shares the memo with, or the input itself. Without
+// a placeholder, it is the first of those that share the memo.
+func (a *App) cardLocked(ideaID, inputID string) string {
+	shares := a.sharesLocked(ideaID)
+	chain := shares.Chain(inputID)
+	first := chain[len(chain)-1]
+	l, err := a.Layout(ideaID)
+	if err != nil {
+		log.Printf("app: placeholders of idea %s: %v", ideaID, err)
+		return first
 	}
-	return inputID
+	has := func(id string) bool { _, ok := l[store.PlaceholderID(id)]; return ok }
+	if i := slices.IndexFunc(chain, has); i >= 0 {
+		return chain[i]
+	}
+	// The placeholder may have passed to an input that joined the first one.
+	for _, id := range slices.Sorted(maps.Keys(shares)) {
+		if has(id) && slices.Contains(shares.Chain(id), first) {
+			return id
+		}
+	}
+	return first
 }
 
 // withShared adds to inputs those that will share a new memo with them.
 func (a *App) withShared(ideaID string, inputs []string) []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	shares := a.sharesLocked(ideaID)
 	all := slices.Clone(inputs)
-	for _, in := range inputs {
-		if first := a.sharedLocked(ideaID, in); !slices.Contains(all, first) {
-			all = append(all, first)
+	add := func(ids ...string) {
+		for _, id := range ids {
+			if !slices.Contains(all, id) {
+				all = append(all, id)
+			}
 		}
+	}
+	for _, in := range inputs {
+		add(shares.Chain(in)...)
+		add(a.cardLocked(ideaID, in))
 	}
 	return all
 }
@@ -216,6 +309,9 @@ func (a *App) correctPlaceholdersLocked(c Caller, msg store.Message, in string) 
 	switch {
 	case msg.ResultMemo != "" || in == ResultInNone:
 	case msg.ResultOf != "":
+		if slices.Contains(msg.Inputs, msg.ResultOf) {
+			a.restorePlaceholders(c.IdeaID, []string{msg.ResultOf})
+		}
 		l, err := a.Layout(c.IdeaID)
 		if _, ok := l[store.PlaceholderID(msg.ResultOf)]; err != nil || !ok {
 			return // nothing to join
@@ -267,10 +363,12 @@ func (a *App) restorePlaceholders(ideaID string, inputs []string) {
 	for _, in := range found {
 		p := last[in.ID]
 		open := p.Kind == store.InputSent || p.Kind == store.InputFinished && p.Role == store.RoleControl
-		if in.Memo != nil || !open || slices.ContainsFunc(acts, func(act store.Activity) bool { return slices.Contains(act.Inputs, in.ID) }) {
+		if in.Memo != nil || !open || slices.ContainsFunc(acts, func(act store.Activity) bool {
+			return slices.Contains(act.Inputs, in.ID) || slices.Contains(act.Shared, in.ID)
+		}) {
 			continue
 		}
-		a.addPlaceholder(ideaID, in.ID)
+		a.addPlaceholder(ideaID, in.Input)
 		a.events.publish(ideaID)
 	}
 }
@@ -280,14 +378,11 @@ func (a *App) restorePlaceholders(ideaID string, inputs []string) {
 // being worked on, if there is one.
 func (a *App) passPlaceholdersOnLocked(ideaID string, inputs []string) {
 	next := map[string]string{} // by the input whose placeholder it takes
-	for _, ag := range a.agents {
-		if ag.rec.IdeaID != ideaID {
-			continue
-		}
-		for _, id := range ag.rec.OpenInputs() {
-			first := a.sharedLocked(ideaID, id)
-			if first != id && slices.Contains(inputs, first) && !a.hasInputLocked(ideaID, first) {
-				next[first] = id
+	shares := a.sharesLocked(ideaID)
+	for id := range shares {
+		for _, of := range shares.Chain(id)[1:] {
+			if slices.Contains(inputs, of) && !a.hasInputLocked(ideaID, of) && a.hasInputLocked(ideaID, id) {
+				next[of] = max(next[of], id) // the order of shares is random
 			}
 		}
 	}

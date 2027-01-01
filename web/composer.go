@@ -5,8 +5,9 @@ type editorView struct {
 	Placeholder string
 
 	// SendMenu is the ID of the menu next to the send button, which offers to
-	// hand over first. Without it there is neither the menu nor the button.
+	// hand over first. Without it there is neither the menu nor, without Send, the button.
 	SendMenu string
+	Send     bool   // there is the button, but no menu
 	Handover string // what handing over first does here, as a tooltip
 	// Replies are the quick replies in that menu; nil where there are none to
 	// offer, as they are about a memo.

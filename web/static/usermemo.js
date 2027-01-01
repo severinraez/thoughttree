@@ -585,7 +585,7 @@ async function request(url, body, keepalive = false) {
 }
 const problemOf = async (res) => (await res.text()).trim() || res.statusText;
 // refreshed updates the page and waits for it, but not for long.
-function refreshed() {
+export function refreshed() {
     return new Promise((resolve) => {
         const done = () => {
             document.removeEventListener("live:refreshed", done);
@@ -653,7 +653,8 @@ window.addEventListener("beforeunload", (e) => {
     if ([...editors.values()].some((editor) => editor.atRisk))
         e.preventDefault();
 });
-// A click on the background opens a menu there, with "Add Note to self". It
+// A click on the background opens a menu there, with "Add Memo" (newmemo.ts) and
+// "Add Note to self". It
 // does not while something else is open or being written: the click then only
 // closes that, or leaves it. Dragging the background pans it (live.ts).
 const canvasMenu = document.getElementById("canvas-menu");
@@ -682,6 +683,20 @@ document.addEventListener("click", (e) => {
 });
 for (const type of ["wheel", "resize"])
     window.addEventListener(type, () => canvasMenu?.hidePopover(), { passive: true });
+// clickedAt returns where the menu was opened, in pixels on the canvas.
+export function clickedAt() {
+    const view = document.querySelector("main").getBoundingClientRect();
+    const canvas = document.querySelector("#canvas.canvas");
+    let [x, y] = [clicked.x - view.left, clicked.y - view.top];
+    if (canvas) {
+        const at = canvas.getBoundingClientRect();
+        const zoom = at.width / canvas.offsetWidth || 1;
+        const origin = (name) => Number.parseFloat(canvas.style.getPropertyValue(name)) || 0;
+        x = (clicked.x - at.left) / zoom - origin("--canvas-left");
+        y = (clicked.y - at.top) / zoom - origin("--canvas-top");
+    }
+    return { x: Math.round(x), y: Math.round(y) };
+}
 // "Add Note to self" adds a user memo where the menu was opened, and opens it.
 let creating = false;
 document.addEventListener("click", async (e) => {
@@ -691,17 +706,8 @@ document.addEventListener("click", async (e) => {
     canvasMenu?.hidePopover();
     creating = true;
     try {
-        const view = document.querySelector("main").getBoundingClientRect();
-        const canvas = document.querySelector("#canvas.canvas");
-        let [x, y] = [clicked.x - view.left, clicked.y - view.top];
-        if (canvas) {
-            const at = canvas.getBoundingClientRect();
-            const zoom = at.width / canvas.offsetWidth || 1;
-            const origin = (name) => Number.parseFloat(canvas.style.getPropertyValue(name)) || 0;
-            x = (clicked.x - at.left) / zoom - origin("--canvas-left");
-            y = (clicked.y - at.top) / zoom - origin("--canvas-top");
-        }
-        const res = await request(button.dataset.newUserMemo, new URLSearchParams({ x: String(Math.round(x)), y: String(Math.round(y)) }));
+        const { x, y } = clickedAt();
+        const res = await request(button.dataset.newUserMemo, new URLSearchParams({ x: String(x), y: String(y) }));
         if (!res.ok)
             throw new Error(await problemOf(res));
         const id = await res.text();

@@ -2,7 +2,7 @@
 // with its transcripts.
 import { chapterInView, flashChapter, headingOf, prepareChapters } from "./chapter.js";
 import { edge, endTurn, placeArrows, restsAt, settle, step, stopTurning, turn, turnTo } from "./columns.js";
-import { composeAll, pauseComposers } from "./composer.js";
+import { composeAll, moveDraft, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
 import { prepareFileLinks, stripFileLinks } from "./filelink.js";
@@ -16,6 +16,7 @@ import { measureClips } from "./clip.js";
 import { prepareStarters } from "./starter.js";
 import { keepSideScroll, placeHeads, placeTables, prepareTables, stripTables, wideTables } from "./table.js";
 import { startTrail, type View } from "./trail.js";
+import "./newmemo.js";
 import "./usermemo.js";
 import { startWallpaper } from "./wallpaper.js";
 import { placeWide, prepareWide, stripWide, wideParts, wideReach } from "./wide.js";
@@ -128,6 +129,10 @@ const live = (() => {
       if (next) copyAttributes(card, next);
       else card.remove();
     }
+    for (const card of canvas!.querySelectorAll<HTMLElement>("[data-new-memo]")) {
+      const next = doc.getElementById(card.id);
+      if (next) copyAttributes(card, next);
+    }
     for (const el of document.querySelectorAll<HTMLElement>("[data-live]")) {
       const next = doc.getElementById(el.id);
       // Leave what has not changed alone, with its selection and animations.
@@ -141,6 +146,15 @@ const live = (() => {
       canvas!.append(card);
       composeAll(card);
     }
+    for (const next of nextCanvas.querySelectorAll<HTMLElement>("[data-new-memo]")) {
+      if (document.getElementById(next.id)) continue;
+      const card = document.importNode(next, true);
+      document.getElementById("backdrop")!.after(card); // below the memos
+      composeAll(card);
+    }
+    for (const card of canvas!.querySelectorAll<HTMLElement>("[data-new-memo]")) {
+      if (!doc.getElementById(card.id)) removePlaceholder(card);
+    }
 
     // The composers are not replaced, so they learn from the session bar
     // whether the agents are being reset.
@@ -150,6 +164,26 @@ const live = (() => {
       document.getElementById(focusID)?.focus({ preventScroll: true });
     }
     document.dispatchEvent(new Event("live:refreshed"));
+  }
+
+  // removePlaceholder removes a placeholder whose memo is there, or whose input
+  // is done. What the user is writing in it goes to the memo, or else to the
+  // placeholder that took its place, or to the control agent's composer. While
+  // it is being sent, the card stays, as sending may fail.
+  function removePlaceholder(card: HTMLElement): void {
+    const form = card.querySelector<HTMLFormElement>("form[data-composer]");
+    if (form?.hasAttribute("data-sending")) {
+      form.addEventListener("composer:done", schedule, { once: true });
+      return;
+    }
+    const at = (el: HTMLElement) => `${el.style.getPropertyValue("--x")} ${el.style.getPropertyValue("--y")}`;
+    const to =
+      canvas!.querySelector(`[data-created-for~="${CSS.escape(card.dataset.newMemo!)}"] > form[data-composer]`) ??
+      [...canvas!.querySelectorAll<HTMLElement>("[data-new-memo]")].find((other) => other !== card && at(other) === at(card))?.querySelector("form[data-composer]") ??
+      document.getElementById("idea-composer");
+    const writing = form && (form.hasAttribute("data-draft") || (form.contains(document.activeElement) && to?.id !== "idea-composer"));
+    if (writing && to instanceof HTMLFormElement) moveDraft(form, to);
+    card.remove();
   }
 
   // keepView lets change give the canvas another size, and keeps what is in view
@@ -3301,7 +3335,7 @@ startWallpaper(() => live?.hold());
       rect.append(title);
       parts.push(rect);
     }
-    for (const card of canvas!.querySelectorAll<HTMLElement>("[data-new-memo]")) {
+    for (const card of canvas!.querySelectorAll<HTMLElement>("[data-new-memo], [data-memo-draft]")) {
       const b = boxOf(canvas!, card);
       const attrs = { x: b.x, y: b.y, width: b.w, height: b.h, "stroke-dasharray": "3 2" };
       const rect = el("rect", attrs, "fill-none stroke-sky-300");
