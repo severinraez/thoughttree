@@ -12,6 +12,7 @@ import { prepareInactive } from "./inactive.js";
 import { flowing, forgetPlace, keepPlace, movePlace } from "./place.js";
 import { closeSettings } from "./settings.js";
 import { closeSidebar, coveredBySidebar } from "./sidebar.js";
+import "./slide.js";
 import "./selection.js";
 import { prepareSorting, stripSorting } from "./sort.js";
 import { measureClips } from "./clip.js";
@@ -2510,7 +2511,8 @@ const shrinkTranscript = (() => {
     if (!circle || tip!.hidden) return;
     if (full()) {
       const over = canvas!.getBoundingClientRect();
-      tip!.style.left = `${over.left + 4}px`; // the margin of a maximised memo
+      // The margins of a maximised memo (input.css).
+      tip!.style.left = `calc(${over.left + 8}px + var(--bar-edge))`;
       tip!.style.top = `${over.top + 4}px`;
       tip!.style.right = `${document.documentElement.clientWidth - over.right + 4}px`;
       tip!.style.bottom = `${window.innerHeight - over.bottom + 4}px`;
@@ -2519,7 +2521,8 @@ const shrinkTranscript = (() => {
       return;
     }
     // A sidebar closed since has no size.
-    const left = Math.max(sessionBar!.getBoundingClientRect().right, beside.getBoundingClientRect().right) + 8;
+    // The bar may still slide in, so its place is not the one it will have.
+    const left = Math.max(sessionBar!.offsetLeft + sessionBar!.offsetWidth, beside.getBoundingClientRect().right) + 8;
     const top = circle.getBoundingClientRect().top;
     tip!.style.left = `${Math.max(8, Math.min(left, window.innerWidth - tip!.offsetWidth - 8))}px`;
     tip!.style.top = `${Math.max(8, Math.min(top, window.innerHeight - tip!.offsetHeight - 8))}px`;
@@ -3025,30 +3028,6 @@ document.addEventListener("click", (e) => {
     );
   }
 });
-
-// The dots of the canvas go on behind the session bar (input.css): these follow
-// the canvas as it scrolls and zooms. Memos scrolled sideways fade out at the bar.
-(() => {
-  const view = document.querySelector<HTMLElement>("main");
-  const canvas = document.getElementById("canvas");
-  const bar = document.getElementById("agent-bar");
-  if (!view || !canvas || !bar) return;
-  function follow(): void {
-    const from = bar!.getBoundingClientRect();
-    const at = canvas!.getBoundingClientRect();
-    const zero = originOf(canvas!);
-    const z = zoom.level();
-    bar!.style.setProperty("--dots", `${24 * z}px`);
-    bar!.style.setProperty("--dots-x", `${at.left - from.left + zero.x * z}px`);
-    bar!.style.setProperty("--dots-y", `${at.top - from.top + zero.y * z}px`);
-    view!.toggleAttribute("data-scrolled", view!.scrollLeft > 0);
-  }
-  view.addEventListener("scroll", follow, { passive: true });
-  // The zoom and the size of the canvas are in their styles.
-  const styles = new MutationObserver(follow);
-  for (const el of [view, canvas]) styles.observe(el, { attributeFilter: ["style"] });
-  new ResizeObserver(follow).observe(view); // also once at the start
-})();
 
 // The checkboxes of the updates sidebar: which rows it shows (input.css). The
 // choice is kept in the browser, for each idea; until there is one, the boxes

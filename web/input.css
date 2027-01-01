@@ -320,14 +320,57 @@
 .canvas-links path[data-edge] {
   display: none;
 }
-/* Behind the session bar, the dots go on. live.ts keeps them in line with those
-   of the canvas. */
-#wallpaper:not([data-on]) ~ #agent-bar {
-  background: radial-gradient(var(--color-stone-300) 1px, transparent 1px) var(--dots-x, 0) var(--dots-y, 0) / var(--dots, 24px) var(--dots, 24px);
+/* The session bar is out of view but for --bar-edge, the right padding of its
+   groups, until slide.ts sets data-open. Its background ends where that padding
+   starts, so none of it stays in view. */
+:root {
+  --bar-edge: 0.75rem;
 }
-/* Memos scrolled sideways fade out at the left edge, as the bar has none. */
-main[data-scrolled]:not(:has([data-maximised])) {
-  mask: linear-gradient(to right, transparent, black 1rem);
+#agent-bar {
+  --out: calc(100% - 0.5rem - var(--bar-edge)); /* without the padding of the bar */
+  translate: calc(-1 * var(--out)) 0;
+  transition: translate 90ms ease-out;
+  pointer-events: none;
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: -1;
+    width: var(--out);
+    background: color-mix(in oklab, var(--color-stone-200) 60%, transparent);
+    clip-path: inset(0 -1.5rem 0 0); /* the shadow only falls to the right */
+  }
+  /* The edge of the window opens the bar also between the groups. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 var(--out);
+    z-index: -1;
+    width: var(--bar-edge);
+    pointer-events: auto;
+  }
+  > * {
+    pointer-events: auto;
+  }
+  /* Some contents reach into the padding, such as the minimap and scrollbars. So
+     they go when the bar is out of view. */
+  &:not([data-open]) > * > * {
+    opacity: 0;
+    transition: opacity 40ms 60ms;
+  }
+  &:not([data-ready]) > * > * {
+    pointer-events: none;
+  }
+  &[data-open] {
+    translate: 0 0;
+    pointer-events: auto;
+    &::before {
+      box-shadow: 0 0 1rem rgb(0 0 0 / 0.25);
+    }
+  }
 }
 #wallpaper[data-on] ~ div {
   .canvas {
@@ -674,12 +717,12 @@ main[data-scrolled]:not(:has([data-maximised])) {
 }
 
 /* A maximised memo (live.ts sets data-maximised) covers the canvas but for
-   a margin of a few pixels, just enough for the ring of an unread memo, at
+   the edge of the session bar and a margin of a few pixels, just enough for the ring of an unread memo, at
    100% whatever the zoom. What is behind it cannot be used, also not with the
    Tab key. */
 .memo-pos[data-maximised] {
   position: fixed;
-  inset: 4px;
+  inset: 4px 4px 4px calc(var(--bar-edge) + 8px);
   z-index: 100001 !important; /* over the z-index live.ts sets on a memo brought to the front */
   zoom: calc(1 / var(--zoom, 1));
   width: auto;

@@ -1,0 +1,132 @@
+"use strict";
+// The session bar slides out of view at the left edge of the window, so that the
+// canvas has all of its width. Only the right padding of its groups stays in view
+// (--bar-edge in input.css). Pointing at that edge slides the bar in, over the
+// memos (data-open), and it slides out once the pointer leaves it.
+//
+// It stays while it is in use without the pointer: see inUse. What opens beside
+// the bar and the menus of its buttons are not inside it, so they are watched.
+const bar = document.getElementById("agent-bar");
+const openAfter = 30; // ms, so that it doesn't open if the pointer only passes
+const closeAfter = 150; // ms, to come back, or to go on to what is beside it
+const slides = 110; // ms, a little more than the transition in input.css takes
+if (bar) {
+    const beside = ["updates", "archive", "settings", "session-tip"].map((id) => document.getElementById(id)).filter((el) => el !== null);
+    let over = false; // the pointer, or a file that is dragged, is over the bar
+    let pressed = false; // the pointer went down in it, for example to drag in the minimap
+    let tabbed = false; // the focus last moved with the Tab key
+    let sent = false; // the message is sent, so its field is no longer in use
+    let inPlace = 0; // the time at which the bar has slid in
+    let opening;
+    let closing;
+    const isOpen = () => bar.hasAttribute("data-open");
+    function inUse() {
+        if (pressed || bar.querySelector(":popover-open, [data-file-over]"))
+            return true;
+        if (document.querySelector("#agent-actions-menu:popover-open, #reset-menu:popover-open"))
+            return true;
+        // A maximised transcript covers the canvas, and is not beside the bar.
+        if (beside.some((el) => !el.hidden && !el.hasAttribute("data-full")))
+            return true;
+        // A click leaves the focus on a button, which doesn't count.
+        return !sent && bar.querySelector(tabbed ? ":focus" : ":is([contenteditable], input, select):focus") !== null;
+    }
+    function open() {
+        stay();
+        if (isOpen())
+            return;
+        inPlace = performance.now() + slides;
+        bar.toggleAttribute("data-open", true);
+    }
+    function close() {
+        closing = undefined;
+        if (over || inUse())
+            return;
+        bar.removeAttribute("data-open");
+        bar.removeAttribute("data-ready");
+    }
+    function stay() {
+        clearTimeout(closing);
+        closing = undefined;
+    }
+    // update runs when something changed that the bar goes by.
+    function update() {
+        if (inUse())
+            open();
+        else if (over)
+            stay();
+        else if (isOpen())
+            closing ??= window.setTimeout(close, closeAfter);
+    }
+    function point(at) {
+        const before = over;
+        over = at instanceof Node && bar.contains(at);
+        if (over !== before) {
+            clearTimeout(opening);
+            if (over)
+                opening = window.setTimeout(open, openAfter);
+        }
+        update();
+    }
+    document.addEventListener("pointerover", (e) => {
+        if (e.pointerType !== "touch")
+            point(e.target);
+    });
+    document.documentElement.addEventListener("pointerleave", (e) => {
+        if (e.pointerType !== "touch")
+            point(null); // else the finger is lifted
+    });
+    // There are no pointer events while something is dragged.
+    document.addEventListener("dragover", (e) => point(e.target));
+    // What slides in below a resting pointer must not react to it, or the
+    // transcript of an agent would open. So the contents wait for it to move
+    // (data-ready).
+    bar.addEventListener("pointermove", (e) => {
+        if (isOpen() && performance.now() > inPlace && (e.movementX !== 0 || e.movementY !== 0))
+            bar.toggleAttribute("data-ready", true);
+    });
+    document.addEventListener("pointerdown", (e) => {
+        tabbed = false;
+        pressed = e.target instanceof Node && bar.contains(e.target);
+        if (e.pointerType !== "touch")
+            return;
+        // A tap on the edge opens the bar, and one beside the bar closes it.
+        point(e.target);
+        if (over)
+            window.setTimeout(() => bar.toggleAttribute("data-ready", isOpen()), openAfter + slides);
+    }, { capture: true });
+    for (const type of ["pointerup", "pointercancel"]) {
+        document.addEventListener(type, () => {
+            pressed = false;
+            update();
+        }, { capture: true });
+    }
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Tab")
+            tabbed = true;
+        else if (e.key === "Escape")
+            tabbed = false;
+    }, { capture: true });
+    for (const type of ["focusin", "input"]) {
+        bar.addEventListener(type, () => {
+            sent = false;
+            update();
+            bar.toggleAttribute("data-ready", isOpen());
+        });
+    }
+    bar.addEventListener("focusout", () => queueMicrotask(update)); // once the focus has moved on
+    // The field gets the focus back after a message is sent, so this waits until
+    // that is done. composer:done doesn't bubble.
+    let sending = false;
+    bar.addEventListener("composer:sent", () => (sending = true));
+    bar.addEventListener("composer:done", () => {
+        sent = sending;
+        sending = false;
+        update();
+    }, { capture: true });
+    document.addEventListener("toggle", update, { capture: true }); // of menus; it doesn't bubble
+    const watch = new MutationObserver(update);
+    for (const el of beside)
+        watch.observe(el, { attributeFilter: ["hidden", "data-full"] });
+    update();
+}
