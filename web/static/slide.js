@@ -7,9 +7,9 @@
 // It stays while it is in use without the pointer: see inUse. What opens beside
 // the bar and the menus of its buttons are not inside it, so they are watched.
 const bar = document.getElementById("agent-bar");
-const openAfter = 80; // ms, so that it doesn't open if the pointer only passes
+const openAfter = 30; // ms, so that it doesn't open if the pointer only passes
 const closeAfter = 300; // ms, to come back, or to go on to what is beside it
-const slides = 200; // ms, a little more than the transition in input.css takes
+const slides = 110; // ms, a little more than sliding in takes (input.css)
 if (bar) {
     const beside = ["updates", "archive", "settings", "session-tip"].map((id) => document.getElementById(id)).filter((el) => el !== null);
     let over = false; // the pointer, or a file that is dragged, is over the bar

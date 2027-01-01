@@ -357,18 +357,16 @@
   }
   /* Some contents reach into the padding, such as the minimap and scrollbars. So
      they go when the bar is out of view. */
-  > * > * {
-    transition: opacity 80ms;
-  }
   &:not([data-open]) > * > * {
     opacity: 0;
-    transition-delay: 120ms;
+    transition: opacity 80ms 120ms;
   }
   &:not([data-ready]) > * > * {
     pointer-events: none;
   }
   &[data-open] {
     translate: 0 0;
+    transition-duration: 90ms; /* quicker in than out */
     pointer-events: auto;
     &::before {
       box-shadow: 0 0 1rem rgb(0 0 0 / 0.25);
