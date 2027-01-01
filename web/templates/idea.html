@@ -11,13 +11,13 @@
 
   {{/* The session bar, the canvas, and to its right the sidebar of updates or
        the archive, or over it in a narrow window. */}}
-  <div class="flex min-h-0 flex-1">
-  {{template "sessions" .}}
-  <div class="relative flex min-w-0 flex-1">
-  {{/* The wallpaper stands still behind the canvas, also where a sidebar covers
-       it, so that it keeps its size when one opens. Without data-on, the
+  <div class="relative flex min-h-0 flex-1">
+  {{/* The wallpaper stands still behind the session bar and the canvas, also
+       where a sidebar covers it, so that it keeps its size when one opens. Without data-on, the
        canvas has its dots. */}}
   <div id="wallpaper" data-live aria-hidden="true" {{with .Wallpapers}}{{if .Current}}data-on {{if .Repeats}}data-repeat {{end}}class="wallpaper absolute inset-0" style="--wallpaper: url('/wallpapers/{{.Current}}'); --wallpaper-brightness: {{.Brightness}}"{{end}}{{end}}></div>
+  {{template "sessions" .}}
+  <div class="relative flex min-w-0 flex-1">
   {{/* contain-layout: a maximised memo, which is fixed, fills this box. */}}
   <div class="relative min-w-0 flex-1 contain-layout">
   <main class="h-full overflow-auto">

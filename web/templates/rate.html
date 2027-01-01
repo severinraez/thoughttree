@@ -5,7 +5,7 @@
      Data: rateView. */}}
 {{define "rate"}}
 <div id="rate" tabindex="0" role="group" aria-label="Output tokens per minute: {{rate .Now}} in the last 60 seconds"
-     class="group relative flex h-14 items-center gap-3 border-t border-stone-200 px-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">
+     class="group relative flex h-14 items-center gap-3 rounded-lg px-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">
   <svg viewBox="0 0 {{.Minutes}} 100" preserveAspectRatio="none" class="h-8 min-w-0 flex-1 border-b border-stone-300" aria-hidden="true">
     {{range .Bars}}<rect x="{{.X}}" y="{{.Y}}" width="1" height="{{.Height}}" class="{{if .Current}}fill-sky-300{{else}}fill-sky-500{{end}}"/>
     {{- if .Control}}<rect x="{{.X}}" y="{{.ControlY}}" width="1" height="{{.ControlHeight}}" class="{{if .Current}}fill-orange-300{{else}}fill-orange-500{{end}}"/>{{end}}{{end}}

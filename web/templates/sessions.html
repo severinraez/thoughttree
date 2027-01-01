@@ -3,12 +3,13 @@
      transcript. Only the circles and the usage are live, so that updates of
      the page leave the composer and the tooltip alone; live.ts fills the
      tooltip from the agent's transcript stream. The bar is above the sidebars
-     (z-30), which would else hide what opens to its right. Only the circles
-     scroll. Data: ideaPage. */}}
+     (z-30), which would else hide what opens to its right. It has no background:
+     its groups are panels that float above the one of the canvas. The circles
+     take the height they need, and scroll if there is less. Data: ideaPage. */}}
 {{define "sessions"}}
-<aside id="agent-bar" aria-label="Agents" class="relative z-40 flex w-72 shrink-0 flex-col border-r border-stone-200 bg-surface">
+<aside id="agent-bar" aria-label="Agents" class="relative z-40 flex w-72 shrink-0 flex-col gap-2 p-2">
   {{template "runners" .}}
-  <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex min-h-0 flex-1 scroll-pt-4 scroll-pb-16 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-4">
+  <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex min-h-0 not-has-[#agent-actions]:pb-3 has-[#agent-actions]:min-h-28 scroll-pt-3 scroll-pb-16 flex-col gap-3 overflow-y-auto overscroll-contain px-3 pt-3 rounded-lg border border-surface bg-surface shadow-md dark:border-stone-200">
     {{with .Control}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
     {{if .Active}}
       <div class="flex shrink-0 flex-wrap gap-3 border-t border-stone-200 pt-3">
@@ -25,12 +26,12 @@
     {{template "agent-actions" .}}
   </div>
   {{/* Always there, so that live.ts can add the limits later. */}}
-  <div id="usage" data-live class="shrink-0">
+  <div id="usage" data-live class="mt-auto shrink-0 divide-y divide-stone-200 rounded-lg border border-surface bg-surface shadow-md dark:border-stone-200">
     {{template "rate" .Rate}}
     {{if .Limits.Rings}}{{template "limits" .Limits}}{{end}}
   </div>
   {{/* It grows upwards with its text; the circles give way. */}}
-  <div class="relative shrink-0 border-t border-stone-200 p-2">
+  <div class="relative shrink-0 rounded-lg border border-surface bg-surface shadow-md dark:border-stone-200">
     <form id="idea-composer" method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" class="relative rounded-lg bg-surface p-1">
       {{template "editor" (barEditor "Write to the idea…" "send-idea" "The control agent first writes its handover memo for this message; a new control agent then gets the message." .Runner)}}
     </form>
@@ -495,7 +496,7 @@
      host the Stop runner button, which asks first. Empty and hidden when only
      host is configured. Data: ideaPage. */}}
 {{define "runners"}}
-<div id="runners" data-live class="{{if .Legend}}shrink-0 border-b border-stone-200 px-4 py-2.5{{else}}hidden{{end}}">
+<div id="runners" data-live class="{{if .Legend}}shrink-0 px-3 py-2 rounded-lg border border-surface bg-surface shadow-md dark:border-stone-200{{else}}hidden{{end}}">
   {{if .Legend}}
   <ul aria-label="Runners" class="space-y-0.5 text-[11px] leading-4">
     {{range .Legend}}

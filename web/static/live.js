@@ -3058,6 +3058,31 @@ document.addEventListener("click", (e) => {
     document.addEventListener("settings:toggled", show);
     show();
 })();
+// The dots of the canvas go on behind the session bar (input.css): they scroll
+// and zoom with it there too.
+(() => {
+    const view = document.querySelector("main");
+    const canvas = document.getElementById("canvas");
+    const bar = document.getElementById("agent-bar");
+    if (!view || !canvas || !bar)
+        return;
+    function follow() {
+        const from = bar.getBoundingClientRect();
+        const at = canvas.getBoundingClientRect();
+        const zero = originOf(canvas);
+        const z = zoom.level();
+        bar.style.setProperty("--dots", `${24 * z}px`);
+        bar.style.setProperty("--dots-x", `${at.left - from.left + zero.x * z}px`);
+        bar.style.setProperty("--dots-y", `${at.top - from.top + zero.y * z}px`);
+        view.toggleAttribute("data-scrolled", view.scrollLeft > 0);
+    }
+    view.addEventListener("scroll", follow, { passive: true });
+    // The zoom and the size of the canvas are in their styles.
+    const styles = new MutationObserver(follow);
+    for (const el of [view, canvas])
+        styles.observe(el, { attributeFilter: ["style"] });
+    follow();
+})();
 // The checkboxes of the updates sidebar: which rows it shows (input.css). The
 // choice is kept in the browser, for each idea; until there is one, the boxes
 // are as in updates.html.
