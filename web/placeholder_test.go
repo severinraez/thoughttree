@@ -27,13 +27,13 @@ func TestPlaceholders(t *testing.T) {
 		t.Fatalf("%d placeholders, want 2", len(p.Placeholders))
 	}
 	a, b := p.Placeholders[0], p.Placeholders[1]
-	if a.ID != "new-a" || a.X != 1240 || !a.Working || !strings.Contains(string(a.Inputs[0].Text), "<em>roof</em>") {
+	if a.ID != "new-a" || a.X != 1272 || !a.Working || !strings.Contains(string(a.Inputs[0].Text), "<em>roof</em>") {
 		t.Errorf("first placeholder: %+v", a)
 	}
 	if b.ID != "new-b" || b.Working {
 		t.Errorf("second placeholder, whose agent is suspended: %+v", b)
 	}
-	if p.Width != 1240+320+80 || p.Height != 1000+440+80 || p.Left != 400 {
+	if p.Width != 1272+320+80 || p.Height != 1000+440+80 || p.Left != 400 {
 		t.Errorf("canvas %d×%d, %d to the left", p.Width, p.Height, p.Left)
 	}
 }
@@ -149,7 +149,7 @@ func TestInputForPlace(t *testing.T) {
 	if code := send(url.Values{"text": {"x"}, "x": {"140"}, "y": {"-60"}}); code != http.StatusNoContent {
 		t.Fatalf("status %d", code)
 	}
-	if at := b.options.At; at == nil || *at != (store.Position{X: 140 - canvasPadding, Y: -60 - canvasPadding}) {
+	if at := b.options.At; at == nil || *at != (store.Position{X: 140 - canvasPaddingLeft, Y: -60 - canvasPadding}) {
 		t.Errorf("at %v", at)
 	}
 	if send(url.Values{"text": {"x"}, "adds_to": {"in1"}}); b.options.AddsTo != "in1" || b.options.At != nil {

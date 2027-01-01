@@ -577,14 +577,14 @@ func (s *server) freePlace(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	sendJSON(w, http.StatusOK, store.Position{X: p.X + canvasPadding, Y: p.Y + canvasPadding})
+	sendJSON(w, http.StatusOK, store.Position{X: p.X + canvasPaddingLeft, Y: p.Y + canvasPadding})
 }
 
 // readPosition reads a place on the canvas from the form fields x and y.
 func readPosition(r *http.Request) (store.Position, error) {
 	x, errX := strconv.Atoi(r.FormValue("x"))
 	y, errY := strconv.Atoi(r.FormValue("y"))
-	return store.Position{X: x - canvasPadding, Y: y - canvasPadding}, errors.Join(errX, errY)
+	return store.Position{X: x - canvasPaddingLeft, Y: y - canvasPadding}, errors.Join(errX, errY)
 }
 
 // move stores where the user dropped a memo. The script calls it, so it
@@ -730,7 +730,7 @@ func (s *server) resetLayout(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "width: "+err.Error(), http.StatusBadRequest)
 			return
 		}
-		columns = layout.Fit(width - 2*canvasPadding)
+		columns = layout.Fit(width - canvasPaddingLeft - canvasPadding)
 	}
 	before, err := s.b.ResetLayout(id, r.FormValue("keep-sizes") != "", columns, heights)
 	if err != nil {

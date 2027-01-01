@@ -853,7 +853,7 @@ let dragged = false;
     } else {
       d.memo.style.setProperty("--x", String(x));
       d.memo.style.setProperty("--y", String(y));
-      grow(d, padding - x, padding - y);
+      grow(d, Number(d.canvas.dataset.paddingLeft) - x, padding - y);
     }
     // Make room; the server sets the final size.
     const right = prop(d.memo, "--x") + widthOf(d.memo);
