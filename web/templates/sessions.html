@@ -29,7 +29,7 @@
          other agents are only counted, in a circle after the running ones;
          pointing at the section shows them instead, apart from the running
          ones (inactive.ts). */}}
-    <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="isolate min-h-18 scroll-pt-3 {{if .Legend}}scroll-pb-9{{else}}scroll-pb-3{{end}} divide-y divide-stone-200 overflow-y-auto overscroll-contain">
+    <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="isolate min-h-18 scroll-pt-3 {{if .Legend}}scroll-pb-9{{else}}scroll-pb-3{{end}} overflow-y-auto overscroll-contain">
       {{if not (or .Active .Idle .CLI)}}<p class="p-3 text-xs text-stone-400">{{if .Control}}No subagents yet.{{else}}No sessions yet.{{end}}</p>{{end}}
       {{range .AgentGroups}}
         <div role="group" aria-label="Agents{{with .Name}} on {{.}}{{end}}" data-agents-of="{{.Name}}">
