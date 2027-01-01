@@ -22,14 +22,14 @@
       {{template "editor" (barEditor "Message the control agent…" "send-idea" "The control agent first writes its handover memo for this message; a new control agent then gets the message." .Runner)}}
     </form>
   </div>
-  <div id="agents" class="relative mb-auto flex {{if .Legend}}min-h-35{{else}}min-h-28{{end}} has-[[data-agents-of]~[data-agents-of]]:min-h-44 flex-col {{template "panel-class"}}">
+  <div id="agents" class="relative mb-auto flex {{if .Legend}}min-h-38{{else}}min-h-31{{end}} has-[[data-agents-of]~[data-agents-of]]:min-h-47 flex-col {{template "panel-class"}}">
     {{/* The running agents, by runner once there are others than host, each
          with its legend entry below its agents. The entry sticks to the bottom
          while its agents scroll, so what is in view always has its name. The
          other agents are only counted, in a circle after the running ones;
          pointing at the section shows them instead, apart from the running
          ones (inactive.ts). */}}
-    <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="isolate min-h-18 scroll-pt-3 {{if .Legend}}scroll-pb-9{{else}}scroll-pb-3{{end}} overflow-y-auto overscroll-contain">
+    <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="isolate min-h-18 scroll-pt-3 {{if .Legend}}scroll-pb-9{{else}}scroll-pb-3{{end}} divide-y divide-stone-200 overflow-y-auto overscroll-contain">
       {{if not (or .Active .Idle .CLI)}}<p class="p-3 text-xs text-stone-400">{{if .Control}}No subagents yet.{{else}}No sessions yet.{{end}}</p>{{end}}
       {{range .AgentGroups}}
         <div role="group" aria-label="Agents{{with .Name}} on {{.}}{{end}}" data-agents-of="{{.Name}}">
@@ -216,7 +216,7 @@
      carries data-resetting during a reset, which live.ts passes on to the
      composers. Data: ideaPage. */}}
 {{define "agent-actions"}}
-<div id="agent-tools" data-live class="{{if or .Resetting .Control .Active .Idle}}flex shrink-0 px-3 pb-3{{else}}hidden{{end}}">
+<div id="agent-tools" data-live class="{{if or .Resetting .Control .Active .Idle}}flex shrink-0 border-t border-stone-200 p-3{{else}}hidden{{end}}">
   {{if or .Resetting .Control .Active .Idle}}
   {{if .Resetting}}
   <span role="status" class="flex items-center gap-2 text-xs whitespace-nowrap text-amber-800">
