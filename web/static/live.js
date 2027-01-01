@@ -3223,7 +3223,7 @@ startWallpaper(() => live?.hold());
     const ns = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(ns, "svg");
     svg.setAttribute("aria-hidden", "true");
-    svg.classList.add("block", "w-full", "rounded-[7px]", "bg-page", "cursor-pointer", "touch-none");
+    svg.classList.add("block", "w-full", "bg-page", "cursor-pointer", "touch-none");
     svg.setAttribute("preserveAspectRatio", "none");
     const toggle = document.createElement("button");
     toggle.type = "button";
