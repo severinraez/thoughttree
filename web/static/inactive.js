@@ -93,6 +93,7 @@ if (agents) {
     window.addEventListener("keydown", (e) => {
         if (e.key !== "Escape" || !keyboard || held || !inList(document.activeElement))
             return;
+        e.stopImmediatePropagation(); // the session bar stays open (slide.ts)
         const group = groupOf(document.activeElement);
         close();
         group.querySelector("[data-show-inactive]")?.focus();
