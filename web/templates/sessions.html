@@ -593,8 +593,8 @@
 {{end}}
 
 
-{{/* runner-entry: a runner's entry in the session bar, below its agents: a swatch
-     (full for running agents, pale for the others) and its name. Hovering or
+{{/* runner-entry: a runner's entry in the session bar, below its agents: its name.
+     Hovering or
      focusing it shows the runner's state, and for runners other than host the
      Stop runner button, which asks first. Data: runnerView or agentGroup. */}}
 {{define "runner-entry"}}
@@ -631,7 +631,6 @@
   </div>
   <button type="button" aria-describedby="runner-tip-{{.Name}}" aria-label="{{.Title}}"
           class="flex w-full cursor-default items-center gap-1.5 rounded px-0.5 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-emerald-500">
-    <span class="flex h-2.5 shrink-0 overflow-hidden rounded-sm" aria-hidden="true"><span class="w-2 {{.Col.Active}}"></span><span class="w-2 {{.Col.Inactive}}"></span></span>
     <span class="{{if .Configured}}text-stone-600{{else}}text-stone-400 line-through{{end}}">{{.Name}}</span>
     {{if .Stopping}}<span class="size-1.5 shrink-0 animate-pulse rounded-full bg-stone-400 motion-reduce:animate-none" aria-hidden="true"></span>
     {{else if eq .Status.State "starting"}}<span class="size-1.5 shrink-0 animate-pulse rounded-full bg-amber-500 motion-reduce:animate-none" aria-hidden="true"></span>
