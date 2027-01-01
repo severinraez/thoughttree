@@ -1523,7 +1523,11 @@ html[data-trail-off] #trail {
 .canvas:has([data-maximised]) > :not([data-maximised]) {
   interactivity: inert;
 }
-main:has([data-maximised]) ~ #canvas-tools,
+body:has(main [data-maximised], #session-tip[data-full]) #canvas-tools {
+  interactivity: inert;
+  pointer-events: none;
+  opacity: 0.5;
+}
 main:has([data-maximised]) ~ #minimap {
   visibility: hidden;
 }

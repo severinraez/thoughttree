@@ -54,41 +54,10 @@
       {{range .Memos}}{{template "memo" .}}{{end}}
     </div>
   </main>
-  <div id="canvas-tools" data-live class="absolute right-5 bottom-5 z-20 flex items-center gap-2">
-    {{/* usermemo.ts handles it. */}}
-    <button type="button" id="new-user-memo" data-new-user-memo="/ideas/{{.Idea.ID}}/user-memos" title="Write a note to yourself. Agents don't see or edit it." class="flex cursor-pointer items-center gap-1.5 rounded-md border border-stone-200 bg-surface px-3 py-1.5 text-sm font-medium text-stone-600 shadow-sm hover:bg-stone-50 hover:text-stone-900">
+  {{/* Opens where the user clicks the background; usermemo.ts handles it. */}}
+  <div id="canvas-menu" popover role="menu" aria-label="Add to the canvas" class="fixed inset-auto m-0 rounded-lg border border-stone-200 bg-surface p-1 shadow-xl">
+    <button type="button" role="menuitem" autofocus data-new-user-memo="/ideas/{{.Idea.ID}}/user-memos" title="Write a note to yourself. Agents don't see or edit it." class="flex cursor-pointer items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium text-stone-600 outline-none hover:bg-stone-100 hover:text-stone-900 focus-visible:bg-stone-100">
       <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 14.3v-2.1C3.5 11.2 2.3 9.4 2.3 7.2a5.3 5.3 0 0 1 10.6-.2l1.2 2.5-1.3.6v1.3a1.2 1.2 0 0 1-1.2 1.2H10v1.7M5.6 5.8h4M5.6 8.3h2.6"/></svg>Add Note to self
-    </button>
-    {{if .Memos}}
-      {{/* live.ts handles these and fills in the level. */}}
-      <div role="group" aria-label="Zoom" class="flex items-center rounded-md border border-stone-200 bg-surface text-sm text-stone-600 shadow-sm">
-        <button type="button" id="zoom-out" aria-label="Zoom out" class="cursor-pointer rounded-l-md px-3 py-1.5 hover:bg-stone-50 hover:text-stone-900">−</button>
-        <output id="zoom-level" class="w-11 text-center text-xs tabular-nums">100%</output>
-        <button type="button" id="zoom-in" aria-label="Zoom in" class="cursor-pointer px-3 py-1.5 hover:bg-stone-50 hover:text-stone-900">+</button>
-        <button type="button" id="zoom-reset" aria-label="Reset zoom" title="Reset zoom to 100%" class="cursor-pointer rounded-r-md border-l border-stone-200 px-3 py-2 hover:bg-stone-50 hover:text-stone-900">
-          <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5 4.5 3.5v9M11 5l2-1.5v9M8 6.5v.01M8 10.5v.01"/></svg>
-        </button>
-      </div>
-      {{/* Two buttons, of which only the one for the action chosen last shows
-           (data-keep-sizes on an element around it). The menu is outside of
-           this part, which updates replace. */}}
-      <div id="reset-tools" role="group" aria-label="Arrange memos" class="flex items-stretch rounded-md border border-stone-200 bg-surface text-stone-600 shadow-sm">
-        <button type="button" id="reset-layout" data-reset-layout aria-label="Reset layout" title="Reset layout: arrange all memos automatically, bookmarked and last changed first" class="cursor-pointer px-3 py-2 hover:bg-stone-50 hover:text-stone-900 rounded-l-md in-data-keep-sizes:hidden">{{template "reset-icon"}}</button>
-        <button type="button" id="reset-layout-keep" data-reset-layout="keep" aria-label="Reset layout, keep sizes" title="Reset layout, keep sizes: move the memos together, in the sizes and the order you gave them" class="cursor-pointer px-3 py-2 hover:bg-stone-50 hover:text-stone-900 hidden rounded-l-md in-data-keep-sizes:block">{{template "keep-sizes-icon"}}</button>
-        <button type="button" id="reset-more" popovertarget="reset-menu" aria-haspopup="menu" aria-label="Ways to reset the layout" title="Ways to reset the layout" class="cursor-pointer rounded-r-md border-l border-stone-200 px-1 hover:bg-stone-50 hover:text-stone-900">
-          <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 9.5 8 6l3.5 3.5"/></svg>
-        </button>
-      </div>
-    {{end}}
-  </div>
-  {{/* live.ts places this menu and remembers what was chosen. */}}
-  <div id="reset-menu" popover role="menu" aria-label="Ways to reset the layout" data-reset-url="/ideas/{{.Idea.ID}}/layout/reset" data-set-url="/ideas/{{.Idea.ID}}/layout"
-       class="fixed inset-auto m-0 w-72 rounded-lg border border-stone-200 bg-surface p-1 text-[13px] text-stone-900 shadow-xl">
-    <button type="button" role="menuitem" data-reset-layout autofocus class="flex w-full cursor-pointer items-start gap-2.5 rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100">
-      <span class="mt-0.5 text-stone-600">{{template "reset-icon"}}</span><span>Reset layout<span class="block text-[11px] text-stone-500">All cards go back to the standard size</span></span>
-    </button>
-    <button type="button" role="menuitem" data-reset-layout="keep" class="flex w-full cursor-pointer items-start gap-2.5 rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100">
-      <span class="mt-0.5 text-stone-600">{{template "keep-sizes-icon"}}</span><span>Reset layout, keep sizes<span class="block text-[11px] text-stone-500">Linked cards also stay in the order you gave them</span></span>
     </button>
   </div>
   {{/* The minimap: live.ts draws it from the canvas and keeps it up to date,

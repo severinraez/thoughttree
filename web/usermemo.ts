@@ -646,22 +646,53 @@ window.addEventListener("beforeunload", (e) => {
   if ([...editors.values()].some((editor) => editor.atRisk)) e.preventDefault();
 });
 
-// "Add Note to self" adds a user memo near the middle of what is in view, and opens it.
+// A click on the background opens a menu there, with "Add Note to self". It
+// does not while something else is open or being written: the click then only
+// closes that, or leaves it. Dragging the background pans it (live.ts).
+const canvasMenu = document.getElementById("canvas-menu");
+const clicked = { x: 0, y: 0 }; // where the menu was opened, in the window
+let pressed: { x: number; y: number } | undefined;
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    pressed = undefined;
+    const target = e.target instanceof Element ? e.target : null;
+    if (!canvasMenu || e.button !== 0 || !target?.matches("#canvas, #backdrop, #backdrop *")) return;
+    const open = ":popover-open, #session-tip:not([hidden]), #canvas [data-maximised]";
+    const writing = document.activeElement?.closest("[data-editor], input, textarea, [contenteditable=true]");
+    if (document.querySelector(open) || writing || getSelection()?.isCollapsed === false) return;
+    pressed = { x: e.clientX, y: e.clientY };
+  },
+  true,
+);
+document.addEventListener("click", (e) => {
+  const from = pressed;
+  pressed = undefined;
+  if (!canvasMenu || !from || Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4) return;
+  Object.assign(clicked, from);
+  canvasMenu.showPopover();
+  canvasMenu.style.left = `${Math.max(8, Math.min(from.x, window.innerWidth - canvasMenu.offsetWidth - 8))}px`;
+  canvasMenu.style.top = `${Math.max(8, Math.min(from.y, window.innerHeight - canvasMenu.offsetHeight - 8))}px`;
+});
+for (const type of ["wheel", "resize"]) window.addEventListener(type, () => canvasMenu?.hidePopover(), { passive: true });
+
+// "Add Note to self" adds a user memo where the menu was opened, and opens it.
 let creating = false;
 document.addEventListener("click", async (e) => {
   const button = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-new-user-memo]") : null;
   if (!button || creating) return;
+  canvasMenu?.hidePopover();
   creating = true;
   try {
     const view = document.querySelector("main")!.getBoundingClientRect();
     const canvas = document.querySelector<HTMLElement>("#canvas.canvas");
-    let [x, y] = [view.width / 2, view.height / 2];
+    let [x, y] = [clicked.x - view.left, clicked.y - view.top];
     if (canvas) {
       const at = canvas.getBoundingClientRect();
       const zoom = at.width / canvas.offsetWidth || 1;
       const origin = (name: string) => Number.parseFloat(canvas.style.getPropertyValue(name)) || 0;
-      x = (view.left + x - at.left) / zoom - origin("--canvas-left");
-      y = (view.top + y - at.top) / zoom - origin("--canvas-top");
+      x = (clicked.x - at.left) / zoom - origin("--canvas-left");
+      y = (clicked.y - at.top) / zoom - origin("--canvas-top");
     }
     const res = await request(button.dataset.newUserMemo!, new URLSearchParams({ x: String(Math.round(x)), y: String(Math.round(y)) }));
     if (!res.ok) throw new Error(await problemOf(res));

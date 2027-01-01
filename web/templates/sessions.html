@@ -8,36 +8,49 @@
      take the height they need, and scroll if there is less. Data: ideaPage. */}}
 {{define "sessions"}}
 <aside id="agent-bar" aria-label="Agents" class="relative z-40 flex w-72 shrink-0 flex-col gap-2 p-2">
-  {{template "runners" .}}
-  <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex min-h-0 not-has-[#agent-actions]:pb-3 has-[#agent-actions]:min-h-28 scroll-pt-3 scroll-pb-16 flex-col gap-3 overflow-y-auto overscroll-contain px-3 pt-3 rounded-lg border border-surface bg-surface shadow-md dark:border-stone-200">
-    {{with .Control}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
-    {{if .Active}}
-      <div class="flex shrink-0 flex-wrap gap-3 border-t border-stone-200 pt-3">
-        {{range .Active}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
-      </div>
-    {{end}}
-    {{if .Idle}}
-      <div class="flex shrink-0 flex-wrap gap-3 border-t border-stone-200 pt-3">
-        {{range .Idle}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
-      </div>
-    {{end}}
-    {{if not (or .Control .Active .Idle .CLI)}}<span class="text-xs text-stone-400">No sessions yet.</span>{{end}}
-    {{template "cli" .}}
+  <div class="mb-auto flex min-h-44 flex-col {{template "panel-class"}}">
+    <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex min-h-18 scroll-py-3 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
+      {{with .Control}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
+      {{if .Active}}
+        <div class="flex shrink-0 flex-wrap gap-3 border-t border-stone-200 pt-3">
+          {{range .Active}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
+        </div>
+      {{end}}
+      {{if .Idle}}
+        <div class="flex shrink-0 flex-wrap gap-3 border-t border-stone-200 pt-3">
+          {{range .Idle}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
+        </div>
+      {{end}}
+      {{if not (or .Control .Active .Idle .CLI)}}<span class="text-xs text-stone-400">No sessions yet.</span>{{end}}
+      {{template "cli" .}}
+    </div>
+    {{template "runners" .}}
     {{template "agent-actions" .}}
   </div>
+  {{template "canvas-tools" .}}
   {{/* Always there, so that live.ts can add the limits later. */}}
-  <div id="usage" data-live class="mt-auto shrink-0 divide-y divide-stone-200 rounded-lg border border-surface bg-surface shadow-md dark:border-stone-200">
+  <div id="usage" data-live class="relative flex shrink-0 divide-x divide-stone-200 {{template "panel-class"}}">
     {{template "rate" .Rate}}
     {{if .Limits.Rings}}{{template "limits" .Limits}}{{end}}
   </div>
   {{/* It grows upwards with its text; the circles give way. */}}
-  <div class="relative shrink-0 rounded-lg border border-surface bg-surface shadow-md dark:border-stone-200">
+  <div class="relative shrink-0 {{template "panel-class"}}">
     <form id="idea-composer" method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message" class="relative rounded-lg bg-surface p-1">
       {{template "editor" (barEditor "Write to the idea…" "send-idea" "The control agent first writes its handover memo for this message; a new control agent then gets the message." .Runner)}}
     </form>
   </div>
 </aside>
 {{template "agent-actions-menu" .}}
+{{/* live.ts places this menu and remembers what was chosen. */}}
+<div id="reset-menu" popover role="menu" aria-label="Ways to reset the layout" data-reset-url="/ideas/{{.Idea.ID}}/layout/reset" data-set-url="/ideas/{{.Idea.ID}}/layout"
+     class="fixed inset-auto m-0 w-72 rounded-lg border border-stone-200 bg-surface p-1 text-[13px] text-stone-900 shadow-xl">
+  <button type="button" role="menuitem" data-reset-layout autofocus class="flex w-full cursor-pointer items-start gap-2.5 rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100">
+    <span class="mt-0.5 text-stone-600">{{template "reset-icon"}}</span><span>Reset layout<span class="block text-[11px] text-stone-500">All cards go back to the standard size</span></span>
+  </button>
+  <button type="button" role="menuitem" data-reset-layout="keep" class="flex w-full cursor-pointer items-start gap-2.5 rounded px-2 py-1.5 text-left outline-none hover:bg-stone-100 focus-visible:bg-stone-100">
+    <span class="mt-0.5 text-stone-600">{{template "keep-sizes-icon"}}</span><span>Reset layout, keep sizes<span class="block text-[11px] text-stone-500">Linked cards also stay in the order you gave them</span></span>
+  </button>
+</div>
 
 <section id="session-tip" hidden aria-label="Session transcript"
          class="group/tip fixed z-50 flex max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-1rem))] data-full:z-20 data-full:max-h-none data-full:w-auto flex-col overflow-hidden rounded-xl border border-stone-200 bg-surface shadow-xl data-pinned:not-data-full:border-emerald-400 [&[hidden]]:hidden">
@@ -67,6 +80,38 @@
   <div data-tip-background class="group/background relative shrink-0 border-t border-stone-200 bg-sky-50 text-xs text-sky-900 empty:hidden"></div>
   <div data-tip-bar class="shrink-0 border-t border-stone-200 bg-stone-50 empty:hidden"></div>
 </section>
+{{end}}
+
+{{/* panel-class: the look of a group of the session bar. */}}
+{{define "panel-class"}}rounded-lg border border-surface bg-surface shadow-md dark:border-stone-200{{end}}
+
+{{/* canvas-tools: the buttons to zoom the canvas and to arrange the memos.
+     While something maximised covers the canvas, they are off (input.css).
+     Data: ideaPage. */}}
+{{define "canvas-tools"}}
+<div id="canvas-tools" data-live class="{{if .Memos}}flex shrink-0 gap-3 p-3 {{template "panel-class"}}{{else}}hidden{{end}}">
+  {{if .Memos}}
+    {{/* live.ts handles these and fills in the level. */}}
+    <div role="group" aria-label="Zoom" class="flex flex-1 items-center rounded-md border border-stone-200 bg-surface text-sm text-stone-600">
+      <button type="button" id="zoom-out" aria-label="Zoom out" class="cursor-pointer rounded-l-md px-3 py-1.5 hover:bg-stone-50 hover:text-stone-900">−</button>
+      <output id="zoom-level" class="min-w-11 flex-1 text-center text-xs tabular-nums">100%</output>
+      <button type="button" id="zoom-in" aria-label="Zoom in" class="cursor-pointer px-3 py-1.5 hover:bg-stone-50 hover:text-stone-900">+</button>
+      <button type="button" id="zoom-reset" aria-label="Reset zoom" title="Reset zoom to 100%" class="cursor-pointer rounded-r-md border-l border-stone-200 px-3 py-2 hover:bg-stone-50 hover:text-stone-900">
+        <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5 4.5 3.5v9M11 5l2-1.5v9M8 6.5v.01M8 10.5v.01"/></svg>
+      </button>
+    </div>
+    {{/* Two buttons, of which only the one for the action chosen last shows
+         (data-keep-sizes on an element around it). The menu is outside of
+         this part, which updates replace. */}}
+    <div id="reset-tools" role="group" aria-label="Arrange memos" class="flex items-stretch rounded-md border border-stone-200 bg-surface text-stone-600">
+      <button type="button" id="reset-layout" data-reset-layout aria-label="Reset layout" title="Reset layout: arrange all memos automatically, bookmarked and last changed first" class="cursor-pointer px-3 py-2 hover:bg-stone-50 hover:text-stone-900 rounded-l-md in-data-keep-sizes:hidden">{{template "reset-icon"}}</button>
+      <button type="button" id="reset-layout-keep" data-reset-layout="keep" aria-label="Reset layout, keep sizes" title="Reset layout, keep sizes: move the memos together, in the sizes and the order you gave them" class="cursor-pointer px-3 py-2 hover:bg-stone-50 hover:text-stone-900 hidden rounded-l-md in-data-keep-sizes:block">{{template "keep-sizes-icon"}}</button>
+      <button type="button" id="reset-more" popovertarget="reset-menu" aria-haspopup="menu" aria-label="Ways to reset the layout" title="Ways to reset the layout" class="cursor-pointer rounded-r-md border-l border-stone-200 px-1 hover:bg-stone-50 hover:text-stone-900">
+        <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 9.5 8 6l3.5 3.5"/></svg>
+      </button>
+    </div>
+  {{end}}
+</div>
 {{end}}
 
 {{/* session: an agent's circle in the bar, and around it the gauge: an arc for
@@ -100,19 +145,13 @@
 
 {{/* agent-actions: the button that prunes the idle agents, and next to it the
      one that opens the menu with all actions (agent-actions-menu), or while
-     all agents are pruned (a reset in the code), what that waits for. It is at the
-     lower end of #sessions, over the circles when they need more room than there
-     is. It still takes up room below the last circle, so that all of them can
-     be scrolled out from under it. The circles it hides don't get the pointer,
-     so their tooltips stay closed; those that only fade out at its upper edge
-     do. #sessions, which holds it, carries
-     data-resetting during a reset, which live.ts passes on to the composers.
-     Data: ideaPage. */}}
+     all agents are pruned (a reset in the code), what that waits for. It is
+     below the circles and the runners, and doesn't scroll with them. #sessions
+     carries data-resetting during a reset, which live.ts passes on to the
+     composers. Data: ideaPage. */}}
 {{define "agent-actions"}}
-{{if or .Resetting .Control .Active .Idle}}
-<div class="pointer-events-none sticky bottom-0 z-10 mt-auto shrink-0">
-  <div class="h-4 bg-linear-to-b from-transparent to-surface"></div>
-  <div class="pointer-events-auto flex bg-surface pb-3">
+<div id="agent-tools" data-live class="{{if or .Resetting .Control .Active .Idle}}flex shrink-0 px-3 pb-3{{else}}hidden{{end}}">
+  {{if or .Resetting .Control .Active .Idle}}
   {{if .Resetting}}
   <span role="status" class="flex items-center gap-2 text-xs whitespace-nowrap text-amber-800">
     <span class="size-2 animate-pulse rounded-full bg-amber-500 motion-reduce:animate-none"></span>
@@ -126,9 +165,8 @@
     </button>
   </div>
   {{end}}
-  </div>
+  {{end}}
 </div>
-{{end}}
 {{end}}
 
 {{/* agent-actions-menu: what can be done with all agents of the idea. It is not
@@ -489,14 +527,14 @@
 {{end}}
 
 
-{{/* runners: the legend at the top of the session bar, with a swatch (full
+{{/* runners: the legend below the circles in the session bar, with a swatch (full
      for running agents, pale for the others) and the name of each runner the
      idea allows, and of runners its agents still run on. Hovering or
      focusing an entry shows the runner's state, and for runners other than
      host the Stop runner button, which asks first. Empty and hidden when only
      host is configured. Data: ideaPage. */}}
 {{define "runners"}}
-<div id="runners" data-live class="{{if .Legend}}shrink-0 px-3 py-2 rounded-lg border border-surface bg-surface shadow-md dark:border-stone-200{{else}}hidden{{end}}">
+<div id="runners" data-live class="{{if .Legend}}shrink-0 border-t border-stone-200 px-3 py-2{{else}}hidden{{end}}">
   {{if .Legend}}
   <ul aria-label="Runners" class="space-y-0.5 text-[11px] leading-4">
     {{range .Legend}}

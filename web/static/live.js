@@ -888,7 +888,7 @@ const toast = (() => {
         "absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-4 rounded-lg bg-stone-800 px-4 py-2.5 text-sm text-surface shadow-lg";
     el.innerHTML = `<div><p data-text></p><p data-note class="text-xs text-stone-400"></p></div>
     <button type="button" data-undo class="cursor-pointer rounded-md px-2 py-1 font-semibold text-emerald-300 hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-emerald-500">Undo</button>`;
-    document.getElementById("canvas-tools")?.parentElement?.append(el);
+    document.querySelector("main")?.parentElement?.append(el);
     const text = el.querySelector("[data-text]");
     const note = el.querySelector("[data-note]");
     const button = el.querySelector("[data-undo]");

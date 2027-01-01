@@ -96,7 +96,7 @@ func legend(t *testing.T, body string) string {
 	if !ok {
 		t.Fatal("no legend element")
 	}
-	l, _, _ = strings.Cut(l, `id="sessions"`)
+	l, _, _ = strings.Cut(l, `id="agent-tools"`)
 	return l
 }
 

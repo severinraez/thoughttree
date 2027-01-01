@@ -29,8 +29,8 @@ const (
 	userMemoHeight = 360
 )
 
-// CreateUserMemo adds an empty user memo to the idea, centred at p on the
-// canvas or at the free place nearest to that.
+// CreateUserMemo adds an empty user memo to the idea, with its top left corner at
+// p on the canvas, or at the free place nearest to that.
 func (a *App) CreateUserMemo(ideaID string, p store.Position) (store.UserMemo, error) {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
@@ -51,7 +51,7 @@ func (a *App) CreateUserMemo(ideaID string, p store.Position) (store.UserMemo, e
 	if err != nil {
 		return store.UserMemo{}, err
 	}
-	f := store.Frame{X: p.X - userMemoWidth/2, Y: p.Y - userMemoHeight/2, W: userMemoWidth, H: userMemoHeight}
+	f := store.Frame{X: p.X, Y: p.Y, W: userMemoWidth, H: userMemoHeight}
 	l[u.ID] = layout.PlaceNear(l, withPlaceholders(memos, l), f, heights)
 	if err := a.st.SetLayout(ideaID, l); err != nil {
 		return store.UserMemo{}, err
