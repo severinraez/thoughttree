@@ -65,12 +65,12 @@
        so updates leave it alone. It shows only while there are memos, and
        room for it. */}}
   <div id="minimap" hidden class="group/minimap relative shrink-0 not-data-closed:rounded-none data-closed:p-1 {{template "panel-class"}}"></div>
-  {{template "canvas-tools" .}}
   {{/* Always there, so that live.ts can add the limits later. */}}
   <div id="usage" data-live class="relative flex shrink-0 divide-x divide-stone-200 {{template "panel-class"}}">
     {{template "rate" .Rate}}
     {{if .Limits.Rings}}{{template "limits" .Limits}}{{end}}
   </div>
+  {{template "canvas-tools" .}}
 </aside>
 {{template "agent-actions-menu" .}}
 {{/* live.ts places this menu and remembers what was chosen. */}}
