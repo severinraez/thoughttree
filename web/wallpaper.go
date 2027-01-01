@@ -86,8 +86,13 @@ func (s *server) wallpaper(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", img.Type)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	// What a name stands for never changes.
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	// What the name of an upload stands for never changes. A built-in wallpaper
+	// may look different in another version of the app.
+	cache := "private, max-age=31536000, immutable"
+	if (store.Wallpaper{Name: r.PathValue("name")}).BuiltIn() {
+		cache = "private, max-age=3600"
+	}
+	w.Header().Set("Cache-Control", cache)
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(img.Data))
 }
 

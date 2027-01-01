@@ -113,6 +113,39 @@ func TestWallpapers(t *testing.T) {
 	}
 }
 
+// The built-in wallpaper can be chosen without an upload, but not changed or
+// deleted.
+func TestBuiltInWallpaper(t *testing.T) {
+	s := openTest(t)
+	w, err := s.Wallpapers()
+	if err != nil || w.Current != "" || len(w.Images) != 0 {
+		t.Fatalf("Wallpapers = %+v, %v; want the dots and no uploads", w, err)
+	}
+	all := w.All()
+	if len(all) != 1 || all[0].Title != "Fox" || !all[0].BuiltIn() {
+		t.Fatalf("All = %+v; want the fox", all)
+	}
+	fox := all[0].Name
+	if img, err := s.WallpaperImage(fox); err != nil || img.Type != "image/svg+xml" || !bytes.HasPrefix(img.Data, []byte("<svg ")) {
+		t.Errorf("WallpaperImage = %s, %d bytes, %v", img.Type, len(img.Data), err)
+	}
+	if changed, err := s.SetWallpaper(fox, 10); !changed || err != nil {
+		t.Errorf("SetWallpaper = %v, %v", changed, err)
+	}
+	if _, err := s.RepeatWallpaper(fox, true); !errors.Is(err, ErrNotFound) {
+		t.Errorf("RepeatWallpaper: %v", err)
+	}
+	if err := s.DeleteWallpaper(fox); !errors.Is(err, ErrNotFound) {
+		t.Errorf("DeleteWallpaper: %v", err)
+	}
+	if w, err = s.Wallpapers(); err != nil || w.Current != fox || w.Brightness != 10 || len(w.Images) != 0 {
+		t.Errorf("Wallpapers = %+v, %v; want the fox, and no uploads", w, err)
+	}
+	if (Wallpaper{Name: "0000000a.png"}).BuiltIn() {
+		t.Error("an upload is taken for a built-in wallpaper")
+	}
+}
+
 // The file from before wallpapers could be brightened says how much they are
 // darkened.
 func TestWallpapersDim(t *testing.T) {

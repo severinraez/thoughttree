@@ -91,3 +91,27 @@ func TestWallpaper(t *testing.T) {
 		t.Errorf("delete again: %d", w.Code)
 	}
 }
+
+// The built-in wallpaper can be chosen from the start. It has a brightness, but
+// no scaling, and can't be deleted.
+func TestBuiltInWallpaper(t *testing.T) {
+	h := Handler(houseBackend())
+	page := get(t, h, "/ideas/i1").Body.String()
+	if !strings.Contains(page, `value="fox.svg"  autocomplete`) || !strings.Contains(page, `id="wallpaper-dots" name="name" value="" checked`) {
+		t.Error("the settings lack the fox, or the dots are not chosen")
+	}
+	if w := post(t, h, "/settings/wallpaper", url.Values{"name": {"fox.svg"}, "brightness": {"0"}}); w.Code != http.StatusNoContent {
+		t.Fatalf("choose: %d %s", w.Code, w.Body)
+	}
+	page = get(t, h, "/ideas/i1").Body.String()
+	for _, want := range []string{`value="fox.svg" checked`, `--wallpaper: url('/wallpapers/fox.svg')`, `id="wallpaper-brightness"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+	for _, not := range []string{"data-wallpaper-repeat", "data-wallpaper-delete"} {
+		if strings.Contains(page, not) {
+			t.Errorf("the page has %s", not)
+		}
+	}
+}
