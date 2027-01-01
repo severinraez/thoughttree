@@ -1524,6 +1524,12 @@ html[data-trail-off] #trail {
 .canvas:has([data-maximised]) > :not([data-maximised]) {
   interactivity: inert;
 }
+/* The memos in the minimap are slightly rounded, like the cards, however it is
+   scaled. */
+#minimap g rect {
+  rx: var(--corner-x);
+  ry: var(--corner-y);
+}
 body:has(main [data-maximised], #session-tip[data-full]) :is(#canvas-tools, #minimap) {
   interactivity: inert;
   pointer-events: none;

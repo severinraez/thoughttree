@@ -37,7 +37,7 @@
   {{/* The minimap: live.ts draws it from the canvas and keeps it up to date,
        so updates leave it alone. It shows only while there are memos, and
        room for it. */}}
-  <div id="minimap" hidden class="group/minimap relative shrink-0 p-3 data-closed:p-1 {{template "panel-class"}}"></div>
+  <div id="minimap" hidden class="group/minimap relative shrink-0 data-closed:p-1 {{template "panel-class"}}"></div>
   {{template "canvas-tools" .}}
   {{/* Always there, so that live.ts can add the limits later. */}}
   <div id="usage" data-live class="relative flex shrink-0 divide-x divide-stone-200 {{template "panel-class"}}">

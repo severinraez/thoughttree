@@ -3201,10 +3201,15 @@ startWallpaper(() => live?.hold());
 // The minimap, a group of the session bar: the whole canvas in small, with
 // its memos and links, and the part the view shows as a frame. Pressing it
 // moves the view there; dragging moves it along, the frame where it was
-// grabbed, anywhere else its middle. It gets lower, and then goes, if the bar
-// lacks the height for it. It can be closed to a button; the choice
-// is kept in the browser, for all ideas. It is drawn again, at most once a
-// frame, whenever the view scrolls or zooms or the canvas changes.
+// grabbed, anywhere else its middle. It fills its group: that is as high as the
+// canvas needs at the full width, up to a limit, beyond which the canvas is
+// squeezed. It gets lower, and then goes, if the bar lacks the height for it.
+// It can be closed to a button; the choice is kept in the browser, for all
+// ideas.
+//
+// The memos and links are drawn again (draw), at most once a frame, only when
+// the canvas changes. Scrolling, and resizing the window, which would else do
+// it for every step, only fit the picture to its box and move the frame (fit).
 (() => {
     const box = document.getElementById("minimap");
     const canvas = document.getElementById("canvas");
@@ -3212,14 +3217,14 @@ startWallpaper(() => live?.hold());
     const bar = box?.parentElement;
     if (!box || !canvas || !view || !bar)
         return;
-    const maxW = 246; // the most room it takes, in pixels: the width of its group
-    const maxH = 160;
+    const maxH = 184; // in pixels
     const minH = 48;
     const key = "minimap:closed";
     const ns = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(ns, "svg");
     svg.setAttribute("aria-hidden", "true");
-    svg.classList.add("mx-auto", "block", "rounded-sm", "bg-page", "cursor-pointer", "touch-none", "overflow-visible");
+    svg.classList.add("block", "w-full", "rounded-[7px]", "bg-page", "cursor-pointer", "touch-none");
+    svg.setAttribute("preserveAspectRatio", "none");
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className =
@@ -3252,26 +3257,36 @@ startWallpaper(() => live?.hold());
             // Storage is off or full: the choice lasts until the page is left.
         }
         showToggle();
-        schedule();
+        measure();
+        fit();
     });
     showToggle();
-    // How the minimap was drawn last: the size of a canvas pixel in it, and
-    // the frame of the view, in pixels of the canvas, from its top left corner.
-    let scale = 1;
+    // How the minimap was fitted last: the size of a canvas pixel in it, across
+    // and down, and the frame of the view, in pixels of the canvas, from its top
+    // left corner.
+    let scale = { x: 1, y: 1 };
     let frame = { x: 0, y: 0, w: 0, h: 0 };
+    // What of the layout that depends on, and only changes with sizes.
+    let width = 0;
+    let height = 0; // what the bar has for it
+    let empty = true; // no memos
     const el = (name, attrs, classes) => {
         const e = document.createElementNS(ns, name);
         for (const [k, v] of Object.entries(attrs))
             e.setAttribute(k, String(v));
         e.setAttribute("class", classes);
         e.setAttribute("vector-effect", "non-scaling-stroke");
+        e.setAttribute("stroke-width", "1");
         return e;
     };
+    const picture = document.createElementNS(ns, "g");
+    const framed = el("rect", {}, "fill-emerald-500/10 stroke-emerald-600");
+    svg.append(picture, framed);
     // room returns the height the bar has for the minimap if the circles, which
     // scroll, are as low as they get.
     function room() {
         const px = (of, name) => Number.parseFloat(getComputedStyle(of).getPropertyValue(name)) || 0;
-        let left = bar.clientHeight - px(bar, "padding-top") - px(bar, "padding-bottom") - 26; // its own padding and border
+        let left = bar.clientHeight - px(bar, "padding-top") - px(bar, "padding-bottom") - 2; // its own border
         for (const group of bar.children) {
             if (!(group instanceof HTMLElement) || group === box || group.offsetHeight === 0)
                 continue;
@@ -3279,23 +3294,42 @@ startWallpaper(() => live?.hold());
         }
         return left;
     }
-    function draw() {
-        drawing = 0;
-        const memos = [...canvas.querySelectorAll(":scope > [data-memo]")];
-        const height = Math.min(maxH, room());
-        box.hidden = memos.length === 0 || height < (closed ? 12 : minH);
-        if (box.hidden || closed)
+    function measure() {
+        width = bar.clientWidth - 18; // the bar's padding and the group's border
+        height = Math.min(maxH, room());
+    }
+    // fit gives the minimap its size, and shows the part of the canvas that the
+    // view shows. It reads before it writes, so that the page is laid out once.
+    function fit() {
+        const hide = empty || height < (closed ? 36 : minH);
+        if (hide || closed) {
+            box.hidden = hide;
             return;
+        }
         const z = zoom.level();
         // The canvas fills the view at least.
         const w = view.scrollWidth / z;
         const h = view.scrollHeight / z;
-        scale = Math.min(maxW / w, height / h);
-        svg.setAttribute("width", String(Math.round(w * scale)));
-        svg.setAttribute("height", String(Math.round(h * scale)));
-        const zero = originOf(canvas);
-        svg.setAttribute("viewBox", `${-zero.x} ${-zero.y} ${w} ${h}`);
         frame = { x: view.scrollLeft / z, y: view.scrollTop / z, w: view.clientWidth / z, h: view.clientHeight / z };
+        const zero = originOf(canvas);
+        const high = Math.round(Math.max(minH, Math.min(height, (width * h) / w)));
+        scale = { x: width / w, y: high / h };
+        box.hidden = false;
+        svg.setAttribute("height", String(high));
+        svg.setAttribute("viewBox", `${-zero.x} ${-zero.y} ${w} ${h}`);
+        svg.style.setProperty("--corner-x", `${2 / scale.x}px`); // input.css
+        svg.style.setProperty("--corner-y", `${2 / scale.y}px`);
+        // Half a pixel further in, as its line would else be cut off at the edges.
+        const inset = { x: 0.5 / scale.x, y: 0.5 / scale.y };
+        framed.setAttribute("x", String(frame.x - zero.x + inset.x));
+        framed.setAttribute("y", String(frame.y - zero.y + inset.y));
+        framed.setAttribute("width", String(Math.max(0, frame.w - 2 * inset.x)));
+        framed.setAttribute("height", String(Math.max(0, frame.h - 2 * inset.y)));
+    }
+    function draw() {
+        drawing = 0;
+        const memos = [...canvas.querySelectorAll(":scope > [data-memo]")];
+        empty = memos.length === 0;
         const parts = [];
         for (const path of canvas.querySelectorAll("path.link")) {
             parts.push(el("path", { d: path.getAttribute("d") ?? "" }, "fill-none stroke-stone-400"));
@@ -3311,8 +3345,7 @@ startWallpaper(() => live?.hold());
                     : memo.hasAttribute("data-working")
                         ? "fill-surface stroke-sky-300"
                         : "fill-surface stroke-stone-200 dark:stroke-stone-300";
-            // Slightly rounded, like the cards, whatever the scale.
-            const rect = el("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 2 / scale }, state);
+            const rect = el("rect", { x: b.x, y: b.y, width: b.w, height: b.h }, state);
             const title = document.createElementNS(ns, "title");
             title.textContent = links.titleOf(memo);
             rect.append(title);
@@ -3320,17 +3353,15 @@ startWallpaper(() => live?.hold());
         }
         for (const card of canvas.querySelectorAll("[data-new-memo]")) {
             const b = boxOf(canvas, card);
-            const attrs = { x: b.x, y: b.y, width: b.w, height: b.h, rx: 2 / scale, "stroke-dasharray": "3 2" };
+            const attrs = { x: b.x, y: b.y, width: b.w, height: b.h, "stroke-dasharray": "3 2" };
             const rect = el("rect", attrs, "fill-none stroke-sky-300");
             const title = document.createElementNS(ns, "title");
             title.textContent = "New memo";
             rect.append(title);
             parts.push(rect);
         }
-        parts.push(el("rect", { x: frame.x - zero.x, y: frame.y - zero.y, width: frame.w, height: frame.h }, "fill-emerald-500/10 stroke-emerald-600"));
-        for (const part of parts)
-            part.setAttribute("stroke-width", "1");
-        svg.replaceChildren(...parts);
+        picture.replaceChildren(...parts);
+        fit();
     }
     let drawing = 0;
     function schedule() {
@@ -3341,7 +3372,7 @@ startWallpaper(() => live?.hold());
     let held;
     const pointAt = (e) => {
         const at = svg.getBoundingClientRect();
-        return { x: (e.clientX - at.left) / scale, y: (e.clientY - at.top) / scale };
+        return { x: (e.clientX - at.left) / scale.x, y: (e.clientY - at.top) / scale.y };
     };
     function go(e) {
         if (!held)
@@ -3375,28 +3406,42 @@ startWallpaper(() => live?.hold());
         held = undefined;
         svg.classList.remove("cursor-grabbing");
     });
-    // What changes the picture: scrolling, zooming (on the view's style), memos
-    // that come, go, move, grow or change their state, and links redrawn.
-    view.addEventListener("scroll", schedule, { passive: true });
+    let fitting = 0;
+    view.addEventListener("scroll", () => {
+        fitting ||= requestAnimationFrame(() => {
+            fitting = 0;
+            fit();
+        });
+    }, { passive: true });
+    // What changes the picture: zooming (on the view's style), memos that come,
+    // go, move, grow or change their state, and links redrawn.
     // Not the memos' content, which changes with every key typed into them.
     const changes = new MutationObserver(schedule);
     changes.observe(view, { subtree: true, attributes: true, attributeFilter: ["style", "d", "data-unread", "data-look", "data-working"] });
     changes.observe(canvas, { childList: true });
-    const sizes = new ResizeObserver(schedule);
+    const grown = new ResizeObserver(schedule);
+    // The window, a sidebar or a group of the bar. The page has just been laid out
+    // here, so reading the sizes costs nothing. Not the group of the circles,
+    // whose size follows from the minimap's.
+    const sizes = new ResizeObserver(() => {
+        measure();
+        fit();
+    });
     const observe = () => {
         sizes.observe(view);
         sizes.observe(bar);
         for (const group of bar.children)
-            if (group !== box)
+            if (group !== box && group.id !== "agents")
                 sizes.observe(group);
         for (const memo of canvas.querySelectorAll(":scope > [data-memo]"))
-            sizes.observe(memo);
+            grown.observe(memo);
     };
     document.addEventListener("live:refreshed", () => {
         observe();
         schedule();
     });
     observe();
+    measure();
     schedule();
 })();
 // Copying a memo's ID, a link to it, or its content, with the menu in its
