@@ -14,7 +14,7 @@ function show() {
         panel.hidden = panel !== open;
         panel.inert = settingsOpen(); // what they cover must not get the focus
     }
-    for (const button of document.querySelectorAll("[data-sidebar-toggle]")) {
+    for (const button of document.querySelectorAll("#agent-bar [data-sidebar-toggle]")) {
         button.setAttribute("aria-pressed", String(button.dataset.sidebarToggle === open?.id && !settingsOpen()));
     }
 }
