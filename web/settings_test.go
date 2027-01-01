@@ -321,7 +321,7 @@ func TestSettingsChapters(t *testing.T) {
 		return ns
 	}
 	jumps, chapters := names("data-settings-jump"), names("data-settings-chapter")
-	if len(chapters) != 8 || !slices.Equal(jumps, chapters) {
+	if len(chapters) != 9 || !slices.Equal(jumps, chapters) {
 		t.Errorf("the list has %q, the page %q", jumps, chapters)
 	}
 }

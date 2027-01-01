@@ -1,5 +1,6 @@
-// The settings (settings.html), over the whole page below the header. They open
-// with their button in the header, and close with it, the × or Escape. What is
+// The settings (settings.html), beside the session bar, over a part of the
+// canvas, which can still be used. They open with their button in the bar, and
+// close with it, the × or Escape, and when something shows a memo. What is
 // written in them and not saved stays, as they are only hidden.
 //
 // The list of chapters goes to a chapter and marks the one the user is at. The
@@ -54,15 +55,13 @@ function openSettings(): void {
   scroller.focus({ preventScroll: true });
 }
 
-// update makes the rest of the page fit whether the settings are open: what
-// they cover must not get the focus. The buttons may be replaced when the page
+// update makes the rest of the page fit whether the settings are open: a
+// sidebar, which they cover, must not get the focus. The buttons may be replaced when the page
 // updates, so it runs again then.
 function update(): void {
   const open = settingsOpen();
   document.getElementById("settings-toggle")?.setAttribute("aria-pressed", String(open));
-  for (const el of root?.parentElement?.children ?? []) {
-    if (el !== root && !el.matches("header")) el.toggleAttribute("inert", open);
-  }
+  for (const el of document.querySelectorAll("#updates, #archive")) el.toggleAttribute("inert", open);
   try {
     if (open) sessionStorage.setItem(openKey, String(scroller?.scrollTop ?? 0));
     else sessionStorage.removeItem(openKey);
@@ -127,13 +126,19 @@ if (root && scroller) {
     scroller.addEventListener(type, () => (byUser = true), { passive: true });
   }
 
-  // Before the other listeners for Escape, which are about what is covered.
+  // Before the other listeners for Escape, which are about what is behind them.
   // live.ts, which has most of them, runs after this module.
   window.addEventListener(
     "keydown",
     (e) => {
       if (e.key !== "Escape" || e.isComposing || !settingsOpen()) return;
       const target = e.target instanceof HTMLElement ? e.target : null;
+      // What is open over them or beside them, or written there, comes first.
+      const tip = document.getElementById("session-tip");
+      if (tip?.hidden === false && !tip.hasAttribute("data-full")) return;
+      if (!root.contains(target)) {
+        if (document.querySelector(":popover-open") || target?.closest("[data-editor], input, textarea, select")) return;
+      }
       const editor = target?.closest("[data-editor]");
       // In the field for a link's address, it goes back to the text.
       if (editor && !target!.closest(".ql-editor")) return;
@@ -150,7 +155,7 @@ if (root && scroller) {
     },
     { capture: true },
   );
-  // Other keys are not for what is covered either, such as the arrow keys for
+  // Other keys are not for what is behind them either, such as the arrow keys for
   // the columns of a maximised memo.
   root.addEventListener("keydown", (e) => e.stopPropagation());
 

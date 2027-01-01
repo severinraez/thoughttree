@@ -1570,6 +1570,8 @@ document.addEventListener("click", async (e) => {
         const memo = e.target.closest("[data-maximise]")?.closest("[data-move]");
         if (memo) {
             memo.toggleAttribute("data-maximised");
+            if (memo.hasAttribute("data-maximised"))
+                closeSettings(); // they would cover a part of it
             return;
         }
         // A link to another memo, which is behind this one: maximise that one instead, and
@@ -2298,6 +2300,7 @@ const shrinkTranscript = (() => {
     let url = ""; // of the transcript shown: the agent's, or one of its helpers'
     let cards = []; // of the agent's helpers
     let pinned = false;
+    let beside = sessionBar; // what it is to the right of: the bar, or the sidebar it was opened from
     let stream;
     let hiding;
     let next = ""; // ID of the circle pointed at, if another one's tooltip is still open
@@ -2429,6 +2432,7 @@ const shrinkTranscript = (() => {
         cards = [];
         pin(false);
         maximise(false);
+        beside = sessionBar;
         tip.hidden = true;
         for (const el of [head, entries, partial, background, bar])
             el.replaceChildren();
@@ -2447,7 +2451,7 @@ const shrinkTranscript = (() => {
         pinned = on;
         tip.toggleAttribute("data-pinned", on);
     }
-    // place puts the tooltip to the right of the bar, as high as its circle if the
+    // place puts the tooltip to the right of the bar, or of the sidebar, as high as its circle if the
     // window has room for it there, or maximised over the canvas.
     function place() {
         const circle = document.getElementById(shown);
@@ -2463,7 +2467,7 @@ const shrinkTranscript = (() => {
             placeMenu();
             return;
         }
-        const left = sessionBar.getBoundingClientRect().right + 8;
+        const left = Math.max(sessionBar.getBoundingClientRect().right, beside.getBoundingClientRect().right) + 8;
         const top = circle.getBoundingClientRect().top;
         tip.style.left = `${Math.max(8, Math.min(left, window.innerWidth - tip.offsetWidth - 8))}px`;
         tip.style.top = `${Math.max(8, Math.min(top, window.innerHeight - tip.offsetHeight - 8))}px`;
@@ -2618,6 +2622,8 @@ const shrinkTranscript = (() => {
     function maximise(on) {
         if (on === full())
             return;
+        if (on)
+            closeSettings(); // they would cover a part of it
         keepPlace(() => {
             tip.toggleAttribute("data-full", on);
             canvas.inert = on;
@@ -2802,13 +2808,14 @@ const shrinkTranscript = (() => {
             return;
         }
         // An agent or helper named in the updates sidebar: show its transcript,
-        // pinned, next to the agent's circle.
+        // pinned, next to the sidebar.
         const chip = e.target instanceof Element ? e.target.closest("[data-open-session]") : null;
         const named = chip ? document.getElementById(chip.dataset.openSession ?? "") : null;
         if (named?.matches("[data-session]")) {
             named.scrollIntoView({ block: "nearest", inline: "nearest" });
             show(named, chip.dataset.openHelper || named.dataset.session);
             pin(true);
+            beside = chip.closest("#updates, #archive") ?? sessionBar;
             place();
             return;
         }
@@ -2817,7 +2824,9 @@ const shrinkTranscript = (() => {
             const unpin = pinned && shown === circle.id;
             if (unpin)
                 maximise(false);
+            beside = sessionBar;
             show(circle);
+            place();
             pin(!unpin);
         }
         else if (inTip(e.target)) {
@@ -2896,6 +2905,7 @@ const { showMemo, visit, restore } = (() => {
         if (!view)
             return;
         shrinkTranscript();
+        closeSettings();
         const open = document.querySelector("[data-maximised]");
         if (open && open !== memo)
             open.toggleAttribute("data-maximised", false);
@@ -2911,6 +2921,7 @@ const { showMemo, visit, restore } = (() => {
     // visit goes to the memo, or the chapter of it, from the link, if there is one.
     function visit(memo, slug, link) {
         shrinkTranscript();
+        closeSettings();
         // While a memo is maximised, a memo chip (memoChip in memoref.go)
         // maximises the memo it links to in its place. In an agent's tooltip, the
         // chip of an agent memo always does, and that of a chapter of one anywhere,
@@ -2933,6 +2944,7 @@ const { showMemo, visit, restore } = (() => {
         if (!view)
             return;
         shrinkTranscript();
+        closeSettings();
         const open = document.querySelector("[data-maximised]");
         const next = to.maximised ? document.getElementById(to.maximised) : null;
         if (open !== next) {
@@ -2986,7 +2998,7 @@ document.addEventListener("click", (e) => {
     }
 });
 // The sidebars, updates and archive, shown or hidden with their
-// buttons in the header or the × in the sidebar. At most one is open: opening
+// buttons in the session bar or the × in the sidebar. At most one is open: opening
 // one hides the other. The settings cover them. The choice is kept in the browser, for each idea. The
 // buttons may be replaced when the page updates, so they are marked again then.
 (() => {
@@ -3008,7 +3020,7 @@ document.addEventListener("click", (e) => {
     function show() {
         for (const name of names)
             document.getElementById(name).hidden = name !== open;
-        for (const button of document.querySelectorAll("header [data-sidebar-toggle]")) {
+        for (const button of document.querySelectorAll("#agent-bar [data-sidebar-toggle]")) {
             button.setAttribute("aria-pressed", String(button.getAttribute("data-sidebar-toggle") === open && !settingsOpen()));
         }
     }
@@ -3058,22 +3070,22 @@ document.addEventListener("click", (e) => {
     document.addEventListener("settings:toggled", show);
     show();
 })();
-// The dots of the canvas go on behind the session bar (input.css): they scroll
-// and zoom with it there too.
+// The dots of the canvas go on behind the session bar and the sidebars
+// (input.css): they scroll and zoom with it there too.
 (() => {
     const view = document.querySelector("main");
     const canvas = document.getElementById("canvas");
-    const bar = document.getElementById("agent-bar");
-    if (!view || !canvas || !bar)
+    const side = document.getElementById("left-side");
+    if (!view || !canvas || !side)
         return;
     function follow() {
-        const from = bar.getBoundingClientRect();
+        const from = side.getBoundingClientRect();
         const at = canvas.getBoundingClientRect();
         const zero = originOf(canvas);
         const z = zoom.level();
-        bar.style.setProperty("--dots", `${24 * z}px`);
-        bar.style.setProperty("--dots-x", `${at.left - from.left + zero.x * z}px`);
-        bar.style.setProperty("--dots-y", `${at.top - from.top + zero.y * z}px`);
+        side.style.setProperty("--dots", `${24 * z}px`);
+        side.style.setProperty("--dots-x", `${at.left - from.left + zero.x * z}px`);
+        side.style.setProperty("--dots-y", `${at.top - from.top + zero.y * z}px`);
         view.toggleAttribute("data-scrolled", view.scrollLeft > 0);
     }
     view.addEventListener("scroll", follow, { passive: true });
@@ -3081,6 +3093,8 @@ document.addEventListener("click", (e) => {
     const styles = new MutationObserver(follow);
     for (const el of [view, canvas])
         styles.observe(el, { attributeFilter: ["style"] });
+    // A sidebar that opens or closes moves the canvas.
+    new ResizeObserver(follow).observe(view);
     follow();
 })();
 // The checkboxes of the updates sidebar: which rows it shows (input.css). The

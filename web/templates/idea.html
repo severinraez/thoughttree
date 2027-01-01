@@ -3,23 +3,26 @@
      cards around their forms, and takes over the attributes of the canvas. */}}
 {{define "idea"}}{{template "head" .Idea.Title}}
 <div class="flex h-full flex-col" data-events="/ideas/{{.Idea.ID}}/events">
-  {{template "header" (navIdea .)}}
   {{template "suspended" .Suspended}}
+  {{/* The session bar, beside it the sidebar of updates or the archive, or in a
+       narrow window over the canvas, and the canvas. The settings lie over
+       the last two. */}}
+  <div class="relative flex min-h-0 flex-1">
+  {{/* The wallpaper stands still behind all of them, so that it keeps its size
+       when a sidebar opens. Without data-on, the canvas has its dots. */}}
+  <div id="wallpaper" data-live aria-hidden="true" {{with .Wallpapers}}{{if .Current}}data-on {{if .Repeats}}data-repeat {{end}}class="wallpaper absolute inset-0" style="--wallpaper: url('/wallpapers/{{.Current}}'); --wallpaper-brightness: {{.Brightness}}"{{end}}{{end}}></div>
+  {{/* The dots of the canvas go on behind this (input.css). */}}
+  <div id="left-side" class="flex shrink-0">
+    {{template "sessions" .}}
+    {{template "updates" .}}
+    {{template "archive" .Archive}}
+  </div>
+  <div class="flex min-w-0 flex-1 flex-col">
   {{/* The trail of followed links: trail.ts fills it. It always takes its line,
        unless the user turned it off. */}}
   <nav id="trail" aria-label="Trail of followed links"></nav>
-
-  {{/* The session bar, the canvas, and to its right the sidebar of updates or
-       the archive, or over it in a narrow window. */}}
-  <div class="relative flex min-h-0 flex-1">
-  {{/* The wallpaper stands still behind the session bar and the canvas, also
-       where a sidebar covers it, so that it keeps its size when one opens. Without data-on, the
-       canvas has its dots. */}}
-  <div id="wallpaper" data-live aria-hidden="true" {{with .Wallpapers}}{{if .Current}}data-on {{if .Repeats}}data-repeat {{end}}class="wallpaper absolute inset-0" style="--wallpaper: url('/wallpapers/{{.Current}}'); --wallpaper-brightness: {{.Brightness}}"{{end}}{{end}}></div>
-  {{template "sessions" .}}
-  <div class="relative flex min-w-0 flex-1">
   {{/* contain-layout: a maximised memo, which is fixed, fills this box. */}}
-  <div class="relative min-w-0 flex-1 contain-layout">
+  <div class="relative min-h-0 flex-1 contain-layout">
   <main class="h-full overflow-auto">
     <div id="canvas" {{if .Memos}}class="canvas" data-padding="{{.Padding}}" data-link-y="{{.LinkY}}" data-card-w="{{.CardWidth}}" data-min-w="{{.MinWidth}}" data-min-h="{{.MinHeight}}" style="--canvas-w: {{.Width}}px; --canvas-h: {{.Height}}px; --canvas-left: {{.Left}}px; --canvas-top: {{.Top}}px; --card-h: {{.CardHeight}}px; --min-h: {{.MinHeight}}px; --link-y: {{.LinkY}}px"{{else}}class="h-full"{{end}}>
       <div id="backdrop" data-live {{if not .Memos}}class="h-full"{{end}}>
@@ -64,12 +67,9 @@
        so updates leave it alone. It shows only while there are memos. */}}
   <div id="minimap" hidden class="group/minimap absolute top-5 right-5 z-20 rounded-md p-1 data-closed:p-0 border border-stone-200 bg-page/90 shadow-sm backdrop-blur-sm data-closed:bg-surface"></div>
   </div>
-  {{template "updates" .}}
-  {{template "archive" .Archive}}
   </div>
+  {{template "settings" .}}
   </div>
-
-  {{template "settings" .Settings}}
 
   {{/* Where the files that a memo links to can be opened, for filelink.ts,
        which fills the menu with them and shows it below a link. */}}

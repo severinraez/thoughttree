@@ -604,13 +604,6 @@ func render(src string, fileLinks runners.FileLinkTransform, opts ...parser.Pars
 	return template.HTML(openFileLinks(string(sanitizer.SanitizeBytes(buf.Bytes())), fileLinks))
 }
 
-// navData is the data for the "header" template.
-type navData struct {
-	Ideas   []store.Idea
-	Current string       // ID of the idea shown, "new" on the new-idea page
-	Updates *updatesView // on an idea's page, for the buttons of the updates and archive sidebars
-}
-
 var funcs = template.FuncMap{
 	"memoStatus":   memoStatus,
 	"workingTitle": workingTitle,
@@ -638,11 +631,7 @@ var funcs = template.FuncMap{
 			TextWidth: "10.5rem", // the placeholder
 		}
 	},
-	"sessionIn": func(a agentView, ideaID string) sessionHead { return sessionHead{Agent: a, IdeaID: ideaID} },
-	"nav":       func(ideas []store.Idea, current string) navData { return navData{Ideas: ideas, Current: current} },
-	"navIdea": func(p ideaPage) navData {
-		return navData{Ideas: p.Ideas, Current: p.Idea.ID, Updates: &p.Updates}
-	},
+	"sessionIn":     func(a agentView, ideaID string) sessionHead { return sessionHead{Agent: a, IdeaID: ideaID} },
 	"memoChip":      memoChip,
 	"chapterChip":   chapterChip,
 	"memoChipLabel": memoChipLabel,

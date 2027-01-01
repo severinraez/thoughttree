@@ -1,5 +1,5 @@
-{{/* sessions: the bar on the left with a circle for each agent and the
-     composer to write to the idea, and the tooltip that shows an agent's
+{{/* sessions: the bar on the left with the idea's title, the buttons for the
+     sidebars and the settings, the control agent, a circle for each other agent and the composer to write to the idea, and the tooltip that shows an agent's
      transcript. Only the circles and the usage are live, so that updates of
      the page leave the composer and the tooltip alone; live.ts fills the
      tooltip from the agent's transcript stream. The bar is above the sidebars
@@ -8,20 +8,27 @@
      take the height they need, and scroll if there is less. Data: ideaPage. */}}
 {{define "sessions"}}
 <aside id="agent-bar" aria-label="Agents" class="relative z-40 flex w-72 shrink-0 flex-col gap-2 p-2">
+  {{template "bar-head" .}}
+  {{/* The control agent, in a group of its own. */}}
+  <div id="control" data-live class="{{if .Control}}flex shrink-0 items-center gap-3 p-3 {{template "panel-class"}}{{else}}hidden{{end}}">
+    {{with .Control}}
+      {{template "session" (sessionIn . $.Idea.ID)}}
+      <p class="min-w-0 flex-1 text-sm font-medium">Control agent<span class="block truncate text-xs font-normal {{if .Error}}text-red-700{{else}}text-stone-500{{end}}">{{if .Waiting}}waiting for {{.Runner}}{{else}}{{.StatusLabel}}{{end}}</span></p>
+    {{end}}
+  </div>
   <div class="mb-auto flex min-h-44 flex-col {{template "panel-class"}}">
     <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="flex min-h-18 scroll-py-3 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
-      {{with .Control}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
       {{if .Active}}
-        <div class="flex shrink-0 flex-wrap gap-3 border-t border-stone-200 pt-3">
+        <div class="flex shrink-0 flex-wrap gap-3 border-t border-stone-200 pt-3 first:border-t-0 first:pt-0">
           {{range .Active}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
         </div>
       {{end}}
       {{if .Idle}}
-        <div class="flex shrink-0 flex-wrap gap-3 border-t border-stone-200 pt-3">
+        <div class="flex shrink-0 flex-wrap gap-3 border-t border-stone-200 pt-3 first:border-t-0 first:pt-0">
           {{range .Idle}}{{template "session" (sessionIn . $.Idea.ID)}}{{end}}
         </div>
       {{end}}
-      {{if not (or .Control .Active .Idle .CLI)}}<span class="text-xs text-stone-400">No sessions yet.</span>{{end}}
+      {{if not (or .Active .Idle .CLI)}}<span class="text-xs text-stone-400">{{if .Control}}No subagents yet.{{else}}No sessions yet.{{end}}</span>{{end}}
       {{template "cli" .}}
     </div>
     {{template "runners" .}}
@@ -82,7 +89,30 @@
 </section>
 {{end}}
 
-{{/* panel-class: the look of a group of the session bar. */}}
+{{/* bar-head: the first group of the session bar: the logo, the idea's title,
+     the label of a test instance, which also makes it amber, and the buttons
+     for what opens beside the bar. Data: ideaPage. */}}
+{{define "bar-head"}}
+<div class="shrink-0 {{template "panel-class"}}">
+  <div {{with label}}data-label{{end}} class="flex items-center gap-2.5 rounded-t-[7px] px-3 py-2 data-label:bg-amber-100">
+    {{template "logo"}}
+    <h1 id="idea-title" data-live title="{{.Idea.Title}}" class="min-w-0 flex-1 truncate text-sm font-medium">{{.Idea.Title}}</h1>
+    {{with label}}<span title="{{.}}: a test instance, started with -label" class="max-w-28 shrink-0 truncate rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-semibold text-white">{{.}}</span>{{end}}
+  </div>
+  {{/* One connected control, like the send button and its menu. The borders of
+       neighbours overlap; the button of what is open lies on top, so that its
+       green border is whole. */}}
+  <div role="group" aria-label="Open beside the bar" class="isolate flex p-3 {{if not label}}pt-1{{end}}">
+    {{template "updates-toggle"}}
+    {{template "archive-toggle"}}
+    {{template "settings-toggle"}}
+  </div>
+</div>
+{{end}}
+
+{{define "bar-toggle-class"}}-ml-px flex-1 cursor-pointer border border-stone-200 bg-surface py-1.5 text-center text-sm text-stone-600 first:ml-0 first:rounded-l-md last:rounded-r-md hover:bg-stone-50 hover:text-stone-900 focus-visible:z-20 aria-pressed:z-10 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800{{end}}
+
+{{/* panel-class: the look of a group of the session bar, and of the sidebars. */}}
 {{define "panel-class"}}rounded-lg border border-surface bg-surface shadow-md dark:border-stone-200{{end}}
 
 {{/* canvas-tools: the buttons to zoom the canvas and to arrange the memos.
