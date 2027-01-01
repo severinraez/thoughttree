@@ -186,7 +186,7 @@ func TestAgentBarHostOnly(t *testing.T) {
 }
 
 // The legend lists every runner it gets, also one without agents, each with
-// its swatch, state, versions and, except for host, a Stop button that asks
+// its name in its colour, state, versions and, except for host, a Stop button that asks
 // first.
 func TestRunnerLegend(t *testing.T) {
 	b := legendBackend(t)
@@ -204,8 +204,8 @@ func TestRunnerLegend(t *testing.T) {
 	host, devvm, lab := entry(l, "host"), entry(l, "devvm"), entry(l, "lab")
 	for name, e := range map[string]string{"host": host, "devvm": devvm, "lab": lab} {
 		col := map[string]string{"host": "sky", "devvm": "pink", "lab": "violet"}[name]
-		if !strings.Contains(e, `<span class="w-2 bg-`+col+`-500"></span><span class="w-2 bg-`+col+`-200"></span>`) {
-			t.Errorf("%s: no %s swatch:\n%s", name, col, e)
+		if !strings.Contains(e, `text-`+col+`-700">`+name) {
+			t.Errorf("%s: name not in %s:\n%s", name, col, e)
 		}
 	}
 	if !strings.Contains(host, "this machine") || strings.Contains(host, "Stop runner") {
@@ -225,8 +225,8 @@ func TestRunnerLegend(t *testing.T) {
 	}
 
 	b.legend["i1"] = append(b.legend["i1"], runners.IdeaRunner{Name: "fourth", Color: testColors(t)[3], Configured: true, Allowed: true})
-	if l := legend(t, get(t, Handler(b), "/ideas/i1").Body.String()); !strings.Contains(l, "bg-lime-600") {
-		t.Error("four runners: no lime swatch")
+	if l := legend(t, get(t, Handler(b), "/ideas/i1").Body.String()); !regexp.MustCompile(`text-lime-\d+">fourth`).MatchString(l) {
+		t.Error("four runners: name not in lime")
 	}
 
 	// While its stop command runs, the runner shows as stopping, without a
@@ -237,7 +237,7 @@ func TestRunnerLegend(t *testing.T) {
 	if devvm := entry(l, "devvm"); !strings.Contains(devvm, "stopping") || strings.Contains(devvm, "Stop runner") {
 		t.Errorf("stopping devvm:\n%s", devvm)
 	}
-	if lab := entry(l, "lab"); !strings.Contains(lab, "not configured") || !strings.Contains(lab, "bg-stone-500") || !strings.Contains(lab, "line-through") {
+	if lab := entry(l, "lab"); !strings.Contains(lab, "not configured") || !strings.Contains(lab, `text-stone-500">lab`) || !strings.Contains(lab, "line-through") {
 		t.Errorf("unconfigured lab:\n%s", lab)
 	}
 }
