@@ -64,7 +64,11 @@
   {{/* Always there, so that live.ts can add the limits later. */}}
   <div id="usage" data-live class="relative flex shrink-0 {{template "panel-class"}}">
     {{template "rate" .Rate}}
-    {{if .Limits.Rings}}{{template "limits" .Limits}}{{end}}
+    {{if .Limits.Rings}}
+      {{/* Not a border of the two: their round corners would bend it. */}}
+      <div class="w-px shrink-0 bg-stone-200" aria-hidden="true"></div>
+      {{template "limits" .Limits}}
+    {{end}}
   </div>
   {{template "canvas-tools" .}}
 </aside>
