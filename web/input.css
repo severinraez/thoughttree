@@ -322,28 +322,41 @@
 .canvas-links path[data-edge] {
   display: none;
 }
-/* The session bar is out of view but for --bar-edge, the right padding of its
-   groups, until slide.ts sets data-open. Its background ends where that padding
-   starts, so none of it stays in view. */
+/* The session bar is a sheet of frosted glass. It is out of view but for
+   --bar-edge at its right, which has no content, until slide.ts sets data-open. What
+   stays in view is plain glass; while the bar is open, the glass is darker and the
+   groups are light panes on it (the user's decisions). */
 :root {
   --bar-edge: 0.75rem;
 }
 #agent-bar {
-  --out: calc(100% - 0.5rem - var(--bar-edge)); /* without the padding of the bar */
+  --out: calc(100% - 0.5rem - var(--bar-edge)); /* without the free 0.5rem beside the glass */
+  --glass: color-mix(in oklab, var(--color-surface) 62%, transparent);
+  --pane: transparent;
+  --line: color-mix(in oklab, var(--color-stone-900) 9%, transparent);
   translate: calc(-1 * var(--out)) 0;
   transition: translate 90ms ease-out;
   pointer-events: none;
   @media (prefers-reduced-motion: reduce) {
     transition: none;
   }
+  /* The glass. Chrome blurs less towards the edge of an element, where text
+     behind it could be read. So it goes on past the bar, and is cut off there. */
   &::before {
+    --past: 4rem;
     content: "";
     position: absolute;
-    inset: 0 auto 0 0;
+    inset: 0 calc(0.5rem - var(--past)) calc(-1 * var(--past)) 0;
     z-index: -1;
-    width: var(--out);
-    background: color-mix(in oklab, var(--color-stone-200) 60%, transparent);
-    clip-path: inset(0 -1.5rem 0 0); /* the shadow only falls to the right */
+    clip-path: inset(0 var(--past) var(--past) 0);
+    background: var(--glass);
+    backdrop-filter: blur(18px) saturate(1.5);
+    transition: background-color 90ms;
+  }
+  > :not(#bar-badges) {
+    border-radius: var(--radius-lg);
+    background-color: var(--pane);
+    transition: background-color 90ms;
   }
   /* The edge of the window opens the bar also between the groups. */
   &::after {
@@ -353,6 +366,8 @@
     z-index: -1;
     width: var(--bar-edge);
     pointer-events: auto;
+    border-right: 1px solid color-mix(in oklab, var(--color-surface) 75%, transparent);
+    clip-path: inset(0 -1.5rem 0 0); /* the shadow only falls to the right */
   }
   > * {
     pointer-events: auto;
@@ -369,7 +384,9 @@
   &[data-open] {
     translate: 0 0;
     pointer-events: auto;
-    &::before {
+    --glass: color-mix(in oklab, var(--color-stone-300) 45%, transparent);
+    --pane: color-mix(in oklab, var(--color-surface) 66%, transparent);
+    &::after {
       box-shadow: 0 0 1rem rgb(0 0 0 / 0.25);
     }
   }
@@ -377,10 +394,45 @@
      out, and is back at once when the pointer is let go (the user's decision). */
   &[data-steering] {
     &::before,
+    &::after,
     > :not(#minimap) {
       opacity: 0;
       transition: opacity 90ms;
     }
+  }
+  /* On glass, greys that are mixed with what is behind them: the lines between the
+     runners and above the buttons, which are as wide as the contents, the tracks of
+     the gauges, and the message field until it is written in. */
+  #sessions > * + *,
+  #agent-tools {
+    border-color: transparent;
+    background: linear-gradient(var(--line), var(--line)) center top / calc(100% - 1.5rem) 1px no-repeat;
+  }
+  :is(#control, #sessions, #usage) .stroke-stone-200 {
+    stroke: color-mix(in oklab, var(--color-stone-900) 14%, transparent);
+  }
+  .text-stone-500 {
+    color: var(--color-stone-600);
+  }
+  .composer:not(:has(.ql-container :focus)) {
+    background: color-mix(in oklab, var(--color-surface) 50%, transparent);
+  }
+  #minimap svg {
+    background: color-mix(in oklab, var(--color-page) 80%, transparent);
+  }
+  &[data-steering] #minimap svg {
+    background: var(--color-page); /* there is no glass behind it then */
+  }
+  /* The circles scroll below the name of their runner, which has no background of
+     its own. The blur is on ::before, as the runner's tooltip is fixed to the
+     window, which it would not be inside an element with a filter. */
+  [data-runner-name]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    backdrop-filter: blur(8px);
+    mask-image: linear-gradient(transparent, black 0.5rem);
   }
   /* The badges show only while the bar is out of view. Each is centred on the
      right edge of the groups, which bulges around it: ::before is the bulge. It
