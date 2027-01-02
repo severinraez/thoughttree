@@ -371,6 +371,15 @@
       box-shadow: 0 0 1rem rgb(0 0 0 / 0.25);
     }
   }
+  /* While the user drags in the minimap, only that shows (live.ts). The rest fades
+     out, and is back at once when the pointer is let go (the user's decision). */
+  &[data-steering] {
+    &::before,
+    > :not(#minimap) {
+      opacity: 0;
+      transition: opacity 90ms;
+    }
+  }
   /* The badges show only while the bar is out of view. Each is centred on the
      right edge of the groups, which bulges around it: ::before is the bulge. It
      has the border of the groups and covers it where the two meet. */
