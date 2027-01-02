@@ -435,11 +435,12 @@
 
 {{/* placeholder: stands in the place of the memo that an input on the idea is
      expected to lead to, until it is there. It is no memo, so it lacks
-     data-memo and can't be moved. In its composer, the user adds to the input.
-     Updates leave that alone, as on a memo. Data: placeholderView. */}}
+     data-memo, but the user can drag it by its header, and its memo then appears
+     where it was dropped. In its composer, the user adds to the input. Updates
+     leave that alone, as on a memo. Data: placeholderView. */}}
 {{define "placeholder"}}
-<article id="{{.ID}}" data-new-memo="{{.InputID}}" aria-label="Placeholder for a new memo" class="memo-pos flex flex-col rounded-lg border-2 border-dashed bg-surface {{if .Working}}border-sky-300{{else}}border-stone-300{{end}}" style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}">
-  <header id="head-{{.ID}}" data-live class="relative h-6 shrink-0 border-b border-stone-100">
+<article id="{{.ID}}" data-new-memo="{{.InputID}}" aria-label="Placeholder for a new memo" class="memo-pos flex flex-col rounded-lg border-2 border-dashed bg-surface {{if .Working}}border-sky-300{{else}}border-stone-300{{end}}" style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position">
+  <header id="head-{{.ID}}" data-live data-drag class="relative h-8 shrink-0 cursor-grab touch-none border-b border-stone-100 select-none">
     <div class="absolute inset-x-4 bottom-0 flex translate-y-1/2 justify-center">
       {{if .Working}}{{template "working-pill" "An agent is working on your input. Its memo will appear here."}}
       {{else}}<span title="The agent that has this input is suspended" class="rounded-full border border-stone-200 bg-stone-100 px-2 py-px text-xs font-medium text-stone-600">paused</span>{{end}}

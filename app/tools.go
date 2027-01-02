@@ -277,10 +277,10 @@ func (a *App) place(ideaID string, m store.Memo, links, inputs []string) error {
 }
 
 // chosePlace reports whether the user chose the place of the memo that one of
-// the inputs asks for.
+// the inputs leads to: by asking for it there, or by dropping its placeholder.
 func (a *App) chosePlace(ideaID string, inputs []string) bool {
 	found, err := a.findInputs(ideaID, inputs)
-	return err == nil && slices.ContainsFunc(found, func(in placedInput) bool { return in.At != nil })
+	return err == nil && slices.ContainsFunc(found, func(in placedInput) bool { return in.At != nil || in.DroppedAt != nil })
 }
 
 // UpdateMemo changes a memo's title and/or content; nil leaves a field

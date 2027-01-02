@@ -592,6 +592,33 @@ func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) {
 	return in, writeJSON(s.memoFile(ideaID, memoID), m)
 }
 
+// DropPlaceholder moves the placeholder of an input on the idea to p and notes
+// in the input that the user put it there. It reports whether there was one.
+func (s *Store) DropPlaceholder(ideaID, inputID string, p Position) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idea, err := s.idea(ideaID)
+	if err != nil {
+		return false, err
+	}
+	l, err := s.layout(ideaID)
+	if err != nil {
+		return false, err
+	}
+	i := slices.IndexFunc(idea.Inputs, func(in Input) bool { return in.ID == inputID })
+	f, ok := l[PlaceholderID(inputID)]
+	if i < 0 || !ok {
+		return false, nil
+	}
+	idea.Inputs[i].DroppedAt = &p
+	if err := writeJSON(s.ideaFile(ideaID), idea); err != nil {
+		return false, err
+	}
+	f.X, f.Y = p.X, p.Y
+	l[PlaceholderID(inputID)] = f
+	return true, writeJSON(s.layoutFile(ideaID), l)
+}
+
 // SearchMemos returns the memos of an idea whose title, content or questions
 // contain query, ignoring case, oldest first.
 func (s *Store) SearchMemos(ideaID, query string) ([]Memo, error) {

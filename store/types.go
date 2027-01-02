@@ -311,6 +311,7 @@ type Size struct{ W, H int }
 // user wrote this one on, to add to it before the memo is there. LinkTo is the
 // memo that the user drew a link from to where the new one goes. It may be a user
 // memo, of which agents must not hear.
+// DroppedAt is where the user last dropped this input's placeholder.
 type Input struct {
 	ID      string    `json:"id"`
 	Target  string    `json:"target,omitempty"`
@@ -321,6 +322,8 @@ type Input struct {
 	At      *Position `json:"at,omitempty"`
 	AddsTo  string    `json:"adds_to,omitempty"`
 	LinkTo  string    `json:"link_to,omitempty"`
+
+	DroppedAt *Position `json:"dropped_at,omitempty"`
 }
 
 // Agent roles.

@@ -250,7 +250,7 @@ func WithLabel(label string) Option {
 //	GET  /ideas/{id}/user-memos/{memo}     a user memo's version, title and content, as JSON
 //	POST /ideas/{id}/user-memos/{memo}     change them (form fields with these names); 412 with the memo if it is at another version
 //	GET  /ideas/{id}/memos/{memo}/markdown a memo's title and content as Markdown, to copy
-//	POST /ideas/{id}/memos/{memo}/position move a memo (form fields "x", "y": pixels on the canvas)
+//	POST /ideas/{id}/memos/{memo}/position move a memo or a placeholder (form fields "x", "y": pixels on the canvas)
 //	POST /ideas/{id}/memos/{memo}/size     resize a memo (form fields "w", "h": pixels on the canvas)
 //	POST /ideas/{id}/memos/{memo}/seen     mark a memo as seen (form field "version")
 //	POST /ideas/{id}/memos/{memo}/archive  archive a memo
@@ -587,7 +587,7 @@ func readPosition(r *http.Request) (store.Position, error) {
 	return store.Position{X: x - canvasPaddingLeft, Y: y - canvasPadding}, errors.Join(errX, errY)
 }
 
-// move stores where the user dropped a memo. The script calls it, so it
+// move stores where the user dropped a memo or a placeholder. The script calls it, so it
 // answers without a page.
 func (s *server) move(w http.ResponseWriter, r *http.Request) {
 	p, err := readPosition(r)
