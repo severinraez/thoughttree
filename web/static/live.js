@@ -3,7 +3,7 @@
 import { chapterInView, flashChapter, headingOf, prepareChapters } from "./chapter.js";
 import { edge, endTurn, placeArrows, restsAt, settle, stopTurning, turn, turnTo } from "./columns.js";
 import { offerLinked, onBackground } from "./canvasmenu.js";
-import { composeAll, moveDraft, pauseComposers } from "./composer.js";
+import { composeAll, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
 import { prepareFileLinks, stripFileLinks } from "./filelink.js";
@@ -127,13 +127,10 @@ const live = (() => {
         if (document.title !== doc.title)
             document.title = doc.title; // the idea was renamed
         keepView(() => copyAttributes(canvas, nextCanvas));
-        const gone = []; // placeholders
-        for (const card of canvas.querySelectorAll("[data-memo], [data-new-memo]")) {
+        for (const card of canvas.querySelectorAll("[data-memo]")) {
             const next = doc.getElementById(card.id);
             if (next)
                 copyAttributes(card, next);
-            else if (card.matches("[data-new-memo]"))
-                gone.push(card);
             else
                 card.remove();
         }
@@ -145,18 +142,13 @@ const live = (() => {
             if (next && !el.isEqualNode(next) && !el.querySelector("[data-card-editor]"))
                 replace(el, next);
         }
-        for (const next of nextCanvas.querySelectorAll("[data-memo], [data-new-memo]")) {
+        for (const next of nextCanvas.querySelectorAll("[data-memo]")) {
             if (document.getElementById(next.id))
                 continue;
             const card = document.importNode(next, true);
-            if (card.matches("[data-new-memo]"))
-                document.getElementById("backdrop").after(card); // below the memos
-            else
-                canvas.append(card);
+            canvas.append(card);
             composeAll(card);
         }
-        for (const card of gone)
-            removePlaceholder(card); // what takes its place is there now
         // The composers are not replaced, so they learn from the session bar
         // whether the agents are being reset.
         pauseComposers(document.querySelector("[data-resetting]") !== null);
@@ -164,27 +156,6 @@ const live = (() => {
             document.getElementById(focusID)?.focus({ preventScroll: true });
         }
         document.dispatchEvent(new Event("live:refreshed"));
-    }
-    // removePlaceholder removes a placeholder whose memo is there, or whose input
-    // is done. What the user is writing in it goes along: to the memo, or to the
-    // placeholder that took its place, or else to the control agent's composer.
-    // While it is being sent, the card stays, as that may fail.
-    function removePlaceholder(card) {
-        const form = card.querySelector("form[data-composer]");
-        if (form.hasAttribute("data-sending")) {
-            form.addEventListener("composer:done", schedule, { once: true });
-            return;
-        }
-        const composerOf = (el) => el?.querySelector("form[data-composer=message]");
-        const at = (el) => `${el.style.getPropertyValue("--x")} ${el.style.getPropertyValue("--y")}`;
-        const memo = canvas.querySelector(`[data-created-for~="${CSS.escape(card.dataset.newMemo)}"]`);
-        const others = [...canvas.querySelectorAll("[data-new-memo]")];
-        const next = composerOf(memo) ?? composerOf(others.find((other) => other !== card && at(other) === at(card)));
-        if (next)
-            moveDraft(form, next);
-        else if (form.hasAttribute("data-draft"))
-            moveDraft(form, document.getElementById("idea-composer"));
-        card.remove();
     }
     // keepView lets change give the canvas another size, and keeps what is in view
     // in its place in the window: it scrolls by as much as the canvas now begins
@@ -495,7 +466,7 @@ const zoom = (() => {
         memos.filter((memo) => memo !== null).forEach((memo, i) => (memo.style.zIndex = String(i + 1)));
     }
     function raise(target) {
-        const memo = target instanceof Element ? target.closest("[data-memo], [data-new-memo]") : null;
+        const memo = target instanceof Element ? target.closest("[data-memo]") : null;
         if (!memo || (order.at(-1) === memo.id && memo.style.zIndex))
             return;
         const i = order.indexOf(memo.id);
@@ -756,7 +727,7 @@ function connect(canvas, from, to) {
         }
     });
     const all = () => {
-        for (const card of canvas.querySelectorAll("[data-memo], [data-new-memo], [data-memo-draft]"))
+        for (const card of canvas.querySelectorAll("[data-memo], [data-memo-draft]"))
             heights.observe(card);
         redrawLinks(canvas);
     };
@@ -808,7 +779,7 @@ function edgeSpeed(view, x, y) {
 // dragged reports whether the last press on the page became a drag of a card.
 // The browser sends a click after one too.
 let dragged = false;
-// Dragging a memo or a placeholder by its header moves it, dragging the grip in
+// Dragging a memo by its header moves it, dragging the grip in
 // a memo's corner resizes it. The server stores the result when the memo is dropped; if that
 // fails or the drag is cancelled, the next refresh puts the memo back.
 (() => {
@@ -3382,13 +3353,14 @@ startWallpaper(() => live?.hold());
                     : memo.hasAttribute("data-working")
                         ? "fill-surface stroke-sky-300"
                         : "fill-surface stroke-stone-200 dark:stroke-stone-300";
-            const rect = el("rect", { x: b.x, y: b.y, width: b.w, height: b.h }, state);
+            const dashes = memo.hasAttribute("data-empty-memo") ? { "stroke-dasharray": "3 2" } : {};
+            const rect = el("rect", { x: b.x, y: b.y, width: b.w, height: b.h, ...dashes }, state);
             const title = document.createElementNS(ns, "title");
             title.textContent = links.titleOf(memo);
             rect.append(title);
             parts.push(rect);
         }
-        for (const card of canvas.querySelectorAll("[data-new-memo], [data-memo-draft]")) {
+        for (const card of canvas.querySelectorAll("[data-memo-draft]")) {
             const b = boxOf(canvas, card);
             const attrs = { x: b.x, y: b.y, width: b.w, height: b.h, "stroke-dasharray": "3 2" };
             const rect = el("rect", attrs, "fill-none stroke-sky-300");

@@ -2,10 +2,10 @@
      alone and swaps the rest. Data: memoView. */}}
 {{define "memo"}}
 {{if .Kind}}{{template "agent-memo" .}}{{else}}
-<article id="{{.ID}}" data-memo {{with .CreatedFor}}data-created-for="{{.}}" {{end}}{{if .User}}data-user-memo="/ideas/{{.IdeaID}}/user-memos/{{.ID}}" {{end}}class="memo-pos group/memo flex flex-col rounded-lg border bg-surface shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}} data-unread:border-violet-400 data-unread:ring-2 data-unread:ring-violet-200"
+<article id="{{.ID}}" data-memo {{if .Placeholder}}data-empty-memo {{end}}{{if .User}}data-user-memo="/ideas/{{.IdeaID}}/user-memos/{{.ID}}" {{end}}class="memo-pos group/memo flex flex-col rounded-lg bg-surface {{if .Placeholder}}border-2 border-dashed {{if .Working}}border-sky-300{{else}}border-stone-300{{end}}{{else}}border shadow-sm {{if .Working}}border-sky-300 ring-2 ring-sky-100{{else}}border-stone-200{{end}}{{end}} data-unread:border-violet-400 data-unread:ring-2 data-unread:ring-violet-200"
          style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-resize="/ideas/{{.IdeaID}}/memos/{{.ID}}/size" data-link-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/link" data-unlink-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/unlink"{{if .Working}} data-working{{end}} data-see="/ideas/{{.IdeaID}}/memos/{{.ID}}/seen"{{if .Look}} data-look{{end}}{{with .Unread}} data-unread="{{.Version}}"{{end}}>
   {{/* The header is the handle to drag the memo by; see live.ts. */}}
-  <header id="head-{{.ID}}" data-live data-drag class="relative flex cursor-grab touch-none select-none shrink-0 border-b {{if .User}}rounded-t-[7px] border-blue-200 bg-blue-100{{else}}border-stone-100{{end}} px-4 pt-2.5 {{if or .Status .User}}pb-4.5{{else}}pb-2.5 group-data-unread/memo:pb-4.5 group-data-working/memo:pb-4.5{{end}}">
+  <header id="head-{{.ID}}" data-live data-drag class="relative flex cursor-grab touch-none select-none shrink-0 border-b {{if .User}}rounded-t-[7px] border-blue-200 bg-blue-100{{else}}border-stone-100{{end}} px-4 pt-2.5 {{if or .Status .User .Placeholder}}pb-4.5{{else}}pb-2.5 group-data-unread/memo:pb-4.5 group-data-working/memo:pb-4.5{{end}}">
     {{/* The user's marks, as ribbons in the margin left of the title, so that
          they show without hovering the memo: the bookmark, and "have a look"
          right of it. Each keeps its place without the other. */}}
@@ -94,6 +94,7 @@
          the memo is clicked. */}}
     <div class="pointer-events-none absolute inset-x-2 bottom-0 z-[25] flex translate-y-1/2 justify-center gap-1 whitespace-nowrap *:pointer-events-auto">
     {{if .User}}{{template "only-you-pill"}}
+    {{- else if .Placeholder}}{{template "placeholder-pill" .}}
     {{- else if .Working}}{{template "working-pill" (workingTitle .Status)}}
     {{- else if .Status}}<span title="Status: {{memoStatus .Status}}" class="min-w-0 truncate rounded-full border px-2 py-px text-xs font-medium {{if eq .Status "answer"}}border-emerald-200 bg-emerald-50 text-emerald-700{{else if eq .Status "built"}}border-teal-200 bg-teal-50 text-teal-700{{else}}border-amber-200 bg-amber-100 text-amber-800{{end}}">{{memoStatus .Status}}</span>{{end}}
     {{with .Unread}}<span data-unread-mark title="An agent wrote this. Click the memo to mark it as seen." class="shrink-0 rounded-full border border-violet-200 bg-violet-50 px-2 py-px text-xs font-medium text-violet-700">{{.Label}}</span>{{end}}
@@ -112,7 +113,7 @@
        live.ts leaves them out of the contents and of what is copied. With a
        pill, which hangs into the text, it starts lower. For the unread mark and "working"
        that follows from the attributes, so that the text need not change. */}}
-  <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 {{if or .Status .User}}pt-6{{else}}pt-3 group-data-unread/memo:pt-6 group-data-working/memo:pt-6{{end}} pb-3">
+  <div id="content-{{.ID}}" data-content data-scroll class="memo-text memo-content prose prose-sm prose-stone px-4 {{if .Placeholder}}pt-3{{else}}{{if or .Status .User}}pt-6{{else}}pt-3 group-data-unread/memo:pt-6 group-data-working/memo:pt-6{{end}} pb-3{{end}}">
     {{- if .Questions}}
     {{/* A band behind the text, from the header down: it takes back the
          padding above, which the heading then has instead. */}}
@@ -128,7 +129,7 @@
     {{.Content}}</div>
 
   {{if or .Starters .Inputs}}
-    <ul class="memo-text sticky left-0 space-y-2 border-t border-stone-100 px-4 py-2.5">
+    <ul class="memo-text sticky left-0 space-y-2 {{if not .Placeholder}}border-t border-stone-100 {{end}}px-4 py-2.5">
       {{/* live.ts sets data-all-inputs on the memo, which shows the earlier
            inputs and the other button. */}}
       {{if .Earlier}}
@@ -324,7 +325,7 @@
     <div data-starter-text class="input-text prose prose-stone line-clamp-4 max-w-none text-xs leading-5 break-words text-amber-900 group-data-open/starter:line-clamp-none group-data-open/starter:overflow-x-auto">{{.Text}}</div>
     <button type="button" data-starter-toggle aria-expanded="false" class="mt-1 hidden cursor-pointer font-medium text-amber-800 underline-offset-2 group-data-long/starter:block hover:underline focus-visible:outline-2 focus-visible:outline-emerald-500">Show all</button>
   </div>
-  <p class="mt-0.5 text-stone-400"><time title="{{.Time}}">asked {{.When}}</time></p>
+  <p class="mt-0.5 text-stone-400"><time title="{{.Time}}">asked {{.When}}</time>{{template "read-mark" .Read}}</p>
 </li>
 {{end}}
 
@@ -345,10 +346,14 @@
   </div>
   <p class="mt-0.5 text-stone-400">
     {{- if .Reply.When}}<time title="{{.Time}}">asked {{.When}}</time> · <time title="{{.Reply.Time}}">{{.Reply.Done}} {{.Reply.When}}</time>
-    {{- else}}<time title="{{.Time}}">{{.When}}</time>{{end -}}
+    {{- else}}<time title="{{.Time}}">{{.When}}</time>{{template "read-mark" .Read}}{{end -}}
   </p>
 </li>
 {{end}}
+
+{{/* read-mark: whether an agent has read an input on a placeholder. Data: what
+     inputView.Read says. */}}
+{{define "read-mark"}}{{if eq . "read"}} · <span title="The agent that works on it has read it">read</span>{{else if .}} · <span title="The agent that works on it has not read it yet" class="font-medium text-stone-700">{{.}}</span>{{end}}{{end}}
 
 {{/* reply: what became of an input, without the agents. Data: replyView. */}}
 {{define "reply"}}
@@ -451,41 +456,6 @@
 </article>
 {{end}}
 
-{{/* placeholder: stands in the place of the memo that an input on the idea is
-     expected to lead to, until it is there. It is no memo, so it lacks
-     data-memo, but the user can drag it by its header, and its memo then appears
-     where it was dropped. In its composer, the user adds to the input. Updates
-     leave that alone, as on a memo. Data: placeholderView. */}}
-{{define "placeholder"}}
-<article id="{{.ID}}" data-new-memo="{{.InputID}}" aria-label="Placeholder for a new memo" class="memo-pos flex flex-col rounded-lg border-2 border-dashed bg-surface {{if .Working}}border-sky-300{{else}}border-stone-300{{end}}" style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position">
-  <header id="head-{{.ID}}" data-live data-drag class="relative h-8 shrink-0 cursor-grab touch-none border-b border-stone-100 select-none">
-    <div class="absolute inset-x-4 bottom-0 flex translate-y-1/2 justify-center">
-      {{if .Working}}{{template "working-pill" "An agent is working on your input. Its memo will appear here."}}
-      {{else}}<span title="The agent that has this input is suspended" class="rounded-full border border-stone-200 bg-stone-100 px-2 py-px text-xs font-medium text-stone-600">paused</span>{{end}}
-    </div>
-  </header>
-  <div id="inputs-{{.ID}}" data-live data-scroll class="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pt-5 pb-3 text-xs">
-    <p class="mb-1 font-medium text-stone-700">Your input{{if gt (len .Inputs) 1}}s{{end}}</p>
-    {{range .Inputs}}
-    <div>
-      <div class="rounded-md bg-amber-50 px-2 py-1.5 text-amber-900">
-        <div class="input-text prose prose-stone line-clamp-4 max-w-none text-xs leading-5 break-words text-amber-900">{{.Text}}</div>
-      </div>
-      <p class="mt-0.5 text-stone-400"><time title="{{.Time}}">{{if .Added}}added{{else}}asked{{end}} {{.When}}</time> · {{if .Read}}<span title="The agent that works on it has read it">read</span>{{else}}<span title="The agent that works on it has not read it yet" class="font-medium text-stone-700">not read yet</span>{{end}}</p>
-    </div>
-    {{end}}
-  </div>
-  {{/* Not right in the card, where a composer only shows while the card is
-       pointed at or used (input.css). */}}
-  <div class="shrink-0 border-t border-stone-100 p-2">
-    <form method="post" action="/ideas/{{.IdeaID}}/inputs" enctype="multipart/form-data" data-composer="message">
-      <input type="hidden" name="adds_to" value="{{.InputID}}">
-      {{template "editor" (addEditor "Add to your input…")}}
-    </form>
-  </div>
-</article>
-{{end}}
-
 {{/* memo-draft: the card in which the user writes what a new memo should be
      about. newmemo.ts puts a copy on the canvas and fills in the place. Only the
      browser knows of it, until it is sent and a placeholder takes its place.
@@ -517,6 +487,14 @@
 {{/* working-pill: in place of the status while an agent is at work. Data: what
      it says when hovered. */}}
 {{define "working-pill"}}<span title="{{.}}" class="flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-px text-xs font-medium text-emerald-700">{{template "working-dot"}}working</span>{{end}}
+
+{{/* placeholder-pill: in place of the status while the memo is still empty.
+     Data: memoView. */}}
+{{define "placeholder-pill"}}
+{{- if .Working}}{{template "working-pill" "An agent is working on your input. Its result will appear here."}}
+{{- else if .Paused}}<span title="The agent that has this input is suspended" class="rounded-full border border-stone-200 bg-stone-100 px-2 py-px text-xs font-medium text-stone-600">paused</span>
+{{- else}}<span title="The work on your input ended without a result here. Write to this memo to have an agent go on, or archive it." class="rounded-full border border-stone-200 bg-stone-100 px-2 py-px text-xs font-medium text-stone-600">no agent working</span>{{end}}
+{{- end}}
 
 {{/* cols-more: the triangles beside columns that go on to the left or right.
      columns.ts shows and places them. */}}

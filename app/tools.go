@@ -101,7 +101,8 @@ func (a *App) CreateMemoOfKind(c Caller, title, content, kind string, linkTo []s
 // CreateMemoFromResult is CreateMemo for the control agent with the latest
 // answer of the subagent agentID as the content, so that the control agent need
 // not write it again. The memo carries the subagent's runner, as if the
-// subagent had written it.
+// subagent had written it. If the inputs it is for have a placeholder that is
+// still empty, the answer goes into that.
 func (a *App) CreateMemoFromResult(c Caller, title, agentID string, linkTo []string, r MemoReport) (store.Memo, error) {
 	if err := requireControl(c); err != nil {
 		return store.Memo{}, err
@@ -122,7 +123,46 @@ func (a *App) CreateMemoFromResult(c Caller, title, agentID string, linkTo []str
 	if strings.TrimSpace(rec.Result) == "" {
 		return store.Memo{}, fmt.Errorf("from_result: agent %s has given no result with text yet", agentID)
 	}
-	return a.createMemoBy(c, rec.Runner, title, rec.Result, "", linkTo, r)
+	given := slices.DeleteFunc(slices.Clone(r.Inputs), func(id string) bool { return strings.TrimSpace(id) == "" })
+	p, ok, err := a.placeholderFor(c, given)
+	if err != nil {
+		return store.Memo{}, err
+	}
+	if !ok {
+		return a.createMemoBy(c, rec.Runner, title, rec.Result, "", linkTo, r)
+	}
+	if err := a.checkLinkTo(c.IdeaID, linkTo); err != nil {
+		return store.Memo{}, err
+	}
+	m, err := a.writeMemo(c, p.ID, anyVersion, r, func(m *store.Memo) error {
+		m.Content, m.Runner = rec.Result, rec.Runner
+		return setTitle(m, &title)
+	})
+	if err != nil {
+		return store.Memo{}, err
+	}
+	for _, id := range linkTo {
+		if id == m.ID {
+			continue
+		}
+		if err := a.st.LinkMemos(c.IdeaID, m.ID, id); err != nil {
+			return m, err
+		}
+	}
+	a.events.publish(c.IdeaID)
+	return a.st.Memo(c.IdeaID, m.ID)
+}
+
+// checkLinkTo refuses link_to if one of its memos does not exist or is archived.
+func (a *App) checkLinkTo(ideaID string, linkTo []string) error {
+	for _, id := range linkTo {
+		if m, err := a.st.Memo(ideaID, id); err != nil {
+			return fmt.Errorf("link_to: %w", err)
+		} else if m.Archived() {
+			return fmt.Errorf("link_to: %w", errArchived(id))
+		}
+	}
+	return nil
 }
 
 // checkKind checks the kind an agent gives for a new memo.
@@ -156,9 +196,11 @@ func (a *App) createMemoBy(c Caller, runner, title, content, kind string, linkTo
 	if err != nil {
 		return store.Memo{}, err
 	}
+	if err := a.checkPlaceholder(c, note.Inputs); err != nil { // an agent memo is for no input
+		return store.Memo{}, err
+	}
 	m := store.Memo{Title: title, Content: content, Status: r.Status, Kind: kind, Runner: runner, Questions: cleanQuestions(r.Questions)}
-	note.Shared = a.sharing(c.IdeaID, note.Inputs)
-	m, err = a.createMemo(c.IdeaID, m, linkTo, slices.Concat(note.Inputs, note.Shared))
+	m, err = a.createMemo(c.IdeaID, m, linkTo, nil)
 	if err != nil {
 		return m, err
 	}
@@ -176,111 +218,44 @@ func (a *App) createMemoBy(c Caller, runner, title, content, kind string, linkTo
 }
 
 // createMemo stores m as a new memo, places it and links it to the memos in
-// linkTo, which must exist and not be archived. It replaces the placeholders for
-// inputs, those it is created for, and links it to the memos that the user drew
-// a link from for them. It takes a.layoutMu, so the
-// caller may hold a.mu but not a.layoutMu.
-func (a *App) createMemo(ideaID string, m store.Memo, linkTo, inputs []string) (store.Memo, error) {
+// linkTo, which must exist and not be archived. It goes to the free place
+// nearest to at or, if that is nil, near the memos in linkTo (see
+// layout.PlaceNew). It takes a.layoutMu, so the caller may hold a.mu but not
+// a.layoutMu.
+func (a *App) createMemo(ideaID string, m store.Memo, linkTo []string, at *store.Position) (store.Memo, error) {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
-	memos, err := a.st.Memos(ideaID)
+	if err := a.checkLinkTo(ideaID, linkTo); err != nil {
+		return store.Memo{}, err
+	}
+	m, err := a.st.CreateMemo(ideaID, m)
 	if err != nil {
 		return store.Memo{}, err
+	}
+	c, err := a.cards(ideaID)
+	if err != nil {
+		return m, err
+	}
+	if at != nil {
+		p := c.nearNew(*at)
+		c.layout[m.ID] = store.Frame{X: p.X, Y: p.Y}
+	} else {
+		c.placeNew(m, linkTo)
+	}
+	if err := a.st.SetLayout(ideaID, c.layout); err != nil {
+		return m, err
 	}
 	for _, id := range linkTo {
-		i := slices.IndexFunc(memos, func(m store.Memo) bool { return m.ID == id })
-		if i < 0 {
-			return store.Memo{}, fmt.Errorf("link_to: memo %s: %w", id, store.ErrNotFound)
-		}
-		if memos[i].Archived() {
-			return store.Memo{}, fmt.Errorf("link_to: %w", errArchived(id))
-		}
-	}
-	m, err = a.st.CreateMemo(ideaID, m)
-	if err != nil {
-		return store.Memo{}, err
-	}
-	drawn, err := a.drawnLinks(ideaID, inputs)
-	if err != nil {
-		return m, err
-	}
-	links := slices.Clone(linkTo)
-	for _, id := range drawn {
-		if !slices.Contains(links, id) {
-			links = append(links, id)
-		}
-	}
-	if err := a.place(ideaID, m, links, inputs); err != nil {
-		return m, err
-	}
-	for _, id := range links {
-		_, err := a.st.LinkUserMemo(ideaID, m.ID, id, true)
-		if errors.Is(err, store.ErrNotFound) { // neither is a user memo
-			err = a.st.LinkMemos(ideaID, m.ID, id)
-		}
-		if err != nil {
+		if err := a.st.LinkMemos(ideaID, m.ID, id); err != nil {
 			return m, err
 		}
 	}
-	if len(links) > 0 {
+	if len(linkTo) > 0 {
 		if m, err = a.st.Memo(ideaID, m.ID); err != nil {
 			return store.Memo{}, err
 		}
 	}
 	return m, nil
-}
-
-// drawnLinks returns the memos that the user drew a link from to where the memo
-// for the inputs goes, without archived ones. An input counts for the first memo
-// created for it only.
-func (a *App) drawnLinks(ideaID string, inputs []string) ([]string, error) {
-	found, err := a.findInputs(ideaID, inputs)
-	if err != nil || !slices.ContainsFunc(found, func(in placedInput) bool { return in.LinkTo != "" }) {
-		return nil, err
-	}
-	acts, err := a.st.Activities(ideaID)
-	if err != nil {
-		return nil, err
-	}
-	memos, err := a.st.CanvasMemos(ideaID)
-	if err != nil {
-		return nil, err
-	}
-	var ids []string
-	for _, in := range found {
-		done := func(act store.Activity) bool { return act.Kind == store.ActivityCreated && act.For(in.ID) }
-		there := func(m store.Memo) bool { return m.ID == in.LinkTo && !m.Archived() }
-		if slices.ContainsFunc(memos, there) && !slices.ContainsFunc(acts, done) {
-			ids = append(ids, in.LinkTo)
-		}
-	}
-	return ids, nil
-}
-
-// place puts a new memo on the canvas, near the memos in links, which it is
-// about to be linked to. Groups of memos that are in its way move down (see
-// layout.PlaceNew). Without links, or where the user chose its place, it takes that
-// of the placeholder for one of inputs, if there is one. The caller holds
-// a.layoutMu.
-func (a *App) place(ideaID string, m store.Memo, links, inputs []string) error {
-	c, err := a.cards(ideaID)
-	if err != nil {
-		return err
-	}
-	p, reserved := takePlaceholders(c.layout, inputs)
-	if reserved && (len(links) == 0 || a.chosePlace(ideaID, inputs)) {
-		c.layout[m.ID] = store.Frame{X: p.X, Y: p.Y}
-	} else {
-		c.placeNew(m, links)
-	}
-	return a.st.SetLayout(ideaID, c.layout)
-}
-
-// chosePlace reports whether the user chose the place of the memo that one of
-// the inputs leads to: by asking for it there, or by dropping its placeholder.
-func (a *App) chosePlace(ideaID string, inputs []string) bool {
-	found, err := a.findInputs(ideaID, inputs)
-	return err == nil && slices.ContainsFunc(found, func(in placedInput) bool { return in.At != nil || in.DroppedAt != nil })
 }
 
 // UpdateMemo changes a memo's title and/or content; nil leaves a field
@@ -380,6 +355,7 @@ func (a *App) writeMemo(c Caller, memoID string, version int, r MemoReport, chan
 		return store.Memo{}, err
 	}
 	c = a.asHelper(c)
+	runner := a.callerRunner(c)
 	for try := 1; ; try++ {
 		m, err := a.st.Memo(c.IdeaID, memoID)
 		if err != nil {
@@ -391,6 +367,9 @@ func (a *App) writeMemo(c Caller, memoID string, version int, r MemoReport, chan
 		old := m
 		if version != anyVersion {
 			m.Version = version // the store compares it with the stored version
+		}
+		if old.Placeholder {
+			m.Runner = runner
 		}
 		if err := change(&m); err != nil {
 			return store.Memo{}, err
@@ -418,12 +397,19 @@ func (a *App) writeMemo(c Caller, memoID string, version int, r MemoReport, chan
 			a.events.publish(c.IdeaID)
 			return m, nil
 		}
-		if m.ContentVersion != old.ContentVersion {
+		filled := old.Placeholder && !m.Placeholder
+		switch {
+		case filled: // for the user, it is a new memo only now
+			note.Shared = slices.DeleteFunc(slices.Clone(old.For), func(id string) bool { return slices.Contains(note.Inputs, id) })
+			a.markUnread(c.IdeaID, m, true)
+			a.noteActivity(c, m, store.ActivityCreated, note)
+		case m.Placeholder: // at most a title, and nothing to read yet
+		case m.ContentVersion != old.ContentVersion:
 			a.markUnread(c.IdeaID, m, false)
 			a.noteActivity(c, m, store.ActivityUpdated, note)
 		}
 		a.events.publish(c.IdeaID)
-		a.recordChange(c, m, false, nil, r)
+		a.recordChange(c, m, filled, nil, r)
 		return m, nil
 	}
 }
@@ -481,7 +467,8 @@ func replace(content string, edits []Replacement) (string, []span, error) {
 }
 
 // LinkMemos links two memos of the caller's idea. A subagent may only link an
-// agent memo it works with (one in its agent memos) to another memo.
+// agent memo it works with (one in its agent memos), or a memo that its result
+// goes into, to another memo.
 func (a *App) LinkMemos(c Caller, x, y string) error {
 	if x == y {
 		return errors.New("cannot link a memo to itself")
@@ -495,10 +482,10 @@ func (a *App) LinkMemos(c Caller, x, y string) error {
 		if m.Archived() {
 			return errArchived(id)
 		}
-		own = own || m.AgentMemo() && a.worksWith(c, id)
+		own = own || a.worksWith(c, m)
 	}
 	if c.Role != store.RoleControl && !own {
-		return errors.New("you may only link an agent memo you work with to another memo")
+		return errors.New("you may only link an agent memo you work with, or the memo that the app told you to fill in, to another memo")
 	}
 	if err := a.st.LinkMemos(c.IdeaID, x, y); err != nil {
 		return err
@@ -507,12 +494,19 @@ func (a *App) LinkMemos(c Caller, x, y string) error {
 	return nil
 }
 
-// worksWith reports whether memo id is among the agent memos of c.
-func (a *App) worksWith(c Caller, id string) bool {
+// worksWith reports whether m is among the agent memos of c, or a memo that the
+// result of one of its messages goes into.
+func (a *App) worksWith(c Caller, m store.Memo) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	ag, err := a.lookupLocked(c.IdeaID, c.AgentID)
-	return err == nil && slices.Contains(ag.rec.AgentMemos, id)
+	if err != nil {
+		return false
+	}
+	if m.AgentMemo() {
+		return slices.Contains(ag.rec.AgentMemos, m.ID)
+	}
+	return slices.Contains(resultsOf(ag.rec), m.ID)
 }
 
 // Spawn describes a subagent to start.
@@ -522,9 +516,9 @@ type Spawn struct {
 	Note   string   // the control agent's text; the whole prompt if there are no inputs
 	Tools  []string // built-in tools, from SubagentTools
 	MemoID string   // the memo it concerns, if any
-	// ResultIn says where the result goes: ResultInNew, ResultInNone, the ID of
-	// a memo, or the ID of an input whose memo will hold this result too. Empty
-	// means that it is not known, which counts as new.
+	// ResultIn says where the result goes: ResultInNew, for which the app creates
+	// a placeholder if there are inputs, ResultInNone, or the ID of a memo. Empty
+	// means that it is not known.
 	ResultIn string
 	// FromHandover is the ID of a handover memo the subagent branches off
 	// from: it shares the memo, with a State section of its own.
@@ -578,6 +572,7 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	concerns := ""
 	if s.MemoID != "" {
 		m, err := a.st.Memo(c.IdeaID, s.MemoID)
 		if err != nil {
@@ -586,7 +581,7 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 		if m.Archived() {
 			return "", fmt.Errorf("memo_id: %w", errArchived(m.ID))
 		}
-		msg.Text += fmt.Sprintf("\n\n(This task concerns memo %s %q; read it with get_memo if you need it.)", m.ID, m.DisplayTitle())
+		concerns = fmt.Sprintf("\n\n(This task concerns memo %s %q; read it with get_memo if you need it.)", m.ID, m.DisplayTitle())
 	}
 	var agentMemos []string
 	if s.FromHandover != "" {
@@ -612,10 +607,17 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 	if a.resetting[c.IdeaID] {
 		return "", errResettingTool
 	}
-	if err := a.setResultLocked(c.IdeaID, &msg, s.ResultIn); err != nil {
+	res, err := a.resultLocked(c, "", msg.Inputs, s.ResultIn)
+	if err != nil {
 		return "", err
 	}
 	if err := a.checkLimitLocked(); err != nil {
+		return "", err
+	}
+	if res.memo != s.MemoID {
+		msg.Text += concerns
+	}
+	if err := a.giveResultLocked(c.IdeaID, &msg, res, s.MemoID, storedRunner(runner)); err != nil {
 		return "", err
 	}
 	ag, err := a.newAgentLocked(store.AgentRecord{
@@ -646,7 +648,6 @@ func (a *App) SpawnAgent(c Caller, s Spawn) (string, error) {
 		}
 	}
 	a.enqueueLocked(ag, msg)
-	a.correctPlaceholdersLocked(c, msg, s.ResultIn)
 	return ag.rec.ID, nil
 }
 
@@ -759,7 +760,11 @@ func (a *App) Send(c Caller, agentID string, s Send) (Delivery, error) {
 	if s.Stop && ag.handingOver() {
 		return 0, fmt.Errorf("agent %s is handing over, or will before it gets further messages, so it cannot be stopped for this one: nothing was sent. Send it without stop_running, or cancel the agent with cancel_agent if the user wants that", agentID)
 	}
-	if err := a.setResultLocked(c.IdeaID, &msg, s.ResultIn); err != nil {
+	res, err := a.resultLocked(c, agentID, msg.Inputs, s.ResultIn)
+	if err != nil {
+		return 0, err
+	}
+	if err := a.giveResultLocked(c.IdeaID, &msg, res, "", ag.rec.Runner); err != nil {
 		return 0, err
 	}
 	if s.Effort != "" {
@@ -772,7 +777,6 @@ func (a *App) Send(c Caller, agentID string, s Send) (Delivery, error) {
 	msg.Stop = s.Stop
 	a.enqueueLocked(ag, msg)
 	delivery := ag.deliveryLocked(worked)
-	a.correctPlaceholdersLocked(c, msg, s.ResultIn)
 	return delivery, nil
 }
 

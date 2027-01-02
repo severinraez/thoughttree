@@ -31,7 +31,6 @@ type ideaPage struct {
 	Ideas        []store.Idea // for the navigation
 	Idea         store.Idea
 	Memos        []memoView
-	Placeholders []placeholderView
 	Links        []link
 	Legend       []runnerView // the agent bar's legend; empty if only host is configured
 	Control      *agentView   // the current control agent; nil before the first input
@@ -117,16 +116,19 @@ type memoView struct {
 	H         int // height in pixels; 0 if it follows from the content
 	// Starters are the inputs that made an agent create it, and Inputs those
 	// the user wrote on it.
-	Starters   []starterView
-	Inputs     []inputView
-	LastInput  *lastInputView // the last of Inputs, as a pill; nil if there is none
-	Earlier    int            // how many of Starters and Inputs are hidden behind "Show all"
-	Working    bool           // an agent is at work on this memo, see setWorking
-	Unread     *unreadView    // nil if the user has seen the memo
-	Links      []memoRef
-	Bookmarked bool            // "Reset layout" puts it at the top left
-	Look       bool            // the user marked it as "have a look"
-	Files      []template.HTML // the chips of the files that the text links to
+	Starters  []starterView
+	Inputs    []inputView
+	LastInput *lastInputView // the last of Inputs, as a pill; nil if there is none
+	Earlier   int            // how many of Starters and Inputs are hidden behind "Show all"
+	Working   bool           // an agent is at work on this memo, see setWorking
+	// Placeholder is set while the memo is still empty (store.Memo), and Paused
+	// if the agents with its inputs are suspended.
+	Placeholder, Paused bool
+	Unread              *unreadView // nil if the user has seen the memo
+	Links               []memoRef
+	Bookmarked          bool            // "Reset layout" puts it at the top left
+	Look                bool            // the user marked it as "have a look"
+	Files               []template.HTML // the chips of the files that the text links to
 
 	User   bool   // a user memo, which agents don't see
 	Edited string // when the user last changed it, for example "5 min ago"
@@ -141,7 +143,6 @@ type memoView struct {
 
 	Runner       string       // of the agent that wrote it, as stored: empty for host
 	RunnerSelect runnerSelect // under its composer
-	CreatedFor   string       // the IDs of the inputs it was created for, with spaces between
 	QuickReplies []string     // in the menu of its composer
 }
 
@@ -201,6 +202,7 @@ type inputView struct {
 	When   string // relative time, for example "2 min ago"
 	Time   string // the same, in full
 	Reply  replyView
+	Read   string // on a placeholder that is worked on: whether the agent has read it
 
 	Earlier bool // it is hidden behind "Show all"
 }
@@ -345,7 +347,6 @@ type link struct {
 	From, To string
 	D        string
 	Agent    bool // it joins an agent memo, and is drawn in blue
-	Pending  bool // To is a placeholder
 }
 
 const (
@@ -410,7 +411,7 @@ func buildIdeaPage(ideas []store.Idea, idea store.Idea, memos []store.Memo, fram
 			ID: m.ID, IdeaID: idea.ID, Title: m.DisplayTitle(), X: f.X, Y: f.Y, W: size.W, H: f.H,
 			Status: m.Status,
 			Inputs: inputViews(m.Inputs, now, refs),
-			Runner: m.Runner,
+			Runner: m.Runner, Placeholder: m.Placeholder,
 		}
 		if m.User {
 			v.User, v.Edited = true, ago(now, m.Updated)
@@ -628,7 +629,7 @@ var funcs = template.FuncMap{
 	"maxFileSize": func() int { return store.MaxFileSize },
 
 	// The editors of the new-idea page, of the session bar, of a card for a new
-	// memo, of its placeholder and of a memo card.
+	// memo and of a memo card.
 	"editor": func(placeholder string) editorView { return editorView{Placeholder: placeholder, TextWidth: "16rem"} },
 	"barEditor": func(placeholder, handover string, runner runnerSelect) editorView {
 		return editorView{Placeholder: placeholder, SendMenu: "send-idea", Handover: handover, Runner: &runner, Stacked: true}
@@ -636,9 +637,6 @@ var funcs = template.FuncMap{
 	"draftEditor": func(placeholder, handover string, runner runnerSelect) editorView {
 		runner.ID = "runner-draft"
 		return editorView{Placeholder: placeholder, SendMenu: "send-draft", Handover: handover, Runner: &runner, Stacked: true}
-	},
-	"addEditor": func(placeholder string) editorView {
-		return editorView{Placeholder: placeholder, Send: true, TextWidth: "10.5rem"}
 	},
 	"cardEditor": func(m memoView, placeholder, handover string) editorView {
 		return editorView{

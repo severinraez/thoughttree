@@ -48,9 +48,12 @@ type InputOptions struct {
 	// means the memo's runner, or the idea's default for an input on the
 	// idea. Input.Runner stores it if it differs from that.
 	Runner string
-	// At, AddsTo and LinkTo are as in Input, for an input on the idea.
-	At     *Position
-	AddsTo string
+	// At is where on the canvas the user asked for a new memo. The app then
+	// creates a placeholder there and puts the input on it. Nil for any other
+	// input.
+	At *Position
+	// LinkTo is the memo that the user drew a link from to there, if any. It may
+	// be a user memo, of which agents must not hear.
 	LinkTo string
 }
 
@@ -191,7 +194,15 @@ func (c LinkChange) joins(a, b string) bool {
 // that only has a header. Agent memos have no status, questions or inputs.
 //
 // Runner is the runner of the agent that wrote the memo; empty means
-// HostRunner.
+// HostRunner. Until an agent has, it is the idea's default.
+//
+// Placeholder is set while the memo is still empty: the app created it where
+// the user wants the result of an input, and an agent is to fill it in. The
+// store takes the flag away with the first content or question, and never sets
+// it again; Created is then when that came. StartedFrom and For are kept until
+// then. StartedFrom is the memo that the user started it from by drawing a
+// link, never a user memo: agents are told of it. For are the inputs it is for
+// that are not on the memo itself, but on the idea or another memo.
 type Memo struct {
 	ID             string    `json:"id"`
 	Version        int       `json:"version"`
@@ -208,6 +219,9 @@ type Memo struct {
 	Updated        time.Time `json:"updated"`
 	ArchivedAt     time.Time `json:"archived_at,omitzero"` // omitzero: omitempty never leaves out a struct
 	ArchivedBy     string    `json:"archived_by,omitempty"`
+	Placeholder    bool      `json:"placeholder,omitempty"`
+	StartedFrom    string    `json:"started_from,omitempty"`
+	For            []string  `json:"for,omitempty"`
 	// UnarchivedAt is newer than ArchivedAt if the memo was archived again.
 	UnarchivedAt time.Time `json:"unarchived_at,omitzero"`
 	// User marks a user memo among the memos of CanvasMemos. It is never stored:
@@ -257,6 +271,10 @@ func (m Memo) sameContent(o Memo) bool {
 	return m.Title == o.Title && m.Content == o.Content && m.Status == o.Status && slices.Equal(m.Questions, o.Questions)
 }
 
+// Empty reports whether m says nothing to the user yet: it may have a title and
+// a status, but neither content nor questions.
+func (m Memo) Empty() bool { return strings.TrimSpace(m.Content) == "" && len(m.Questions) == 0 }
+
 // Archived reports whether the memo is archived.
 func (m Memo) Archived() bool { return !m.ArchivedAt.IsZero() }
 
@@ -305,13 +323,6 @@ type Size struct{ W, H int }
 // the runner the user chose for the message where it differs from the
 // memo's runner (for an input on the idea, from the idea's default); empty
 // means no other runner was chosen.
-//
-// An input on the idea may be about one new memo in particular. At is where on
-// the canvas the user asked for it. AddsTo is the input whose placeholder the
-// user wrote this one on, to add to it before the memo is there. LinkTo is the
-// memo that the user drew a link from to where the new one goes. It may be a user
-// memo, of which agents must not hear.
-// DroppedAt is where the user last dropped this input's placeholder.
 type Input struct {
 	ID      string    `json:"id"`
 	Target  string    `json:"target,omitempty"`
@@ -319,11 +330,6 @@ type Input struct {
 	Time    time.Time `json:"time"`
 	Version int       `json:"version,omitempty"`
 	Runner  string    `json:"runner,omitempty"`
-	At      *Position `json:"at,omitempty"`
-	AddsTo  string    `json:"adds_to,omitempty"`
-	LinkTo  string    `json:"link_to,omitempty"`
-
-	DroppedAt *Position `json:"dropped_at,omitempty"`
 }
 
 // Agent roles.
@@ -365,12 +371,10 @@ type Message struct {
 	Stop bool `json:"stop,omitempty"`
 	// Inputs are the IDs of the user inputs the message passes on.
 	Inputs []string `json:"inputs,omitempty"`
-	// Where the control agent expects the result, if not in a new memo:
-	// ResultMemo is the ID of an existing memo, ResultOf that of an input whose
-	// memo, which was not there yet, will hold this result too. In a message
-	// to the control agent, ResultOf is the input that the user's adds to.
+	// ResultMemo is the memo into which the result of a message to a subagent
+	// goes, perhaps a placeholder; empty if that is not known or none will
+	// change.
 	ResultMemo string `json:"result_memo,omitempty"`
-	ResultOf   string `json:"result_of,omitempty"`
 }
 
 // Memo statuses a subagent reports when it writes a memo.
@@ -485,19 +489,6 @@ func (r AgentRecord) Cancellable() bool { return r.Status == StatusRunning }
 // Has reports whether the agent has the user input with the given ID and is
 // not done with it: it works on it, or will once it gets to it.
 func (r AgentRecord) Has(inputID string) bool { return slices.Contains(r.OpenInputs(), inputID) }
-
-// PlaceholderID returns the ID of the placeholder on the canvas for the memo
-// that an input on the idea is expected to lead to. The idea's Layout has the
-// placeholder's frame under it, among those of the memos.
-func PlaceholderID(inputID string) string { return placeholderPrefix + inputID }
-
-// PlaceholderInput returns the input that the placeholder with the given ID is
-// for, and false if id is not the ID of a placeholder.
-func PlaceholderInput(id string) (inputID string, ok bool) {
-	return strings.CutPrefix(id, placeholderPrefix)
-}
-
-const placeholderPrefix = "new-" // no memo ID has a hyphen
 
 // OpenInputs returns the inputs that the agent has and is not done with: those
 // of the message it is working on, of those it read meanwhile and of those that

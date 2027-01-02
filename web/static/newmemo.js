@@ -1,7 +1,7 @@
 // "Add Memo" in the menu on the canvas's background: a card in which the user
-// writes what a new memo should be about (memo-draft in memo.html). Sending it is
-// an input on the idea that says where the memo goes; then a placeholder from the
-// server takes the card's place. Until then only the browser knows of the card,
+// writes what a new memo should be about (memo-draft in memo.html). When it is
+// sent, the server creates a memo there, a placeholder with the input on it, which
+// takes the card's place. Until then only the browser knows of the card,
 // as of any draft.
 import { clickedAt, linkFrom } from "./canvasmenu.js";
 import { composeAll } from "./composer.js";
@@ -106,7 +106,7 @@ document.addEventListener("composer:sent", async (e) => {
         return;
     e.preventDefault();
     card.inert = true;
-    const placeholders = () => [...document.querySelectorAll("[data-new-memo]")];
+    const placeholders = () => [...document.querySelectorAll("[data-empty-memo]")];
     const known = new Set(placeholders().map((el) => el.id));
     await refreshed();
     card.remove();

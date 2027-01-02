@@ -142,6 +142,9 @@ func (s *Store) CreateMemo(ideaID string, m Memo) (Memo, error) {
 // Callers read the memo, change it and pass it back. If the stored memo was
 // changed in between, m.Version is no longer the stored version: UpdateMemo
 // then changes nothing and returns an error wrapping ErrConflict.
+//
+// A placeholder that gets content or questions is none any more, and counts as
+// created then. No memo becomes a placeholder: that is refused with an error.
 func (s *Store) UpdateMemo(ideaID string, m Memo) (Memo, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -162,6 +165,13 @@ func (s *Store) UpdateMemo(ideaID string, m Memo) (Memo, error) {
 	}
 	m.Created = old.Created
 	m.Updated = now()
+	if m.Placeholder && !old.Placeholder {
+		return Memo{}, fmt.Errorf("memo %s cannot become a placeholder", m.ID)
+	}
+	if old.Placeholder && !m.Empty() {
+		m.Placeholder, m.StartedFrom, m.For = false, "", nil
+		m.Created = m.Updated
+	}
 	if err := writeJSON(s.memoFile(ideaID, m.ID), m); err != nil {
 		return Memo{}, err
 	}
@@ -590,33 +600,6 @@ func (s *Store) AddInput(ideaID, memoID string, in Input) (Input, error) {
 	in.Version = m.Version
 	m.Inputs = append(m.Inputs, in)
 	return in, writeJSON(s.memoFile(ideaID, memoID), m)
-}
-
-// DropPlaceholder moves the placeholder of an input on the idea to p and notes
-// in the input that the user put it there. It reports whether there was one.
-func (s *Store) DropPlaceholder(ideaID, inputID string, p Position) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	idea, err := s.idea(ideaID)
-	if err != nil {
-		return false, err
-	}
-	l, err := s.layout(ideaID)
-	if err != nil {
-		return false, err
-	}
-	i := slices.IndexFunc(idea.Inputs, func(in Input) bool { return in.ID == inputID })
-	f, ok := l[PlaceholderID(inputID)]
-	if i < 0 || !ok {
-		return false, nil
-	}
-	idea.Inputs[i].DroppedAt = &p
-	if err := writeJSON(s.ideaFile(ideaID), idea); err != nil {
-		return false, err
-	}
-	f.X, f.Y = p.X, p.Y
-	l[PlaceholderID(inputID)] = f
-	return true, writeJSON(s.layoutFile(ideaID), l)
 }
 
 // SearchMemos returns the memos of an idea whose title, content or questions

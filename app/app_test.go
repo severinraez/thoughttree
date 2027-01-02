@@ -482,7 +482,6 @@ func TestMemoLayout(t *testing.T) {
 	ctl := f.next(t)
 	defer ctl.answer("ok")
 	c := ctl.caller(t, a)
-	a.dropPlaceholders(c.IdeaID, func(string) bool { return true }) // of the first input
 	create := func(title string, links ...string) store.Memo {
 		t.Helper()
 		m, err := a.CreateMemo(c, title, "", links, MemoReport{Minor: true})
@@ -961,7 +960,6 @@ func TestPlaceAfterReset(t *testing.T) {
 	ctl := f.next(t)
 	defer ctl.answer("ok")
 	c := ctl.caller(t, a)
-	a.dropPlaceholders(c.IdeaID, func(string) bool { return true }) // of the first input
 	create := func(title string, links ...string) store.Memo {
 		t.Helper()
 		m, err := a.CreateMemo(c, title, "", links, MemoReport{Minor: true})

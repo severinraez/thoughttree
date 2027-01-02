@@ -42,8 +42,6 @@ func (a *App) settleLocked(ag *agent, inputs []string, outcome string) {
 	if len(inputs) == 0 {
 		return
 	}
-	a.passPlaceholdersOnLocked(ag.rec.IdeaID, inputs)
-	a.dropPlaceholders(ag.rec.IdeaID, func(id string) bool { return slices.Contains(inputs, id) && !a.hasInputLocked(ag.rec.IdeaID, id) })
 	ps, err := a.st.InputProgress(ag.rec.IdeaID)
 	if err != nil {
 		log.Printf("app: read input progress of idea %s: %v", ag.rec.IdeaID, err)

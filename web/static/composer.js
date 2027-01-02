@@ -882,26 +882,6 @@ function compose(form) {
         quill.root.scrollTop = quill.root.scrollHeight;
         form.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
-    drafts.set(form, {
-        give: () => ({ text: quill.getContents(), cursor: quill.hasFocus() ? quill.getSelection() : null }),
-        take({ text, cursor }) {
-            const end = quill.getLength() - 1; // before the "\n" that ends the last line
-            const change = new Delta().retain(end);
-            if (end > 0)
-                change.insert("\n", lineFormat(quill.getFormat(end)));
-            for (const op of text.ops)
-                change.insert(op.insert, op.attributes);
-            change.delete(1); // the draft ends its own last line
-            quill.updateContents(change, "user");
-            if (!cursor)
-                return;
-            quill.focus({ preventScroll: true });
-            if (end > 0)
-                quill.setSelection(quill.getLength() - 1, 0, "silent");
-            else
-                quill.setSelection(cursor.index, cursor.length, "silent");
-        },
-    });
     if (paused)
         pause(true);
     if (startsIdea)
@@ -953,16 +933,6 @@ window.addEventListener("keydown", (e) => {
 function lineFormat(formats) {
     const names = ["blockquote", "list", "indent", "code-block"];
     return Object.fromEntries(Object.entries(formats).filter(([name]) => names.includes(name)));
-}
-// What gives and takes the draft of a composer, by its form.
-const drafts = new WeakMap();
-// moveDraft adds what is written in a composer that is about to go to another
-// one. Its images and files go along: they are kept for the whole page. The
-// cursor moves too, if it was there.
-export function moveDraft(from, to) {
-    const draft = drafts.get(from)?.give();
-    if (draft && (from.hasAttribute("data-draft") || draft.cursor))
-        drafts.get(to)?.take(draft);
 }
 // The function that quotes into a composer, by its form.
 const quoters = new WeakMap();
@@ -1098,7 +1068,7 @@ document.addEventListener("drop", (e) => {
     const files = e.dataTransfer?.files;
     if (e.defaultPrevented || !files?.length || !(e.target instanceof Element))
         return;
-    const card = e.target.closest("[data-memo], [data-new-memo], [data-memo-draft]");
+    const card = e.target.closest("[data-memo], [data-memo-draft]");
     const form = card?.querySelector("form[data-composer=message]");
     if (!form)
         return;
