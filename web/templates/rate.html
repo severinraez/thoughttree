@@ -6,9 +6,9 @@
      live.ts gives the focus back by the ID after an update. Data: rateView. */}}
 {{define "rate"}}
 <div id="rate" tabindex="0" role="group" aria-label="Output tokens per minute: {{rate .Now}} in the last 60 seconds"
-     class="group grid h-11 place-items-center rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">
+     class="group grid h-11 low:h-8.5 place-items-center rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">
   {{/* A bar takes two thirds of its minute. The box starts half a gap early. */}}
-  <svg viewBox="-0.165 0 {{.Minutes}} 100" preserveAspectRatio="none" class="col-start-1 row-start-1 h-11 w-full rounded-b-lg mask-t-from-black/65 mask-t-to-black/5" aria-hidden="true">
+  <svg viewBox="-0.165 0 {{.Minutes}} 100" preserveAspectRatio="none" class="col-start-1 row-start-1 h-11 low:h-8.5 w-full rounded-b-lg mask-t-from-black/65 mask-t-to-black/5" aria-hidden="true">
     {{range .Bars}}<rect x="{{.X}}" y="{{.Y}}" width="0.67" height="{{.Height}}" class="fill-(--rate-others){{if .Current}} opacity-50{{end}}"/>
     {{- if .Control}}<rect x="{{.X}}" y="{{.ControlY}}" width="0.67" height="{{.ControlHeight}}" class="fill-(--rate-control){{if .Current}} opacity-50{{end}}"/>{{end}}{{end}}
   </svg>

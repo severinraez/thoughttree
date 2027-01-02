@@ -7,7 +7,7 @@
      Data: limitsView. */}}
 {{define "limits"}}
 <div id="limits" tabindex="0" role="group" aria-label="Usage limits{{if .Stale}}, outdated: read {{.Age}} ago{{end}}"
-     class="group flex h-7 items-center justify-between rounded-lg px-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">
+     class="group flex h-7 low:h-5.5 items-center justify-between rounded-lg px-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">
   {{range $i, $l := .Lines}}
   {{if and $i $.Stale}}{{template "limits-age" $}}{{end}}
   {{/* The line is thin, so a strip around it can be pointed at. */}}

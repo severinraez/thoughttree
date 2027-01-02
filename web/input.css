@@ -29,6 +29,8 @@
   --color-page: var(--color-stone-100);
 }
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* A window in which the session bar hardly has room for its groups. */
+@custom-variant low (@media (max-height: 640px));
 [data-theme="dark"] {
   color-scheme: dark;
   --color-page: oklch(17% 0.005 56);
