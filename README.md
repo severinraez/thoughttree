@@ -26,7 +26,7 @@ Write down what you want to think about. A question is enough.
 
 ### 2. Agents go to work
 
-Each idea has one **control agent**. It takes your messages and passes the work on to **subagents**, which research, write or code. The bar on the left shows all of them. A dashed memo marks the place where a result will appear.
+Each idea has one **control agent**. It manages the **subagents**, which research, write or code: it splits up the work, starts a subagent for each part, passes your messages on to the right one, and stops those that are no longer needed. The bar on the left shows all of them. A dashed memo marks the place where a result will appear.
 
 ![A dashed, empty memo, and two agents in the bar on the left](docs/images/agents-working.png)
 
