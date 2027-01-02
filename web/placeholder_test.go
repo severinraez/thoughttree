@@ -44,10 +44,22 @@ func TestPlaceholderOnPage(t *testing.T) {
 	id := b.ideas[0].ID
 	b.layouts[id][store.PlaceholderID("in9")] = store.Frame{X: 800}
 	page := get(t, Handler(b), "/ideas/"+id).Body.String()
-	for _, want := range []string{`id="new-in9" data-new-memo="in9"`, "Compare roofs", "not read yet", `name="adds_to" value="in9"`} {
+	for _, want := range []string{`id="new-in9" data-new-memo="in9"`, "Compare roofs", "not read yet", `name="adds_to" value="in9"`, `data-move="/ideas/` + id + `/memos/new-in9/position"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)
 		}
+	}
+}
+
+// An idea with only a placeholder has a canvas to drag it on.
+func TestPlaceholderWithoutMemos(t *testing.T) {
+	b := houseBackend()
+	id := b.ideas[0].ID
+	b.memos[id] = nil
+	b.ideas[0].Inputs = append(b.ideas[0].Inputs, store.Input{ID: "in9", Text: "x", Time: time.Now()})
+	b.layouts[id] = store.Layout{store.PlaceholderID("in9"): {}}
+	if page := get(t, Handler(b), "/ideas/"+id).Body.String(); !strings.Contains(page, `<div id="canvas" class="canvas" data-padding=`) {
+		t.Error("no canvas")
 	}
 }
 

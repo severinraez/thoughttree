@@ -488,7 +488,7 @@ const zoom = (() => {
   }
 
   function raise(target: EventTarget | null): void {
-    const memo = target instanceof Element ? target.closest<HTMLElement>("[data-memo]") : null;
+    const memo = target instanceof Element ? target.closest<HTMLElement>("[data-memo], [data-new-memo]") : null;
     if (!memo || (order.at(-1) === memo.id && memo.style.zIndex)) return;
     const i = order.indexOf(memo.id);
     if (i >= 0) order.splice(i, 1);
@@ -744,12 +744,12 @@ function edgeSpeed(view: HTMLElement, x: number, y: number): { dx: number; dy: n
   return { dx: speed(x, box.left, box.right), dy: speed(y, box.top, box.bottom) };
 }
 
-// dragged reports whether the last press on the page became a drag of a memo.
+// dragged reports whether the last press on the page became a drag of a card.
 // The browser sends a click after one too.
 let dragged = false;
 
-// Dragging a memo by its header moves it, dragging the grip in its corner
-// resizes it. The server stores the result when the memo is dropped; if that
+// Dragging a memo or a placeholder by its header moves it, dragging the grip in
+// a memo's corner resizes it. The server stores the result when the memo is dropped; if that
 // fails or the drag is cancelled, the next refresh puts the memo back.
 (() => {
   const start = 4; // pixels the pointer moves before a press becomes a drag

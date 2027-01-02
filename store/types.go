@@ -307,7 +307,8 @@ type Size struct{ W, H int }
 //
 // An input on the idea may be about one new memo in particular. At is where on
 // the canvas the user asked for it. AddsTo is the input whose placeholder the
-// user wrote this one on, to add to it before the memo is there.
+// user wrote this one on, to add to it before the memo is there. DroppedAt is
+// where the user last dropped this input's placeholder.
 type Input struct {
 	ID      string    `json:"id"`
 	Target  string    `json:"target,omitempty"`
@@ -317,6 +318,8 @@ type Input struct {
 	Runner  string    `json:"runner,omitempty"`
 	At      *Position `json:"at,omitempty"`
 	AddsTo  string    `json:"adds_to,omitempty"`
+
+	DroppedAt *Position `json:"dropped_at,omitempty"`
 }
 
 // Agent roles.
