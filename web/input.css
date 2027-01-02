@@ -603,6 +603,48 @@
   }
 }
 
+/* These are not inherited, so that moving or resizing a memo, or making the
+   canvas grow, does not restyle all that is in it. What lies on the canvas takes
+   the two it needs from there explicitly, as far down as they are used. The
+   syntax "*" has no initial value, so fallbacks as in var(--h, 0) still work. */
+@property --x {
+  syntax: "*";
+  inherits: false;
+}
+@property --y {
+  syntax: "*";
+  inherits: false;
+}
+@property --w {
+  syntax: "*";
+  inherits: false;
+}
+@property --h {
+  syntax: "*";
+  inherits: false;
+}
+@property --canvas-w {
+  syntax: "*";
+  inherits: false;
+}
+@property --canvas-h {
+  syntax: "*";
+  inherits: false;
+}
+@property --canvas-left {
+  syntax: "*";
+  inherits: false;
+}
+@property --canvas-top {
+  syntax: "*";
+  inherits: false;
+}
+.canvas > *,
+#backdrop > .canvas-links {
+  --canvas-left: inherit;
+  --canvas-top: inherit;
+}
+
 .memo-pos {
   position: absolute;
   left: calc(var(--x) * 1px + var(--canvas-left, 0px));
@@ -772,6 +814,10 @@
 .memo-pos[data-resizing] {
   z-index: 100000;
   box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.15);
+}
+/* A layer of its own, so that moving it does not paint its text and pictures again. */
+.memo-pos[data-dragging] {
+  will-change: transform;
 }
 .memo-pos[data-dragging] > [data-drag] {
   cursor: grabbing;
