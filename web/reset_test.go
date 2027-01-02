@@ -56,12 +56,12 @@ func TestPruneButtonAndRoute(t *testing.T) {
 	b := houseBackend()
 	if body := get(t, Handler(b), "/ideas/i1").Body.String(); strings.Contains(body, "/agents/prune") {
 		t.Error("prune form with nothing to prune")
-	} else if !strings.Contains(body, `form="prune-agents" disabled`) {
+	} else if !strings.Contains(body, `id="prune-idle" disabled`) {
 		t.Error("prune button not disabled with nothing to prune")
 	}
 	b.prunable = map[string][]string{"i1": {"a2", "a4"}}
 	body := get(t, Handler(b), "/ideas/i1").Body.String()
-	for _, want := range []string{`action="/ideas/i1/agents/prune"`, "the 2 idle agents", `id="prune-agents"`, `form="prune-agents" title="Remove the agents that have nothing to do: 2"`} {
+	for _, want := range []string{`action="/ideas/i1/agents/prune"`, "the 2 idle agents", `id="prune-idle" aria-describedby="prune-idle-list"`, `id="prune-all" aria-describedby="prune-all-list"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}

@@ -1047,17 +1047,27 @@ function popUp(menu, anchor) {
         e.stopPropagation();
     }, { capture: true });
 }
-// The menu with what can be done with all agents, at the end of their circles.
-// It closes once an action is chosen, before the form asks.
+// The list of what a prune button removes (prune-lists in bar.html) stands beside
+// it, as far down as the window has room. input.css shows it.
 (() => {
-    const menu = document.getElementById("agent-actions-menu");
-    if (!menu)
+    const agents = document.getElementById("agents");
+    if (!agents)
         return;
-    popUp(menu, "agent-actions");
-    menu.addEventListener("click", (e) => {
-        if (e.target instanceof Element && e.target.closest("[role=menuitem]"))
-            menu.hidePopover();
-    });
+    function place() {
+        const top = agents.parentElement.getBoundingClientRect().top; // of the bar, which is below the banner
+        const bottom = Math.min(agents.getBoundingClientRect().bottom, window.innerHeight - 8);
+        for (const list of agents.querySelectorAll("[data-prune-list]")) {
+            list.style.top = `${Math.max(8, bottom - list.offsetHeight) - top}px`;
+        }
+    }
+    const toButtons = (e) => {
+        if (e.target instanceof Element && e.target.closest("#agent-tools"))
+            place();
+    };
+    agents.addEventListener("pointerover", toButtons);
+    agents.addEventListener("focusin", toButtons);
+    document.addEventListener("live:refreshed", place);
+    window.addEventListener("resize", place);
 })();
 // "Reset layout" (data-reset-layout) arranges the memos at once; the toast
 // offers to go back to how they lay before, which the server answers with. The
