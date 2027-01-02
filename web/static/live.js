@@ -2284,6 +2284,10 @@ function maximiseMemo(memo) {
         const memo = e.target.closest("[data-memo]");
         if (!memo)
             return;
+        // The title's text goes back to the top, like the button, but not once the
+        // memo was dragged by it, or while an enlarged image or table covers the text.
+        if (e.target.closest("header [data-to-top]") && (dragged || memo.querySelector(":scope > [data-zoom]:not([hidden])")))
+            return;
         // A link to a chapter of the memo (chapter.ts). One to a chapter of another
         // memo has data-jump and is handled with the other memo chips below.
         const link = e.target.closest("a[data-to-chapter]:not([data-jump])");

@@ -1508,6 +1508,10 @@ pre:hover > [data-copy-code] {
   color: var(--color-emerald-500);
 }
 
+/* The title's text goes back to the top too, which the pointer shows when the button does. */
+.memo-pos:has(> [data-to-ends]:not([hidden]) > [data-to-top]:not(.invisible)) > header [data-to-top] {
+  cursor: pointer;
+}
 /* The buttons to the bottom and the top of a memo (data-to-ends), which live.ts places, show
    when the composer does, so that cards left scrolled don't all have one. */
 .memo-pos:not([data-maximised], [data-focused], [data-file-over], :has(> [data-draft]), .canvas:not([data-linking]) > :hover) > [data-to-ends] {
