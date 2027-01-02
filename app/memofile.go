@@ -30,15 +30,16 @@ func (a *App) CreateMemoCommand(c Caller, title, file, kind string, linkTo []str
 	if strings.TrimSpace(title) == "" {
 		return "", errors.New("title is empty")
 	}
-	for _, id := range linkTo {
-		if m, err := a.st.Memo(c.IdeaID, id); err != nil {
-			return "", fmt.Errorf("link_to: %w", err)
-		} else if m.Archived() {
-			return "", fmt.Errorf("link_to: %w", errArchived(id))
-		}
+	if err := a.checkLinkTo(c.IdeaID, linkTo); err != nil {
+		return "", err
 	}
 	if err := a.checkBeforeText(c, kind != "", r); err != nil {
 		return "", err
+	}
+	if kind == "" {
+		if err := a.checkPlaceholder(c, r.Inputs); err != nil {
+			return "", err
+		}
 	}
 	c = settled(a.asHelper(c))
 	linkTo = slices.Clone(linkTo)
