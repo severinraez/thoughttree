@@ -2,7 +2,7 @@
 
 ## Introduction by the Author
 
-I want to share the goal behind this before the agents take over in the following chapters and guide you through the app.
+I want to share the goal behind this before the agents take over in the following chapters and give you an overview of the app.
 
 Two kinds of parallel work emerge when working with agents through the chat interface. One is tracking multiple agent chats. Frequently you don't remember what a conversation was about and have to scroll back up to find the relevant messages. The other starts as soon as an agent brings up questions and findings related to your goal. Often they're worth looking at, and you either immediately digress or track the issue for later.
 
