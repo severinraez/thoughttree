@@ -77,7 +77,7 @@ const (
 const quoted = `("(?:[^"\\]|\\.)*")` // as written by %q
 
 var (
-	inputHead  = regexp.MustCompile(`^(?:\[new idea\] )?\[input ([0-9a-f]{8}) on (?:the idea|memo )[^\n]*\]\n`)
+	inputHead  = regexp.MustCompile(`^(?:\[new idea\] )?\[input ([0-9a-f]{8}) on (?:the idea|(?:placeholder )?memo )[^\n]*\]\n`)
 	handover   = regexp.MustCompile(`^\[the user ticked "Hand over first"[^\n]*\]\n`)
 	resultHead = regexp.MustCompile(`^\[result from agent ([^,\s]+), task ` + quoted + `\]\n`)
 	changeLine = regexp.MustCompile(`^- (?:created|updated) ([0-9a-f]{8}) ` + quoted + `(?: \(linked to [^)]*\))?, [^:]*: ?(.*)$`)

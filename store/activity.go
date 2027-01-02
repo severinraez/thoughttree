@@ -47,7 +47,7 @@ type Activity struct {
 
 	Inputs []string `json:"inputs,omitempty"`
 	// Shared are inputs that a new memo is for too, though the agent did not
-	// name them: they were to share it with Inputs (see Shares).
+	// name them: see Memo.For.
 	Shared []string     `json:"shared,omitempty"`
 	Notes  []ChangeNote `json:"notes,omitempty"`
 	Turn   time.Time    `json:"turn,omitzero"`

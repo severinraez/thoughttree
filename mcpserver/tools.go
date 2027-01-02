@@ -26,12 +26,13 @@ type archivedInput struct {
 }
 
 type memoRef struct {
-	ID         string    `json:"id"`
-	Kind       string    `json:"kind,omitempty" jsonschema:"handover or notes for an agent memo, the agents' working notes; missing for a normal memo"`
-	Title      string    `json:"title"`
-	Links      []link    `json:"links,omitempty" jsonschema:"linked memos"`
-	ArchivedAt time.Time `json:"archived_at,omitzero" jsonschema:"when the memo was archived; missing if not archived"`
-	ArchivedBy string    `json:"archived_by,omitempty" jsonschema:"who archived the memo: user, or the ID of the control agent that did; missing if not archived"`
+	ID          string    `json:"id"`
+	Kind        string    `json:"kind,omitempty" jsonschema:"handover or notes for an agent memo, the agents' working notes; missing for a normal memo"`
+	Title       string    `json:"title"`
+	Placeholder bool      `json:"placeholder,omitempty" jsonschema:"the memo is still empty: it stands where the user wants the result of an input; missing for an ordinary memo"`
+	Links       []link    `json:"links,omitempty" jsonschema:"linked memos"`
+	ArchivedAt  time.Time `json:"archived_at,omitzero" jsonschema:"when the memo was archived; missing if not archived"`
+	ArchivedBy  string    `json:"archived_by,omitempty" jsonschema:"who archived the memo: user, or the ID of the control agent that did; missing if not archived"`
 }
 
 type link struct {
@@ -44,7 +45,6 @@ type input struct {
 	Target string    `json:"target,omitempty" jsonschema:"what the input is about within the memo, for example a list item"`
 	Text   string    `json:"text"`
 	Time   time.Time `json:"time"`
-	AddsTo string    `json:"adds_to,omitempty" jsonschema:"the input that this one adds to, for the same new memo"`
 }
 
 type ideaOutput struct {
@@ -78,12 +78,13 @@ type chapterInfo struct {
 }
 
 type memoOutput struct {
-	ID        string `json:"id"`
-	Kind      string `json:"kind,omitempty" jsonschema:"handover or notes for an agent memo, the agents' working notes; missing for a normal memo"`
-	Version   int    `json:"version" jsonschema:"goes up with every change to the memo, including user inputs and links; pass it to update_memo, or as since_version to get_memo"`
-	Unchanged bool   `json:"unchanged,omitempty" jsonschema:"title, content, status and questions have not changed since since_version, and are left out"`
-	Title     string `json:"title,omitempty"`
-	Content   string `json:"content,omitempty" jsonschema:"Markdown; only a part of it with heading or outline"`
+	ID          string `json:"id"`
+	Kind        string `json:"kind,omitempty" jsonschema:"handover or notes for an agent memo, the agents' working notes; missing for a normal memo"`
+	Version     int    `json:"version" jsonschema:"goes up with every change to the memo, including user inputs and links; pass it to update_memo, or as since_version to get_memo"`
+	Unchanged   bool   `json:"unchanged,omitempty" jsonschema:"title, content, status and questions have not changed since since_version, and are left out"`
+	Title       string `json:"title,omitempty"`
+	Placeholder bool   `json:"placeholder,omitempty" jsonschema:"the memo is still empty: it stands where the user wants the result of an input; missing for an ordinary memo"`
+	Content     string `json:"content,omitempty" jsonschema:"Markdown; only a part of it with heading or outline"`
 	// Its name sorts before content, as the fields are sent in that order:
 	// claude shows an agent only the beginning of a very long answer.
 	Chapters   []chapterInfo `json:"chapters,omitempty" jsonschema:"the memo's chapters, with outline or if the whole memo is long"`
@@ -303,7 +304,7 @@ type spawnInput struct {
 	Note         string   `json:"note,omitempty" jsonschema:"your text for the subagent, after the inputs: context it cannot find itself and what to return. It does not see your conversation. Without inputs, this is the whole prompt"`
 	Tools        []string `json:"tools,omitempty" jsonschema:"built-in tools it may use: WebSearch, WebFetch, Read, Glob, Grep, Write, Edit, Bash"`
 	MemoID       string   `json:"memo_id,omitempty" jsonschema:"the memo the task concerns, if any"`
-	ResultIn     string   `json:"result_in" jsonschema:"where the result for the user goes, so that the page can show it: new for a new memo; the ID of an existing memo that will be updated; the ID of an earlier input whose memo is not there yet and will hold this result too, for example for an addition to it; or none if no memo will change, as for a mere merge. It is shown to the user only: also tell the agent in the note"`
+	ResultIn     string   `json:"result_in" jsonschema:"where the result for the user goes: the ID of the memo that will be updated, also of a placeholder; new for a new memo, for which the app creates a placeholder at once; or none if no memo will change, as for a mere merge. If it is a placeholder, the app tells the agent to fill it in. Otherwise, tell the agent in the note"`
 	FromHandover string   `json:"from_handover,omitempty" jsonschema:"ID of a handover memo to branch off from: the subagent shares it with the agents working with it, gets a State section in it, and starts with it"`
 	AgentMemos   []string `json:"agent_memos,omitempty" jsonschema:"IDs of further agent memos it should work with, such as another agent's notes"`
 	Runner       string   `json:"runner,omitempty" jsonschema:"the runner it runs on, which it keeps; see Runners in your prompt"`
@@ -319,7 +320,7 @@ type sendInput struct {
 	AgentID  string   `json:"agent_id" jsonschema:"the subagent to continue"`
 	Inputs   []string `json:"inputs,omitempty" jsonschema:"IDs of the user's inputs to pass on, from their headers ([input <id> on ...]) or from get_memo and get_idea: the current input, and earlier ones the subagent needs, such as decisions or answers to its questions. The app puts each into the prompt verbatim, with what it was written on; do not repeat their text in the note"`
 	Note     string   `json:"note,omitempty" jsonschema:"your text for the subagent, after the inputs: context it cannot find itself and what to return. It does not see your conversation. Without inputs, this is the whole prompt"`
-	ResultIn string   `json:"result_in" jsonschema:"where the result for the user goes, so that the page can show it: new for a new memo; the ID of an existing memo that will be updated; the ID of an earlier input whose memo is not there yet and will hold this result too, for example for an addition to it; or none if no memo will change, as for a mere merge. It is shown to the user only: also tell the agent in the note"`
+	ResultIn string   `json:"result_in" jsonschema:"where the result for the user goes: the ID of the memo that will be updated, also of a placeholder; new for a new memo, for which the app creates a placeholder at once; or none if no memo will change, as for a mere merge. If it is a placeholder, the app tells the agent to fill it in. Otherwise, tell the agent in the note"`
 	Handover bool     `json:"handover,omitempty" jsonschema:"when the user asks for a handover with the request: the subagent first writes its handover for the message, then gets the message in a fresh session"`
 	Stop     bool     `json:"stop_running,omitempty" jsonschema:"only when the user asked for it: stop what the agent is running, also in the background, for this message. It can cut off a merge or a release halfway"`
 	Effort   string   `json:"effort,omitempty" jsonschema:"how thoroughly the agent thinks from its next turn on, from low to max; more takes longer and costs more. Only if the user or the idea's instructions ask for it; without it, the agent keeps its level. If the agent is working, it may still read this message at its old level"`
@@ -419,7 +420,7 @@ type listHelperChangesOutput struct {
 func inputs(ins []store.Input) []input {
 	out := make([]input, 0, len(ins))
 	for _, in := range ins {
-		out = append(out, input{ID: in.ID, Target: in.Target, Text: in.Text, Time: in.Time, AddsTo: in.AddsTo})
+		out = append(out, input{ID: in.ID, Target: in.Target, Text: in.Text, Time: in.Time})
 	}
 	return out
 }
@@ -439,7 +440,7 @@ func links(m store.Memo, archived bool) []link {
 func memoRefs(ms []store.Memo, archived bool) []memoRef {
 	out := make([]memoRef, 0, len(ms))
 	for _, m := range ms {
-		out = append(out, memoRef{ID: m.ID, Kind: m.Kind, Title: m.DisplayTitle(), Links: links(m, archived), ArchivedAt: m.ArchivedAt, ArchivedBy: m.ArchivedBy})
+		out = append(out, memoRef{ID: m.ID, Kind: m.Kind, Title: m.DisplayTitle(), Placeholder: m.Placeholder, Links: links(m, archived), ArchivedAt: m.ArchivedAt, ArchivedBy: m.ArchivedBy})
 	}
 	return out
 }
@@ -534,7 +535,7 @@ func addQueryTools(s *mcp.Server, a *app.App) {
 // unknown counts as changed, and an input whose Version is unknown as older:
 // the user's inputs reach the agent they are for in its prompt anyway.
 func memoView(m store.Memo, since int, archived bool) memoOutput {
-	out := memoOutput{ID: m.ID, Kind: m.Kind, Version: m.Version, Links: links(m, archived), ArchivedAt: m.ArchivedAt, ArchivedBy: m.ArchivedBy}
+	out := memoOutput{ID: m.ID, Kind: m.Kind, Placeholder: m.Placeholder, Version: m.Version, Links: links(m, archived), ArchivedAt: m.ArchivedAt, ArchivedBy: m.ArchivedBy}
 	ins := m.Inputs
 	if since > 0 {
 		ins = slices.DeleteFunc(slices.Clone(ins), func(in store.Input) bool { return in.Version <= since })
@@ -655,7 +656,7 @@ func addSubagentTools(s *mcp.Server, a *app.App) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        app.ToolLinkMemos,
-		Description: "Link an agent memo you work with to another memo, for example your notes memo to the memo they concern. Links have no direction; linking twice does nothing. Archived memos cannot be linked.",
+		Description: "Link an agent memo you work with, or the memo that the app told you to fill in, to another memo, for example your notes memo to the memo they concern. Links have no direction; linking twice does nothing. Archived memos cannot be linked.",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
 	}, okTool(func(c app.Caller, in linkInput) (string, error) {
 		if err := a.LinkMemos(c, in.A, in.B); err != nil {

@@ -3,7 +3,6 @@ package web
 import (
 	"html/template"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/severinraez/thoughttree/runners"
@@ -47,8 +46,6 @@ type replyLine struct {
 type replies struct {
 	acts   map[string][]store.Activity // by input, the oldest first
 	ends   map[string]store.InputProgress
-	shares store.Shares         // of the inputs that are worked on
-	made   map[string]string    // the memo created for an input
 	sent   map[string]bool      // the inputs whose progress is recorded
 	latest map[string]time.Time // when a memo last changed
 	refs   textRefs
@@ -62,7 +59,7 @@ type replies struct {
 
 func newReplies(acts []store.Activity, progress []store.InputProgress, memos []store.Memo, agents []store.AgentRecord, cfg *runners.Config, unread store.Unread, files fileInfo, now time.Time) replies {
 	r := replies{
-		acts: map[string][]store.Activity{}, ends: map[string]store.InputProgress{}, sent: map[string]bool{}, shares: store.SharesOf(agents), made: map[string]string{}, latest: map[string]time.Time{},
+		acts: map[string][]store.Activity{}, ends: map[string]store.InputProgress{}, sent: map[string]bool{}, latest: map[string]time.Time{},
 		refs: textRefs{refsOf(memos), files, cfg.FileLinkTransform}, memos: memos, agents: agents, byID: map[string]store.AgentRecord{}, cfg: cfg, unread: unread, now: now,
 	}
 	for _, a := range agents {
@@ -75,11 +72,6 @@ func newReplies(acts []store.Activity, progress []store.InputProgress, memos []s
 		r.latest[a.MemoID] = a.Time
 		for _, id := range a.Inputs {
 			r.acts[id] = append(r.acts[id], a)
-		}
-		if a.Kind == store.ActivityCreated {
-			for _, id := range slices.Concat(a.Inputs, a.Shared) {
-				r.made[id] = a.MemoID
-			}
 		}
 	}
 	for _, p := range progress {
@@ -250,7 +242,9 @@ func (p *ideaPage) setReplies(r replies) {
 		for j := range m.Inputs {
 			m.Inputs[j].Reply, _ = r.to(m.Inputs[j].ID, m.ID)
 		}
-		m.LastInput = newLastInput(m.Inputs)
+		if !m.Placeholder { // which shows little else
+			m.LastInput = newLastInput(m.Inputs)
+		}
 	}
 }
 
@@ -277,12 +271,8 @@ func (p *ideaPage) setWorking(r replies) {
 			}
 		}
 		for _, msg := range a.OpenMessages() {
-			memo := msg.ResultMemo
-			if msg.ResultOf != "" {
-				memo = r.made[msg.ResultOf]
-			}
-			if memo != "" {
-				working[memo], found = true, true
+			if msg.ResultMemo != "" {
+				working[msg.ResultMemo], found = true, true
 			}
 		}
 		if !found && a.MemoID != "" {
@@ -305,7 +295,8 @@ const (
 
 // hideEarlier marks the earlier inputs of memos that have many, except those
 // that an agent is working on. The ones that started the memo come first. It
-// needs the starters and the replies.
+// needs the starters and the replies. A placeholder shows them all: it has
+// nothing else.
 func (p *ideaPage) hideEarlier() {
 	for i := range p.Memos {
 		m := &p.Memos[i]
@@ -316,7 +307,7 @@ func (p *ideaPage) hideEarlier() {
 		for j := range m.Inputs {
 			all = append(all, &m.Inputs[j])
 		}
-		if len(all) <= maxInputs {
+		if len(all) <= maxInputs || m.Placeholder {
 			continue
 		}
 		for _, in := range all[:len(all)-latestInputs] {
@@ -329,8 +320,9 @@ func (p *ideaPage) hideEarlier() {
 }
 
 // setStarters adds to the memos the inputs they were created for, which the
-// agent named when it created them. Memos from before that was recorded have
-// none.
+// agent named when it created them, and to the placeholders those they are for.
+// Inputs that are on the memo itself are left out. Memos from before that was
+// recorded have none.
 func (p *ideaPage) setStarters(idea store.Idea, memos []store.Memo, acts []store.Activity, r replies) {
 	type placed struct {
 		in store.Input
@@ -351,12 +343,16 @@ func (p *ideaPage) setStarters(idea store.Idea, memos []store.Memo, acts []store
 			created[a.MemoID] = slices.Concat(a.Inputs, a.Shared)
 		}
 	}
+	for _, m := range memos {
+		if m.Placeholder {
+			created[m.ID] = m.For
+		}
+	}
 	for i := range p.Memos {
 		m := &p.Memos[i]
-		m.CreatedFor = strings.Join(created[m.ID], " ")
 		for _, id := range created[m.ID] {
 			in, ok := inputs[id]
-			if !ok {
+			if !ok || in.on == m.ID {
 				continue
 			}
 			s := starterView{inputView: inputViews([]store.Input{in.in}, r.now, r.refs)[0]}

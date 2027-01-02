@@ -11,56 +11,42 @@ import (
 	"github.com/severinraez/thoughttree/store"
 )
 
-// The placeholders are those in the layout, and take up room on the canvas.
-func TestPlaceholders(t *testing.T) {
-	now := time.Now()
-	idea := store.Idea{ID: "i1", Inputs: []store.Input{{ID: "a", Text: "a *roof*"}, {ID: "b"}, {ID: "done"}}}
-	frames := store.Layout{store.PlaceholderID("a"): {X: 1200, Y: 960}, store.PlaceholderID("b"): {X: -400}}
-	progress := []store.InputProgress{{InputID: "a", Kind: store.InputSent}, {InputID: "b", Kind: store.InputSent}}
-	agents := []store.AgentRecord{
-		{ID: "c", Role: store.RoleControl, Status: store.StatusRunning, Current: &store.Message{Inputs: []string{"a"}}},
-		{ID: "s", Role: store.RoleSubagent, Status: store.StatusSuspended, Queue: []store.Message{{Inputs: []string{"b"}}}},
-	}
-	p := ideaPage{Width: 800, Height: 600}
-	p.setPlaceholders(idea, frames, newReplies(nil, progress, nil, agents, runners.Default(), nil, nil, now))
-	if len(p.Placeholders) != 2 {
-		t.Fatalf("%d placeholders, want 2", len(p.Placeholders))
-	}
-	a, b := p.Placeholders[0], p.Placeholders[1]
-	if a.ID != "new-a" || a.X != 1272 || !a.Working || !strings.Contains(string(a.Inputs[0].Text), "<em>roof</em>") {
-		t.Errorf("first placeholder: %+v", a)
-	}
-	if b.ID != "new-b" || b.Working {
-		t.Errorf("second placeholder, whose agent is suspended: %+v", b)
-	}
-	if p.Width != 1272+320+80 || p.Height != 1000+440+80 || p.Left != 400 {
-		t.Errorf("canvas %d×%d, %d to the left", p.Width, p.Height, p.Left)
-	}
-}
-
+// A placeholder is a memo's card with its inputs, which says whether an agent is
+// at work on it.
 func TestPlaceholderOnPage(t *testing.T) {
 	b := houseBackend()
-	b.ideas[0].Inputs = append(b.ideas[0].Inputs, store.Input{ID: "in9", Text: "Compare roofs", Time: time.Now()})
 	id := b.ideas[0].ID
-	b.layouts[id][store.PlaceholderID("in9")] = store.Frame{X: 800}
-	page := get(t, Handler(b), "/ideas/"+id).Body.String()
-	for _, want := range []string{`id="new-in9" data-new-memo="in9"`, "Compare roofs", "not read yet", `name="adds_to" value="in9"`, `data-move="/ideas/` + id + `/memos/new-in9/position"`} {
-		if !strings.Contains(page, want) {
-			t.Errorf("page lacks %q", want)
+	now := time.Now()
+	b.ideas[0].Inputs = append(b.ideas[0].Inputs, store.Input{ID: "in8", Text: "Compare roofs", Time: now})
+	b.memos[id] = append(b.memos[id], store.Memo{ID: "m9", Title: "Compare roofs", Placeholder: true, For: []string{"in8"}, Inputs: []store.Input{{ID: "in9", Text: "and weight", Time: now}}})
+	b.progress = append(b.progress, store.InputProgress{InputID: "in8", Kind: store.InputSent}, store.InputProgress{InputID: "in9", Kind: store.InputSent})
+	h := Handler(b)
+	card := func() string {
+		page := get(t, h, "/ideas/"+id).Body.String()
+		_, s, _ := strings.Cut(page, `<article id="m9" data-memo data-empty-memo `)
+		s, _, _ = strings.Cut(s, "</article>")
+		return s
+	}
+	check := func(state string, want, not []string) {
+		t.Helper()
+		s := card()
+		for _, w := range append(want, "border-dashed", "Started by your input", "Compare roofs", "and weight", `name="memo" value="m9"`) {
+			if !strings.Contains(s, w) {
+				t.Errorf("%s: the card lacks %q:\n%s", state, w, s)
+			}
+		}
+		for _, n := range not {
+			if strings.Contains(s, n) {
+				t.Errorf("%s: the card has %q", state, n)
+			}
 		}
 	}
-}
-
-// An idea with only a placeholder has a canvas to drag it on.
-func TestPlaceholderWithoutMemos(t *testing.T) {
-	b := houseBackend()
-	id := b.ideas[0].ID
-	b.memos[id] = nil
-	b.ideas[0].Inputs = append(b.ideas[0].Inputs, store.Input{ID: "in9", Text: "x", Time: time.Now()})
-	b.layouts[id] = store.Layout{store.PlaceholderID("in9"): {}}
-	if page := get(t, Handler(b), "/ideas/"+id).Body.String(); !strings.Contains(page, `<div id="canvas" class="canvas" data-padding=`) {
-		t.Error("no canvas")
-	}
+	check("idle", []string{">no agent working<"}, []string{"data-working", "not read yet", ">read<"})
+	msg := store.Message{Inputs: []string{"in8", "in9"}, ResultMemo: "m9"}
+	b.agents[id] = []store.AgentRecord{{ID: "s9", Role: store.RoleSubagent, Task: "roofs", Status: store.StatusRunning, Current: &msg, Inputs: []string{"in8"}}}
+	check("working", []string{"data-working", "not read yet", ">read<"}, []string{">no agent working<"})
+	b.agents[id][0].Status = store.StatusSuspended
+	check("suspended", []string{">paused<"}, []string{"data-working", ">no agent working<"})
 }
 
 // While an agent is at work on a memo, it says "working", with a dot, in place of
@@ -97,63 +83,36 @@ func TestWorkingPill(t *testing.T) {
 	}
 }
 
-// Inputs that will share a memo share a placeholder, and the memo that a result
-// goes into shows that an agent is at work.
+// The memo that a result goes into shows that an agent is at work.
 func TestResultInOnPage(t *testing.T) {
 	now := time.Now()
-	idea := store.Idea{ID: "i1", Inputs: []store.Input{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}, {ID: "e"}}}
 	memos := []store.Memo{{ID: "m1"}, {ID: "m2"}, {ID: "m3"}}
-	var progress []store.InputProgress
-	for _, in := range idea.Inputs {
-		progress = append(progress, store.InputProgress{InputID: in.ID, Kind: store.InputSent})
-	}
-	acts := []store.Activity{{MemoID: "m2", Kind: store.ActivityCreated, Inputs: []string{"d"}}}
+	progress := []store.InputProgress{{InputID: "a", Kind: store.InputSent}, {InputID: "b", Kind: store.InputSent}}
 	agents := []store.AgentRecord{{ID: "s", Role: store.RoleSubagent, Status: store.StatusRunning, MemoID: "m3",
-		Current: &store.Message{Inputs: []string{"a"}},
-		Read:    []store.Message{{Inputs: []string{"b"}, ResultOf: "a"}, {Inputs: []string{"c"}, ResultMemo: "m1"}},
-		Queue:   []store.Message{{Inputs: []string{"e"}, ResultOf: "d"}}, // whose memo was created meanwhile
+		Current: &store.Message{Inputs: []string{"a"}, ResultMemo: "m1"},
+		Queue:   []store.Message{{Inputs: []string{"b"}, ResultMemo: "m2"}},
 	}}
-	r := newReplies(acts, progress, memos, agents, runners.Default(), nil, nil, now)
+	r := newReplies(nil, progress, memos, agents, runners.Default(), nil, nil, now)
 	p := ideaPage{Memos: []memoView{{ID: "m1"}, {ID: "m2"}, {ID: "m3"}}}
-	p.setPlaceholders(idea, store.Layout{store.PlaceholderID("a"): {}}, r)
 	p.setWorking(r)
-	if len(p.Placeholders) != 1 || len(p.Placeholders[0].Inputs) != 2 || p.Placeholders[0].Inputs[1].ID != "b" {
-		t.Errorf("placeholders: %+v", p.Placeholders)
-	}
 	if !p.Memos[0].Working || !p.Memos[1].Working || p.Memos[2].Working {
 		t.Errorf("working: %v %v %v", p.Memos[0].Working, p.Memos[1].Working, p.Memos[2].Working)
 	}
 }
 
-// An addition shows on the placeholder at once, and as read once a subagent got
-// to it.
-func TestAdditionOnPlaceholder(t *testing.T) {
-	now := time.Now()
-	idea := store.Idea{ID: "i1", Inputs: []store.Input{{ID: "a"}, {ID: "b", AddsTo: "a"}}}
-	progress := []store.InputProgress{{InputID: "a", Kind: store.InputSent}, {InputID: "b", Kind: store.InputSent}}
-	show := func(agents ...store.AgentRecord) []cardInput {
-		t.Helper()
-		var p ideaPage
-		p.setPlaceholders(idea, store.Layout{store.PlaceholderID("a"): {}}, newReplies(nil, progress, nil, agents, runners.Default(), nil, nil, now))
-		if len(p.Placeholders) != 1 || len(p.Placeholders[0].Inputs) != 2 {
-			t.Fatalf("placeholders: %+v", p.Placeholders)
-		}
-		return p.Placeholders[0].Inputs
-	}
-	added := store.Message{Inputs: []string{"b"}, ResultOf: "a"}
-	sub := store.AgentRecord{ID: "s", Role: store.RoleSubagent, Status: store.StatusRunning, Current: &store.Message{Inputs: []string{"a"}}, Inputs: []string{"a"}}
-	ctl := store.AgentRecord{ID: "c", Role: store.RoleControl, Status: store.StatusRunning, Queue: []store.Message{added}, Inputs: []string{"a", "b"}}
-	in := show(ctl, sub)
-	if in[0].Added || !in[0].Read || !in[1].Added || in[1].Read {
-		t.Errorf("with the control agent: %+v", in)
-	}
-	sub.Read, sub.Inputs = []store.Message{added}, []string{"a", "b"}
-	if in := show(sub); !in[1].Read {
-		t.Errorf("read by the subagent: %+v", in)
+// A memo that was filled in does not say twice that an input on it started it.
+func TestNoStarterForOwnInput(t *testing.T) {
+	memos := []store.Memo{{ID: "m1", Inputs: []store.Input{{ID: "a"}}}}
+	acts := []store.Activity{{MemoID: "m1", Kind: store.ActivityCreated, Inputs: []string{"a"}, Shared: []string{"b"}}}
+	idea := store.Idea{ID: "i1", Inputs: []store.Input{{ID: "b"}}}
+	p := ideaPage{Memos: []memoView{{ID: "m1"}}}
+	p.setStarters(idea, memos, acts, newReplies(acts, nil, memos, nil, runners.Default(), nil, nil, time.Now()))
+	if s := p.Memos[0].Starters; len(s) != 1 || s[0].ID != "b" {
+		t.Errorf("starters %+v", s)
 	}
 }
 
-// A new memo's place and the input that one adds to get to the app.
+// A new memo's place and what it is linked to get to the app.
 func TestInputForPlace(t *testing.T) {
 	b := houseBackend()
 	h := Handler(b)
@@ -164,7 +123,10 @@ func TestInputForPlace(t *testing.T) {
 	if at := b.options.At; at == nil || *at != (store.Position{X: 140 - canvasPaddingLeft, Y: -60 - canvasPadding}) {
 		t.Errorf("at %v", at)
 	}
-	if send(url.Values{"text": {"x"}, "adds_to": {"in1"}}); b.options.AddsTo != "in1" || b.options.At != nil {
+	if send(url.Values{"text": {"x"}}); b.options.At != nil {
+		t.Errorf("options %+v", b.options)
+	}
+	if send(url.Values{"text": {"x"}, "x": {"1"}, "y": {"1"}, "link_to": {"m1"}}); b.options.LinkTo != "m1" {
 		t.Errorf("options %+v", b.options)
 	}
 	if code := send(url.Values{"text": {"x"}, "x": {"no"}, "y": {"1"}}); code != http.StatusBadRequest {

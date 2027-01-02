@@ -341,8 +341,6 @@ func (a *App) restore() error {
 				return err
 			}
 		}
-		// Those that a crash left behind.
-		a.dropPlaceholders(idea.ID, func(id string) bool { return !a.hasInputLocked(idea.ID, id) })
 		if idea.Resetting {
 			a.resetting[idea.ID] = true
 			a.finishResetLocked(idea.ID)
@@ -500,7 +498,6 @@ func (a *App) StartIdeaWithRunners(text string, files map[string]store.Attachmen
 	if idea, err = a.st.Idea(idea.ID); err != nil {
 		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
 	}
-	a.addPlaceholder(idea.ID, in)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.inputProgressLocked(idea.ID, store.InputProgress{InputID: in.ID, Kind: store.InputSent})
@@ -550,13 +547,6 @@ func (a *App) input(ideaID, memoID, target, text string, files map[string]store.
 	if _, resetting := a.Resetting(ideaID); resetting {
 		return ErrResetting
 	}
-	joins := "" // the input whose placeholder shows this one too
-	if memoID == "" && o.AddsTo != "" {
-		var err error
-		if memoID, joins, err = a.addsTo(ideaID, o.AddsTo); err != nil {
-			return fmt.Errorf("app: input: %w", err)
-		}
-	}
 	var memo *store.Memo
 	if memoID != "" {
 		m, err := a.st.Memo(ideaID, memoID)
@@ -581,25 +571,27 @@ func (a *App) input(ideaID, memoID, target, text string, files map[string]store.
 	if err != nil {
 		return fmt.Errorf("app: input: %w", err)
 	}
-	in := store.Input{Target: target, Text: text, Runner: runner}
-	if memo == nil {
-		in.At, in.AddsTo = o.At, o.AddsTo
+	onIdea := memo == nil // also an input for a new memo: no agent has worked on that
+	if onIdea && o.At != nil {
+		m, err := a.startMemo(ideaID, text, *o.At, o.LinkTo)
+		if err != nil {
+			return fmt.Errorf("app: input: %w", err)
+		}
+		memo, memoID = &m, m.ID
 	}
-	if in, err = a.st.AddInput(ideaID, memoID, in); err != nil {
+	in, err := a.st.AddInput(ideaID, memoID, store.Input{Target: target, Text: text, Runner: runner})
+	if err != nil {
 		return fmt.Errorf("app: input: %w", err)
-	}
-	if memo == nil && joins == "" {
-		a.addPlaceholder(ideaID, in)
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.events.publish(ideaID)
 	a.inputProgressLocked(ideaID, store.InputProgress{InputID: in.ID, Kind: store.InputSent})
-	msg := store.Message{Text: inputHeader(in, memo) + "\n" + text, Input: true, Inputs: []string{in.ID}, ResultOf: joins}
-	if handover && memo != nil {
+	msg := store.Message{Text: inputHeader(in, memo) + "\n" + text, Input: true, Inputs: []string{in.ID}}
+	if handover && !onIdea {
 		msg.Text = inputHeader(in, memo) + "\n" + handoverFirstNote + "\n" + text
 	}
-	if ctl := a.control[ideaID]; handover && memo == nil && ctl != nil && !ctl.retired && !ctl.finishRequested && (ctl.rec.SessionID != "" || ctl.sess != nil) {
+	if ctl := a.control[ideaID]; handover && onIdea && ctl != nil && !ctl.retired && !ctl.finishRequested && (ctl.rec.SessionID != "" || ctl.sess != nil) {
 		ctl.finishRequested = true
 		a.enqueueLocked(ctl, store.Message{Handover: true, FinishWork: true, Text: "The user asked for it, with the message below.", HandoverFor: msg.Text})
 	}

@@ -34,6 +34,7 @@ var migrations = []migration{
 	readsFromTranscripts, // 2 -> 3, in migrate_reads.go
 	questionsAsList,      // 3 -> 4, in migrate_questions.go
 	noStatusOptions,      // 4 -> 5, in migrate_status.go
+	placeholdersAsMemos,  // 5 -> 6, in migrate_placeholders.go
 }
 
 // latest returns the latest schema version this build knows.

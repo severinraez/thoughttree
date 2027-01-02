@@ -16,8 +16,8 @@
   {{/* contain-layout: a maximised memo, which is fixed, fills this box. */}}
   <div class="relative min-w-0 flex-1 contain-layout">
   <main class="h-full overflow-auto">
-    <div id="canvas" {{if or .Memos .Placeholders}}class="canvas" data-padding="{{.Padding}}" data-padding-left="{{.PaddingLeft}}" data-link-y="{{.LinkY}}" data-card-w="{{.CardWidth}}" data-min-w="{{.MinWidth}}" data-min-h="{{.MinHeight}}" style="--canvas-w: {{.Width}}px; --canvas-h: {{.Height}}px; --canvas-left: {{.Left}}px; --canvas-top: {{.Top}}px; --card-h: {{.CardHeight}}px; --min-h: {{.MinHeight}}px; --link-y: {{.LinkY}}px"{{else}}class="h-full"{{end}}>
-      <div id="backdrop" data-live {{if not (or .Memos .Placeholders)}}class="h-full"{{end}}>
+    <div id="canvas" {{if .Memos}}class="canvas" data-padding="{{.Padding}}" data-padding-left="{{.PaddingLeft}}" data-link-y="{{.LinkY}}" data-card-w="{{.CardWidth}}" data-min-w="{{.MinWidth}}" data-min-h="{{.MinHeight}}" style="--canvas-w: {{.Width}}px; --canvas-h: {{.Height}}px; --canvas-left: {{.Left}}px; --canvas-top: {{.Top}}px; --card-h: {{.CardHeight}}px; --min-h: {{.MinHeight}}px; --link-y: {{.LinkY}}px"{{else}}class="h-full"{{end}}>
+      <div id="backdrop" data-live {{if not .Memos}}class="h-full"{{end}}>
       {{if .Memos}}
         <svg class="canvas-links" width="{{.Width}}" height="{{.Height}}">
           {{range .Links}}
@@ -29,7 +29,7 @@
             <path data-from="{{.From}}" data-to="{{.To}}" d="{{.D}}" data-hit/>
           {{end}}
         </svg>
-      {{else if not .Placeholders}}
+      {{else}}
         <div class="flex h-full min-h-96 flex-col items-center justify-center gap-3 p-8 text-center">
           {{if .Working}}
             <span class="flex items-center gap-2 text-sm text-sky-700">
@@ -43,8 +43,6 @@
         </div>
       {{end}}
       </div>
-      {{/* Below the memos, which the user can drag onto them. */}}
-      {{range .Placeholders}}{{template "placeholder" .}}{{end}}
       {{range .Memos}}{{template "memo" .}}{{end}}
     </div>
   </main>
@@ -52,8 +50,10 @@
   {{template "settings" .}}
   </div>
 
-  {{/* Opens where the user clicks the background (canvasmenu.ts). */}}
+  {{/* Opens where the user clicks the background, or drops a link that they
+       draw from a memo (canvasmenu.ts). Then it says which memo that is. */}}
   <div id="canvas-menu" popover role="menu" aria-label="Add to the canvas" class="fixed inset-auto m-0 rounded-lg border border-stone-200 bg-surface p-1 shadow-xl">
+    <p data-linked hidden class="max-w-64 truncate px-3 pt-1 pb-1.5 text-xs text-stone-500"></p>
     <button type="button" role="menuitem" autofocus data-add-memo="/ideas/{{.Idea.ID}}/free-place" title="Say what the memo should be about. An agent writes it." class="flex w-full cursor-pointer items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium text-stone-600 outline-none hover:bg-stone-100 hover:text-stone-900 focus-visible:bg-stone-100">
       <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 7V4A1.5 1.5 0 0 0 12 2.5H4A1.5 1.5 0 0 0 2.5 4v8A1.5 1.5 0 0 0 4 13.5h4M5.3 5.8h5.4M5.3 8.5h3M12 9.8v4.4M9.8 12h4.4"/></svg>Add Memo
     </button>

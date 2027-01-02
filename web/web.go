@@ -239,14 +239,14 @@ func WithLabel(label string) Option {
 //	                                       with "runners" set, the fields "allowed" and "default" too)
 //	GET  /ideas/{id}                       an idea's memos and agents
 //	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text", "handover", "runner", and files;
-//	                                       on the idea also "x" and "y", where its memo goes, or "adds_to", the input it adds to)
+//	                                       on the idea also "x" and "y", where its memo goes, and "link_to", a memo to link that to)
 //	GET  /ideas/{id}/free-place            the free place for a new memo nearest to "x" and "y" (pixels on the canvas), as JSON
 //	GET  /ideas/{id}/images/{name}         an image of the idea
 //	GET  /ideas/{id}/files/{name}          an attached file: text is shown, others are downloaded
 //	POST /ideas/{id}/files/{name}/delete   delete an attached file
 //	POST /ideas/{id}/uploads               add an image or a file for a user memo (form file "image" or "file"); answers with its URL
 //	POST /ideas/{id}/preview               the HTML of a Markdown text (form field "text")
-//	POST /ideas/{id}/user-memos            add an empty user memo (form fields "x", "y": pixels on the canvas); answers with its ID
+//	POST /ideas/{id}/user-memos            add an empty user memo (form fields "x", "y": pixels on the canvas, and optionally "link_to", a memo to link it to); answers with its ID
 //	GET  /ideas/{id}/user-memos/{memo}     a user memo's version, title and content, as JSON
 //	POST /ideas/{id}/user-memos/{memo}     change them (form fields with these names); 412 with the memo if it is at another version
 //	GET  /ideas/{id}/memos/{memo}/markdown a memo's title and content as Markdown, to copy
@@ -494,8 +494,8 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	replies := newReplies(acts, progress, memos, withCLI(agents, cli), s.b.RunnerConfig(), unread, s.b.FileInfo, now)
 	p.setReplies(replies)
 	p.setWorking(replies)
-	p.setPlaceholders(idea, frames, replies)
 	p.setStarters(idea, memos, acts, replies)
+	p.setPlaceholders(replies)
 	p.hideEarlier()
 	p.Updates = newUpdatesView(idea, acts, memos, replies)
 	p.Archive = newArchiveView(id, memos, agents, now)
@@ -548,7 +548,7 @@ func (s *server) input(w http.ResponseWriter, r *http.Request) {
 	memo := r.FormValue("memo")
 	if m.text != "" {
 		target := strings.TrimSpace(r.FormValue("target"))
-		o := store.InputOptions{Handover: r.FormValue("handover") != "", Runner: r.FormValue("runner"), AddsTo: r.FormValue("adds_to")}
+		o := store.InputOptions{Handover: r.FormValue("handover") != "", Runner: r.FormValue("runner"), LinkTo: r.FormValue("link_to")}
 		if r.FormValue("x") != "" {
 			p, err := readPosition(r)
 			if err != nil {
@@ -587,7 +587,7 @@ func readPosition(r *http.Request) (store.Position, error) {
 	return store.Position{X: x - canvasPaddingLeft, Y: y - canvasPadding}, errors.Join(errX, errY)
 }
 
-// move stores where the user dropped a memo or a placeholder. The script calls it, so it
+// move stores where the user dropped a memo. The script calls it, so it
 // answers without a page.
 func (s *server) move(w http.ResponseWriter, r *http.Request) {
 	p, err := readPosition(r)

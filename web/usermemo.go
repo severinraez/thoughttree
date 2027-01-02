@@ -26,7 +26,8 @@ type userMemoText struct {
 }
 
 // createUserMemo adds an empty user memo near the point of the canvas in the
-// form, and answers with its ID as text.
+// form, links it to the memo link_to if there is one, and answers with its ID as
+// text.
 func (s *server) createUserMemo(w http.ResponseWriter, r *http.Request) {
 	p, err := readPosition(r)
 	if err != nil {
@@ -37,6 +38,12 @@ func (s *server) createUserMemo(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	if to := r.FormValue("link_to"); to != "" {
+		// The memo is there, so it opens even without the link.
+		if err := s.b.Link(r.PathValue("id"), to, u.ID); err != nil {
+			log.Printf("web: link new user memo %s to %s: %v", u.ID, to, err)
+		}
 	}
 	fmt.Fprint(w, u.ID)
 }

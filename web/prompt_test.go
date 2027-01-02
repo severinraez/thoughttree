@@ -58,6 +58,8 @@ func TestPromptParts(t *testing.T) {
 		{"input", headA + "hello", "input on idea: hello"},
 		{"new idea", "[new idea] " + headA + "hello", "input on idea: hello"},
 		{"on a memo", headB + bText, "input on Design: > why? because"},
+		{"on a placeholder", strings.Replace(headB, "on memo", "on placeholder memo", 1) + bText + "\n\n[note from the control agent]\nDo.\n\n[note from the app: fill in the placeholder]\nMemo be42a04b is.\n- Write.",
+			"input on Design: > why? because\nnote: Do.\nother: [note from the app: fill in the placeholder] Memo be42a04b is. - Write."},
 		{"hand over first", headB + `[the user ticked "Hand over first": do so.]` + "\n" + bText, "input on Design: > why? because"},
 		{"with notes of the app", "[idea settings]\nBe nice.\n\nYes.\n\n" + headA + "hello\n\n[note from the app: links]\nNew.",
 			"other: [idea settings] Be nice. Yes.\ninput on idea: hello\nother: [note from the app: links] New."},

@@ -1,9 +1,9 @@
 // "Add Memo" in the menu on the canvas's background: a card in which the user
-// writes what a new memo should be about (memo-draft in memo.html). Sending it is
-// an input on the idea that says where the memo goes; then a placeholder from the
-// server takes the card's place. Until then only the browser knows of the card,
+// writes what a new memo should be about (memo-draft in memo.html). When it is
+// sent, the server creates a memo there, a placeholder with the input on it, which
+// takes the card's place. Until then only the browser knows of the card,
 // as of any draft.
-import { clickedAt } from "./canvasmenu.js";
+import { clickedAt, linkFrom } from "./canvasmenu.js";
 import { composeAll } from "./composer.js";
 import { refreshed } from "./usermemo.js";
 const template = document.getElementById("memo-draft");
@@ -27,6 +27,7 @@ async function freePlace(url, p) {
     }
 }
 async function add(url) {
+    const from = linkFrom();
     const place = await freePlace(url, clickedAt());
     const copy = document.importNode(template.content, true);
     const card = copy.querySelector("[data-memo-draft]");
@@ -45,10 +46,34 @@ async function add(url) {
     card.style.setProperty("--y", String(Math.max(place.y, start("--canvas-top"))));
     card.querySelector("input[name=x]").value = String(place.x);
     card.querySelector("input[name=y]").value = String(place.y);
+    card.querySelector("input[name=link_to]").value = from;
     canvas.append(card);
+    if (from)
+        drawLink(from, card);
     composeAll(card);
     card.scrollIntoView({ block: "nearest", inline: "nearest" });
     card.querySelector(".ql-editor").focus({ preventScroll: true });
+}
+// drawLink draws a link from a memo to the card, for as long as both are there.
+// live.ts keeps it between them.
+function drawLink(from, card) {
+    card.id = `memo-draft-${count}`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.classList.add("canvas-links");
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.classList.add("link");
+    Object.assign(path.dataset, { from, to: card.id });
+    svg.append(path);
+    document.getElementById("backdrop").after(svg); // below the memos
+    const canvas = card.parentElement;
+    const gone = new MutationObserver(() => {
+        if (card.isConnected && document.getElementById(from))
+            return;
+        svg.remove();
+        gone.disconnect();
+    });
+    gone.observe(canvas, { childList: true });
+    document.dispatchEvent(new Event("links:added"));
 }
 document.addEventListener("click", (e) => {
     if (!(e.target instanceof Element))
@@ -81,7 +106,7 @@ document.addEventListener("composer:sent", async (e) => {
         return;
     e.preventDefault();
     card.inert = true;
-    const placeholders = () => [...document.querySelectorAll("[data-new-memo]")];
+    const placeholders = () => [...document.querySelectorAll("[data-empty-memo]")];
     const known = new Set(placeholders().map((el) => el.id));
     await refreshed();
     card.remove();

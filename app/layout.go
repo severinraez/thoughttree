@@ -11,12 +11,8 @@ import (
 func (a *App) Layout(ideaID string) (store.Layout, error) { return a.st.Layout(ideaID) }
 
 // MoveMemo puts a memo at p on the canvas. The canvas has no edges: it begins
-// at its leftmost and its topmost memo, whose positions may be negative. memoID
-// may also be the ID of a placeholder (see store.PlaceholderID).
+// at its leftmost and its topmost memo, whose positions may be negative.
 func (a *App) MoveMemo(ideaID, memoID string, p store.Position) error {
-	if in, ok := store.PlaceholderInput(memoID); ok {
-		return a.movePlaceholder(ideaID, in, p)
-	}
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
 	if err := a.st.SetPosition(ideaID, memoID, p); err != nil {
@@ -84,7 +80,6 @@ func (a *App) ResetLayout(ideaID string, keepSizes bool, columns int, heights ma
 	if err != nil {
 		return nil, err
 	}
-	memos = withPlaceholders(memos, before)
 	keepLive(before, memos)
 	d := store.Drawn{Columns: columns, Cards: map[string]store.DrawnCard{}}
 	for _, m := range memos {
@@ -123,11 +118,6 @@ func (a *App) SetLayout(ideaID string, l store.Layout) error {
 	if err != nil {
 		return err
 	}
-	current, err := a.st.Layout(ideaID)
-	if err != nil {
-		return err
-	}
-	memos = withPlaceholders(memos, current)
 	placed := store.Layout{}
 	for id, f := range l {
 		if f.W != 0 || f.H != 0 { // else it was never resized
@@ -178,7 +168,7 @@ func drawn(d store.Drawn, memos []store.Memo) (heights map[string]int, columns i
 // another one.
 type canvasCards struct {
 	layout  store.Layout
-	memos   []store.Memo // without the placeholders, which are in layout
+	memos   []store.Memo
 	heights map[string]int
 	columns int
 }
@@ -197,12 +187,12 @@ func (a *App) cards(ideaID string) (c canvasCards, err error) {
 
 // placeNew puts m in the layout, see layout.PlaceNew.
 func (c canvasCards) placeNew(m store.Memo, links []string) {
-	layout.PlaceNew(c.layout, withPlaceholders(c.memos, c.layout), m, links, c.heights, c.columns)
+	layout.PlaceNew(c.layout, c.memos, m, links, c.heights, c.columns)
 }
 
 // near returns f moved to the free place nearest to it.
 func (c canvasCards) near(f store.Frame) store.Frame {
-	return layout.PlaceNear(c.layout, withPlaceholders(c.memos, c.layout), f, c.heights)
+	return layout.PlaceNear(c.layout, c.memos, f, c.heights)
 }
 
 // nearNew returns the place nearest to p with room for a new memo, which may
@@ -213,7 +203,7 @@ func (c canvasCards) nearNew(p store.Position) store.Position {
 }
 
 // FreePlace returns where a new memo would go now if the user asked for it at p
-// (see store.Input.At).
+// (see store.InputOptions).
 func (a *App) FreePlace(ideaID string, p store.Position) (store.Position, error) {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
@@ -249,7 +239,7 @@ func (a *App) placeMissing(ideaID string, l store.Layout) error {
 	}
 	heights, columns := drawn(d, memos)
 	before := len(l)
-	layout.PlaceMissing(l, withPlaceholders(memos, l), heights, columns)
+	layout.PlaceMissing(l, memos, heights, columns)
 	if len(l) == before {
 		return nil
 	}

@@ -1,7 +1,8 @@
 {{/* session-bar: the bar on the left, over the canvas. It is out of view but for
      the padding of its groups, and slides in while it is used: see slide.ts. Its
-     groups are panels on a background that lets the memos show through
-     (input.css). What opens from it opens to its right, over the sidebars (z-30).
+     groups are light panes on frosted glass, which the memos show through
+     blurred; the edge that stays in view is plain glass (input.css). What opens
+     from it opens to its right, over the sidebars (z-30).
 
      Updates of the page replace only the parts marked data-live, and leave the
      composer, the trail and the minimap alone.
@@ -10,10 +11,10 @@
      scroll, give way first, down to their least height, and then the minimap:
      see the shrink classes. Data: ideaPage. */}}
 {{define "session-bar"}}
-<aside id="agent-bar" aria-label="Session bar" class="absolute inset-y-0 left-0 z-40 flex w-72 flex-col gap-2 p-2">
+<aside id="agent-bar" aria-label="Session bar" class="absolute inset-y-0 left-0 z-40 flex w-72 flex-col gap-2 p-2 pr-4">
   {{template "bar-head" .}}
 
-  <div class="relative z-10 shrink-0 {{template "panel-class"}}">
+  <div class="relative z-10 shrink-0">
     <div id="control" data-live class="{{if .Control}}flex items-center gap-3 px-3 pt-3 pb-1{{else}}hidden{{end}}">
       {{with .Control}}
         {{template "session" (sessionIn . $.Idea.ID)}}
@@ -27,8 +28,8 @@
 
   {{/* At its least height, one and a half rows of circles show, with the name of
        their runner, and less of a row once there are several groups. */}}
-  <div id="agents" class="mb-auto flex shrink-10000 flex-col {{if .Legend}}min-h-38{{else}}min-h-31{{end}} has-[[data-agents-of]~[data-agents-of]]:min-h-47 {{template "panel-class"}}">
-    <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="isolate min-h-18 scroll-pt-3 {{if .Legend}}scroll-pb-9{{else}}scroll-pb-3{{end}} divide-y divide-stone-200 overflow-y-auto overscroll-contain">
+  <div id="agents" class="mb-auto flex shrink-10000 flex-col {{if .Legend}}min-h-38{{else}}min-h-31{{end}} has-[[data-agents-of]~[data-agents-of]]:min-h-47">
+    <div id="sessions" data-live {{if .Resetting}}data-resetting{{end}} class="isolate min-h-18 scroll-pt-3 {{if .Legend}}scroll-pb-9{{else}}scroll-pb-3{{end}} overflow-y-auto overscroll-contain">
       {{if not (or .Active .Idle .CLI)}}<p class="p-3 text-xs text-stone-400">{{if .Control}}No subagents yet.{{else}}No sessions yet.{{end}}</p>{{end}}
       {{range .AgentGroups}}{{template "agent-group" .}}{{end}}
       {{template "cli" .}}
@@ -41,12 +42,12 @@
   </div>
 
   {{/* The trail of followed links: trail.ts fills it, and shows it while there is one. */}}
-  <nav id="trail" hidden aria-label="Trail of followed links" class="shrink-5000 {{template "panel-class"}}"></nav>
+  <nav id="trail" hidden aria-label="Trail of followed links" class="shrink-5000"></nav>
   {{/* The minimap: live.ts draws it from the canvas, and shows it while there are memos and room for it. */}}
-  <div id="minimap" hidden class="min-h-0 rounded-none {{template "panel-class"}}"></div>
+  <div id="minimap" hidden class="min-h-0 overflow-hidden"></div>
 
   {{/* Always there, so that live.ts can add the limits later. */}}
-  <div id="usage" data-live class="relative flex shrink-0 {{template "panel-class"}}">
+  <div id="usage" data-live class="relative flex shrink-0">
     {{if .Limits.Rings}}
       {{template "limits" .Limits}}
       <div class="w-px shrink-0 bg-stone-200" aria-hidden="true"></div>
@@ -72,7 +73,7 @@
      borders of neighbours overlap; the pressed one lies on top, so that its green
      border is whole. Data: ideaPage. */}}
 {{define "bar-head"}}
-<div class="shrink-0 {{template "panel-class"}}">
+<div class="shrink-0">
   <div class="flex items-center gap-2.5 px-3 py-2">
     {{template "logo"}}
     <h1 id="idea-title" data-live title="{{.Idea.Title}}" class="min-w-0 flex-1 truncate text-sm font-medium">{{.Idea.Title}}</h1>
@@ -88,7 +89,7 @@
 </div>
 {{end}}
 
-{{define "bar-toggle-class"}}-ml-px flex-1 cursor-pointer border border-stone-200 bg-surface py-1.5 text-center text-sm text-stone-600 first:ml-0 first:rounded-l-md last:rounded-r-md hover:bg-stone-50 hover:text-stone-900 focus-visible:z-20 aria-pressed:z-10 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800{{end}}
+{{define "bar-toggle-class"}}-ml-px flex-1 cursor-pointer border border-stone-900/14 bg-surface/55 py-1.5 text-center text-sm text-stone-600 first:ml-0 first:rounded-l-md last:rounded-r-md hover:bg-stone-50 hover:text-stone-900 focus-visible:z-20 aria-pressed:z-10 aria-pressed:border-emerald-400 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-800{{end}}
 
 {{/* agent-group: the agents on a runner: the running ones, and a circle that
      counts the others. inactive.ts sets data-open while the user points at the
@@ -118,7 +119,7 @@
     </div>
     {{end}}
   </div>
-  {{if .Name}}<div class="sticky bottom-0 z-10 bg-surface px-3 pt-1 pb-2">{{template "runner-entry" .}}</div>{{end}}
+  {{if .Name}}<div data-runner-name class="sticky bottom-0 z-10 px-3 pt-1 pb-2">{{template "runner-entry" .}}</div>{{end}}
 </div>
 {{end}}
 
@@ -292,10 +293,10 @@
      are off while something maximised covers the canvas (input.css). Data:
      ideaPage. */}}
 {{define "canvas-tools"}}
-<div id="canvas-tools" data-live class="{{if .Memos}}flex shrink-0 gap-3 p-3 {{template "panel-class"}}{{else}}hidden{{end}}">
+<div id="canvas-tools" data-live class="{{if .Memos}}flex shrink-0 gap-3 p-3{{else}}hidden{{end}}">
   {{if .Memos}}
     {{/* live.ts handles these and fills in the level. */}}
-    <div role="group" aria-label="Zoom" class="flex flex-1 items-center rounded-md border border-stone-200 bg-surface text-sm text-stone-600">
+    <div role="group" aria-label="Zoom" class="flex flex-1 items-center rounded-md border border-stone-900/14 bg-surface/55 text-sm text-stone-600">
       <button type="button" id="zoom-out" aria-label="Zoom out" class="cursor-pointer rounded-l-md px-3 py-1.5 hover:bg-stone-50 hover:text-stone-900">−</button>
       <output id="zoom-level" class="min-w-11 flex-1 text-center text-xs tabular-nums">100%</output>
       <button type="button" id="zoom-in" aria-label="Zoom in" class="cursor-pointer px-3 py-1.5 hover:bg-stone-50 hover:text-stone-900">+</button>
@@ -306,7 +307,7 @@
     {{/* Two buttons, of which only the one for the action chosen last shows
          (data-keep-sizes on an element around it). The menu is outside of
          this part, which updates replace. */}}
-    <div id="reset-tools" role="group" aria-label="Arrange memos" class="flex items-stretch rounded-md border border-stone-200 bg-surface text-stone-600">
+    <div id="reset-tools" role="group" aria-label="Arrange memos" class="flex items-stretch rounded-md border border-stone-900/14 bg-surface/55 text-stone-600">
       <button type="button" id="reset-layout" data-reset-layout aria-label="Reset layout" title="Reset layout: arrange all memos automatically, bookmarked and last changed first" class="cursor-pointer px-3 py-2 hover:bg-stone-50 hover:text-stone-900 rounded-l-md in-data-keep-sizes:hidden">{{template "reset-icon"}}</button>
       <button type="button" id="reset-layout-keep" data-reset-layout="keep" aria-label="Reset layout, keep sizes" title="Reset layout, keep sizes: move the memos together, in the sizes and the order you gave them" class="cursor-pointer px-3 py-2 hover:bg-stone-50 hover:text-stone-900 hidden rounded-l-md in-data-keep-sizes:block">{{template "keep-sizes-icon"}}</button>
       <button type="button" id="reset-more" popovertarget="reset-menu" aria-haspopup="menu" aria-label="Ways to reset the layout" title="Ways to reset the layout" class="cursor-pointer rounded-r-md border-l border-stone-200 px-1 hover:bg-stone-50 hover:text-stone-900">
