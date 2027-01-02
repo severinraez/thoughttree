@@ -672,6 +672,9 @@ func TestEmptyIdea(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Click anywhere to add a memo") || strings.Contains(w.Body.String(), `id="zoom-reset"`) {
 		t.Fatalf("status %d, body lacks the empty state or has canvas tools:\n%s", w.Code, w.Body)
 	}
+	if !strings.Contains(w.Body.String(), `class="canvas-empty `) {
+		t.Error("the empty canvas lacks the background of the others")
+	}
 	if page := get(t, Handler(houseBackend()), "/ideas/i1").Body.String(); strings.Contains(page, "Click anywhere to add a memo") {
 		t.Error("an idea with memos has the hint for an empty one")
 	}

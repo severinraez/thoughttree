@@ -724,7 +724,7 @@ The user can highlight text in a memo: selecting some shows *Highlight* next to 
 
 ### An empty idea
 
-There is no page to start an idea (the user's decision). "+ New idea" in the settings, and the start page while there are no ideas, open an empty canvas. A hint in its middle says that a click adds a memo, and that pointing at the left edge, where the bar slides in, leads to the control agent. It is in a box, so that it can be read on a wallpaper, and makes way for the card of *Add Memo*. While the control agent works and there are no memos yet, the box says so instead.
+There is no page to start an idea (the user's decision). "+ New idea" in the settings, and the start page while there are no ideas, open an empty canvas. It has the background of any canvas, the wallpaper or the dots (the user's decision; `.canvas-empty` in `input.css`). A hint in its middle says that a click adds a memo, and that pointing at the left edge, where the bar slides in, leads to the control agent. It is in a box, so that it can be read on a wallpaper, and makes way for the card of *Add Memo*. While the control agent works and there are no memos yet, the box says so instead.
 
 - **Title:** the idea is called "Untitled idea" (`Idea.Untitled`) until its first input, on the idea or for a new memo, gives it its title (`Store.TitleIdea`), or the user names it in the settings.
 - **No pile of empty ideas:** ideas can't be deleted, so `App.NewIdea` opens the untitled idea that nothing was done with yet, if there is one, instead of creating another.
