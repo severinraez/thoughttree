@@ -48,9 +48,10 @@ type InputOptions struct {
 	// means the memo's runner, or the idea's default for an input on the
 	// idea. Input.Runner stores it if it differs from that.
 	Runner string
-	// At and AddsTo are as in Input, for an input on the idea.
+	// At, AddsTo and LinkTo are as in Input, for an input on the idea.
 	At     *Position
 	AddsTo string
+	LinkTo string
 }
 
 // Idea is what is being worked on. Its inputs are the ones not about a memo,
@@ -307,7 +308,9 @@ type Size struct{ W, H int }
 //
 // An input on the idea may be about one new memo in particular. At is where on
 // the canvas the user asked for it. AddsTo is the input whose placeholder the
-// user wrote this one on, to add to it before the memo is there.
+// user wrote this one on, to add to it before the memo is there. LinkTo is the
+// memo that the user drew a link from to where the new one goes. It may be a user
+// memo, of which agents must not hear.
 type Input struct {
 	ID      string    `json:"id"`
 	Target  string    `json:"target,omitempty"`
@@ -317,6 +320,7 @@ type Input struct {
 	Runner  string    `json:"runner,omitempty"`
 	At      *Position `json:"at,omitempty"`
 	AddsTo  string    `json:"adds_to,omitempty"`
+	LinkTo  string    `json:"link_to,omitempty"`
 }
 
 // Agent roles.

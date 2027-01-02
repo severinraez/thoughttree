@@ -11,7 +11,7 @@ import (
 // inputHeader is the header that introduces a user input, in messages to the
 // control agent and in the prompts the app writes for subagents. It names the
 // input's ID, by which the control agent passes the input on. m is the memo
-// the input was written on, nil for the idea.
+// the input was written on, nil for the idea. in is as forAgents returns it.
 func inputHeader(in store.Input, m *store.Memo) string {
 	h := fmt.Sprintf("[input %s on the idea", in.ID)
 	if m != nil {
@@ -25,11 +25,25 @@ func inputHeader(in store.Input, m *store.Memo) string {
 		h += ", adds to input " + in.AddsTo
 	case in.At != nil:
 		h += ", for a new memo"
+		if in.LinkTo != "" {
+			h += " linked to memo " + in.LinkTo
+		}
 	}
 	if in.Runner != "" {
 		h += ", runner " + in.Runner
 	}
 	return h + "]"
+}
+
+// forAgents returns an input as agents may see it: without LinkTo if that is a
+// user memo, or archived.
+func (a *App) forAgents(ideaID string, in store.Input) store.Input {
+	if in.LinkTo != "" {
+		if m, err := a.st.Memo(ideaID, in.LinkTo); err != nil || m.Archived() {
+			in.LinkTo = ""
+		}
+	}
+	return in
 }
 
 // handoverFirstNote follows the header of an input on a memo that the user
@@ -113,7 +127,7 @@ func (a *App) delegation(ideaID string, inputIDs []string, note string) (store.M
 	var parts, given []string
 	for _, in := range ins {
 		given = append(given, in.ID)
-		parts = append(parts, inputHeader(in.Input, in.Memo)+"\n"+in.Text)
+		parts = append(parts, inputHeader(a.forAgents(ideaID, in.Input), in.Memo)+"\n"+in.Text)
 	}
 	if note != "" {
 		parts = append(parts, noteHeader+"\n"+note)

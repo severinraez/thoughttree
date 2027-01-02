@@ -2,6 +2,7 @@
 // with its transcripts.
 import { chapterInView, flashChapter, headingOf, prepareChapters } from "./chapter.js";
 import { edge, endTurn, placeArrows, restsAt, settle, step, stopTurning, turn, turnTo } from "./columns.js";
+import { offerLinked, onBackground } from "./canvasmenu.js";
 import { composeAll, moveDraft, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
 import { lightImage, showDiagrams, stripDiagramButtons } from "./diagram.js";
@@ -758,11 +759,12 @@ function connect(canvas: HTMLElement, from: HTMLElement, to: HTMLElement): { d: 
     }
   });
   const all = () => {
-    for (const memo of canvas.querySelectorAll<HTMLElement>("[data-memo]")) heights.observe(memo);
+    for (const card of canvas.querySelectorAll<HTMLElement>("[data-memo], [data-new-memo], [data-memo-draft]")) heights.observe(card);
     redrawLinks(canvas);
   };
   all();
   document.addEventListener("live:refreshed", all);
+  document.addEventListener("links:added", all); // newmemo.ts
 })();
 
 // Pointing at a memo highlights its links: data-lit is on them, on their light
@@ -1337,7 +1339,8 @@ const links = (() => {
 // Dragging a connector dot of a memo onto another memo links the two. The
 // memo under the pointer counts, wherever on it the pointer is; the link then
 // snaps to it and is drawn as it will be. Memos already linked, and the memo
-// itself, are refused. Escape, or dropping elsewhere, cancels.
+// itself, are refused. Dropping on the background offers to add a linked memo
+// there (canvasmenu.ts). Escape, or dropping elsewhere, cancels.
 (() => {
   const canvas = document.getElementById("canvas");
   const view = canvas?.closest<HTMLElement>("main");
@@ -1445,7 +1448,8 @@ const links = (() => {
     drag = undefined;
     if (!d.started) return;
     cancelAnimationFrame(d.frame);
-    preview.remove();
+    const offer = drop && !d.target && onBackground(document.elementFromPoint(d.x, d.y));
+    if (!offer) preview.remove();
     label.remove();
     canvas!.toggleAttribute("data-linking", false);
     d.dot.toggleAttribute("data-hot", false);
@@ -1456,6 +1460,9 @@ const links = (() => {
     }
     d.release?.();
     if (drop && d.target) void links.post(d.source, d.target, true);
+    // The link stays until the menu closes. The release of the button closes what
+    // is open, so the menu waits for that.
+    if (offer) setTimeout(() => offerLinked(d.source, links.titleOf(d.source), { x: d.x, y: d.y }, () => preview.remove()));
   }
 
   canvas.addEventListener("pointerdown", (e) => {
@@ -1464,6 +1471,7 @@ const links = (() => {
     const source = dot?.closest<HTMLElement>("[data-memo]");
     if (!dot || !source) return;
     e.preventDefault(); // no text selection
+    document.getElementById("canvas-menu")?.hidePopover(); // from the link before
     dot.setPointerCapture(e.pointerId);
     drag = {
       pointer: e.pointerId,

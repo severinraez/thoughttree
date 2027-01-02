@@ -1,10 +1,35 @@
-// The menu that a click on the canvas's background opens there (#canvas-menu):
+// The menu that a click on the canvas's background opens there (#canvas-menu), and
+// so does dropping a link there that the user draws from a memo (live.ts):
 // newmemo.ts and usermemo.ts handle its items. It doesn't open while something
 // else is open or being written: the click then only closes that, or leaves it.
 // Dragging the background pans it (live.ts).
 const menu = document.getElementById("canvas-menu");
 let at = { x: 0, y: 0 }; // where the menu was opened, in the window
+let source; // the memo that the link comes from
+let closed; // once the menu closes
 let pressed;
+// linkFrom returns the ID of the memo to link the new one to, or "".
+export const linkFrom = () => source?.id ?? "";
+// onBackground reports whether target is the canvas's background.
+export const onBackground = (target) => target?.matches("#canvas, #backdrop, #backdrop *") ?? false;
+// offerLinked opens the menu at a point of the window, for a memo that is linked
+// to the memo from, and calls done once the menu is closed.
+export function offerLinked(from, title, point, done) {
+    if (!menu)
+        return done();
+    open(menu, point, from, title);
+    closed = done;
+}
+function open(menu, point, from, title = "") {
+    at = point;
+    source = from;
+    const linked = menu.querySelector("[data-linked]");
+    linked.hidden = !from;
+    linked.textContent = from ? `Linked to “${title}”` : "";
+    menu.showPopover();
+    menu.style.left = `${Math.max(8, Math.min(at.x, window.innerWidth - menu.offsetWidth - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(at.y, window.innerHeight - menu.offsetHeight - 8))}px`;
+}
 // clickedAt returns where the menu was opened, in pixels on the canvas.
 export function clickedAt() {
     const view = document.querySelector("main").getBoundingClientRect();
@@ -23,7 +48,7 @@ if (menu) {
     // Before other listeners close what is open.
     document.addEventListener("pointerdown", (e) => {
         pressed = undefined;
-        if (e.button !== 0 || !(e.target instanceof Element) || !e.target.matches("#canvas, #backdrop, #backdrop *"))
+        if (e.button !== 0 || !(e.target instanceof Element) || !onBackground(e.target))
             return;
         if (document.querySelector(":popover-open, #session-tip:not([hidden]), #canvas [data-maximised]"))
             return;
@@ -38,10 +63,13 @@ if (menu) {
         pressed = undefined;
         if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4)
             return;
-        at = from;
-        menu.showPopover();
-        menu.style.left = `${Math.max(8, Math.min(at.x, window.innerWidth - menu.offsetWidth - 8))}px`;
-        menu.style.top = `${Math.max(8, Math.min(at.y, window.innerHeight - menu.offsetHeight - 8))}px`;
+        open(menu, from);
+    });
+    menu.addEventListener("beforetoggle", (e) => {
+        if (e.newState !== "closed")
+            return;
+        closed?.();
+        closed = undefined;
     });
     // After the item's own listener, which may ask where it was.
     menu.addEventListener("click", () => menu.hidePopover());

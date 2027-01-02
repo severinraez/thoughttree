@@ -483,6 +483,7 @@
       <form method="post" action="/ideas/{{.Idea.ID}}/inputs" enctype="multipart/form-data" data-composer="message">
         <input type="hidden" name="x">
         <input type="hidden" name="y">
+        <input type="hidden" name="link_to">
         {{template "editor" (draftEditor "What should this memo be about?" "The control agent first writes its handover memo for this message; a new control agent then gets the message." .Runner)}}
       </form>
     </div>

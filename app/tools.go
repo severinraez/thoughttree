@@ -177,7 +177,8 @@ func (a *App) createMemoBy(c Caller, runner, title, content, kind string, linkTo
 
 // createMemo stores m as a new memo, places it and links it to the memos in
 // linkTo, which must exist and not be archived. It replaces the placeholders for
-// inputs, those it is created for. It takes a.layoutMu, so the
+// inputs, those it is created for, and links it to the memos that the user drew
+// a link from for them. It takes a.layoutMu, so the
 // caller may hold a.mu but not a.layoutMu.
 func (a *App) createMemo(ideaID string, m store.Memo, linkTo, inputs []string) (store.Memo, error) {
 	a.layoutMu.Lock()
@@ -199,20 +200,61 @@ func (a *App) createMemo(ideaID string, m store.Memo, linkTo, inputs []string) (
 	if err != nil {
 		return store.Memo{}, err
 	}
-	if err := a.place(ideaID, m, linkTo, inputs); err != nil {
+	drawn, err := a.drawnLinks(ideaID, inputs)
+	if err != nil {
 		return m, err
 	}
-	for _, id := range linkTo {
-		if err := a.st.LinkMemos(ideaID, m.ID, id); err != nil {
+	links := slices.Clone(linkTo)
+	for _, id := range drawn {
+		if !slices.Contains(links, id) {
+			links = append(links, id)
+		}
+	}
+	if err := a.place(ideaID, m, links, inputs); err != nil {
+		return m, err
+	}
+	for _, id := range links {
+		_, err := a.st.LinkUserMemo(ideaID, m.ID, id, true)
+		if errors.Is(err, store.ErrNotFound) { // neither is a user memo
+			err = a.st.LinkMemos(ideaID, m.ID, id)
+		}
+		if err != nil {
 			return m, err
 		}
 	}
-	if len(linkTo) > 0 {
+	if len(links) > 0 {
 		if m, err = a.st.Memo(ideaID, m.ID); err != nil {
 			return store.Memo{}, err
 		}
 	}
 	return m, nil
+}
+
+// drawnLinks returns the memos that the user drew a link from to where the memo
+// for the inputs goes, without archived ones. An input counts for the first memo
+// created for it only.
+func (a *App) drawnLinks(ideaID string, inputs []string) ([]string, error) {
+	found, err := a.findInputs(ideaID, inputs)
+	if err != nil || !slices.ContainsFunc(found, func(in placedInput) bool { return in.LinkTo != "" }) {
+		return nil, err
+	}
+	acts, err := a.st.Activities(ideaID)
+	if err != nil {
+		return nil, err
+	}
+	memos, err := a.st.CanvasMemos(ideaID)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, in := range found {
+		done := func(act store.Activity) bool { return act.Kind == store.ActivityCreated && act.For(in.ID) }
+		there := func(m store.Memo) bool { return m.ID == in.LinkTo && !m.Archived() }
+		if slices.ContainsFunc(memos, there) && !slices.ContainsFunc(acts, done) {
+			ids = append(ids, in.LinkTo)
+		}
+	}
+	return ids, nil
 }
 
 // place puts a new memo on the canvas, near the memos in links, which it is

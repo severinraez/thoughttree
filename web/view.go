@@ -344,6 +344,7 @@ type link struct {
 	From, To string
 	D        string
 	Agent    bool // it joins an agent memo, and is drawn in blue
+	Pending  bool // To is a placeholder
 }
 
 const (

@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -395,4 +396,75 @@ func TestAdditionKeepsPlaceholder(t *testing.T) {
 		t.Errorf("passed on, it is at %v, %v, want %v", p, ok, at)
 	}
 	ctl.answer("ok")
+}
+
+// A memo is linked to the one that the user drew a link from, whether the agent
+// links it or not, and agents don't hear of user memos.
+func TestMemoWithDrawnLink(t *testing.T) {
+	a, f := newApp(t, Options{})
+	c, _, sub, sc := passInput(t, a, f)
+	doors, err := a.CreateMemo(c, "doors", "", nil, forInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	note, err := a.CreateUserMemo(c.IdeaID, store.Position{X: 900, Y: 900})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := store.Position{X: 2000, Y: 700}
+	ask := func(from string) (in store.Input, prompt string) {
+		t.Helper()
+		in = userInput(t, a, c.IdeaID, InputOptions{At: &at, LinkTo: from})
+		ctl := f.next(t)
+		ctl.answer("ok")
+		waitStatus(t, a, c.IdeaID, c.AgentID, store.StatusIdle)
+		if _, err := a.Send(c, sc.AgentID, Send{Inputs: []string{in.ID}, ResultIn: ResultInNew}); err != nil {
+			t.Fatal(err)
+		}
+		return in, ctl.prompt
+	}
+	create := func(in store.Input, links ...string) store.Memo {
+		t.Helper()
+		m, err := a.CreateMemo(sc, "new", "", links, forInput(in.ID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+
+	in, prompt := ask(doors.ID)
+	if !strings.Contains(prompt, "[input "+in.ID+" on the idea, for a new memo linked to memo "+doors.ID+"]") {
+		t.Errorf("prompt %q", prompt)
+	}
+	if m := create(in); !slices.Equal(m.LinkIDs(true), []string{doors.ID}) {
+		t.Errorf("links %v", m.LinkIDs(true))
+	}
+	if m := create(in); len(m.LinkIDs(true)) != 0 {
+		t.Errorf("the second memo has links %v", m.LinkIDs(true))
+	}
+	in, _ = ask(doors.ID)
+	if m := create(in, doors.ID); !slices.Equal(m.LinkIDs(true), []string{doors.ID}) {
+		t.Errorf("links %v", m.LinkIDs(true))
+	}
+
+	in, prompt = ask(note.ID)
+	if strings.Contains(prompt, note.ID) || !strings.Contains(prompt, "for a new memo]") {
+		t.Errorf("prompt %q", prompt)
+	}
+	m := create(in)
+	if len(m.LinkIDs(true)) != 0 {
+		t.Errorf("the agent's memo has links %v", m.LinkIDs(true))
+	}
+	if u, err := a.UserMemo(c.IdeaID, note.ID); err != nil || !slices.Equal(u.Links, []string{m.ID}) {
+		t.Errorf("user memo links %v, %v", u.Links, err)
+	}
+
+	in, _ = ask(doors.ID)
+	if err := a.ArchiveMemo(c.IdeaID, doors.ID); err != nil {
+		t.Fatal(err)
+	}
+	if m := create(in); len(m.LinkIDs(true)) != 0 {
+		t.Errorf("linked to an archived memo: %v", m.LinkIDs(true))
+	}
+	sub.answer("done")
 }

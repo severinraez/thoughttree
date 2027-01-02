@@ -583,7 +583,7 @@ func (a *App) input(ideaID, memoID, target, text string, files map[string]store.
 	}
 	in := store.Input{Target: target, Text: text, Runner: runner}
 	if memo == nil {
-		in.At, in.AddsTo = o.At, o.AddsTo
+		in.At, in.AddsTo, in.LinkTo = o.At, o.AddsTo, o.LinkTo
 	}
 	if in, err = a.st.AddInput(ideaID, memoID, in); err != nil {
 		return fmt.Errorf("app: input: %w", err)
@@ -591,6 +591,7 @@ func (a *App) input(ideaID, memoID, target, text string, files map[string]store.
 	if memo == nil && joins == "" {
 		a.addPlaceholder(ideaID, in)
 	}
+	in = a.forAgents(ideaID, in)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.events.publish(ideaID)

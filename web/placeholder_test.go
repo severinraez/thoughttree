@@ -40,14 +40,18 @@ func TestPlaceholders(t *testing.T) {
 
 func TestPlaceholderOnPage(t *testing.T) {
 	b := houseBackend()
-	b.ideas[0].Inputs = append(b.ideas[0].Inputs, store.Input{ID: "in9", Text: "Compare roofs", Time: time.Now()})
+	b.ideas[0].Inputs = append(b.ideas[0].Inputs, store.Input{ID: "in9", Text: "Compare roofs", Time: time.Now(), LinkTo: "m1"})
 	id := b.ideas[0].ID
 	b.layouts[id][store.PlaceholderID("in9")] = store.Frame{X: 800}
 	page := get(t, Handler(b), "/ideas/"+id).Body.String()
-	for _, want := range []string{`id="new-in9" data-new-memo="in9"`, "Compare roofs", "not read yet", `name="adds_to" value="in9"`} {
+	for _, want := range []string{`id="new-in9" data-new-memo="in9"`, "Compare roofs", "not read yet", `name="adds_to" value="in9"`, `data-from="m1" data-to="new-in9"`, "data-pending"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)
 		}
+	}
+	// The link, its light edge, but nothing to unlink it by.
+	if n := strings.Count(page, `data-to="new-in9"`); n != 2 {
+		t.Errorf("%d paths to the placeholder, want 2", n)
 	}
 }
 
@@ -153,6 +157,9 @@ func TestInputForPlace(t *testing.T) {
 		t.Errorf("at %v", at)
 	}
 	if send(url.Values{"text": {"x"}, "adds_to": {"in1"}}); b.options.AddsTo != "in1" || b.options.At != nil {
+		t.Errorf("options %+v", b.options)
+	}
+	if send(url.Values{"text": {"x"}, "x": {"1"}, "y": {"1"}, "link_to": {"m1"}}); b.options.LinkTo != "m1" {
 		t.Errorf("options %+v", b.options)
 	}
 	if code := send(url.Values{"text": {"x"}, "x": {"no"}, "y": {"1"}}); code != http.StatusBadRequest {

@@ -461,6 +461,10 @@
   &[data-agent] {
     stroke: var(--link-agent);
   }
+  /* To a memo that is not there yet. */
+  &[data-pending] {
+    stroke-dasharray: 5 4;
+  }
 }
 /* While a memo with links is pointed at (live.ts sets data-lit), its links
    are green and the others fade; not while a new link is dragged. */
