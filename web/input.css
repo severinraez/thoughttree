@@ -1984,10 +1984,16 @@ pre:hover > [data-copy-code] {
   interactivity: inert;
 }
 /* The memos in the minimap are slightly rounded, like the cards, however it is
-   scaled (live.ts). */
-#minimap g rect {
-  rx: var(--corner-x);
-  ry: var(--corner-y);
+   scaled: live.ts sets how much of the picture a pixel is. The frame has the
+   corners of the minimap, which would else cut its line off there. The line is
+   half a pixel further in. */
+#minimap rect {
+  --r: 2px;
+  rx: calc(var(--r) * var(--unit-x));
+  ry: calc(var(--r) * var(--unit-y));
+}
+#minimap svg > rect {
+  --r: calc(var(--radius-lg) - 0.5px);
 }
 /* What the session bar has for the canvas is of no use while something covers it. */
 body:has(main [data-maximised], #session-tip[data-full]) :is(#canvas-tools, #minimap) {

@@ -3397,8 +3397,8 @@ startWallpaper(() => live?.hold());
     scale = { x: clientWidth / w, y: clientHeight / h };
     const zero = originOf(canvas!);
     svg.setAttribute("viewBox", `${-zero.x} ${-zero.y} ${w} ${h}`);
-    svg.style.setProperty("--corner-x", `${2 / scale.x}px`); // input.css
-    svg.style.setProperty("--corner-y", `${2 / scale.y}px`);
+    svg.style.setProperty("--unit-x", String(1 / scale.x)); // input.css
+    svg.style.setProperty("--unit-y", String(1 / scale.y));
     follow();
   }
 
