@@ -30,9 +30,15 @@ The example is a family that wants to build a treehouse.
 
 ### 1. Start with an idea
 
-Write down what you want to think about. A question is enough.
+A new idea is an empty canvas. Click anywhere on it and choose **Add Memo**.
 
-![The page for a new idea, with a question about a treehouse](docs/images/new-idea.png)
+![An empty canvas with a menu where it was clicked: Add Memo and Add Note to self](docs/images/empty-canvas.png)
+
+Then write down what the memo should be about. A question is enough.
+
+![A new memo with a question about a treehouse typed in it](docs/images/add-memo.png)
+
+Or write to the control agent, which the next step introduces: point at the left edge of the window, and a bar with its message field opens.
 
 ### 2. Agents go to work
 
