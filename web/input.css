@@ -247,6 +247,8 @@
    than utility classes. */
 .canvas {
   position: relative;
+  --link: var(--color-stone-400); /* links between memos */
+  --link-agent: var(--color-blue-300); /* links of agent memos */
   zoom: var(--zoom, 1); /* set by live.ts on an element around the canvas */
   --dot: calc(1px / var(--zoom, 1)); /* still visible when zoomed out */
   /* --canvas-left and --canvas-top are how far the canvas reaches left and up
@@ -424,6 +426,8 @@
 }
 #wallpaper[data-on] ~ div {
   .canvas {
+    --link: var(--color-stone-600);
+    --link-agent: var(--color-blue-500);
     background-image: none;
   }
   .canvas-links path[data-edge] {
@@ -432,12 +436,6 @@
     stroke: var(--color-surface);
     stroke-opacity: 0.7;
     stroke-width: 4;
-  }
-  .canvas-links path.link:not([data-hot]) {
-    stroke: var(--color-stone-600);
-  }
-  .canvas-links path.link.stroke-blue-300:not([data-hot]) {
-    stroke: var(--color-blue-500);
   }
   #canvas:not(.canvas) #backdrop > div > * {
     border-radius: var(--radius-lg);
@@ -455,6 +453,28 @@
   inset: var(--canvas-top, 0px) 0 0 var(--canvas-left, 0px);
   overflow: visible; /* links follow a memo past the edge */
   pointer-events: none;
+}
+.canvas-links path.link {
+  fill: none;
+  stroke: var(--link);
+  stroke-width: 1.75;
+  &[data-agent] {
+    stroke: var(--link-agent);
+  }
+}
+/* While a memo with links is pointed at (live.ts sets data-lit), its links
+   are green and the others fade; not while a new link is dragged. */
+.canvas-links path {
+  transition: opacity 0.15s;
+}
+.canvas[data-lit]:not([data-linking]) .canvas-links path {
+  &:not([data-lit]) {
+    opacity: 0.4;
+  }
+  &.link[data-lit] {
+    stroke: var(--color-emerald-600);
+    stroke-width: 2.25;
+  }
 }
 
 .memo-pos {
@@ -717,6 +737,28 @@
 [data-linking] .memo-pos[data-link-source]:not([data-maximised]) > [data-connector] {
   display: block;
 }
+/* Otherwise a small dot marks where links end (live.ts sets data-ends), as a
+   line may also go on behind a memo. It is not for dragging. */
+.memo-pos:not([data-maximised]) > [data-connector][data-ends] {
+  --end: var(--link);
+  display: block;
+  &[data-ends="agent"] {
+    --end: var(--link-agent);
+  }
+}
+.canvas[data-lit]:not([data-linking]) .memo-pos > [data-connector][data-lit] {
+  --end: var(--color-emerald-600);
+  border-color: var(--color-emerald-600);
+}
+.canvas:not([data-linking]) .memo-pos:not(:hover) > [data-connector][data-ends],
+[data-linking] .memo-pos[data-link-refused]:not([data-link-source]) > [data-connector][data-ends] {
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border: 1.5px solid var(--color-surface);
+  background: var(--end);
+  pointer-events: none;
+}
 [data-connector]:hover,
 [data-connector][data-hot] {
   border-color: var(--color-emerald-600);
@@ -761,7 +803,8 @@
 [data-linking] .canvas-links path[data-hit] {
   pointer-events: none;
 }
-.canvas-links path.link[data-hot] {
+.canvas .canvas-links path.link[data-hot][data-hot] {
+  opacity: 1;
   stroke: var(--color-rose-600);
   stroke-width: 2;
 }

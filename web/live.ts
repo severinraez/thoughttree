@@ -639,8 +639,34 @@ function redrawLinks(canvas: HTMLElement, memo?: HTMLElement): void {
     const from = document.getElementById(path.getAttribute("data-from") ?? "");
     const to = document.getElementById(path.getAttribute("data-to") ?? "");
     if (!from || !to) continue;
-    const d = connect(canvas, from, to);
+    const { d, ends } = connect(canvas, from, to);
     if (path.getAttribute("d") !== d) path.setAttribute("d", d);
+    if (path.matches(".link")) path.setAttribute("data-ends", ends.join(" "));
+  }
+  markEnds(canvas);
+}
+
+// markEnds marks the connectors of the memos at which links end, for the dots
+// there (input.css): data-ends is "agent" if all of them are links of agent
+// memos, which are blue. data-lit marks those of a highlighted link.
+function markEnds(canvas: HTMLElement): void {
+  const ends = new Map<Element, { agent: boolean; lit: boolean }>();
+  for (const path of canvas.querySelectorAll<SVGPathElement>("path.link[data-ends]")) {
+    const agent = path.hasAttribute("data-agent");
+    const lit = path.hasAttribute("data-lit");
+    const sides = (path.dataset.ends ?? "").split(" ");
+    [path.dataset.from, path.dataset.to].forEach((id, i) => {
+      const dot = document.getElementById(id ?? "")?.querySelector(`:scope > [data-connector="${sides[i]}"]`);
+      if (!dot) return;
+      const at = ends.get(dot);
+      ends.set(dot, { agent: agent && (at?.agent ?? true), lit: lit || (at?.lit ?? false) });
+    });
+  }
+  for (const dot of canvas.querySelectorAll("[data-connector]")) {
+    const at = ends.get(dot);
+    if (!at) dot.removeAttribute("data-ends");
+    else if (dot.getAttribute("data-ends") !== (at.agent ? "agent" : "")) dot.setAttribute("data-ends", at.agent ? "agent" : "");
+    dot.toggleAttribute("data-lit", at?.lit ?? false);
   }
 }
 
@@ -686,8 +712,12 @@ function boxOf(canvas: HTMLElement, m: HTMLElement): Box {
   };
 }
 
-// connect returns the path of a link, like connect in view.go.
-function connect(canvas: HTMLElement, from: HTMLElement, to: HTMLElement): string {
+// An edge of a memo card where links meet it, as in data-connector.
+type Side = "left" | "right" | "top" | "bottom";
+
+// connect returns the path of a link, like connect in view.go, and the edges
+// of the cards from and to that it joins.
+function connect(canvas: HTMLElement, from: HTMLElement, to: HTMLElement): { d: string; ends: [Side, Side] } {
   const linkY = Number(canvas.dataset.linkY);
   let a = boxOf(canvas, from);
   let b = boxOf(canvas, to);
@@ -699,20 +729,22 @@ function connect(canvas: HTMLElement, from: HTMLElement, to: HTMLElement): strin
     const x1 = a.x + a.w;
     const x2 = b.x + b.w;
     const bow = Math.max(x1, x2) + 60;
-    return path(x1, a.y + linkY, bow, a.y + linkY, bow, b.y + linkY, x2, b.y + linkY);
+    return { d: path(x1, a.y + linkY, bow, a.y + linkY, bow, b.y + linkY, x2, b.y + linkY), ends: ["right", "right"] };
   }
   if (gapY > gapX) {
+    const ends: [Side, Side] = b.y < a.y ? ["top", "bottom"] : ["bottom", "top"];
     if (b.y < a.y) [a, b] = [b, a];
     const x1 = a.x + Math.trunc(a.w / 2);
     const y1 = a.y + a.h;
     const x2 = b.x + Math.trunc(b.w / 2);
     const c = Math.trunc((y1 + b.y) / 2);
-    return path(x1, y1, x1, c, x2, c, x2, b.y);
+    return { d: path(x1, y1, x1, c, x2, c, x2, b.y), ends };
   }
+  const ends: [Side, Side] = b.x < a.x ? ["left", "right"] : ["right", "left"];
   if (b.x < a.x) [a, b] = [b, a];
   const x1 = a.x + a.w;
   const c = Math.trunc((x1 + b.x) / 2);
-  return path(x1, a.y + linkY, c, a.y + linkY, c, b.y + linkY, b.x, b.y + linkY);
+  return { d: path(x1, a.y + linkY, c, a.y + linkY, c, b.y + linkY, b.x, b.y + linkY), ends };
 }
 
 // Links follow the cards: when the page is drawn or refreshed and when a card
@@ -731,6 +763,36 @@ function connect(canvas: HTMLElement, from: HTMLElement, to: HTMLElement): strin
   };
   all();
   document.addEventListener("live:refreshed", all);
+})();
+
+// Pointing at a memo highlights its links: data-lit is on them, on their light
+// edges and, if there are any, on the canvas.
+(() => {
+  const canvas = document.getElementById("canvas");
+  if (!canvas) return;
+  let memo = ""; // the ID of the one pointed at
+
+  function light(): void {
+    let any = false;
+    for (const path of canvas!.querySelectorAll<SVGPathElement>(".canvas-links path")) {
+      const lit = memo !== "" && (path.dataset.from === memo || path.dataset.to === memo);
+      path.toggleAttribute("data-lit", lit);
+      any ||= lit;
+    }
+    canvas!.toggleAttribute("data-lit", any);
+    markEnds(canvas!);
+  }
+  function point(at: string): void {
+    if (at === memo) return;
+    memo = at;
+    light();
+  }
+  canvas.addEventListener("pointerover", (e) => {
+    if (e.pointerType === "touch" || !(e.target instanceof Element)) return;
+    point(e.target.closest<HTMLElement>("[data-memo]")?.id ?? "");
+  });
+  canvas.addEventListener("pointerleave", () => point(""));
+  document.addEventListener("live:refreshed", light); // the links are new
 })();
 
 // edgeSpeed returns how far to scroll the view on this frame of a drag with
@@ -1356,7 +1418,7 @@ const links = (() => {
     const zero = originOf(canvas!);
     const x = (d.x - origin.left) / zoom.level() - zero.x;
     const y = (d.y - origin.top) / zoom.level() - zero.y;
-    line.setAttribute("d", target ? connect(canvas!, d.source, target) : pathTo(boxOf(canvas!, d.source), x, y));
+    line.setAttribute("d", target ? connect(canvas!, d.source, target).d : pathTo(boxOf(canvas!, d.source), x, y));
     preview.toggleAttribute("data-refused", refused);
     label.hidden = !under || under === d.source;
     label.textContent = refused ? "Already linked" : `Link to “${links.titleOf(under ?? d.source)}”`;
