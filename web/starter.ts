@@ -54,6 +54,7 @@ function observe(): void {
 }
 observe();
 document.addEventListener("live:refreshed", observe);
+document.addEventListener("split:changed", observe);
 
 document.addEventListener("click", (e) => {
   if (!(e.target instanceof Element) || !e.target.closest("[data-starter-toggle]")) return;
@@ -61,7 +62,8 @@ document.addEventListener("click", (e) => {
   if (!starter) return;
   const key = keyOf(starter);
   if (!open.delete(key)) open.add(key);
-  apply(starter);
+  // A memo that is split has it twice.
+  for (const s of document.querySelectorAll<HTMLElement>("[data-starter]")) if (keyOf(s) === key) apply(s);
   // Closing a long one above the view would leave the user somewhere else.
   if (!open.has(key)) {
     const box = starter.closest<HTMLElement>("[data-scroll]");

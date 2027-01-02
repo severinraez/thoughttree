@@ -49,6 +49,11 @@ function save(memoID, set) {
 }
 const level = (h) => Number(h.tagName[1]);
 const memoOf = (el) => el.closest("[data-memo]");
+// applyAll applies the folds to the memo's text, twice if it is split (split.ts).
+function applyAll(memo) {
+    for (const content of memo.querySelectorAll("[data-content]"))
+        apply(content);
+}
 // keysOf returns the key of each heading of the text: its level and text, and
 // how many headings with both came before it, so that a heading keeps its
 // key while the text around it changes.
@@ -113,14 +118,13 @@ export function prepareFolds(root) {
 function toggleFold(heading) {
     const memo = memoOf(heading);
     const key = heading.dataset.fold;
-    const content = heading.closest("[data-content]");
-    if (!memo || key === undefined || !content)
+    if (!memo || key === undefined || !heading.closest("[data-content]"))
         return false;
     const set = foldsOf(memo.id);
     if (!set.delete(key))
         set.add(key);
     save(memo.id, set);
-    apply(content);
+    applyAll(memo);
     return true;
 }
 // unfold expands the heading, if it is collapsed, and reports whether it was.
@@ -147,7 +151,7 @@ export function unfoldTo(el) {
         set.delete(h.dataset.fold);
     }
     save(memo.id, set);
-    apply(content);
+    applyAll(memo);
     return true;
 }
 // The folds are toggled with a click on a heading, unless it selects text or

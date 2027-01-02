@@ -11,5 +11,5 @@
     "rootDir": ".",
     "outDir": "static"
   },
-  "files": ["quill.d.ts", "theme.ts", "markdown.ts", "runner.ts", "composer.ts", "filelink.ts", "diagram.ts", "keep.ts", "fold.ts", "chapter.ts", "copy.ts", "table.ts", "wide.ts", "sort.ts", "starter.ts", "clip.ts", "columns.ts", "place.ts", "trail.ts", "settings.ts", "sidebar.ts", "inactive.ts", "barlock.ts", "slide.ts", "badges.ts", "canvasmenu.ts", "wallpaper.ts", "marker.ts", "selection.ts", "rawmarkdown.ts", "usermemo.ts", "newmemo.ts", "live.ts"]
+  "files": ["quill.d.ts", "theme.ts", "markdown.ts", "runner.ts", "composer.ts", "filelink.ts", "diagram.ts", "keep.ts", "fold.ts", "chapter.ts", "copy.ts", "table.ts", "wide.ts", "sort.ts", "starter.ts", "clip.ts", "columns.ts", "area.ts", "place.ts", "split.ts", "trail.ts", "settings.ts", "sidebar.ts", "inactive.ts", "barlock.ts", "slide.ts", "badges.ts", "canvasmenu.ts", "wallpaper.ts", "marker.ts", "selection.ts", "rawmarkdown.ts", "usermemo.ts", "newmemo.ts", "live.ts"]
 }
