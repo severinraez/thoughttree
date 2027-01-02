@@ -3346,6 +3346,30 @@ startWallpaper(() => live?.hold());
         outline.setAttribute("width", String(Math.max(0, frame.w - 2 * inset.x)));
         outline.setAttribute("height", String(Math.max(0, frame.h - 2 * inset.y)));
     }
+    // update puts the parts in the picture. If it has the same elements as before,
+    // as on every step of a drag, they only take over what changed: new elements
+    // would make the browser check the :has() rules in input.css again, and with
+    // them restyle the whole page.
+    function update(parts) {
+        const now = [...picture.children];
+        if (now.length !== parts.length || parts.some((part, i) => part.tagName !== now[i].tagName)) {
+            picture.replaceChildren(...parts);
+            return;
+        }
+        parts.forEach((part, i) => {
+            const at = now[i];
+            for (const name of new Set([...at.getAttributeNames(), ...part.getAttributeNames()])) {
+                const value = part.getAttribute(name);
+                if (value === null)
+                    at.removeAttribute(name);
+                else if (at.getAttribute(name) !== value)
+                    at.setAttribute(name, value);
+            }
+            const title = part.firstElementChild?.textContent ?? "";
+            if (at.firstElementChild && at.firstElementChild.textContent !== title)
+                at.firstElementChild.textContent = title;
+        });
+    }
     function draw() {
         drawing = 0;
         const parts = [];
@@ -3379,7 +3403,7 @@ startWallpaper(() => live?.hold());
             rect.append(title);
             parts.push(rect);
         }
-        picture.replaceChildren(...parts);
+        update(parts);
         fit();
     }
     let drawing = 0;
