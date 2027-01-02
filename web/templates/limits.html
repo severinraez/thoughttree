@@ -1,6 +1,7 @@
 {{/* limits: the account's usage limits in the session bar. Each has a vertical line
      at its side of the area, which fills from the bottom and lies on the graph
-     (rate.html), and its text beside the line, in the part above the graph.
+     (rate.html), and its text beside the line, in the part above the graph,
+     with the percentage next to the line.
      This is not positioned, so that the lines go by #usage. Data: limitsView. */}}
 {{define "limits"}}
 <div id="limits" class="flex h-7 low:h-5.5 items-center justify-between px-5">
@@ -10,7 +11,7 @@
     <span class="absolute inset-0 rounded-full bg-stone-300"></span>
     {{if .Used}}<span class="absolute inset-x-0 bottom-0 max-h-full min-h-[5px] rounded-full {{if .Reached}}bg-red-500{{else if .Near}}bg-amber-500{{else}}bg-stone-500{{end}}" style="height: {{.Used}}%"></span>{{end}}
   </span>
-  <span class="on-graph leading-none whitespace-nowrap{{if $.Stale}} opacity-40{{end}}">
+  <span class="on-graph flex items-baseline gap-1 leading-none{{if $i}} flex-row-reverse{{end}}{{if $.Stale}} opacity-40{{end}}">
     <span class="text-[15px] font-semibold tabular-nums {{if .Reached}}text-red-600 dark:text-red-400{{else if .Near}}text-amber-700{{else}}text-stone-700{{end}}">{{.Used}}%</span>
     <span class="text-[10px] text-stone-500">{{.Short}}</span>
   </span>
