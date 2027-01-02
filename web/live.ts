@@ -2097,10 +2097,11 @@ function maximiseMemo(memo: Element): void {
   // the one to the top once the text is scrolled down by half of what is in view,
   // but at most 200 pixels, or flowing columns sideways; the one to the bottom
   // while the end is out of view. Each keeps its place when the other is not
-  // shown. They stand above the composer, right of the text if there is room. If
-  // not, they are in a band (data-band) that covers the text across its width, so
-  // that they are over none of it, and the text scrolls further by as much
-  // (--ends-cover in input.css).
+  // shown. Left of them is the pill with the last input (data-last-input), while
+  // that is out of view too. They stand above the composer, right of the text if there is room. If
+  // not, they are in a band (data-band) across the text, which shows through it, and
+  // the text scrolls further by as much (--ends-cover in input.css), so that
+  // nothing is over its end.
   function showEnds(memo: HTMLElement): void {
     const ends = memo.querySelector<HTMLElement>(":scope > [data-to-ends]");
     const toBottom = ends?.querySelector<HTMLElement>("[data-to-bottom]");
@@ -2125,11 +2126,14 @@ function maximiseMemo(memo: Element): void {
     const long = over > bandHeight;
     const reach = long ? rightOf(content, body, true) : 0;
     const corner = body.clientWidth - endsWidth - endsMargin;
-    const cover = reach > corner ? bandHeight : 0;
+    // The band that the pill needs is there as long as the memo has one, so that
+    // the text does not change its height when the pill goes.
+    const pill = ends.querySelector<HTMLElement>("[data-last-input]");
+    const cover = reach > corner || (pill && long) ? bandHeight : 0;
     memo.style.setProperty("--ends-cover", `${cover}px`);
-    const band = !sideways && cover > 0;
+    const wide = !sideways && reach > corner; // the band is needed without the pill
 
-    const below = over + (band ? cover : 0) - body.scrollTop > endsMargin;
+    const below = over + (sideways ? 0 : cover) - body.scrollTop > endsMargin;
     const right = flowing(memo) && content.scrollLeft < content.scrollWidth - content.clientWidth - 1;
     const top = down || (flowing(memo) && content.scrollLeft > 1);
     const more = ((long || flowing(memo)) && below) || right;
@@ -2138,12 +2142,27 @@ function maximiseMemo(memo: Element): void {
     toTop.toggleAttribute("data-sideways", !down);
     toBottom.toggleAttribute("data-sideways", !below);
 
+    // The pill shows until the input is in view above the band, with the reply, or
+    // if it is too high for that, until it starts in the upper half.
+    const input = pill ? lastInput(body) : undefined;
+    const reply = input?.querySelector("[data-reply]")?.firstElementChild ?? input?.firstElementChild;
+    const room = bottom - body.offsetTop - bandHeight;
+    const inputTop = input ? (input.getBoundingClientRect().top - view.top) / scale : 0;
+    const replyEnd = reply ? (reply.getBoundingClientRect().bottom - view.top) / scale : 0;
+    const preview = more && input !== undefined && replyEnd > room && inputTop > room / 2;
+    ends.toggleAttribute("data-pill", preview);
+    const band = wide || preview;
+
     // Beside flowing columns there is always room for one button, as for the
-    // triangles, but maybe not for two: then one is above the other.
+    // triangles, but maybe not for two: then one is above the other,
+    // unless they are below the columns, as they are if the memo has the pill.
     const text = sideways ? rightOf(content, body, false) : reach;
-    const stacked = sideways && text > corner;
+    const stacked = sideways && !pill && text > corner;
     // Above the scrollbar of the columns.
-    if (sideways) bottom = Math.min(bottom, body.offsetTop + content.clientHeight - body.scrollTop);
+    if (sideways) {
+      const columns = pill ? content.offsetHeight + bandHeight : content.clientHeight;
+      bottom = Math.min(bottom, body.offsetTop + columns - body.scrollTop);
+    }
     const y = bottom - (band ? bandHeight : (stacked ? endsWidth : endSize) + endsGap);
     // A long draft may leave no room.
     ends.hidden = !(top || more) || y < body.offsetTop;
@@ -2152,8 +2171,13 @@ function maximiseMemo(memo: Element): void {
     ends.toggleAttribute("data-stacked", stacked);
     const x = Math.min(text + 2 * endsMargin, stacked ? body.clientWidth - endSize - endsMargin : corner);
     ends.style.top = `${y}px`;
-    ends.style.left = `${body.offsetLeft + (band ? 0 : x)}px`;
-    ends.style.width = band ? `${body.clientWidth}px` : "";
+    // The band across the text reaches from edge to edge; the one for the pill only
+    // from where the text starts to the buttons, which stay where they are.
+    const start = preview ? leftOf(content, body, !sideways) : 0;
+    ends.style.left = `${body.offsetLeft + (wide ? 0 : preview ? start : x)}px`;
+    ends.style.width = wide ? `${body.clientWidth}px` : preview ? `${x + endsWidth - start}px` : "";
+    ends.style.paddingLeft = wide && preview ? `${start}px` : "";
+    ends.style.paddingRight = preview && !wide ? "0" : "";
     // The wheel scrolls the text over them too, not the canvas.
     ends.onwheel = (e) => {
       if (e.ctrlKey || e.metaKey) return; // zooms
@@ -2174,6 +2198,15 @@ function maximiseMemo(memo: Element): void {
     const wide = content.scrollWidth > content.clientWidth ? [] : content.querySelectorAll(wideParts);
     return Math.max(...[...body.children].map(inner), ...[...wide].map(right));
   }
+  // leftOf returns where the text starts on the left, likewise.
+  function leftOf(content: HTMLElement, body: HTMLElement, all: boolean): number {
+    const view = body.getBoundingClientRect();
+    const scale = view.width / body.offsetWidth || 1;
+    const left = (el: Element) => (el.getBoundingClientRect().left - view.left) / scale + body.scrollLeft;
+    const text = left(content) + Number.parseFloat(getComputedStyle(content).paddingLeft);
+    return Math.max(0, Math.min(text, ...(all ? [...content.querySelectorAll(wideParts)].map(left) : [])));
+  }
+  const lastInput = (body: HTMLElement) => [...body.querySelectorAll<HTMLElement>("[data-input]")].at(-1);
   const contents = new ResizeObserver((entries) => {
     for (const { target } of entries) {
       const memo = target.closest<HTMLElement>("[data-memo]");
@@ -2261,10 +2294,20 @@ function maximiseMemo(memo: Element): void {
     body?.scrollTo({ top: last ? body.scrollHeight : 0, behavior });
     content?.scrollTo({ left: last ? content.scrollWidth : 0, behavior });
   }
-  // While the text glides to an end: an update that replaces it stops that, which
+  // goToInput scrolls down to the last input, with the reply below it.
+  function goToInput(memo: HTMLElement, behavior: ScrollBehavior): void {
+    const body = memo.querySelector<HTMLElement>(":scope > [data-scroll]");
+    const input = body && lastInput(body);
+    if (!body || !input) return;
+    const view = body.getBoundingClientRect();
+    const scale = view.height / body.offsetHeight || 1; // the canvas may be zoomed
+    const top = body.scrollTop + (input.getBoundingClientRect().top - view.top) / scale - tocMargin;
+    body.scrollTo({ top, behavior });
+  }
+  // While the text glides to an end or the last input: an update that replaces it stops that, which
   // is likely just after the user has sent an input. It is then finished at once,
   // unless the user has done something else since.
-  let going: { memo: HTMLElement; last: boolean; timer: number } | undefined;
+  let going: { memo: HTMLElement; go: (behavior: ScrollBehavior) => void; timer: number } | undefined;
   for (const type of ["wheel", "pointerdown", "keydown"]) {
     document.addEventListener(type, () => (going = undefined), { capture: true, passive: true });
   }
@@ -2306,13 +2349,15 @@ function maximiseMemo(memo: Element): void {
       trail.follow(link, memo, slug, () => reach(memo, slug));
       return;
     }
-    const toEnd = e.target.closest("[data-to-top], [data-to-bottom]");
+    const toEnd = e.target.closest("[data-to-top], [data-to-bottom], [data-last-input]");
     if (toEnd) {
       const last = toEnd.matches("[data-to-bottom]");
       stopTurning(); // the arrow keys count from there
-      goToEnd(memo, last, "smooth");
+      const go = (behavior: ScrollBehavior) =>
+        toEnd.matches("[data-last-input]") ? goToInput(memo, behavior) : goToEnd(memo, last, behavior);
+      go("smooth");
       window.clearTimeout(going?.timer);
-      going = { memo, last, timer: window.setTimeout(() => (going = undefined), 1000) };
+      going = { memo, go, timer: window.setTimeout(() => (going = undefined), 1000) };
       return;
     }
     const arrow = e.target.closest<HTMLElement>("[data-cols-more]");
@@ -2372,7 +2417,7 @@ function maximiseMemo(memo: Element): void {
   );
   document.addEventListener("live:refreshed", () => {
     update();
-    if (going?.memo.isConnected) goToEnd(going.memo, going.last, "instant");
+    if (going?.memo.isConnected) going.go("instant");
   });
   // A heading was collapsed or expanded: the text is shorter or longer.
   document.addEventListener("fold:toggled", (e) => {
