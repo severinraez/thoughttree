@@ -41,7 +41,7 @@ func TestLimitView(t *testing.T) {
 
 func TestLimitsInSessionBar(t *testing.T) {
 	b := houseBackend()
-	if body := get(t, Handler(b), "/ideas/i1").Body.String(); strings.Contains(body, `id="limits"`) {
+	if body := get(t, Handler(b), "/ideas/i1").Body.String(); strings.Contains(body, `id="limits`) {
 		t.Error("limits shown though there are none")
 	}
 
@@ -52,11 +52,12 @@ func TestLimitsInSessionBar(t *testing.T) {
 	}
 	body := get(t, Handler(b), "/ideas/i1").Body.String()
 	_, body, _ = strings.Cut(body, `id="limits"`)
-	body, _, _ = strings.Cut(body, `id="rate"`)
+	body, _, _ = strings.Cut(body, `id="canvas-tools"`)
 	for _, want := range []string{
 		`bg-red-500" style="height: 100%"`,  // 5h
 		`bg-stone-500" style="height: 38%"`, // 7d
 		"5-hour limit", "Weekly limit, Fable", "85% used",
+		`id="rate-details"`, // in the same panel
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("limits lack %q", want)

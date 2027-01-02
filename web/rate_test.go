@@ -61,7 +61,7 @@ func TestFormatRate(t *testing.T) {
 func TestRateInSessionBar(t *testing.T) {
 	b := houseBackend()
 	body := get(t, Handler(b), "/ideas/i1").Body.String()
-	if !strings.Contains(body, `aria-label="Output tokens per minute: 0 in the last 60 seconds"`) {
+	if !strings.Contains(body, `aria-label="Usage. Output tokens per minute: 0 in the last 60 seconds"`) {
 		t.Error("no graph before the first call")
 	}
 
@@ -73,11 +73,8 @@ func TestRateInSessionBar(t *testing.T) {
 		{Start: now.Add(-20 * time.Minute), End: now.Add(-20 * time.Minute), Usage: agents.Usage{OutputTokens: 5000}},
 	}
 	body = get(t, Handler(b), "/ideas/i1").Body.String()
-	before, body, _ := strings.Cut(body, `id="rate"`)
+	_, body, _ = strings.Cut(body, `id="usage"`)
 	body, _, _ = strings.Cut(body, `id="canvas-tools"`)
-	if !strings.Contains(before, `id="limits"`) {
-		t.Error("the limits are not before the graph")
-	}
 	for _, want := range []string{
 		"Output tokens per minute: 1.2k in the last 60 seconds", "output tok/min",
 		`y="0" width="0.67" height="100" class="fill-(--rate-others)"`, `class="fill-(--rate-others) opacity-50"`, ": 5.5k tokens", "All 60 minutes", "6.7k",

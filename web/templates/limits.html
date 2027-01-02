@@ -1,21 +1,14 @@
 {{/* limits: the account's usage limits in the session bar. Each has a vertical line
      at its side of the area, which fills from the bottom and lies on the graph
      (rate.html), and its text beside the line, in the part above the graph.
-     Pointing at a line or at that part, or focusing it, shows the details.
-     Neither this nor the graph is positioned, so that the lines and the details
-     go by #usage. live.ts gives the focus back by the ID after an update.
-     Data: limitsView. */}}
+     This is not positioned, so that the lines go by #usage. Data: limitsView. */}}
 {{define "limits"}}
-<div id="limits" tabindex="0" role="group" aria-label="Usage limits{{if .Stale}}, outdated: read {{.Age}} ago{{end}}"
-     class="group flex h-7 low:h-5.5 items-center justify-between rounded-lg px-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">
+<div id="limits" class="flex h-7 low:h-5.5 items-center justify-between px-5">
   {{range $i, $l := .Lines}}
   {{if and $i $.Stale}}{{template "limits-age" $}}{{end}}
-  {{/* The line is thin, so a strip around it can be pointed at. */}}
-  <span class="absolute inset-y-0 z-10 w-5 {{if $i}}right-0{{else}}left-0{{end}}" aria-hidden="true">
-    <span class="on-graph absolute inset-y-1.5 left-1/2 w-[5px] -translate-x-1/2{{if $.Stale}} opacity-40{{end}}">
-      <span class="absolute inset-0 rounded-full bg-stone-300"></span>
-      {{if .Used}}<span class="absolute inset-x-0 bottom-0 max-h-full min-h-[5px] rounded-full {{if .Reached}}bg-red-500{{else if .Near}}bg-amber-500{{else}}bg-stone-500{{end}}" style="height: {{.Used}}%"></span>{{end}}
-    </span>
+  <span class="on-graph absolute inset-y-1.5 z-10 w-[5px] {{if $i}}right-[7.5px]{{else}}left-[7.5px]{{end}}{{if $.Stale}} opacity-40{{end}}" aria-hidden="true">
+    <span class="absolute inset-0 rounded-full bg-stone-300"></span>
+    {{if .Used}}<span class="absolute inset-x-0 bottom-0 max-h-full min-h-[5px] rounded-full {{if .Reached}}bg-red-500{{else if .Near}}bg-amber-500{{else}}bg-stone-500{{end}}" style="height: {{.Used}}%"></span>{{end}}
   </span>
   <span class="on-graph leading-none whitespace-nowrap{{if $.Stale}} opacity-40{{end}}">
     <span class="text-[15px] font-semibold tabular-nums {{if .Reached}}text-red-600 dark:text-red-400{{else if .Near}}text-amber-700{{else}}text-stone-700{{end}}">{{.Used}}%</span>
@@ -23,32 +16,29 @@
   </span>
   {{end}}
   {{if and .Stale (eq (len .Lines) 1)}}{{template "limits-age" .}}{{end}}
-  <div class="{{template "usage-details-class"}}">
-    <div class="w-72 space-y-3.5 rounded-xl border border-stone-200 bg-surface p-4 text-xs shadow-xl">
-      {{if .Stale}}<p class="rounded-lg bg-amber-50 px-2.5 py-2 text-amber-800">Outdated: read {{.Age}} ago, {{.Read}}. No newer reading could be had since; claude's usage service often refuses.</p>{{end}}
-      {{range .All}}
-      <div>
-        <div class="mb-2 flex justify-between">
-          <span class="font-medium text-stone-900">{{.Name}}</span>
-          <span class="tabular-nums {{if .Reached}}text-red-600 dark:text-red-400{{else if .Near}}text-amber-700{{else}}text-stone-600{{end}}">{{.Used}}% used</span>
-        </div>
-        <div class="relative h-1.5 rounded-full bg-stone-200">
-          <div class="absolute inset-y-0 left-0 max-w-full rounded-full {{if .Reached}}bg-red-500{{else if .Near}}bg-amber-500{{else}}bg-stone-500{{end}}" style="width: {{.Used}}%"></div>
-          {{if .Resets}}<div class="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-stone-900 ring-1 ring-surface" style="left: {{.Elapsed}}%"></div>{{end}}
-        </div>
-        {{with .Resets}}<p class="mt-2 text-stone-500 tabular-nums">Resets {{.}}</p>{{end}}
-      </div>
-      {{end}}
-      <p class="border-t border-stone-100 pt-2.5 text-stone-500">The tick marks how much of the time has passed.</p>
-    </div>
-  </div>
 </div>
 {{end}}
 
 {{/* limits-age: how old an outdated reading is, between the two limits. */}}
 {{define "limits-age"}}<span class="text-[10px] leading-none text-stone-500 tabular-nums" title="Outdated: read {{.Age}} ago">{{.Age}} ago</span>{{end}}
 
-{{/* usage-details-class: the details of the limits and of the graph (rate.html).
-     Both open to the right of the bar, in the same place. So while one of the two
-     is pointed at, those of the other, which may have the focus, are hidden. */}}
-{{define "usage-details-class"}}invisible absolute bottom-1 left-full z-50 pl-2 group-hover:visible group-focus:visible [#usage:has(>[tabindex]:hover)>:not(:hover)>&]:invisible{{end}}
+{{/* limits-details: the limits in the details of the usage area. Data: limitsView. */}}
+{{define "limits-details"}}
+<div id="limits-details" class="w-64 space-y-3.5 p-4">
+  {{if .Stale}}<p class="rounded-lg bg-amber-50 px-2.5 py-2 text-amber-800">Outdated: read {{.Age}} ago, {{.Read}}. No newer reading could be had since; claude's usage service often refuses.</p>{{end}}
+  {{range .All}}
+  <div>
+    <div class="mb-2 flex justify-between">
+      <span class="font-medium text-stone-900">{{.Name}}</span>
+      <span class="tabular-nums {{if .Reached}}text-red-600 dark:text-red-400{{else if .Near}}text-amber-700{{else}}text-stone-600{{end}}">{{.Used}}% used</span>
+    </div>
+    <div class="relative h-1.5 rounded-full bg-stone-200">
+      <div class="absolute inset-y-0 left-0 max-w-full rounded-full {{if .Reached}}bg-red-500{{else if .Near}}bg-amber-500{{else}}bg-stone-500{{end}}" style="width: {{.Used}}%"></div>
+      {{if .Resets}}<div class="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-stone-900 ring-1 ring-surface" style="left: {{.Elapsed}}%"></div>{{end}}
+    </div>
+    {{with .Resets}}<p class="mt-2 text-stone-500 tabular-nums">Resets {{.}}</p>{{end}}
+  </div>
+  {{end}}
+  <p class="border-t border-stone-100 pt-2.5 text-stone-500">The tick marks how much of the time has passed.</p>
+</div>
+{{end}}

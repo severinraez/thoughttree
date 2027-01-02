@@ -48,8 +48,7 @@
 
   {{/* Always there, so that live.ts can add the limits later. */}}
   <div id="usage" data-live class="relative shrink-0">
-    {{if .Limits.Lines}}{{template "limits" .Limits}}{{end}}
-    {{template "rate" .Rate}}
+    {{template "usage" .}}
   </div>
 
   {{template "canvas-tools" .}}
