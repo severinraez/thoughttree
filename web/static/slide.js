@@ -27,7 +27,7 @@ if (bar) {
     function inUse() {
         if (pressed || bar.querySelector(":popover-open, [data-file-over]"))
             return true;
-        if (document.querySelector("#agent-actions-menu:popover-open, #reset-menu:popover-open"))
+        if (document.querySelector("#reset-menu:popover-open"))
             return true;
         // A maximised transcript covers the canvas, and is not beside the bar.
         if (beside.some((el) => !el.hidden && !el.hasAttribute("data-full")))

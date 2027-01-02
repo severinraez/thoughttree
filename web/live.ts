@@ -1096,15 +1096,25 @@ function popUp(menu: HTMLElement, anchor: string): void {
   );
 }
 
-// The menu with what can be done with all agents, at the end of their circles.
-// It closes once an action is chosen, before the form asks.
+// The list of what a prune button removes (prune-lists in bar.html) stands beside
+// it, as far down as the window has room. input.css shows it.
 (() => {
-  const menu = document.getElementById("agent-actions-menu");
-  if (!menu) return;
-  popUp(menu, "agent-actions");
-  menu.addEventListener("click", (e) => {
-    if (e.target instanceof Element && e.target.closest("[role=menuitem]")) menu.hidePopover();
-  });
+  const agents = document.getElementById("agents");
+  if (!agents) return;
+  function place(): void {
+    const top = agents!.parentElement!.getBoundingClientRect().top; // of the bar, which is below the banner
+    const bottom = Math.min(agents!.getBoundingClientRect().bottom, window.innerHeight - 8);
+    for (const list of agents!.querySelectorAll<HTMLElement>("[data-prune-list]")) {
+      list.style.top = `${Math.max(8, bottom - list.offsetHeight) - top}px`;
+    }
+  }
+  const toButtons = (e: Event) => {
+    if (e.target instanceof Element && e.target.closest("#agent-tools")) place();
+  };
+  agents.addEventListener("pointerover", toButtons);
+  agents.addEventListener("focusin", toButtons);
+  document.addEventListener("live:refreshed", place);
+  window.addEventListener("resize", place);
 })();
 
 // "Reset layout" (data-reset-layout) arranges the memos at once; the toast
@@ -1695,7 +1705,7 @@ function maximiseMemo(memo: HTMLElement): void {
 
   document.addEventListener("click", (e) => {
     if (!(e.target instanceof Element)) return;
-    const memo = e.target.closest("[data-maximise]")?.closest("[data-move]");
+    const memo = e.target.closest("[data-maximise]")?.closest<HTMLElement>("[data-move]");
     if (memo) {
       if (memo.hasAttribute("data-maximised")) memo.toggleAttribute("data-maximised", false);
       else maximiseMemo(memo);

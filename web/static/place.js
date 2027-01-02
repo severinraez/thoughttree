@@ -10,10 +10,13 @@
 // replace the text as a whole, and it knows nothing of columns.
 //
 // A memo at the start of its text stays there.
+import { paneOf } from "./area.js";
 import { edge, restsAt, step } from "./columns.js";
 // What counts as one piece of the text. Those inside another belong to it.
 const blockSelector = "p, h1, h2, h3, h4, h5, h6, li, tr, pre, img, figure";
-const places = new WeakMap(); // by memo
+// By memo, or the right area of one that is split (area.ts). The functions take
+// either as the memo.
+const places = new WeakMap();
 const topMargin = 12; // above text that was in columns, or is under a heading now collapsed
 // flowing reports whether the memo's text is in columns that scroll sideways.
 export const flowing = (memo) => memo.matches("[data-cols-flow]:not([data-columns-off])");
@@ -248,6 +251,33 @@ export function movePlace(memo, old, next) {
         return false;
     }
 }
+// copyPlace has the pane to show what from shows, once it is laid out. Both have
+// the same text (split.ts).
+export function copyPlace(from, to) {
+    const [p, q] = [partsOf(from), partsOf(to)];
+    if (!p || !q)
+        return;
+    places.delete(to);
+    q.body.scrollTo({ top: 0, behavior: "instant" });
+    q.content.scrollTo({ left: 0, behavior: "instant" });
+    note(from); // it may have been scrolled just now
+    const place = places.get(from);
+    if (!place)
+        return;
+    const [blocks, others] = [blocksOf(p.body), blocksOf(q.body)];
+    const there = (point) => {
+        const block = others[blocks.indexOf(point.block)];
+        return block && { ...point, block };
+    };
+    const copy = { top: 0, left: 0 };
+    const column = place.column && there(place.column.point);
+    if (place.column && column)
+        copy.column = { ...place.column, point: column };
+    const row = place.row?.point && there(place.row.point);
+    if (place.row && (row || !place.row.point))
+        copy.row = { ...place.row, point: row };
+    places.set(to, copy);
+}
 const keyOf = (block) => {
     const img = block.matches("img") ? block : block.querySelector("img");
     return `${block.tagName} ${block.textContent?.trim()} ${img?.getAttribute("src") ?? ""}`;
@@ -297,7 +327,7 @@ function offsetIn(text, edited, offset) {
 document.addEventListener("scroll", (e) => {
     if (!(e.target instanceof Element) || !e.target.matches("[data-scroll]"))
         return;
-    const memo = e.target.closest("[data-memo]");
+    const memo = paneOf(e.target);
     if (memo)
         note(memo);
 }, { capture: true, passive: true });
