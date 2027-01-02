@@ -244,7 +244,7 @@ func TestExecutorConcurrentStart(t *testing.T) {
 
 func TestExecutorStartFails(t *testing.T) {
 	v := newVM(t)
-	v.setStart(`echo "==> starting dev-vm" >&2; echo "error: domain not found" >&2; exit 3`)
+	v.setStart(`echo "==> starting my-vm" >&2; echo "error: domain not found" >&2; exit 3`)
 	e, cfg, _ := v.executor("ok", 0)
 
 	_, _, _, err := agents.New(context.Background(), cfg, "hi", nil)
@@ -328,11 +328,11 @@ func TestExecutorPortClash(t *testing.T) {
 
 func TestExecutorConnectFails(t *testing.T) {
 	v := newVM(t)
-	v.setConnect(`echo "ssh: connect to host 192.168.100.2 port 22: No route to host" >&2; exit 255`)
+	v.setConnect(`echo "ssh: connect to host 192.0.2.10 port 22: No route to host" >&2; exit 255`)
 	_, cfg, _ := v.executor("ok", 18123)
 
 	_, _, _, err := agents.New(context.Background(), cfg, "hi", nil)
-	if err == nil || !strings.Contains(err.Error(), "exit status 255: ssh: connect to host 192.168.100.2 port 22: No route to host") {
+	if err == nil || !strings.Contains(err.Error(), "exit status 255: ssh: connect to host 192.0.2.10 port 22: No route to host") {
 		t.Fatalf("err = %v", err)
 	}
 }

@@ -350,7 +350,7 @@ func TestTranscriptPath(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", config)
 	// Real folder names in ~/.claude/projects: every character other than
 	// a letter or digit becomes "-".
-	if got, want := encodeDir("/home/srz/.cache/agent_x/w.d x"), "-home-srz--cache-agent-x-w-d-x"; got != want {
+	if got, want := encodeDir("/home/me/.cache/agent_x/w.d x"), "-home-me--cache-agent-x-w-d-x"; got != want {
 		t.Errorf("encodeDir = %q, want %q", got, want)
 	}
 

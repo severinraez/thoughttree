@@ -310,10 +310,8 @@ func loadRunners(path string) (*runners.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	if home, err := os.UserHomeDir(); err == nil {
-		for _, w := range cfg.Warnings(runners.MeltShares, home) {
-			log.Printf("warning: %s", w)
-		}
+	for _, w := range cfg.Warnings() {
+		log.Printf("warning: %s", w)
 	}
 	var names []string
 	for _, r := range cfg.Runners() {

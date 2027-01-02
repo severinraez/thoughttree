@@ -133,6 +133,7 @@ type Config struct {
 	NewIdea NewIdea
 	// FileLinkTransform makes the URL that opens a file on this machine.
 	FileLinkTransform FileLinkTransform
+	VMShares          VMShares // what Warnings checks the commands against
 }
 
 // DefaultPath returns ~/.config/thoughttree/runners.json, or the same under
@@ -194,6 +195,12 @@ type file struct {
 		Allowed []string `json:"allowed"`
 		Default string   `json:"default"`
 	} `json:"new_idea"`
+	VMShares fileVMShares `json:"vm_shares"`
+}
+
+type fileVMShares struct {
+	Dirs  []string `json:"dirs"`
+	Allow []string `json:"allow"`
 }
 
 type fileRunner struct {
@@ -256,6 +263,9 @@ func parse(data []byte, home string) (*Config, error) {
 			return nil, err
 		}
 		c.FileLinkTransform = f.FileLinkTransform
+	}
+	if c.VMShares, err = newVMShares(f.VMShares, home); err != nil {
+		return nil, err
 	}
 	host := &Runner{Name: HostName, Type: TypeHost, Description: hostDescription, ApproveTools: true}
 	if err := setHelpers(host, fileRunner{}); err != nil {

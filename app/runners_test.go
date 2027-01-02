@@ -698,13 +698,13 @@ func TestStopRunner(t *testing.T) {
 func TestRunnerWorkdir(t *testing.T) {
 	cfg, err := runners.Parse([]byte(`{"runners": {
 		"vm": {"type": "ssh", "start": ["/s"], "connect": ["ssh", "vm"]},
-		"pod": {"type": "ssh", "start": ["/s"], "connect": ["ssh", "pod"], "workdir": "/root/melt/"}}}`), "/home/u")
+		"pod": {"type": "ssh", "start": ["/s"], "connect": ["ssh", "pod"], "workdir": "/root/project/"}}}`), "/home/u")
 	if err != nil {
 		t.Fatal(err)
 	}
 	a, _ := newApp(t, Options{WorkDir: "/work", Runners: cfg})
 	for _, tc := range []struct{ role, runner, want string }{
-		{store.RoleSubagent, "pod", "/root/melt"},
+		{store.RoleSubagent, "pod", "/root/project"},
 		{store.RoleSubagent, "vm", "/work"},
 		{store.RoleSubagent, "", "/work"},
 		{store.RoleControl, "", "/work"},
