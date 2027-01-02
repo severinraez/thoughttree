@@ -639,8 +639,34 @@ function redrawLinks(canvas: HTMLElement, memo?: HTMLElement): void {
     const from = document.getElementById(path.getAttribute("data-from") ?? "");
     const to = document.getElementById(path.getAttribute("data-to") ?? "");
     if (!from || !to) continue;
-    const d = connect(canvas, from, to);
+    const { d, ends } = connect(canvas, from, to);
     if (path.getAttribute("d") !== d) path.setAttribute("d", d);
+    if (path.matches(".link")) path.setAttribute("data-ends", ends.join(" "));
+  }
+  markEnds(canvas);
+}
+
+// markEnds marks the connectors of the memos at which links end, for the dots
+// there (input.css): data-ends is "agent" if all of them are links of agent
+// memos, which are blue. data-lit marks those of a highlighted link.
+function markEnds(canvas: HTMLElement): void {
+  const ends = new Map<Element, { agent: boolean; lit: boolean }>();
+  for (const path of canvas.querySelectorAll<SVGPathElement>("path.link[data-ends]")) {
+    const agent = path.hasAttribute("data-agent");
+    const lit = path.hasAttribute("data-lit");
+    const sides = (path.dataset.ends ?? "").split(" ");
+    [path.dataset.from, path.dataset.to].forEach((id, i) => {
+      const dot = document.getElementById(id ?? "")?.querySelector(`:scope > [data-connector="${sides[i]}"]`);
+      if (!dot) return;
+      const at = ends.get(dot);
+      ends.set(dot, { agent: agent && (at?.agent ?? true), lit: lit || (at?.lit ?? false) });
+    });
+  }
+  for (const dot of canvas.querySelectorAll("[data-connector]")) {
+    const at = ends.get(dot);
+    if (!at) dot.removeAttribute("data-ends");
+    else if (dot.getAttribute("data-ends") !== (at.agent ? "agent" : "")) dot.setAttribute("data-ends", at.agent ? "agent" : "");
+    dot.toggleAttribute("data-lit", at?.lit ?? false);
   }
 }
 
@@ -686,8 +712,12 @@ function boxOf(canvas: HTMLElement, m: HTMLElement): Box {
   };
 }
 
-// connect returns the path of a link, like connect in view.go.
-function connect(canvas: HTMLElement, from: HTMLElement, to: HTMLElement): string {
+// An edge of a memo card where links meet it, as in data-connector.
+type Side = "left" | "right" | "top" | "bottom";
+
+// connect returns the path of a link, like connect in view.go, and the edges
+// of the cards from and to that it joins.
+function connect(canvas: HTMLElement, from: HTMLElement, to: HTMLElement): { d: string; ends: [Side, Side] } {
   const linkY = Number(canvas.dataset.linkY);
   let a = boxOf(canvas, from);
   let b = boxOf(canvas, to);
@@ -699,20 +729,22 @@ function connect(canvas: HTMLElement, from: HTMLElement, to: HTMLElement): strin
     const x1 = a.x + a.w;
     const x2 = b.x + b.w;
     const bow = Math.max(x1, x2) + 60;
-    return path(x1, a.y + linkY, bow, a.y + linkY, bow, b.y + linkY, x2, b.y + linkY);
+    return { d: path(x1, a.y + linkY, bow, a.y + linkY, bow, b.y + linkY, x2, b.y + linkY), ends: ["right", "right"] };
   }
   if (gapY > gapX) {
+    const ends: [Side, Side] = b.y < a.y ? ["top", "bottom"] : ["bottom", "top"];
     if (b.y < a.y) [a, b] = [b, a];
     const x1 = a.x + Math.trunc(a.w / 2);
     const y1 = a.y + a.h;
     const x2 = b.x + Math.trunc(b.w / 2);
     const c = Math.trunc((y1 + b.y) / 2);
-    return path(x1, y1, x1, c, x2, c, x2, b.y);
+    return { d: path(x1, y1, x1, c, x2, c, x2, b.y), ends };
   }
+  const ends: [Side, Side] = b.x < a.x ? ["left", "right"] : ["right", "left"];
   if (b.x < a.x) [a, b] = [b, a];
   const x1 = a.x + a.w;
   const c = Math.trunc((x1 + b.x) / 2);
-  return path(x1, a.y + linkY, c, a.y + linkY, c, b.y + linkY, b.x, b.y + linkY);
+  return { d: path(x1, a.y + linkY, c, a.y + linkY, c, b.y + linkY, b.x, b.y + linkY), ends };
 }
 
 // Links follow the cards: when the page is drawn or refreshed and when a card
@@ -731,6 +763,36 @@ function connect(canvas: HTMLElement, from: HTMLElement, to: HTMLElement): strin
   };
   all();
   document.addEventListener("live:refreshed", all);
+})();
+
+// Pointing at a memo highlights its links: data-lit is on them, on their light
+// edges and, if there are any, on the canvas.
+(() => {
+  const canvas = document.getElementById("canvas");
+  if (!canvas) return;
+  let memo = ""; // the ID of the one pointed at
+
+  function light(): void {
+    let any = false;
+    for (const path of canvas!.querySelectorAll<SVGPathElement>(".canvas-links path")) {
+      const lit = memo !== "" && (path.dataset.from === memo || path.dataset.to === memo);
+      path.toggleAttribute("data-lit", lit);
+      any ||= lit;
+    }
+    canvas!.toggleAttribute("data-lit", any);
+    markEnds(canvas!);
+  }
+  function point(at: string): void {
+    if (at === memo) return;
+    memo = at;
+    light();
+  }
+  canvas.addEventListener("pointerover", (e) => {
+    if (e.pointerType === "touch" || !(e.target instanceof Element)) return;
+    point(e.target.closest<HTMLElement>("[data-memo]")?.id ?? "");
+  });
+  canvas.addEventListener("pointerleave", () => point(""));
+  document.addEventListener("live:refreshed", light); // the links are new
 })();
 
 // edgeSpeed returns how far to scroll the view on this frame of a drag with
@@ -1356,7 +1418,7 @@ const links = (() => {
     const zero = originOf(canvas!);
     const x = (d.x - origin.left) / zoom.level() - zero.x;
     const y = (d.y - origin.top) / zoom.level() - zero.y;
-    line.setAttribute("d", target ? connect(canvas!, d.source, target) : pathTo(boxOf(canvas!, d.source), x, y));
+    line.setAttribute("d", target ? connect(canvas!, d.source, target).d : pathTo(boxOf(canvas!, d.source), x, y));
     preview.toggleAttribute("data-refused", refused);
     label.hidden = !under || under === d.source;
     label.textContent = refused ? "Already linked" : `Link to “${links.titleOf(under ?? d.source)}”`;
@@ -3121,8 +3183,8 @@ startWallpaper(() => live?.hold());
 // The minimap, a group of the session bar: the whole canvas in small, with its
 // memos and links, and the part the view shows as a frame. Pressing it moves the
 // view there; dragging moves it along, the frame where it was grabbed, anywhere
-// else its middle. It can be closed to a button; the choice is kept in the
-// browser, for all ideas.
+// else its middle. Meanwhile the rest of the bar is hidden (data-steering, see
+// input.css), so that the memos behind it show.
 //
 // It is as wide as the bar, and as high as the canvas then needs, up to a limit,
 // beyond which the canvas is squeezed. In a low window the bar makes it lower
@@ -3139,46 +3201,13 @@ startWallpaper(() => live?.hold());
   if (!box || !canvas || !view || !bar) return;
   const minH = 48; // of the picture, in pixels
   const maxH = 184;
-  const key = "minimap:closed";
 
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("aria-hidden", "true");
   svg.classList.add("block", "size-full", "bg-page", "cursor-pointer", "touch-none");
   svg.setAttribute("preserveAspectRatio", "none");
-  const toggle = document.createElement("button");
-  toggle.type = "button";
-  toggle.className =
-    "absolute top-1 right-1 flex cursor-pointer items-center justify-center rounded p-1 text-stone-500 bg-surface/80 opacity-0 group-hover/minimap:opacity-100 hover:bg-stone-100 hover:text-stone-900 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-emerald-500 in-data-closed:static in-data-closed:w-full in-data-closed:gap-1.5 in-data-closed:p-1.5 in-data-closed:text-xs in-data-closed:opacity-100";
-  box.append(svg, toggle);
-
-  let closed = false;
-  try {
-    closed = localStorage.getItem(key) !== null;
-  } catch {
-    // Storage is off.
-  }
-
-  function showToggle(): void {
-    box!.toggleAttribute("data-closed", closed);
-    svg.style.display = closed ? "none" : "";
-    toggle.title = closed ? "" : "Hide the minimap";
-    toggle.innerHTML = closed
-      ? `<svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5]" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5l4-1.5 5 2 4-1.5v10l-4 1.5-5-2-4 1.5zM5.5 2v10M10.5 4v10"/></svg>Show the minimap`
-      : `<span class="sr-only">Hide the minimap</span><svg viewBox="0 0 16 16" class="size-3 fill-none stroke-current stroke-2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>`;
-  }
-  toggle.addEventListener("click", () => {
-    closed = !closed;
-    try {
-      if (closed) localStorage.setItem(key, "");
-      else localStorage.removeItem(key);
-    } catch {
-      // Storage is off or full: the choice lasts until the page is left.
-    }
-    showToggle();
-    fit();
-  });
-  showToggle();
+  box.append(svg);
 
   // How the minimap was fitted last: the size of a canvas pixel in it, across
   // and down, and the frame of the view, in pixels of the canvas, from its top
@@ -3206,11 +3235,11 @@ startWallpaper(() => live?.hold());
     const w = view!.scrollWidth / z;
     const h = view!.scrollHeight / z;
     const wanted = Math.max(minH, Math.min(maxH, Math.round((box!.clientWidth * h) / w)));
-    box!.style.height = closed ? "" : `${wanted + box!.offsetHeight - box!.clientHeight}px`; // with the border
-    // What the bar leaves of it: closed, all of the button must show.
+    box!.style.height = `${wanted + box!.offsetHeight - box!.clientHeight}px`; // with the border
+    // What the bar leaves of it.
     const { clientWidth, clientHeight } = box!;
-    box!.hidden = clientHeight < (closed ? box!.scrollHeight : minH);
-    if (box!.hidden || closed) return;
+    box!.hidden = clientHeight < minH;
+    if (box!.hidden) return;
     scale = { x: clientWidth / w, y: clientHeight / h };
     const zero = originOf(canvas!);
     svg.setAttribute("viewBox", `${-zero.x} ${-zero.y} ${w} ${h}`);
@@ -3220,7 +3249,7 @@ startWallpaper(() => live?.hold());
   }
 
   function follow(): void {
-    if (box!.hidden || closed) return;
+    if (box!.hidden) return;
     const z = zoom.level();
     frame = { x: view!.scrollLeft / z, y: view!.scrollTop / z, w: view!.clientWidth / z, h: view!.clientHeight / z };
     // Half a pixel further in, as its line would else be cut off at the edges.
@@ -3274,8 +3303,10 @@ startWallpaper(() => live?.hold());
   }
 
   // Pressing and dragging: where in the frame it is held, in pixels of the
-  // canvas, from the frame's middle.
-  let held: { pointer: number; dx: number; dy: number } | undefined;
+  // canvas, from the frame's middle, and where the pointer went down. It drags
+  // once it is a few pixels from there, so that the bar doesn't blink on a click.
+  let held: { pointer: number; dx: number; dy: number; x: number; y: number } | undefined;
+  const slack = 3;
   const pointAt = (e: PointerEvent) => {
     const at = svg.getBoundingClientRect();
     return { x: (e.clientX - at.left) / scale.x, y: (e.clientY - at.top) / scale.y };
@@ -3298,18 +3329,23 @@ startWallpaper(() => live?.hold());
       pointer: e.pointerId,
       dx: inside ? p.x - (frame.x + frame.w / 2) : 0,
       dy: inside ? p.y - (frame.y + frame.h / 2) : 0,
+      x: e.clientX,
+      y: e.clientY,
     };
     svg.setPointerCapture(e.pointerId);
     svg.classList.add("cursor-grabbing");
     go(e);
   });
   svg.addEventListener("pointermove", (e) => {
-    if (held?.pointer === e.pointerId) go(e);
+    if (held?.pointer !== e.pointerId) return;
+    if (Math.hypot(e.clientX - held.x, e.clientY - held.y) > slack) bar.toggleAttribute("data-steering", true);
+    go(e);
   });
   svg.addEventListener("lostpointercapture", (e) => {
     if (held?.pointer !== e.pointerId) return;
     held = undefined;
     svg.classList.remove("cursor-grabbing");
+    bar.removeAttribute("data-steering");
   });
 
   view.addEventListener("scroll", follow, { passive: true });

@@ -42,7 +42,7 @@
   {{/* The trail of followed links: trail.ts fills it, and shows it while there is one. */}}
   <nav id="trail" hidden aria-label="Trail of followed links" class="shrink-5000 {{template "panel-class"}}"></nav>
   {{/* The minimap: live.ts draws it from the canvas, and shows it while there are memos and room for it. */}}
-  <div id="minimap" hidden class="group/minimap relative min-h-0 not-data-closed:rounded-none data-closed:p-1 {{template "panel-class"}}"></div>
+  <div id="minimap" hidden class="min-h-0 rounded-none {{template "panel-class"}}"></div>
 
   {{/* Always there, so that live.ts can add the limits later. */}}
   <div id="usage" data-live class="relative flex shrink-0 {{template "panel-class"}}">

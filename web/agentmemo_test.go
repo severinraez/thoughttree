@@ -41,7 +41,7 @@ func TestAgentMemoCard(t *testing.T) {
 			t.Errorf("card has %q", unwanted)
 		}
 	}
-	if !strings.Contains(body, `data-from="m2" data-to="h1" d=`) || !strings.Contains(body, "stroke-blue-300") {
+	if !strings.Contains(body, `data-from="m2" data-to="h1" d=`) || !strings.Contains(body, `class="link" data-agent`) {
 		t.Error("the link to the agent memo is not blue")
 	}
 }
