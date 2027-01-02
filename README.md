@@ -12,6 +12,8 @@ Which agent works on what is orchestrated by a single "control" agent. During my
 
 Enjoy!
 
+PS: If it's useful, make it also bring you joy by choosing a custom wallpaper through the settings :)
+
 ## What it is
 
 Work on an idea together with AI agents. You ask, agents research and build, and every result becomes a **memo** on a canvas. You answer right on the memo it is about, so the idea grows as a graph instead of one long chat.
