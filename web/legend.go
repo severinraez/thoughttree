@@ -10,11 +10,10 @@ import (
 	"github.com/severinraez/thoughttree/store"
 )
 
-// The agent bar is colour-coded by runner (81ed729a) once runners other than
-// host are configured: each agent's circle is in its runner's colour, full
-// while it runs and pale otherwise. The bar groups the agents by runner, and
-// names the runner, with its state, below its agents. With only host, there is
-// one group without a name.
+// The agent bar is colour-coded by runner (81ed729a): each agent's circle is in
+// its runner's colour, full while it runs and pale otherwise. The bar groups the
+// agents by runner, and names the runner, with its state, below its agents. With
+// only host configured, there is one group without a name, in host's colour.
 
 // runnerView is a runner in the agent bar.
 type runnerView struct {
@@ -29,8 +28,18 @@ var unconfigured = runners.Color{
 	Text: "text-stone-500", Stroke: "stroke-stone-500", Border: "border-stone-400",
 }
 
-// Col returns the runner's colour, grey if it is not configured.
+// hostColor is the colour of host, which is always the same.
+var hostColor = func() runners.Color {
+	host, _ := runners.Default().Get(runners.HostName)
+	return host.Color
+}()
+
+// Col returns the runner's colour, grey if it is not configured. The runner
+// without a name is host (see AgentGroups).
 func (r runnerView) Col() runners.Color {
+	if r.Name == "" {
+		return hostColor
+	}
 	if !r.Configured {
 		return unconfigured
 	}
@@ -146,8 +155,8 @@ func (p ideaPage) agentsOn(r runnerView) agentGroup {
 }
 
 // setLegend puts the runners into the page's legend and colours the agents
-// by runner. Without runners (only host configured) it leaves the bar as it
-// was.
+// by runner. Without runners (only host configured) the bar names none, and the
+// agents keep host's colour.
 func (p *ideaPage) setLegend(states []runners.IdeaRunner) {
 	if len(states) == 0 {
 		return
@@ -182,13 +191,13 @@ func (a *agentView) colour(states []runners.IdeaRunner) {
 	a.RunnerColor = r.Col()
 }
 
-// Circle returns the classes of the agent's circle. By runner: its runner's
-// colour, full while it runs and pale otherwise, or a dashed empty circle
-// while it waits for its runner to start. Finished and failed agents differ
-// only by the colour of their arc (81ed729a). Without runners, as before:
-// sky while it runs, tinted by its status otherwise.
+// Circle returns the classes of the agent's circle: its runner's colour, full
+// while it runs and pale otherwise, or a dashed empty circle while it waits
+// for its runner to start. Finished and failed agents differ only by the
+// colour of their arc (81ed729a). Helpers have no runner's colour: theirs is
+// sky while it runs, and tinted by its status otherwise.
 func (a agentView) Circle() string {
-	if !a.byRunner {
+	if a.RunnerColor.Hue == "" {
 		switch a.Status {
 		case store.StatusRunning:
 			return "animate-breathe bg-sky-500 text-white motion-reduce:animate-none"
@@ -212,21 +221,16 @@ func (a agentView) Circle() string {
 }
 
 // activeColor returns the class of the background of a running agent's circle.
-func (a agentView) activeColor() string {
-	if !a.byRunner {
-		return "bg-sky-500"
-	}
-	return a.RunnerColor.Active
-}
+func (a agentView) activeColor() string { return a.RunnerColor.Active }
 
 // ArcColor returns the class of the used part of the agent's context arc,
-// which shows its status: amber near the limit, the runner's colour while
-// it runs, green when finished, red when failed, grey otherwise.
+// which shows its status: amber near the limit, the runner's colour (sky for
+// a helper) while it runs, green when finished, red when failed, grey otherwise.
 func (a agentView) ArcColor() string {
 	switch {
 	case a.Context.Near():
 		return "stroke-amber-500"
-	case a.Status == store.StatusRunning && a.byRunner:
+	case a.Status == store.StatusRunning && a.RunnerColor.Hue != "":
 		return a.RunnerColor.Stroke
 	case a.Status == store.StatusRunning:
 		return "stroke-sky-500"
@@ -238,7 +242,7 @@ func (a agentView) ArcColor() string {
 	return "stroke-stone-400"
 }
 
-// ByRunner reports whether the bar is colour-coded by runner, so that the
+// ByRunner reports whether there are runners to tell apart, so that the
 // tooltip names the agent's runner.
 func (a agentView) ByRunner() bool { return a.byRunner }
 

@@ -79,6 +79,18 @@ func circle(t *testing.T, body, id string) string {
 	return c
 }
 
+// count returns the HTML of the circle that counts the inactive agents, with
+// only host.
+func count(t *testing.T, body string) string {
+	t.Helper()
+	_, c, ok := strings.Cut(body, `id="inactive-of-"`)
+	if !ok {
+		t.Fatal("no circle for the inactive agents")
+	}
+	c, _, _ = strings.Cut(c, "</button>")
+	return c
+}
+
 // classes returns the class attributes of the circle's arc and of its inner
 // circle.
 func classes(t *testing.T, c string) (arc, inner string) {
@@ -156,8 +168,9 @@ func TestAgentsGroupedByRunner(t *testing.T) {
 	}
 }
 
-// Without runners other than host, the bar looks as it did before: no
-// legend, and the circles tinted by status.
+// Without runners other than host, the bar names no runner, and everything is in
+// host's colour: full for running agents, pale for the others, for the circle
+// that counts them and for their dots in the prune lists.
 func TestAgentBarHostOnly(t *testing.T) {
 	b := legendBackend(t)
 	b.legend = nil
@@ -170,15 +183,22 @@ func TestAgentBarHostOnly(t *testing.T) {
 		t.Errorf("legend shown without runners:\n%s", legend(t, body))
 	}
 	for id, want := range map[string]struct{ arc, inner string }{
-		"vmrun":  {"stroke-sky-500", "animate-breathe bg-sky-500 text-white motion-reduce:animate-none"},
-		"vmdone": {"stroke-emerald-500", "bg-emerald-50 text-emerald-700"},
-		"vmfail": {"stroke-red-400", "bg-red-50 text-red-700"},
-		"vmidle": {"stroke-stone-400", "bg-stone-100 text-stone-500"},
+		"vmrun":  {"stroke-sky-500", "animate-breathe text-white motion-reduce:animate-none bg-sky-500"},
+		"vmdone": {"stroke-emerald-500", "bg-sky-200 text-sky-900"},
+		"vmfail": {"stroke-red-400", "bg-sky-200 text-sky-900"},
+		"vmidle": {"stroke-stone-400", "bg-sky-200 text-sky-900"},
 	} {
 		arc, inner := classes(t, circle(t, body, id))
 		if arc != want.arc || inner != want.inner {
 			t.Errorf("%s: arc %q, circle %q; want %q, %q", id, arc, inner, want.arc, want.inner)
 		}
+	}
+	if c := count(t, body); !strings.Contains(c, `<span class="size-9 rounded-full bg-sky-200">`) {
+		t.Errorf("the circle that counts the inactive agents:\n%s", c)
+	}
+	_, lists, _ := strings.Cut(body, `data-prune-list="all"`)
+	if !strings.Contains(lists, "rounded-full bg-sky-200") || strings.Contains(lists, "rounded-full bg-stone-300") {
+		t.Errorf("dots in the prune list:\n%.2000s", lists)
 	}
 	if strings.Contains(body, ", on host") {
 		t.Error("circles name the runner without runners")
