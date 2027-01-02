@@ -48,8 +48,10 @@ if (drawn) CSS.highlights.set("user", drawn);
 
 const found = new Map<string, Found[]>(); // by memo ID
 
-const contentOf = (memoID: string) =>
-  document.getElementById(memoID)?.querySelector<HTMLElement>("[data-content]") ?? undefined;
+// contentsOf returns the elements with the memo's text: two if it is split (split.ts).
+const contentsOf = (memoID: string) => [
+  ...(document.getElementById(memoID)?.querySelectorAll<HTMLElement>("[data-content]") ?? []),
+];
 
 function lettersOf(content: HTMLElement): Letters {
   const letters: Letters = { text: "", nodes: [], raw: "", rawAt: [] };
@@ -131,10 +133,8 @@ function draw(): void {
   if (!drawn) return;
   drawn.clear();
   for (const [memoID, all] of found) {
-    const content = contentOf(memoID);
-    if (!content) continue;
-    const letters = lettersOf(content);
-    for (const h of all) for (const range of rangesOf(letters, h)) drawn.add(range);
+    if (all.length === 0) continue;
+    for (const letters of contentsOf(memoID).map(lettersOf)) for (const h of all) for (const range of rangesOf(letters, h)) drawn.add(range);
   }
 }
 
@@ -143,7 +143,7 @@ function update(): void {
   found.clear();
   const stored = JSON.parse(document.getElementById("highlights")?.textContent || "{}") as Record<string, Stored[]>;
   for (const [memoID, all] of Object.entries(stored)) {
-    const content = contentOf(memoID);
+    const [content] = contentsOf(memoID);
     if (!content) continue;
     const letters = lettersOf(content);
     found.set(
@@ -207,10 +207,11 @@ export function highlightsOver({ memoID, start, end }: Passage): string[] {
 
 // rectsOf returns where the lines of a memo's highlight are in the window.
 export function rectsOf(memoID: string, id: string): DOMRect[] {
-  const content = contentOf(memoID);
   const h = found.get(memoID)?.find((h) => h.id === id);
-  if (!content || !h) return [];
-  return rangesOf(lettersOf(content), h).flatMap((range) => [...range.getClientRects()]);
+  if (!h) return [];
+  return contentsOf(memoID).flatMap((content) =>
+    rangesOf(lettersOf(content), h).flatMap((range) => [...range.getClientRects()]),
+  );
 }
 
 // holds reports whether the point is in the rectangle.

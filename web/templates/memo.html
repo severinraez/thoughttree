@@ -35,6 +35,26 @@
         {{template "columns-icon"}}
       </span>
     </button>
+    {{/* split.ts handles it. On a memo too narrow for two areas (without
+         data-split-room) it does nothing, and says why. */}}
+    <button type="button" id="split-{{.ID}}" data-split-toggle class="shrink-0 cursor-not-allowed rounded-md px-1.5 py-1 text-stone-300 group-data-split-room/memo:cursor-pointer group-data-split-room/memo:text-stone-400 group-data-split/memo:bg-stone-100 group-data-split/memo:text-stone-900 group-data-split-room/memo:hover:bg-stone-100 group-data-split-room/memo:hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+      <span title="Split into two areas" class="hidden group-data-split-room/memo:inline group-data-split/memo:hidden!">
+        <span class="sr-only">Split the memo into two areas</span>
+        {{template "split-icon"}}
+      </span>
+      <span title="Close the split: the area with the green line stays" class="hidden group-data-split/memo:inline">
+        <span class="sr-only">Close the split</span>
+        {{template "split-icon"}}
+      </span>
+      <span title="Too narrow to split: make the memo wider, or maximise it" class="group-data-split-never/memo:hidden group-data-split-room/memo:hidden">
+        <span class="sr-only">Too narrow to split: make the memo wider, or maximise it</span>
+        {{template "split-icon"}}
+      </span>
+      <span title="The window is too narrow to split the memo" class="hidden group-data-split-never/memo:inline group-data-split-room/memo:hidden!">
+        <span class="sr-only">The window is too narrow to split the memo</span>
+        {{template "split-icon"}}
+      </span>
+    </button>
     {{/* live.ts opens the menu and copies; data-markdown is where it gets the
          memo's Markdown from. */}}
     <div data-copy-menu data-markdown="/ideas/{{.IdeaID}}/memos/{{.ID}}/markdown" class="relative flex shrink-0">
@@ -509,8 +529,33 @@
 </button>
 {{end}}
 
-{{/* The icons of the buttons to put text in columns, and to maximise and shrink
+{{/* split-parts: what a memo that is split has besides its own parts: a
+     strip above its text, the divider, and the right area, to which split.ts adds
+     copies of the memo's text and buttons. */}}
+{{define "split-parts"}}
+<template id="split-parts">
+  {{template "split-strip" "left"}}
+  <div data-divider role="separator" aria-orientation="vertical" aria-label="Width of the areas" aria-valuemin="0" aria-valuemax="100" tabindex="0" title="Drag to resize the areas, double-click to make them equal"><span></span></div>
+  <section data-area aria-label="Right area">{{template "split-strip" "right"}}</section>
+</template>
+{{end}}
+{{define "split-strip"}}
+<div data-strip class="flex items-end gap-2 px-3 pb-1 text-xs">
+  <button type="button" data-toc-toggle aria-expanded="false" title="Contents" class="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 font-medium text-stone-500 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500 aria-expanded:bg-stone-100">
+    <svg viewBox="0 0 16 16" class="size-3.5 shrink-0 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5h1M5.5 3.5H14M2 8h1M5.5 8H14M2 12.5h1M5.5 12.5H14"/></svg>
+    <span data-strip-name class="min-w-0 truncate"></span>
+    <svg viewBox="0 0 16 16" class="size-3 shrink-0 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>
+  </button>
+  <button type="button" data-area-close title="Close the {{.}} area" class="ml-auto shrink-0 cursor-pointer rounded-md px-1.5 py-1 text-stone-400 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+    <span class="sr-only">Close the {{.}} area</span>
+    <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+  </button>
+</div>
+{{end}}
+
+{{/* The icons of the buttons to put text in columns, to split a memo, and to maximise and shrink
      what it is in: a memo or an agent's transcript. */}}
 {{define "columns-icon"}}<svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h4.5v10H2zM9.5 3H14v10H9.5z"/></svg>{{end}}
+{{define "split-icon"}}<svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12v10H2zM8 1v14"/></svg>{{end}}
 {{define "maximise-icon"}}<svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2H14v4.5M14 2 9.5 6.5M6.5 14H2V9.5M2 14l4.5-4.5"/></svg>{{end}}
 {{define "shrink-icon"}}<svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6.5H9.5V2M9.5 6.5 14 2M2 9.5h4.5V14M6.5 9.5 2 14"/></svg>{{end}}

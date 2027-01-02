@@ -319,7 +319,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener(
   "scroll",
   (e) => {
-    if (e.target instanceof HTMLElement && e.target.matches("[data-memo] > [data-scroll]")) placeHeads(e.target);
+    if (e.target instanceof HTMLElement && e.target.matches(":is([data-memo], [data-area]) > [data-scroll]")) placeHeads(e.target);
   },
   { capture: true, passive: true },
 );

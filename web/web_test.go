@@ -884,6 +884,26 @@ func TestResetLayout(t *testing.T) {
 	}
 }
 
+// split.ts needs these parts of the page.
+func TestSplitParts(t *testing.T) {
+	r := httptest.NewRecorder()
+	Handler(houseBackend()).ServeHTTP(r, httptest.NewRequest("GET", "/ideas/i1", nil))
+	body := r.Body.String()
+	for want, n := range map[string]int{
+		`<template id="split-parts">`:      1,
+		`<section data-area `:              1,
+		`<div data-strip `:                 2,
+		`<div data-divider `:               1,
+		`id="split-m1" data-split-toggle `: 1,
+		`title="Close the left area"`:      1,
+		`title="Close the right area"`:     1,
+	} {
+		if got := strings.Count(body, want); got != n {
+			t.Errorf("page contains %q %d times; want %d", want, got, n)
+		}
+	}
+}
+
 func TestBookmark(t *testing.T) {
 	b := houseBackend()
 	b.bookmarks = []string{"m2"}

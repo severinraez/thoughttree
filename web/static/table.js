@@ -303,7 +303,7 @@ document.addEventListener("keydown", (e) => {
     choose(box, true);
 });
 document.addEventListener("scroll", (e) => {
-    if (e.target instanceof HTMLElement && e.target.matches("[data-memo] > [data-scroll]"))
+    if (e.target instanceof HTMLElement && e.target.matches(":is([data-memo], [data-area]) > [data-scroll]"))
         placeHeads(e.target);
 }, { capture: true, passive: true });
 // The table and its scrollbar scroll together. Scroll events do not bubble.

@@ -12,6 +12,7 @@
 //
 // An entry of the history only holds its number. What belongs to it is in the
 // session storage of the tab, as a page can't change entries it has left.
+import { activePane, isArea } from "./area.js";
 export function startTrail(page) {
     const group = document.getElementById("trail");
     const main = document.querySelector("main");
@@ -93,7 +94,8 @@ export function startTrail(page) {
         return chapter;
     }
     function viewOf(memo) {
-        const content = memo?.querySelector("[data-content]");
+        const pane = memo && activePane(memo);
+        const content = pane?.querySelector("[data-content]");
         const body = content?.parentElement?.closest("[data-scroll]");
         return {
             x: main.scrollLeft - page.origin().x * page.zoom(),
@@ -102,6 +104,7 @@ export function startTrail(page) {
             maximised: maximised(),
             top: body?.scrollTop ?? 0,
             left: content?.scrollLeft ?? 0,
+            right: pane !== undefined && isArea(pane),
         };
     }
     // leave notes the view in the entry, to come back to.
