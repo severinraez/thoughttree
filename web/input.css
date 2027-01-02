@@ -29,6 +29,8 @@
   --color-page: var(--color-stone-100);
 }
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* A window in which the session bar hardly has room for its groups. */
+@custom-variant low (@media (max-height: 640px));
 [data-theme="dark"] {
   color-scheme: dark;
   --color-page: oklch(17% 0.005 56);
@@ -472,7 +474,7 @@
     border-color: transparent;
     background: linear-gradient(var(--line), var(--line)) center top / calc(100% - 1.5rem) 1px no-repeat;
   }
-  :is(#control, #sessions, #usage) .stroke-stone-200 {
+  :is(#control, #sessions) .stroke-stone-200 {
     stroke: color-mix(in oklab, var(--color-stone-900) 14%, transparent);
   }
   .text-stone-500 {
@@ -480,6 +482,19 @@
   }
   .composer:not(:has(.ql-container :focus)) {
     background: color-mix(in oklab, var(--color-surface) 50%, transparent);
+  }
+  /* The graph of the output: the control agent's part of a bar, and the others'. */
+  #usage {
+    --rate-control: #006045;
+    --rate-others: #00bc7d;
+    @variant dark {
+      --rate-control: #007a55;
+      --rate-others: #00d492;
+    }
+  }
+  /* What lies on the graph has a soft glow, so that it stands out from the bars. */
+  .on-graph {
+    filter: drop-shadow(0 0 1.5px var(--color-surface)) drop-shadow(0 0 1.5px var(--color-surface));
   }
   #minimap svg {
     background: color-mix(in oklab, var(--color-page) 80%, transparent);

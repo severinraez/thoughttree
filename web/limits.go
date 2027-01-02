@@ -13,7 +13,7 @@ const limitsStale = 10 * time.Minute
 
 // limitsView shows the account's usage limits.
 type limitsView struct {
-	Rings []limitView // in the session bar
+	Lines []limitView // in the session bar
 	All   []limitView // in the details
 	Stale bool        // the reading is outdated: no newer one could be had
 	Age   string      // how long ago it was taken, for example "12 min"; set if Stale
@@ -24,7 +24,7 @@ type limitsView struct {
 type limitView struct {
 	gauge
 	Name    string // for example "5-hour limit"
-	Short   string // for the ring, for example "5h"
+	Short   string // beside the line, for example "5h"
 	Resets  string // when the use starts over, for example "at 21:40"; empty if unknown
 	Elapsed int    // how much of the limit's time has passed, in percent
 }
@@ -49,12 +49,12 @@ func newLimitsView(l agents.Limits, at, now time.Time) limitsView {
 		v.Read = timeOfDay(at, now)
 	}
 	if l.FiveHour != nil {
-		v.Rings = append(v.Rings, newLimitView("5-hour limit", "5h", 5*time.Hour, *l.FiveHour, now))
+		v.Lines = append(v.Lines, newLimitView("5-hour limit", "5h", 5*time.Hour, *l.FiveHour, now))
 	}
 	if l.SevenDay != nil {
-		v.Rings = append(v.Rings, newLimitView("Weekly limit", "7d", 7*day, *l.SevenDay, now))
+		v.Lines = append(v.Lines, newLimitView("Weekly limit", "7d", 7*day, *l.SevenDay, now))
 	}
-	v.All = append(v.All, v.Rings...)
+	v.All = append(v.All, v.Lines...)
 	for _, m := range l.Models {
 		v.All = append(v.All, newLimitView("Weekly limit, "+m.Model, "", 7*day, m.Limit, now))
 	}

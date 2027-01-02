@@ -41,7 +41,7 @@ func TestLimitView(t *testing.T) {
 
 func TestLimitsInSessionBar(t *testing.T) {
 	b := houseBackend()
-	if body := get(t, Handler(b), "/ideas/i1").Body.String(); strings.Contains(body, `id="limits"`) {
+	if body := get(t, Handler(b), "/ideas/i1").Body.String(); strings.Contains(body, `id="limits`) {
 		t.Error("limits shown though there are none")
 	}
 
@@ -52,18 +52,19 @@ func TestLimitsInSessionBar(t *testing.T) {
 	}
 	body := get(t, Handler(b), "/ideas/i1").Body.String()
 	_, body, _ = strings.Cut(body, `id="limits"`)
-	body, _, _ = strings.Cut(body, `id="rate"`)
+	body, _, _ = strings.Cut(body, `id="canvas-tools"`)
 	for _, want := range []string{
-		`stroke-dasharray="270 360" class="stroke-red-500"`,   // 5h: 100%
-		`stroke-dasharray="102 360" class="stroke-stone-500"`, // 7d: 38%
+		`bg-red-500" style="height: 100%"`,  // 5h
+		`bg-stone-500" style="height: 38%"`, // 7d
 		"5-hour limit", "Weekly limit, Fable", "85% used",
+		`id="rate-details"`, // in the same panel
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("limits lack %q", want)
 		}
 	}
-	if n := strings.Count(body, "<svg"); n != 2 {
-		t.Errorf("%d rings, want 2", n)
+	if n := strings.Count(body, `style="height: `); n != 2 {
+		t.Errorf("%d lines, want 2", n)
 	}
 	if strings.Contains(body, "Outdated") {
 		t.Error("a fresh reading shown as outdated")
@@ -73,7 +74,7 @@ func TestLimitsInSessionBar(t *testing.T) {
 	body = get(t, Handler(b), "/ideas/i1").Body.String()
 	_, body, _ = strings.Cut(body, `id="limits"`)
 	body, _, _ = strings.Cut(body, "<form")
-	for _, want := range []string{"opacity-40", ">12 min<", "Outdated: read 12 min ago, at "} {
+	for _, want := range []string{"opacity-40", ">12 min ago<", "Outdated: read 12 min ago, at "} {
 		if !strings.Contains(body, want) {
 			t.Errorf("outdated limits lack %q", want)
 		}
