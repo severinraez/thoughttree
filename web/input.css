@@ -344,6 +344,7 @@
   --glass: color-mix(in oklab, var(--color-surface) 62%, transparent);
   --pane: transparent;
   --line: color-mix(in oklab, var(--color-stone-900) 9%, transparent);
+  --rim: 1px solid color-mix(in oklab, var(--color-surface) 75%, transparent);
   translate: calc(-1 * var(--out)) 0;
   transition: translate 90ms ease-out;
   pointer-events: none;
@@ -376,7 +377,7 @@
     z-index: -1;
     width: var(--bar-edge);
     pointer-events: auto;
-    border-right: 1px solid color-mix(in oklab, var(--color-surface) 75%, transparent);
+    border-right: var(--rim);
     clip-path: inset(0 -1.5rem 0 0); /* the shadow only falls to the right */
   }
   > * {
@@ -524,8 +525,9 @@
     }
   }
   /* The badges show only while the bar is out of view. Each is centred on the
-     right edge of the groups, which bulges around it: ::before is the bulge. It
-     has the border of the groups and covers it where the two meet. */
+     right edge of the glass, which bulges around it: badges.ts cuts the glass to
+     that shape, so that it is one sheet, and leaves the bulges out of its rim.
+     ::before is the rim of the bulge. */
   > #bar-badges > * {
     position: absolute;
     top: var(--at, -2rem);
@@ -538,13 +540,9 @@
       position: absolute;
       inset: -3px -3px -3px calc(50% - 1px);
       z-index: -1;
-      border: 1px solid var(--color-surface);
+      border: var(--rim);
       border-left: 0;
       border-radius: 0 999px 999px 0;
-      background: var(--color-surface);
-      @variant dark {
-        border-color: var(--color-stone-200);
-      }
     }
     > * {
       display: flex;
@@ -560,9 +558,17 @@
       font-variant-numeric: tabular-nums;
     }
   }
-  :root:not([data-bar-locked]) &:not([data-open]) > #bar-badges > * {
-    opacity: 1;
-    pointer-events: auto; /* pointing at it opens the bar */
+  :root:not([data-bar-locked]) &:not([data-open]) {
+    &::before {
+      clip-path: var(--glass-shape, inset(0 var(--past) 0 0));
+    }
+    &::after {
+      clip-path: var(--rim-shape, none);
+    }
+    > #bar-badges > * {
+      opacity: 1;
+      pointer-events: auto; /* pointing at it opens the bar */
+    }
   }
 }
 #wallpaper[data-on] ~ div {
