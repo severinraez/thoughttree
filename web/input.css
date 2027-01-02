@@ -805,8 +805,15 @@
   &:not([data-maximised]) {
     min-height: 300px;
   }
+  /* The field for Markdown doesn't grow with its text, as Quill does, so a memo
+     without a set height takes the most it may have. */
+  &:not([data-maximised], [style*="--h:"]):has(> [data-user-editor] > [data-plain]:not([hidden])) {
+    min-height: var(--card-h);
+  }
 }
-[data-user-editor] {
+/* As high as the memo allows. With .composer, to win over the height and the
+   other looks that the message fields have below. */
+[data-user-editor] > .composer {
   .ql-container {
     display: flex;
     min-height: 0;
