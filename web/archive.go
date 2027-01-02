@@ -3,6 +3,7 @@ package web
 import (
 	"cmp"
 	"html"
+	"html/template"
 	"regexp"
 	"slices"
 	"strings"
@@ -88,9 +89,18 @@ func newArchiveView(ideaID string, memos []store.Memo, agents []store.AgentRecor
 // excerpt returns the start of Markdown src as plain text on one line, at
 // most n characters, with an ellipsis if it was cut.
 func excerpt(src string, n int) string {
-	spaced := blockEnd.ReplaceAllString(string(renderMarkdown(src)), "$0 ")
-	text := html.UnescapeString(plain.Sanitize(spaced))
-	text = strings.Join(strings.Fields(text), " ")
+	return cut(textOf(renderMarkdown(src)), n)
+}
+
+// textOf returns the text of rendered Markdown on one line.
+func textOf(h template.HTML) string {
+	spaced := blockEnd.ReplaceAllString(string(h), "$0 ")
+	return strings.Join(strings.Fields(html.UnescapeString(plain.Sanitize(spaced))), " ")
+}
+
+// cut returns text, or if it is longer than n characters, its first n with an
+// ellipsis.
+func cut(text string, n int) string {
 	if r := []rune(text); len(r) > n {
 		return strings.TrimRight(string(r[:n]), " ") + "…"
 	}

@@ -119,9 +119,10 @@ type memoView struct {
 	// the user wrote on it.
 	Starters   []starterView
 	Inputs     []inputView
-	Earlier    int         // how many of Starters and Inputs are hidden behind "Show all"
-	Working    bool        // an agent is at work on this memo, see setWorking
-	Unread     *unreadView // nil if the user has seen the memo
+	LastInput  *lastInputView // the last of Inputs, as a pill; nil if there is none
+	Earlier    int            // how many of Starters and Inputs are hidden behind "Show all"
+	Working    bool           // an agent is at work on this memo, see setWorking
+	Unread     *unreadView    // nil if the user has seen the memo
 	Links      []memoRef
 	Bookmarked bool            // "Reset layout" puts it at the top left
 	Look       bool            // the user marked it as "have a look"

@@ -250,6 +250,7 @@ func (p *ideaPage) setReplies(r replies) {
 		for j := range m.Inputs {
 			m.Inputs[j].Reply, _ = r.to(m.Inputs[j].ID, m.ID)
 		}
+		m.LastInput = newLastInput(m.Inputs)
 	}
 }
 

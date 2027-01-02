@@ -173,7 +173,7 @@
        data-live, so updates leave them alone. */}}
   {{template "cols-more"}}
 
-  {{template "to-ends"}}
+  {{template "to-ends" .}}
 
   {{/* The contents of the memo, built and placed by live.ts: left of the
        text where there is room, else floating over it (data-float). It is
@@ -238,10 +238,13 @@
      live.ts shows each while there is something in that direction, places them at
      the bottom right of the text and turns their arrows (data-sideways) in flowing
      columns, where they may be one above the other (data-stacked). Where there is
-     no room beside the text, the element is a band across it (data-band). It is
-     not data-live, so updates leave it alone. */}}
+     no room beside the text, or while the pill with the last input shows
+     (data-pill), the element is a band across it (data-band). It is not
+     data-live, so updates leave it alone, except for the pill. Data: memoView. */}}
 {{define "to-ends"}}
 <div data-to-ends hidden class="absolute z-[14] flex items-start justify-end gap-1.5 data-stacked:flex-col-reverse data-band:h-11 data-band:bg-surface data-band:pt-1 data-band:pr-2">
+{{/* Always there, as updates only replace what is live. */}}
+<div id="last-input-{{.ID}}" data-live class="hidden min-w-0 in-data-pill:block">{{with .LastInput}}{{template "last-input" .}}{{end}}</div>
 <button type="button" data-to-bottom title="To bottom" class="group/end flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-surface text-stone-500 shadow-md hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
   <span class="sr-only">To bottom</span>
   <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5] group-data-sideways/end:-rotate-90" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.5h10M8 2v8M4.5 6.5 8 10l3.5-3.5"/></svg>
@@ -251,6 +254,18 @@
   <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5] group-data-sideways/end:-rotate-90" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5h10M8 14V6M4.5 9.5 8 6l3.5 3.5"/></svg>
 </button>
 </div>
+{{end}}
+
+{{/* last-input: the last input on a memo, and next to it, on green, what became
+     of it, as in the input's box. Each takes the width that the other leaves;
+     see input.css. Data: lastInputView. */}}
+{{define "last-input"}}
+<button type="button" data-last-input="{{.State}}" title="{{.Title}}" class="h-7 max-w-full cursor-pointer overflow-hidden rounded-full border border-amber-200 bg-amber-50 text-left text-xs text-amber-900 shadow-md hover:border-amber-400 focus-visible:outline-2 focus-visible:outline-emerald-500">
+  <span class="truncate px-2.5"><span class="sr-only">Go to your last input: </span>{{.Text}}</span>
+  {{if eq .State "replied"}}<span class="flex items-center gap-1.5 border-l border-emerald-200 bg-emerald-50 pr-2.5 pl-2 text-emerald-800"><svg viewBox="0 0 16 16" class="size-3 shrink-0 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5"/></svg><span class="min-w-0 truncate">{{.Reply}}</span></span>
+  {{- else if eq .State "working"}}<span class="flex items-center gap-1.5 border-l border-emerald-200 bg-emerald-50 pr-2.5 pl-2 text-emerald-800">{{template "working-dot"}}working</span>
+  {{- else if ne .State "waiting"}}<span class="flex items-center gap-1.5 border-l border-stone-200 bg-stone-100 pr-2.5 pl-2 text-stone-600"><svg viewBox="0 0 16 16" class="size-3 shrink-0 fill-none stroke-current stroke-[1.5]" stroke-linecap="round" aria-hidden="true"><path d="{{if eq .State "stopped"}}M4.5 4.5l7 7M11.5 4.5l-7 7{{else}}M4 8h8{{end}}"/></svg>{{.State}}</span>{{end}}
+</button>
 {{end}}
 
 {{/* question: one question for the user, with the button that quotes it in the
@@ -425,7 +440,7 @@
       </div>
     {{end}}
   </div>
-  {{template "to-ends"}}
+  {{template "to-ends" .}}
   <span data-connector="left" title="Drag onto another memo to link them"></span>
   <span data-connector="right" title="Drag onto another memo to link them"></span>
   <span data-connector="top" title="Drag onto another memo to link them"></span>

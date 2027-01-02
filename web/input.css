@@ -1516,6 +1516,26 @@ pre:hover > [data-copy-code] {
 [data-to-ends][hidden] {
   display: none;
 }
+/* The pill with the last input, left of them. The two columns grow at the same
+   rate until each has the width of its text, so that a short text leaves the
+   rest to the long one. What became of the input is only cut if it is a reply. */
+[data-last-input] {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) max-content;
+  align-items: center;
+  white-space: nowrap;
+  > :nth-child(2) {
+    align-self: stretch;
+  }
+}
+[data-last-input="replied"] {
+  grid-template-columns: repeat(2, minmax(0, max-content));
+}
+/* Flowing columns have room for the band below them: bandHeight in live.ts. */
+.memo-pos[data-cols-flow]:not([data-columns-off]):has(> [data-to-ends] [data-last-input]) .memo-content {
+  height: calc(100% - 44px);
+  margin-bottom: 44px;
+}
 /* Its band covers the end of the text in a maximised memo too, see above for the others. */
 .memo-pos[data-maximised] > [data-scroll]::after {
   content: "";
