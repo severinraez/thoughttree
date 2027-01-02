@@ -11,7 +11,9 @@
          right of it. Each keeps its place without the other. */}}
     {{if .Bookmarked}}<span data-bookmark-mark title="Bookmarked: Reset layout puts it at the top left" class="absolute -top-px left-0.5 text-emerald-600"><span class="sr-only">Bookmarked</span><svg viewBox="0 0 6 14" class="h-3.5 w-1.5 rounded-tl-xs fill-current" aria-hidden="true"><path d="M0 0h6v14L3 11 0 14z"/></svg></span>{{end}}
     {{if .Look}}<span data-look-mark title="Have a look: you marked this memo to come back to" class="absolute -top-px left-[9px] text-pink-600"><span class="sr-only">Have a look</span><svg viewBox="0 0 6 14" class="h-3.5 w-1.5 fill-current" aria-hidden="true"><path d="M0 0h6v14L3 11 0 14z"/></svg></span>{{end}}
-    <h2 class="line-clamp-2 h-10 min-w-0 flex-1 text-sm font-semibold wrap-break-word" title="{{.Title}}">{{.Title}}</h2>
+    {{/* A click on the title's text scrolls back to the top, as the button does;
+         next to it, the header is only the handle. */}}
+    <h2 class="line-clamp-2 h-10 min-w-0 flex-1 text-sm font-semibold wrap-break-word" title="{{.Title}}"><span data-to-top>{{.Title}}</span></h2>
     {{/* The buttons lie over the end of the title's first line while the memo
          is hovered; see input.css. */}}
     <div class="memo-actions">
@@ -368,7 +370,7 @@
          style="--x: {{.X}}; --y: {{.Y}}; --w: {{.W}}{{if .H}}; --h: {{.H}}{{end}}" data-move="/ideas/{{.IdeaID}}/memos/{{.ID}}/position" data-link-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/link" data-unlink-url="/ideas/{{.IdeaID}}/memos/{{.ID}}/unlink" title="{{.Hover}}">
   <header id="head-{{.ID}}" data-live data-drag class="relative flex h-full group-data-maximised/memo:h-auto cursor-grab touch-none select-none shrink-0 items-center px-3 group-data-maximised/memo:border-b group-data-maximised/memo:border-blue-200 group-data-maximised/memo:py-2.5">
     <div class="min-w-0 flex-1">
-    <h2 class="truncate text-sm/4.5 font-medium text-blue-900">{{.Title}}</h2>
+    <h2 class="truncate text-sm/4.5 font-medium text-blue-900"><span data-to-top>{{.Title}}</span></h2>
     <div class="flex gap-3 text-xs/4">
     {{if .UsedBy}}<span class="order-last hidden truncate text-blue-700/70 group-data-maximised/memo:inline">used by {{range $i, $a := .UsedBy}}{{if $i}}, {{end}}{{$a}}{{end}}</span>{{end}}
     {{if .Editing}}
