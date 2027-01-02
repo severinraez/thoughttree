@@ -8,7 +8,7 @@ import (
 // Every page loads the script that sets light or dark mode, before the
 // stylesheets and not as a module, so that a dark page doesn't flash up white.
 func TestThemeScript(t *testing.T) {
-	for _, path := range []string{"/ideas/i1", "/ideas/new"} {
+	for _, path := range []string{"/ideas/i1"} {
 		body := get(t, Handler(houseBackend()), path).Body.String()
 		script := strings.Index(body, `<script src="/static/theme.js"></script>`)
 		if css := strings.Index(body, `rel="stylesheet"`); script < 0 || script > css {

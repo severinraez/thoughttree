@@ -28,9 +28,6 @@ func TestSendMenu(t *testing.T) {
 	if strings.Contains(page, "checkbox\" name=\"handover") {
 		t.Error("the page still has the checkbox")
 	}
-	if fresh := get(t, h, "/ideas/new").Body.String(); strings.Contains(fresh, "data-send") || strings.Contains(fresh, "handover") {
-		t.Error("the new-idea page offers a handover")
-	}
 }
 
 // The button to hand over shows only an icon, so it needs a name.

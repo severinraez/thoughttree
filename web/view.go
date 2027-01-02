@@ -94,12 +94,6 @@ func (p *ideaPage) setLooks(ids []string) {
 	}
 }
 
-// newPage is the data for the "new" template.
-type newPage struct {
-	Ideas   []store.Idea
-	Runners []newIdeaRunner // to allow for the new idea; empty if only host is configured
-}
-
 type memoView struct {
 	ID      string
 	IdeaID  string
@@ -629,9 +623,8 @@ var funcs = template.FuncMap{
 	"maxFiles":    func() int { return maxAttachments },
 	"maxFileSize": func() int { return store.MaxFileSize },
 
-	// The editors of the new-idea page, of the session bar, of a card for a new
-	// memo and of a memo card.
-	"editor": func(placeholder string) editorView { return editorView{Placeholder: placeholder, TextWidth: "16rem"} },
+	// The editors of the session bar, of a card for a new memo and of a memo
+	// card.
 	"barEditor": func(placeholder, handover string, runner runnerSelect) editorView {
 		return editorView{Placeholder: placeholder, SendMenu: "send-idea", Handover: handover, Runner: &runner, Stacked: true}
 	},
