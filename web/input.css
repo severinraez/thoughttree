@@ -683,6 +683,8 @@
      content (without --h, this declaration has no effect), up to --card-h. */
   height: calc(var(--h) * 1px);
   max-height: max(var(--card-h), var(--h, 0) * 1px);
+  /* How high a message to the memo gets before it scrolls: half of a large memo. */
+  --message-h: max(10rem, var(--h, 0) * 0.5px);
   cursor: auto;
   user-select: text;
   /* Keeps the z-index of what lies over its text, such as the pills and the
@@ -807,8 +809,15 @@
   &:not([data-maximised]) {
     min-height: 300px;
   }
+  /* The field for Markdown doesn't grow with its text, as Quill does, so a memo
+     without a set height takes the most it may have. */
+  &:not([data-maximised], [style*="--h:"]):has(> [data-user-editor] > [data-plain]:not([hidden])) {
+    min-height: var(--card-h);
+  }
 }
-[data-user-editor] {
+/* As high as the memo allows. With .composer, to win over the height and the
+   other looks that the message fields have below. */
+[data-user-editor] > .composer {
   .ql-container {
     display: flex;
     min-height: 0;
@@ -1025,6 +1034,7 @@
   max-height: none;
   box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.15);
   --text-w: 42rem;
+  --message-h: max(10rem, 50vh);
 
   > [data-drag] {
     cursor: auto;
@@ -2017,7 +2027,7 @@ body:has(main [data-maximised], #session-tip[data-full]) :is(#canvas-tools, #min
 }
 
 .composer .ql-editor {
-  max-height: 10rem;
+  max-height: var(--message-h, 10rem);
   padding: 0.375rem 0.625rem;
   line-height: 1.25rem;
   overflow-wrap: anywhere;
