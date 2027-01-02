@@ -20,9 +20,11 @@
 {{end}}
 
 {{/* sidebar-class: the place and the look of the updates and archive sidebars.
-     They lie over the canvas, as wide as the groups of the session bar beside
-     them, and as far from those as those are from each other. */}}
-{{define "sidebar-class"}}absolute inset-y-2 left-72 z-30 flex w-68 flex-col overflow-hidden {{template "panel-class"}} max-sm:left-2 max-sm:z-50 [&[hidden]]:hidden{{end}}
+     They lie over the canvas, as far from the groups of the session bar as those
+     are from each other. An agent's transcript, which opens beside them, still
+     fits in a window 1280 px wide. In a narrow window they take what is left
+     beside the bar, and in a narrower one they lie over the bar. */}}
+{{define "sidebar-class"}}absolute inset-y-2 left-72 z-30 flex w-100 max-w-[calc(100%-18.5rem)] flex-col overflow-hidden {{template "panel-class"}} max-sm:left-2 max-sm:z-50 max-sm:max-w-[calc(100%-1rem)] [&[hidden]]:hidden{{end}}
 
 {{/* archive-row: an archived memo, with when and by whom it was archived
      and a button to restore it. A memo reference to it in a text shows it
