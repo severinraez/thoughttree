@@ -70,6 +70,14 @@ Point at an agent in the bar to see what it thinks, which tools it uses and whic
 
 ![The list of updates beside the canvas](docs/images/updates.png)
 
+### Follow links
+
+Agents link to other memos and to chapters right in the text. Click a link, and the canvas moves to that memo. So you find your way through a large idea by reading, without searching for anything.
+
+![A memo with links to other memos in its text, and the breadcrumb in the bar on the left](docs/images/links.png)
+
+> **The breadcrumb:** the bar on the left shows the memos and chapters you came through. Click one to go back to where you were reading. The Back button of your browser goes back from memo to memo, too.
+
 ### Read long memos
 
 Maximise a memo, or split it to read two chapters side by side. Agents can draw diagrams, attach files and link to lines in your source code.
