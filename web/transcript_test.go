@@ -42,15 +42,21 @@ func stream(t *testing.T, b *fakeBackend, path, lastEventID string, during func(
 }
 
 func TestTranscript(t *testing.T) {
+	now := time.Now()
+	yesterday := now.Add(-25 * time.Hour)
+	yesterdayFormat := "Jan 2"
+	if yesterday.Year() != now.Year() { // at the start of January
+		yesterdayFormat = "Jan 2, 2006"
+	}
 	b := houseBackend()
 	b.transcriptEvents = make(chan struct{}) // unbuffered, see TestEvents
 	b.transcript = []store.TranscriptEntry{
-		{Kind: store.EntryPrompt, Text: "Find prices", Time: time.Now().Add(-25 * time.Hour)},
+		{Kind: store.EntryPrompt, Text: "Find prices", Time: yesterday},
 		{Kind: store.EntryThinking, Text: "Let me *see*."},
 		{Kind: store.EntryToolUse, Tool: "WebSearch", ToolID: "t1", Input: json.RawMessage(`{"query":"balcony <b>price</b>"}`)},
 		{Kind: store.EntryToolUse, Tool: "mcp__thoughttree__get_idea", ToolID: "t2", Input: json.RawMessage(`{}`)},
 		{Kind: store.EntryToolResult, ToolID: "t1", Text: "first\r\nsecond\rthird\n<script>alert(1)</script>"},
-		{Kind: store.EntryToolResult, ToolID: "t2", Text: "nope", IsError: true, Time: time.Date(2026, 1, 2, 15, 4, 5, 0, time.Local)},
+		{Kind: store.EntryToolResult, ToolID: "t2", Text: "nope", IsError: true, Time: time.Date(2025, 1, 2, 15, 4, 5, 0, time.Local)},
 	}
 	b.partial = &store.TranscriptEntry{Kind: store.EntryText, Text: "So **fa"}
 
@@ -89,8 +95,8 @@ func TestTranscript(t *testing.T) {
 		">Error</span>",
 		">nope</pre>",
 		"data-failed",
-		"Jan 2 15:04:05</time>", // the result's time
-		`<span class="block">` + time.Now().Add(-25*time.Hour).Format("Jan 2") + "</span>", // the prompt is from yesterday
+		"Jan 2, 2025 15:04:05</time>", // the result's time, in an earlier year
+		`<span class="block">` + yesterday.Format(yesterdayFormat) + "</span>", // the prompt is from yesterday
 		"event: partial\ndata: ",
 		"So **fa",
 		"event: entries\nid: 7\n",
