@@ -48,7 +48,6 @@ type ideaPage struct {
 	Wallpapers   store.Wallpapers
 	Resetting    bool // the agents are being reset
 	ResetWaiting int  // agents the reset waits for
-	Prunable     int  // idle agents that "Prune idle" would drop
 	Width        int  // canvas size in pixels, without Left and Top
 	Height       int
 	Left         int // how far the canvas reaches left beyond position 0

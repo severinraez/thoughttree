@@ -382,6 +382,60 @@
       transition: opacity 90ms;
     }
   }
+  /* Pointing at a prune button, or going to it with the keyboard, marks the
+     agents that it removes: "Prune idle" those with data-goes="idle", "Prune all"
+     everyone. Their circles get a red ring in place of the arc, and a badge that
+     takes the place of others (prune-mark in bar.html). The list of their names
+     waits a little, so that it doesn't flash when the pointer only passes. */
+  [data-prune-mark],
+  [data-count-idle] {
+    display: none;
+  }
+  [data-prune-list] {
+    position: absolute;
+    left: calc(100% + 0.25rem);
+    z-index: 50;
+    width: 17rem;
+    visibility: hidden;
+    border: 1px solid var(--color-stone-200);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    padding: 0.75rem;
+    font-size: 12px;
+    box-shadow: var(--shadow-xl);
+    pointer-events: none;
+  }
+  &:has(#prune-idle:enabled:hover, #agent-tools:not(:hover) #prune-idle:focus-visible) {
+    #prune-idle {
+      border-color: var(--color-red-300);
+      background: var(--color-red-50);
+      color: var(--color-red-700);
+    }
+    [data-goes="idle"] {
+      @apply goes;
+    }
+    [data-count-idle] {
+      display: inline;
+    }
+    [data-prune-list="idle"] {
+      visibility: visible;
+      transition: visibility 0s 150ms;
+    }
+  }
+  &:has(#prune-all:hover, #agent-tools:not(:hover) #prune-all:focus-visible) {
+    #prune-all {
+      border-color: var(--color-red-300);
+      background: var(--color-red-50);
+      color: var(--color-red-700);
+    }
+    [data-goes] {
+      @apply goes;
+    }
+    [data-prune-list="all"] {
+      visibility: visible;
+      transition: visibility 0s 150ms;
+    }
+  }
   /* The badges show only while the bar is out of view. Each is centred on the
      right edge of the groups, which bulges around it: ::before is the bulge. It
      has the border of the groups and covers it where the two meet. */
@@ -2158,3 +2212,43 @@ a[data-file-on]::after {
 .hl-i { color: oklch(87.1% .15 154.449); }
 .hl-d { color: oklch(80.8% .114 19.571); }
 .hl-h { color: oklch(98.5% .001 106.423); font-weight: 600; }
+
+/* An agent's circle while it is marked to be pruned: see #agent-bar. */
+@utility goes {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border: 2.5px solid var(--color-red-500);
+    border-radius: 999px;
+  }
+  > svg {
+    visibility: hidden;
+  }
+  > [data-blocked],
+  > [data-helpers] {
+    display: none;
+  }
+  > [data-prune-mark] {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 2px solid var(--color-surface);
+    border-radius: 999px;
+    background: var(--color-red-600);
+    color: white;
+  }
+  > [data-count] {
+    top: -4px;
+    right: -4px;
+    z-index: 1;
+    background: var(--color-red-600);
+    color: white;
+  }
+}

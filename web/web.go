@@ -504,7 +504,7 @@ func (s *server) idea(w http.ResponseWriter, r *http.Request) {
 	p.Rate = newRateView(s.b.Calls(id), now)
 	p.Suspended = newSuspendedView(id, agents, s.b.CannotResume)
 	p.ResetWaiting, p.Resetting = s.b.Resetting(id)
-	p.Prunable = len(s.b.Prunable(id))
+	p.setPrunable(s.b.Prunable(id))
 	allowed, def, err := s.b.IdeaRunners(id)
 	if err != nil {
 		s.fail(w, err)
