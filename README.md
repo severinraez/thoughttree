@@ -4,7 +4,7 @@
 
 I want to share the goal behind this before the agents take over in the following chapters and guide you through the app.
 
-Two kinds of parallel work emerge when working with agents through the chat interface. One is multiple chats for multiple agents where you track state of each conversation and scroll back up when coming back to an older conversation to remember what it's about. The other starts as soon as an agent brings up related questions and findings. They are often worth looking at, and you either immediately digress or track the todos for later, with or without the agent's help.
+Two kinds of parallel work emerge when working with agents through the chat interface. One is tracking multiple agent chats. Frequently you don't remember what a conversation was about and have to scroll back up to find the relevant messages. The other starts as soon as an agent brings up questions and findings related to your goal. Often they're worth looking at, and you either immediately digress or track the issue for later.
 
 Thoughttree is a place where each piece of work is visible in its latest state. It reduces cognitive load when working on many things in parallel, when fleshing out ideas from rough sketch to detailed concept and when taking detours to related topics. The central concept is a "Memo", a length of text (and images, diagrams, tables, ...) which agents create and edit. Memos can be linked or split into smaller memos as required.
 
