@@ -396,3 +396,61 @@ func TestAdditionKeepsPlaceholder(t *testing.T) {
 	}
 	ctl.answer("ok")
 }
+
+// A memo appears where the user dropped its placeholder, also with links.
+func TestMovePlaceholder(t *testing.T) {
+	a, f := newApp(t, Options{})
+	c, first, sub, sc := passInput(t, a, f)
+	doors, err := a.CreateMemo(c, "doors", "", nil, forInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	move := func(in string, x, y int) {
+		t.Helper()
+		if err := a.MoveMemo(c.IdeaID, store.PlaceholderID(in), store.Position{X: x, Y: y}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	is := func(id string, x, y int) {
+		t.Helper()
+		if p, ok := frameOf(t, a, c.IdeaID, id); !ok || p.X != x || p.Y != y {
+			t.Errorf("%s is at %v, %v, want %d, %d", id, p, ok, x, y)
+		}
+	}
+	move(first, -500, 300)
+	is(store.PlaceholderID(first), -500, 300)
+	m, err := a.CreateMemo(sc, "new", "", []string{doors.ID}, forInput(first))
+	if err != nil {
+		t.Fatal(err)
+	}
+	is(m.ID, -500, 300)
+	// The memo came while the user was dragging.
+	move(first, 1500, -40)
+	is(m.ID, 1500, -40)
+	if _, ok := placeholder(t, a, c.IdeaID, first); ok {
+		t.Error("the placeholder is back")
+	}
+
+	// It comes back where it was dropped.
+	in := userInput(t, a, c.IdeaID, InputOptions{})
+	ctl := f.next(t)
+	move(in.ID, 3000, 800)
+	ctl.answer("too many agents")
+	waitStatus(t, a, c.IdeaID, c.AgentID, store.StatusIdle)
+	if _, ok := placeholder(t, a, c.IdeaID, in.ID); ok {
+		t.Fatal("it did not go")
+	}
+	move(in.ID, 0, 0) // gone during the drag, without a memo
+	if _, ok := placeholder(t, a, c.IdeaID, in.ID); ok {
+		t.Error("moving brought it back")
+	}
+	if _, err := a.Send(c, sc.AgentID, Send{Inputs: []string{in.ID}, ResultIn: ResultInNew}); err != nil {
+		t.Fatal(err)
+	}
+	is(store.PlaceholderID(in.ID), 3000, 800)
+
+	if err := a.MoveMemo(c.IdeaID, store.PlaceholderID("nope"), store.Position{}); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("an unknown input: %v", err)
+	}
+	sub.answer("done")
+}

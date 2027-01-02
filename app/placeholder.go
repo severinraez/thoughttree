@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
 	"log"
 	"maps"
@@ -31,16 +32,16 @@ func withPlaceholders(memos []store.Memo, l store.Layout) []store.Memo {
 }
 
 // addPlaceholder puts a placeholder for an input on the canvas: where the user
-// asked for the memo, or else at the first free place. A failure is only logged,
-// as it must not stop the input.
+// dropped an earlier one or asked for the memo, or else at the first free place.
+// A failure is only logged, as it must not stop the input.
 func (a *App) addPlaceholder(ideaID string, in store.Input) {
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
 	c, err := a.cards(ideaID)
 	if err == nil {
 		id := store.PlaceholderID(in.ID)
-		if in.At != nil {
-			p := c.nearNew(*in.At)
+		if at := cmp.Or(in.DroppedAt, in.At); at != nil {
+			p := c.nearNew(*at)
 			c.layout[id] = store.Frame{X: p.X, Y: p.Y}
 		} else {
 			c.placeNew(store.Memo{ID: id}, nil)
@@ -89,6 +90,49 @@ func takePlaceholders(l store.Layout, inputs []string) (p store.Position, ok boo
 		delete(l, id)
 	}
 	return p, ok
+}
+
+// movePlaceholder puts the placeholder that stands for the memo of an input at p,
+// where the memo then appears. While the user dragged it, the memo may have been
+// created, which then goes there instead, or the placeholder may be gone without
+// one; then there is nothing to move.
+func (a *App) movePlaceholder(ideaID, inputID string, p store.Position) error {
+	memo, err := a.dropPlaceholder(ideaID, inputID, p)
+	if err != nil || memo == "" {
+		return err
+	}
+	return a.MoveMemo(ideaID, memo, p)
+}
+
+// dropPlaceholder moves a placeholder for movePlaceholder. If there is none any
+// more, it returns the memo that was created in its place, if any.
+func (a *App) dropPlaceholder(ideaID, inputID string, p store.Position) (memo string, err error) {
+	if _, err := a.findInputs(ideaID, []string{inputID}); err != nil {
+		return "", fmt.Errorf("input %s: %w", inputID, store.ErrNotFound)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	card := a.cardLocked(ideaID, inputID)
+	a.layoutMu.Lock()
+	defer a.layoutMu.Unlock()
+	moved, err := a.st.DropPlaceholder(ideaID, card, p)
+	if err != nil {
+		return "", err
+	}
+	if moved {
+		a.events.publish(ideaID)
+		return "", nil
+	}
+	acts, err := a.st.Activities(ideaID)
+	if err != nil {
+		return "", err
+	}
+	for _, act := range acts {
+		if act.Kind == store.ActivityCreated && (act.For(inputID) || act.For(card)) {
+			memo = act.MemoID
+		}
+	}
+	return memo, nil
 }
 
 // Where the result of a message to a subagent goes, besides the ID of a memo or

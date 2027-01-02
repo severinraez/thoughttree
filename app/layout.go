@@ -11,8 +11,12 @@ import (
 func (a *App) Layout(ideaID string) (store.Layout, error) { return a.st.Layout(ideaID) }
 
 // MoveMemo puts a memo at p on the canvas. The canvas has no edges: it begins
-// at its leftmost and its topmost memo, whose positions may be negative.
+// at its leftmost and its topmost memo, whose positions may be negative. memoID
+// may also be the ID of a placeholder (see store.PlaceholderID).
 func (a *App) MoveMemo(ideaID, memoID string, p store.Position) error {
+	if in, ok := store.PlaceholderInput(memoID); ok {
+		return a.movePlaceholder(ideaID, in, p)
+	}
 	a.layoutMu.Lock()
 	defer a.layoutMu.Unlock()
 	if err := a.st.SetPosition(ideaID, memoID, p); err != nil {
