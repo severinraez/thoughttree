@@ -1,15 +1,17 @@
 {{/* usage: the limits and the graph of the output in the session bar. Pointing
      anywhere at them, or focusing them, shows the details of both in one panel to
      the right of the bar. live.ts gives the focus back by the ID after an update.
-     The details go by #usage. In a narrow window, they are below each other.
+     The details go by #usage. They are as far from the bar as the lists of the
+     prune buttons and the runners' tooltips, and as padded; the padding at their
+     left bridges the gap for the pointer. In a narrow window, they are below each other.
      Data: ideaPage. */}}
 {{define "usage"}}
 <div id="usage-area" tabindex="0" role="group" aria-label="Usage. Output tokens per minute: {{rate .Rate.Now}} in the last 60 seconds{{if .Limits.Stale}}. Limits outdated: read {{.Limits.Age}} ago{{end}}"
      class="group rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">
   {{if .Limits.Lines}}{{template "limits" .Limits}}{{end}}
   {{template "rate" .Rate}}
-  <div class="invisible absolute bottom-1 left-full z-50 pl-2 group-hover:visible group-focus:visible">
-    <div class="flex divide-stone-200 rounded-xl border border-stone-200 bg-surface text-xs shadow-xl max-md:flex-col max-md:divide-y md:divide-x">
+  <div class="invisible absolute bottom-0 left-full z-50 pl-5 group-hover:visible group-focus:visible">
+    <div class="flex divide-stone-200 rounded-lg border border-stone-200 bg-surface text-xs shadow-xl max-md:flex-col max-md:divide-y md:divide-x">
       {{if .Limits.Lines}}{{template "limits-details" .Limits}}{{end}}
       {{template "rate-details" .Rate}}
     </div>
