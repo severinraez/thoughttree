@@ -423,6 +423,9 @@
   &[data-steering] #minimap svg {
     background: var(--color-page); /* there is no glass behind it then */
   }
+  #sessions {
+    scrollbar-width: thin; /* leaves room for four circles in a row */
+  }
   /* The circles scroll below the name of their runner, which has no background of
      its own. The blur is on ::before, as the runner's tooltip is fixed to the
      window, which it would not be inside an element with a filter. Where the
