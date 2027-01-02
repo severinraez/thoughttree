@@ -30,15 +30,12 @@ func docBlock(t *testing.T, lang string) string {
 	return block + "\n"
 }
 
-// The documented runners.json is valid, warns about nothing, and its stop
+// The documented runners.json is valid, and its stop
 // command names the VM that the documented start script starts.
 func TestDocsConfig(t *testing.T) {
 	c, err := Parse([]byte(docBlock(t, "json")), home)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if w := c.Warnings(MeltShares, home); len(w) != 0 {
-		t.Errorf("warnings: %v", w)
 	}
 	if h, _ := c.Get("host"); !h.ApproveTools || !slices.Equal(h.HostCommand("/work"), []string{home + "/dev/thoughttree/scripts/nagent", "/work"}) {
 		t.Errorf("host = %+v", h)
@@ -50,8 +47,8 @@ func TestDocsConfig(t *testing.T) {
 	if !ok {
 		t.Fatal("no devvm")
 	}
-	want := []string{"env", "SANDBOX_NAME=dev-vm", "SANDBOX_IP=192.168.100.2", "SANDBOX_MAC=52:54:00:00:02:01",
-		home + "/dev/melt/dev-vm/bin/sandbox", "stop"}
+	want := []string{"env", "SANDBOX_NAME=my-vm", "SANDBOX_IP=192.0.2.10", "SANDBOX_MAC=52:54:00:12:34:56",
+		home + "/dev/project/vm/bin/sandbox", "stop"}
 	if !slices.Equal(r.Stop, want) {
 		t.Errorf("stop = %q, want %q", r.Stop, want)
 	}
@@ -85,7 +82,7 @@ echo
 `)
 	// ssh runs the remote command, its last argument, here.
 	write(dir+"/bin/ssh", "#!/bin/sh\nfor cmd; do :; done\ncd \"$HOME\" && exec sh -c \"$cmd\"\n")
-	write(home+"/dev/melt/dev-vm/bin/sandbox", `#!/bin/sh
+	write(home+"/dev/project/vm/bin/sandbox", `#!/bin/sh
 echo "$SANDBOX_NAME $SANDBOX_IP $SANDBOX_MAC $*" >> "$HOME/sandbox.log"
 echo "==> Ready."
 `)
@@ -116,7 +113,7 @@ echo "==> Ready."
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := strings.Repeat("dev-vm 192.168.100.2 52:54:00:00:02:01 start\n", 3); string(b) != want {
+	if want := strings.Repeat("my-vm 192.0.2.10 52:54:00:12:34:56 start\n", 3); string(b) != want {
 		t.Errorf("bin/sandbox was called as\n%swant\n%s", b, want)
 	}
 

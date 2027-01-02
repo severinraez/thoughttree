@@ -37,16 +37,16 @@ given.
     },
     "devvm": {
       "type": "ssh",
-      "description": "Ubuntu VM with the code under /home/srz/dev/melt, devcontainers, full network",
+      "description": "Ubuntu VM with the code under /home/me/dev/project, devcontainers, full network",
       "use_for": "editing code, builds, tests, git, test apps",
       "claude":  ["/home/dev/.local/bin/claude", "--dangerously-skip-permissions"],
       "start":   ["~/.config/thoughttree/runners/devvm-start"],
-      "stop":    ["env", "SANDBOX_NAME=dev-vm", "SANDBOX_IP=192.168.100.2", "SANDBOX_MAC=52:54:00:00:02:01",
-                  "~/dev/melt/dev-vm/bin/sandbox", "stop"],
+      "stop":    ["env", "SANDBOX_NAME=my-vm", "SANDBOX_IP=192.0.2.10", "SANDBOX_MAC=52:54:00:12:34:56",
+                  "~/dev/project/vm/bin/sandbox", "stop"],
       "connect": ["ssh", "-T", "-a", "-o", "BatchMode=yes", "-o", "ControlPath=none",
                   "-o", "SendEnv=CLAUDE_CODE_OAUTH_TOKEN",
-                  "-o", "UserKnownHostsFile=~/.local/share/melt-sandbox/dev-vm/known_hosts",
-                  "dev@192.168.100.2"]
+                  "-o", "UserKnownHostsFile=~/.local/share/sandbox/my-vm/known_hosts",
+                  "dev@192.0.2.10"]
     }
   },
   "new_idea": { "allowed": ["host"], "default": "host" }
@@ -78,7 +78,7 @@ opens such a link. There is one for this machine, at the top level of
 
 ```
 "fileLinkTransform": "zed://file{path}"                      at the top level
-"fileLinkTransform": "zed://ssh/root@devpod-severin{path}"   in an ssh runner
+"fileLinkTransform": "zed://ssh/root@devpod{path}"   in an ssh runner
 ```
 
 - `{path}` stands for the file's absolute path, percent-encoded, with line and
@@ -174,11 +174,11 @@ way. This works on every runner.
 ## The devvm runner
 
 - `claude` is an **absolute path**: the remote command runs in a non-login
-  shell, and in dev-vm `~/.local/bin` is on the PATH only through
+  shell, and in my-vm `~/.local/bin` is on the PATH only through
   `~/.profile`. The runner doesn't change the PATH.
-- `stop` calls `bin/sandbox` from the share. That is an accepted VM→host
-  path; the app logs a warning for any other share path in `start`, `stop`
-  or `connect`.
+- `stop` and the start script call `bin/sandbox` from the shared directory,
+  which the VM can change. The app doesn't check for that, so only do it if you
+  accept the risk.
 
 - `SANDBOX_NAME`, `SANDBOX_IP` and `SANDBOX_MAC` tell `bin/sandbox` which VM
   to act on; `stop` and the start script must name the same one. Without
@@ -262,12 +262,12 @@ Errors the app shows:
 # stdout carries only "started"; everything else goes to stderr.
 set -eu
 bin=$1 hash=$2
-vm=dev-vm host=dev@192.168.100.2
-export SANDBOX_NAME=$vm SANDBOX_IP=192.168.100.2 SANDBOX_MAC=52:54:00:00:02:01
-ssh="ssh -o BatchMode=yes -o ControlPath=none -o UserKnownHostsFile=$HOME/.local/share/melt-sandbox/$vm/known_hosts"
+vm=my-vm host=dev@192.0.2.10
+export SANDBOX_NAME=$vm SANDBOX_IP=192.0.2.10 SANDBOX_MAC=52:54:00:12:34:56
+ssh="ssh -o BatchMode=yes -o ControlPath=none -o UserKnownHostsFile=$HOME/.local/share/sandbox/$vm/known_hosts"
 
 was=$(LC_ALL=C virsh -c qemu:///system domstate $vm 2>/dev/null || echo unknown)
-~/dev/melt/dev-vm/bin/sandbox start >&2   # starts the VM if needed, waits for ssh
+~/dev/project/vm/bin/sandbox start >&2   # starts the VM if needed, waits for ssh
 if [ "$was" = "shut off" ]; then echo started; fi   # the app may run stop at exit
 
 dir=.cache/thoughttree dst=.cache/thoughttree/runner-$hash

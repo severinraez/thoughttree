@@ -20,14 +20,14 @@ const devvm = `{
     "host":  { "type": "host", "description": "the user's machine, in its sandbox", "use_for": "web research, reading docs and code" },
     "devvm": {
       "type": "ssh",
-      "description": "Ubuntu VM with the code under /home/srz/dev/melt, devcontainers, full network",
+      "description": "Ubuntu VM with the code under /home/me/dev/project, devcontainers, full network",
       "use_for": "editing code, builds, tests, git, test apps",
       "color": "pink",
       "claude":  ["/home/dev/.local/bin/claude", "--dangerously-skip-permissions"],
       "start":   ["~/.config/thoughttree/runners/devvm-start"],
-      "stop":    ["~/dev/melt/dev-vm/bin/sandbox", "stop"],
+      "stop":    ["~/dev/project/vm/bin/sandbox", "stop"],
       "connect": ["ssh", "-T", "-a", "-o", "ControlPath=none", "-o", "SendEnv=CLAUDE_CODE_OAUTH_TOKEN",
-                   "-o", "UserKnownHostsFile=~/.local/share/melt-sandbox/dev-vm/known_hosts", "dev@192.168.100.2"]
+                   "-o", "UserKnownHostsFile=~/.local/share/sandbox/my-vm/known_hosts", "dev@192.0.2.10"]
     },
     "otherproj-vm": { "type": "ssh", "start": ["/opt/start"], "connect": ["ssh", "x"] }
   },
@@ -53,16 +53,16 @@ func TestParseExample(t *testing.T) {
 	want := &Runner{
 		Name:         "devvm",
 		Type:         TypeSSH,
-		Description:  "Ubuntu VM with the code under /home/srz/dev/melt, devcontainers, full network",
+		Description:  "Ubuntu VM with the code under /home/me/dev/project, devcontainers, full network",
 		UseFor:       "editing code, builds, tests, git, test apps",
 		Color:        hues["pink"],
 		Claude:       []string{"/home/dev/.local/bin/claude", "--dangerously-skip-permissions"},
 		Start:        []string{"/home/u/.config/thoughttree/runners/devvm-start"},
-		Stop:         []string{"/home/u/dev/melt/dev-vm/bin/sandbox", "stop"},
+		Stop:         []string{"/home/u/dev/project/vm/bin/sandbox", "stop"},
 		ApproveTools: true,
 		MaxHelpers:   4, MaxHelperDepth: 1, Skills: true,
 		Connect: []string{"ssh", "-T", "-a", "-o", "ControlPath=none", "-o", "SendEnv=CLAUDE_CODE_OAUTH_TOKEN",
-			"-o", "UserKnownHostsFile=/home/u/.local/share/melt-sandbox/dev-vm/known_hosts", "dev@192.168.100.2"},
+			"-o", "UserKnownHostsFile=/home/u/.local/share/sandbox/my-vm/known_hosts", "dev@192.0.2.10"},
 	}
 	if !reflect.DeepEqual(d, want) {
 		t.Errorf("devvm =\n%+v\nwant\n%+v", d, want)
@@ -162,7 +162,7 @@ func TestParseErrors(t *testing.T) {
 		{"host relative claude", `{"runners": {"host": {"type": "host", "claude": ["scripts/nagent"]}}}`, "relative path"},
 		{"host approve without claude", `{"runners": {"host": {"type": "host", "approve_tools": false}}}`, "approve_tools needs claude"},
 		{"ssh approve", `{"runners": {"a": {` + ssh + `, "approve_tools": false}}}`, `approve_tools is only for type "host"`},
-		{"ssh relative workdir", `{"runners": {"a": {` + ssh + `, "workdir": "~/melt"}}}`, "not an absolute path"},
+		{"ssh relative workdir", `{"runners": {"a": {` + ssh + `, "workdir": "~/project"}}}`, "not an absolute path"},
 		{"ssh empty workdir", `{"runners": {"a": {` + ssh + `, "workdir": ""}}}`, "not an absolute path"},
 		{"host workdir", `{"runners": {"host": {"type": "host", "workdir": "/w"}}}`, `workdir is only for type "ssh"`},
 		{"second host workdir", `{"runners": {"a": {"type": "host", "claude": ["claude"], "workdir": "/w"}}}`, `workdir is only for type "ssh"`},
@@ -288,37 +288,6 @@ func TestPromptSection(t *testing.T) {
 	}
 	b.WriteString("# no runners.json\n" + Default().PromptSection([]string{"host"}, "host"))
 	golden(t, "prompt.golden", b.String())
-}
-
-func TestWarnings(t *testing.T) {
-	in := `{"runners": {
-  "devvm": {"type": "ssh",
-    "start": ["~/.config/thoughttree/runners/devvm-start"],
-    "stop": ["~/dev/melt/dev-vm/bin/sandbox", "stop"],
-    "connect": ["ssh", "-o", "UserKnownHostsFile=~/dev/melt/kh", "-F", "~/dev/melt/x/../ssh_config", "dev@h"]},
-  "bad": {"type": "ssh", "start": ["sh", "~/dev/melt/dev-vm/start.sh"], "stop": ["~/dev/melt"], "connect": ["~/dev/meltdown/ssh"],
-    "claude": ["~/dev/melt/claude"]},
-  "local": {"type": "host", "claude": ["~/dev/melt/nagent", "{workdir}"]}
-}}`
-	c, err := Parse([]byte(in), home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := c.Warnings(MeltShares, home)
-	want := []string{
-		`runner "devvm": connect runs /home/u/dev/melt/kh, which is inside the share /home/u/dev/melt that a VM can write; the host should not run files from it`,
-		`runner "devvm": connect runs /home/u/dev/melt/ssh_config, which is inside the share /home/u/dev/melt that a VM can write; the host should not run files from it`,
-		`runner "bad": start runs /home/u/dev/melt/dev-vm/start.sh, which is inside the share /home/u/dev/melt that a VM can write; the host should not run files from it`,
-		`runner "bad": stop runs /home/u/dev/melt, which is inside the share /home/u/dev/melt that a VM can write; the host should not run files from it`,
-		`runner "local": claude runs /home/u/dev/melt/nagent, which is inside the share /home/u/dev/melt that a VM can write; the host should not run files from it`,
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("warnings =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-	ex, _ := Parse([]byte(devvm), home)
-	if w := ex.Warnings(MeltShares, home); len(w) != 0 {
-		t.Errorf("the spec example warns: %v", w)
-	}
 }
 
 func golden(t *testing.T, name, got string) {
