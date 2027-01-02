@@ -290,43 +290,6 @@ func TestPromptSection(t *testing.T) {
 	golden(t, "prompt.golden", b.String())
 }
 
-func TestWarnings(t *testing.T) {
-	in := `{"runners": {
-  "devvm": {"type": "ssh",
-    "start": ["~/.config/thoughttree/runners/devvm-start"],
-    "stop": ["~/dev/project/vm/bin/sandbox", "stop"],
-    "connect": ["ssh", "-o", "UserKnownHostsFile=~/dev/project/kh", "-F", "~/dev/project/x/../ssh_config", "dev@h"]},
-  "bad": {"type": "ssh", "start": ["sh", "~/dev/project/vm/start.sh"], "stop": ["~/dev/project"], "connect": ["~/dev/projects/ssh"],
-    "claude": ["~/dev/project/claude"]},
-  "local": {"type": "host", "claude": ["~/dev/project/nagent", "{workdir}"]}
-}, "vm_shares": {"dirs": ["~/dev/project/"], "allow": ["~/dev/project/vm/bin/sandbox"]}}`
-	c, err := Parse([]byte(in), home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := c.Warnings()
-	want := []string{
-		`runner "devvm": connect runs /home/u/dev/project/kh, which is inside the share /home/u/dev/project that a VM can write; the host should not run files from it`,
-		`runner "devvm": connect runs /home/u/dev/project/ssh_config, which is inside the share /home/u/dev/project that a VM can write; the host should not run files from it`,
-		`runner "bad": start runs /home/u/dev/project/vm/start.sh, which is inside the share /home/u/dev/project that a VM can write; the host should not run files from it`,
-		`runner "bad": stop runs /home/u/dev/project, which is inside the share /home/u/dev/project that a VM can write; the host should not run files from it`,
-		`runner "local": claude runs /home/u/dev/project/nagent, which is inside the share /home/u/dev/project that a VM can write; the host should not run files from it`,
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("warnings =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-	// Without vm_shares, nothing is checked.
-	c.VMShares = VMShares{}
-	if w := c.Warnings(); len(w) != 0 {
-		t.Errorf("without vm_shares: %v", w)
-	}
-	for _, s := range []string{`{"dirs": ["dev/project"]}`, `{"allow": ["bin/sandbox"]}`, `{"dir": []}`} {
-		if _, err := Parse([]byte(`{"vm_shares": `+s+`}`), home); err == nil {
-			t.Errorf("vm_shares %s: no error", s)
-		}
-	}
-}
-
 func golden(t *testing.T, name, got string) {
 	t.Helper()
 	path := filepath.Join("testdata", name)

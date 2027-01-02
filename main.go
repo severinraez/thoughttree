@@ -310,9 +310,6 @@ func loadRunners(path string) (*runners.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, w := range cfg.Warnings() {
-		log.Printf("warning: %s", w)
-	}
 	var names []string
 	for _, r := range cfg.Runners() {
 		names = append(names, r.Name)

@@ -30,15 +30,12 @@ func docBlock(t *testing.T, lang string) string {
 	return block + "\n"
 }
 
-// The documented runners.json is valid, warns about nothing, and its stop
+// The documented runners.json is valid, and its stop
 // command names the VM that the documented start script starts.
 func TestDocsConfig(t *testing.T) {
 	c, err := Parse([]byte(docBlock(t, "json")), home)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if w := c.Warnings(); len(w) != 0 {
-		t.Errorf("warnings: %v", w)
 	}
 	if h, _ := c.Get("host"); !h.ApproveTools || !slices.Equal(h.HostCommand("/work"), []string{home + "/dev/thoughttree/scripts/nagent", "/work"}) {
 		t.Errorf("host = %+v", h)

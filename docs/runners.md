@@ -49,8 +49,7 @@ given.
                   "dev@192.0.2.10"]
     }
   },
-  "new_idea": { "allowed": ["host"], "default": "host" },
-  "vm_shares": { "dirs": ["~/dev/project"], "allow": ["~/dev/project/vm/bin/sandbox"] }
+  "new_idea": { "allowed": ["host"], "default": "host" }
 }
 ```
 
@@ -95,22 +94,6 @@ opens such a link. There is one for this machine, at the top level of
   as `https:` or `zed:`, are not.
 - The app doesn't start if `{path}` is missing or there twice, or if the URL
   could run a script in the page (`javascript:`, `data:` and the like).
-
-## Directories shared with a VM
-
-What a VM can write, this machine should not run: otherwise an agent in the VM
-can get out of it. If a VM shares directories with this machine, name them in
-`vm_shares`, at the top level of `runners.json` next to `runners`:
-
-| Field | Meaning |
-|---|---|
-| `dirs` | the directories on this machine that a VM can write |
-| `allow` | commands in them that you accept all the same, each with its exact path |
-
-The app then logs a warning at start for every path inside `dirs` that a
-runner's `start`, `stop` or `connect`, or the `claude` command of a `host`
-runner, names and that is not in `allow`. It is only a warning. Without
-`vm_shares`, the app checks nothing. Paths are absolute or start with `~/`.
 
 ## Helpers and skills
 
@@ -193,8 +176,9 @@ way. This works on every runner.
 - `claude` is an **absolute path**: the remote command runs in a non-login
   shell, and in my-vm `~/.local/bin` is on the PATH only through
   `~/.profile`. The runner doesn't change the PATH.
-- `stop` calls `bin/sandbox` from the share. That is an accepted VM→host
-  path, listed in `allow`, see [Directories shared with a VM](#directories-shared-with-a-vm).
+- `stop` and the start script call `bin/sandbox` from the shared directory,
+  which the VM can change. The app doesn't check for that, so only do it if you
+  accept the risk.
 
 - `SANDBOX_NAME`, `SANDBOX_IP` and `SANDBOX_MAC` tell `bin/sandbox` which VM
   to act on; `stop` and the start script must name the same one. Without
