@@ -240,8 +240,9 @@ type agentView struct {
 	DefaultEffort string
 
 	// Runner is the runner it runs on, and Waiting is set while its turn
-	// waits for the runner to start. RunnerColor is the runner's colour
-	// once the bar is colour-coded by runner (byRunner, see setLegend).
+	// waits for the runner to start. RunnerColor is the runner's colour; a
+	// helper has none. byRunner is set if runners besides host are
+	// configured, so that the page names the agent's (see colour).
 	Runner  string
 	Waiting bool
 	// WaitsForBackground: it is running, but only waits for the background.
@@ -289,6 +290,7 @@ func newAgentView(a store.AgentRecord, budget int) agentView {
 		Cancellable: a.Cancellable(),
 		HandOver:    canHandOver(a),
 		Runner:      store.RunnerOrHost(a.Runner),
+		RunnerColor: hostColor, // until colour sets another
 		Waiting:     a.Waiting,
 		Blocked:     a.Blocked,
 		Model:       a.Model,

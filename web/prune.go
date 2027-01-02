@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/severinraez/thoughttree/runners"
 	"github.com/severinraez/thoughttree/store"
 )
 
@@ -192,12 +191,8 @@ func (v agentView) PruneName() string {
 
 // Dot returns the class of the agent's dot in a pruneList, as its circle has it.
 func (v agentView) Dot() string {
-	c := v.RunnerColor
-	if !v.byRunner {
-		c = runners.Color{Active: "bg-sky-500", Inactive: "bg-stone-300"}
-	}
 	if v.Status == store.StatusRunning {
-		return c.Active
+		return v.RunnerColor.Active
 	}
-	return c.Inactive
+	return v.RunnerColor.Inactive
 }
