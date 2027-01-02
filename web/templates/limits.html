@@ -25,7 +25,7 @@
 
 {{/* limits-details: the limits in the details of the usage area. Data: limitsView. */}}
 {{define "limits-details"}}
-<div id="limits-details" class="w-64 space-y-3.5 p-4">
+<div id="limits-details" class="w-64 space-y-3.5 p-3">
   {{if .Stale}}<p class="rounded-lg bg-amber-50 px-2.5 py-2 text-amber-800">Outdated: read {{.Age}} ago, {{.Read}}. No newer reading could be had since; claude's usage service often refuses.</p>{{end}}
   {{range .All}}
   <div>
