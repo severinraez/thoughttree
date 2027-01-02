@@ -901,6 +901,106 @@
     padding-inline: max(1.5rem, calc((100% - var(--text-w)) / 2));
   }
 }
+/* A maximised memo that is split (split.ts): its text and the right area
+   (data-area), which has another copy of it, side by side between the header and
+   the composer, with a strip above each and a divider between them. --split is
+   the share of the left one. All other children are placed absolutely. */
+.memo-pos[data-maximised][data-split]:not([data-editing]) {
+  display: grid;
+  grid-template-columns: clamp(320px, (100% - 9px) * var(--split, 0.5), 100% - 329px) 9px minmax(0, 1fr);
+  grid-template-rows: auto 36px minmax(0, 1fr) auto;
+
+  > :is(header, [data-composer]) {
+    grid-column: 1 / -1;
+  }
+  > header {
+    grid-row: 1;
+  }
+  > [data-strip] {
+    grid-area: 2 / 1;
+  }
+  > [data-scroll] {
+    grid-area: 3 / 1;
+  }
+  > [data-divider] {
+    grid-area: 2 / 2 / 4;
+  }
+  > [data-area] {
+    grid-area: 2 / 3 / 4;
+  }
+  > [data-composer] {
+    grid-row: 4;
+  }
+  /* The one on the strip takes its place. */
+  > header [data-toc-toggle] {
+    display: none;
+  }
+  /* The columns button is of both areas. */
+  &:has(> [data-area][data-cols-room]) > header [data-columns-toggle] {
+    display: block;
+  }
+  /* The strip keeps the pills off the text, and off the heads of tables. */
+  .memo-content {
+    --head-top: 0px;
+  }
+}
+.memo-pos:not([data-maximised][data-split]) > :is([data-strip], [data-divider], [data-area]),
+.memo-pos[data-editing] > :is([data-strip], [data-divider], [data-area]) {
+  display: none;
+}
+[data-area] {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  > [data-strip] {
+    flex: 0 0 36px;
+  }
+  > [data-scroll] {
+    overscroll-behavior: contain;
+  }
+}
+[data-strip] {
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--color-stone-200);
+}
+/* The area used last has a green line. */
+.memo-pos:not([data-right-active]) > [data-strip],
+.memo-pos[data-right-active] > [data-area] > [data-strip] {
+  border-color: var(--color-emerald-500);
+  box-shadow: inset 0 -1px var(--color-emerald-500);
+  [data-toc-toggle] {
+    color: var(--color-stone-900);
+  }
+}
+:is(.memo-pos, [data-area]):not([data-has-toc]) > [data-strip] [data-toc-toggle] {
+  visibility: hidden;
+}
+[data-divider] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-inline: 1px solid var(--color-stone-200);
+  background: var(--color-stone-50);
+  cursor: ew-resize;
+  touch-action: none;
+  outline: none;
+  > span {
+    width: 3px;
+    height: 36px;
+    border-radius: 2px;
+    background: var(--color-stone-300);
+  }
+  &:is(:hover, :focus-visible, [data-dragging]) {
+    border-color: var(--color-emerald-500);
+    background: var(--color-emerald-50);
+    > span {
+      background: var(--color-emerald-600);
+    }
+  }
+}
+
 /* The tables of a memo's text, in the memo and enlarged: every other row has a
    shade, and the one under the pointer a darker one. The shades let the
    background through, so they go with a card, the band of the questions and
@@ -948,7 +1048,7 @@
 .memo-content :is([data-table-scroll]:has(+ [data-table-bar]:not([hidden])), li, blockquote) thead:has(th) {
   top: 0;
 }
-.memo-pos[data-cols]:not([data-cols="1"], [data-columns-off]) .memo-content {
+:is(.memo-pos, [data-area])[data-cols]:not([data-cols="1"], [data-columns-off]) > :where([data-scroll]) > .memo-content {
   --head-top: 0px;
 }
 /* A box that need not scroll sideways must not be what the head sticks to. */
@@ -1103,7 +1203,7 @@
    that a switch: what is too wide by any amount moves all the way. --inset is how far the
    text is from the left edge, --indent how far the part is in a list or a quote
    (wide.ts). Tables at the top level have boxes of their own ([data-table]). */
-.memo-pos > [data-scroll] {
+:is(.memo-pos, [data-area]) > [data-scroll] {
   container-type: inline-size; /* for cqw, the width of the memo */
 }
 .memo-content :where(pre:has(> code), [data-diagram-box], img:not(table img, [data-diagram-box] img), :is(li, blockquote) table) {
@@ -1121,17 +1221,17 @@
   display: block;
   overflow-x: auto;
 }
-.memo-pos[data-cols]:not([data-columns-off]) .memo-content {
+:is(.memo-pos, [data-area])[data-cols]:not([data-columns-off]) > :where([data-scroll]) > .memo-content {
   margin-inline: auto;
 }
-.memo-pos[data-cols="2"] { --cols: 2; }
-.memo-pos[data-cols="3"] { --cols: 3; }
-.memo-pos[data-cols="4"] { --cols: 4; }
-.memo-pos[data-cols="5"] { --cols: 5; }
-.memo-pos[data-cols="6"] { --cols: 6; }
-.memo-pos[data-cols="7"] { --cols: 7; }
-.memo-pos[data-cols="8"] { --cols: 8; }
-.memo-pos[data-cols]:not([data-cols="1"], [data-columns-off]) .memo-content {
+:is(.memo-pos, [data-area])[data-cols="2"] { --cols: 2; }
+:is(.memo-pos, [data-area])[data-cols="3"] { --cols: 3; }
+:is(.memo-pos, [data-area])[data-cols="4"] { --cols: 4; }
+:is(.memo-pos, [data-area])[data-cols="5"] { --cols: 5; }
+:is(.memo-pos, [data-area])[data-cols="6"] { --cols: 6; }
+:is(.memo-pos, [data-area])[data-cols="7"] { --cols: 7; }
+:is(.memo-pos, [data-area])[data-cols="8"] { --cols: 8; }
+:is(.memo-pos, [data-area])[data-cols]:not([data-cols="1"], [data-columns-off]) > :where([data-scroll]) > .memo-content {
   column-count: var(--cols);
   column-gap: var(--col-gap);
   column-rule: 1px solid var(--color-stone-100);
@@ -1198,7 +1298,7 @@
 .memo-pos[data-cols-flow]:not([data-columns-off], [style*="--h:"], [data-maximised]) {
   height: var(--card-h);
 }
-.memo-pos[data-cols-flow]:not([data-columns-off]) .memo-content {
+:is(.memo-pos, [data-area])[data-cols-flow]:not([data-columns-off]) > :where([data-scroll]) > .memo-content {
   width: calc(100% - 2 * 20px); /* room for data-cols-more: moreWidth in live.ts */
   height: 100%;
   overflow-x: auto;
@@ -1543,7 +1643,7 @@ pre:hover > [data-copy-code] {
 }
 
 /* The contents (data-toc), which live.ts fills. */
-[data-toc-list] button {
+[data-toc-entry] {
   display: block;
   width: 100%;
   overflow: hidden;
@@ -1555,14 +1655,49 @@ pre:hover > [data-copy-code] {
   color: var(--color-stone-600);
   cursor: pointer;
 }
-[data-toc-list] button:hover {
+[data-toc-entry]:hover {
   background: var(--color-stone-100);
   color: var(--color-stone-900);
 }
 
-[data-toc-list] button[data-chapter-lit] {
+[data-toc-entry][data-chapter-lit] {
   box-shadow: inset 0 0 0 1.5px var(--color-emerald-500);
   color: var(--color-stone-900);
+}
+
+/* The button on an entry that opens the chapter in the right area (split.ts). That
+   area's own contents need none. */
+[data-toc-list] > li {
+  position: relative;
+}
+[data-toc-beside] {
+  display: none;
+  position: absolute;
+  top: 50%;
+  right: 0.125rem;
+  translate: 0 -50%;
+  cursor: pointer;
+  border-radius: 0.25rem;
+  background: var(--color-surface);
+  padding: 0.125rem;
+  color: var(--color-stone-500);
+  box-shadow: 0 0 0 1px var(--color-stone-300);
+  &:is(:hover, :focus-visible) {
+    color: var(--color-stone-900);
+    box-shadow: 0 0 0 1px var(--color-stone-500);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-emerald-500);
+  }
+}
+.memo-pos[data-maximised][data-split-room] > [data-toc] [data-toc-list] > li:is(:hover, :focus-within) {
+  > [data-toc-beside] {
+    display: block;
+  }
+  > [data-toc-entry] {
+    background: var(--color-stone-100);
+    padding-right: 1.75rem;
+  }
 }
 
 /* The triangle towards a chapter in columns out of view, while its link is
@@ -1599,12 +1734,13 @@ pre:hover > [data-copy-code] {
   grid-template-columns: repeat(2, minmax(0, max-content));
 }
 /* Flowing columns have room for the band below them: bandHeight in live.ts. */
-.memo-pos[data-cols-flow]:not([data-columns-off]):has(> [data-to-ends] [data-last-input]) .memo-content {
+:is(.memo-pos, [data-area])[data-cols-flow]:not([data-columns-off]):has(> [data-to-ends] [data-last-input]) > :where([data-scroll]) > .memo-content {
   height: calc(100% - 44px);
   margin-bottom: 44px;
 }
 /* Its band covers the end of the text in a maximised memo too, see above for the others. */
-.memo-pos[data-maximised] > [data-scroll]::after {
+.memo-pos[data-maximised] > [data-scroll]::after,
+[data-area] > [data-scroll]::after {
   content: "";
   display: block;
   height: var(--ends-cover, 0px);
