@@ -346,9 +346,9 @@
     --past: 4rem;
     content: "";
     position: absolute;
-    inset: 0 calc(0.5rem - var(--past)) calc(-1 * var(--past)) 0;
+    inset: 0 calc(0.5rem - var(--past)) 0 0;
     z-index: -1;
-    clip-path: inset(0 var(--past) var(--past) 0);
+    clip-path: inset(0 var(--past) 0 0);
     background: var(--glass);
     backdrop-filter: blur(18px) saturate(1.5);
     transition: background-color 90ms;
@@ -425,7 +425,11 @@
   }
   /* The circles scroll below the name of their runner, which has no background of
      its own. The blur is on ::before, as the runner's tooltip is fixed to the
-     window, which it would not be inside an element with a filter. */
+     window, which it would not be inside an element with a filter. Where the
+     browser can tell that circles are below it, it gets a background then. */
+  [data-runner-name] {
+    container-type: scroll-state;
+  }
   [data-runner-name]::before {
     content: "";
     position: absolute;
@@ -433,6 +437,9 @@
     z-index: -1;
     backdrop-filter: blur(8px);
     mask-image: linear-gradient(transparent, black 0.5rem);
+    @container scroll-state(stuck: bottom) {
+      background: color-mix(in oklab, var(--color-surface) 75%, transparent);
+    }
   }
   /* The badges show only while the bar is out of view. Each is centred on the
      right edge of the groups, which bulges around it: ::before is the bulge. It
