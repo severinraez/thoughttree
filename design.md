@@ -210,7 +210,7 @@ The browser scripts are TypeScript (settings and the list of files in `web/tscon
 - `wide.ts`: how far code blocks, images and tables may reach out of the text of a memo.
 - `copy.ts`: the copy buttons of code blocks and headings, see [Copying code](#copying-code).
 - `chapter.ts`: highlights the chapter that a link in a memo leads to, see Chapter links under [Memo activity](#memo-activity).
-- `split.ts` and `area.ts`: the two areas of a maximised memo that is split, see [Memo layout](#memo-layout).
+- `split.ts` and `area.ts`: the two areas of a memo that is split, see [Memo layout](#memo-layout).
 - `table.ts`: the width of wide tables in a maximised memo, see [Memo layout](#memo-layout).
 - `sort.ts`: sorts the tables in memos, see [Memo layout](#memo-layout).
 - `selection.ts`: the buttons next to text selected in a memo, and next to a clicked highlight.
@@ -567,13 +567,16 @@ A memo's composer shows on the memo focused last, on a memo with an unsent draft
 
 A button in a memo's header maximises it over the canvas, but for a margin of 4 px; the button or Escape shrinks it again, but not Escape in an editor. Text keeps a readable width, while images, code and tables may grow to the width of the memo. If its text has more columns than fit, the left and right arrow keys scroll by one column, except in a field, a menu, a transcript or a table that scrolls sideways itself. This is only in the browser and is gone after a reload. Each memo is a stacking context of its own (`isolation` in `input.css`), so the pills and buttons of one never show through a memo in front of it.
 
-A maximised memo can be split into a left and a right area (`split.ts`, at the user's request), which show the whole text each and scroll separately. This is for two places that are far apart; columns show one stretch of text.
+A memo can be split into a left and a right area (`split.ts`, at the user's request), as a card on the canvas and maximised, which show the whole text each and scroll separately. This is for two places that are far apart; columns show one stretch of text.
 
+- **Room:** a memo can be split from a width of about 650 px, which gives each area at least 320 px, the width of a card that was never resized. The user asked for a sensible size instead of only maximised memos. The same width is the least the divider leaves an area.
+- **Button:** the split button is always there (the user's request). Without room it is greyed out, and its tooltip says why: the memo is too narrow, or the window is, if even maximising would not help.
+- **Composer:** a split card always has it below the text, since it would otherwise cover both areas.
 - **Opening:** the split button in the header, which starts both areas where the user was reading, or the button on a chapter in the contents, which opens that chapter in the right area and leaves the left one where it is (the user chose both).
 - **Strip** (`data-strip`, the user's choice among mockups): on top of each area, with the chapter it is in, the contents of that area and a button to close it. A green line marks the area used last: the arrow keys, the title and links from elsewhere go there, and it has the pill with the last input. The split button in the header closes the other one.
 - **Divider:** dragging it, or the arrow keys, changes the widths, down to 320 px; a double-click makes them equal.
 - **Both areas are of one memo:** they share the composer, collapsed chapters, sorted tables, highlights and the choice of columns. A link to a chapter of the memo scrolls the area it is in.
-- **Kept:** the browser keeps which memos are split, and the share of the left area (`split:` in `localStorage`). Shrinking ends the split until the memo is maximised again. It also waits while there are less than 450 px for each area.
+- **Kept:** the browser keeps which memos are split, and the share of the left area (`split:` in `localStorage`). While a memo is too narrow, by resizing or shrinking it, it shows one area; the split comes back once there is room.
 - **How:** the left area is the memo itself. The right one (`data-area`) is an element in the memo with a copy of its text and buttons, without `data-live` and with other IDs; after an update that replaced the text, it gets a new copy. The layout code in `live.ts`, `place.ts` and `chapter.ts` takes either of them (`paneOf` and `panesOf` in `area.ts`), so the attributes for columns and contents are on each. `input.css` places the parts in a grid.
 - Agent memos can't be split. While a user memo is edited, its editor has the whole width.
 

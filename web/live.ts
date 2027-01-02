@@ -249,6 +249,7 @@ const live = (() => {
     "data-all-inputs",
     "data-split",
     "data-split-room",
+    "data-split-never",
     "data-right-active",
   ];
   function copyAttributes(el: Element, next: Element): void {
@@ -568,7 +569,8 @@ const zoom = (() => {
 
 // Measures how the composer of each memo lies over its text (input.css), into
 // barProperties and data-fits, whenever one of the two or the card changes its
-// size. A maximised memo keeps its measures for when it is shrunk.
+// size. A maximised memo keeps its measures for when it is shrunk, and one that is
+// split for when it is not.
 (() => {
   const canvas = document.getElementById("canvas");
   if (!canvas) return;
@@ -578,7 +580,7 @@ const zoom = (() => {
     const body = memo.querySelector<HTMLElement>(":scope > [data-scroll]");
     const head = memo.querySelector<HTMLElement>(":scope > header");
     const last = body?.lastElementChild;
-    if (!bar || !body || !head || !last || memo.hasAttribute("data-maximised")) return;
+    if (!bar || !body || !head || !last || memo.matches("[data-maximised], [data-split]")) return;
     // Above a horizontal scrollbar. A long draft that would cover the header
     // reaches out of the card below instead.
     const scrollbar = body.offsetHeight - body.clientHeight;
@@ -1166,7 +1168,7 @@ function popUp(menu: HTMLElement, anchor: string): void {
       card.style.setProperty("--w", canvas.dataset.cardW ?? "");
       card.style.visibility = "hidden";
       // A card of the default width has one column.
-      for (const name of ["data-maximised", "data-cols", "data-cols-flow", "data-wide"]) card.removeAttribute(name);
+      for (const name of ["data-maximised", "data-split", "data-cols", "data-cols-flow", "data-wide"]) card.removeAttribute(name);
       canvas.append(card);
       heights[memo.id] = card.offsetHeight;
       card.remove();
@@ -1680,13 +1682,21 @@ document.addEventListener("click", async (e) => {
     const memo = document.getElementById(id);
     if (memo?.matches("[data-move]")) {
       trail.end();
-      document.querySelector("[data-maximised]")?.toggleAttribute("data-maximised", false);
+      const open = document.querySelector<HTMLElement>("[data-maximised]");
+      if (open) shrinkMemo(open);
       showMemo(memo);
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 });
+
+// shrinkMemo ends that. A card that is not wide enough for the two areas of a split
+// memo gets its usual form at once, as the canvas may be scrolled to it next.
+function shrinkMemo(memo: HTMLElement): void {
+  memo.toggleAttribute("data-maximised", false);
+  syncSplit(memo);
+}
 
 // maximiseMemo also closes what lies over a part of the canvas, as the memo then
 // fills it.
@@ -1707,7 +1717,7 @@ function maximiseMemo(memo: HTMLElement): void {
     if (!(e.target instanceof Element)) return;
     const memo = e.target.closest("[data-maximise]")?.closest<HTMLElement>("[data-move]");
     if (memo) {
-      if (memo.hasAttribute("data-maximised")) memo.toggleAttribute("data-maximised", false);
+      if (memo.hasAttribute("data-maximised")) shrinkMemo(memo);
       else maximiseMemo(memo);
       return;
     }
@@ -1718,7 +1728,7 @@ function maximiseMemo(memo: HTMLElement): void {
     if (!open || !link || typing(e) || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const next = document.getElementById(link.hash.slice(1));
     if (!next?.matches("[data-move]") || next === open) return;
-    open.toggleAttribute("data-maximised", false);
+    shrinkMemo(open);
     next.scrollIntoView();
     maximiseMemo(next);
   });
@@ -1732,7 +1742,7 @@ function maximiseMemo(memo: HTMLElement): void {
     if (document.getElementById("session-tip")?.hidden === false) return;
     const memo = maximised();
     if (!memo) return;
-    memo.toggleAttribute("data-maximised", false);
+    shrinkMemo(memo);
     // What is written stays; the editor gives up the focus so that the next
     // keys don't go on into a memo no longer in front.
     text?.blur();
@@ -1884,7 +1894,7 @@ function maximiseMemo(memo: HTMLElement): void {
 // (data-toc-open), left of the text where there is room, else floating over
 // its top left corner.
 //
-// Split: a maximised memo may have two areas with its text (split.ts). All this is
+// Split: a memo may have two areas with its text (split.ts). All this is
 // done for each of them; memo is here either the memo or its right area (area.ts).
 //
 // The choices are kept in the browser. The attributes are on the memo rather
@@ -1943,13 +1953,13 @@ function maximiseMemo(memo: HTMLElement): void {
     '<svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12v10H2z"/><path d="M8 3h6v10H8z" fill="currentColor"/></svg>';
 
   const fixed = (memo: HTMLElement) =>
-    isArea(memo) || memo.hasAttribute("data-maximised") || memo.style.getPropertyValue("--h") !== "";
+    memoOf(memo).hasAttribute("data-maximised") || memoOf(memo).style.getPropertyValue("--h") !== "";
 
   // sizeOf returns what the layout of a memo depends on, besides its text:
   // its width and the most height its body can have.
   function sizeOf(memo: HTMLElement): string {
     const split = areaOf(memo) ? memo.style.getPropertyValue("--split") : "";
-    return `${split} ${memo.clientWidth} ${fixed(memo) ? memo.clientHeight : getComputedStyle(memo).maxHeight}`;
+    return `${split} ${memo.clientWidth} ${fixed(memo) ? memo.clientHeight : getComputedStyle(memoOf(memo)).maxHeight}`;
   }
 
   const parts = (memo: HTMLElement) => {
@@ -2027,10 +2037,11 @@ function maximiseMemo(memo: HTMLElement): void {
 
     // The height the body can have. A memo without a set height grows with
     // its content up to its max-height.
+    const card = memoOf(memo);
     const tallest = fixed(memo)
-      ? memo.offsetHeight
-      : Number.parseFloat(getComputedStyle(memo).maxHeight) || memo.offsetHeight;
-    const space = body.clientHeight + tallest - memo.offsetHeight;
+      ? card.offsetHeight
+      : Number.parseFloat(getComputedStyle(card).maxHeight) || card.offsetHeight;
+    const space = body.clientHeight + tallest - card.offsetHeight;
     // Only the memo's own text has to fit, not the inputs below it.
     let cols = 1;
     let height = content.offsetHeight;
@@ -3135,8 +3146,8 @@ const { showMemo, visit, restore } = (() => {
     if (!view) return;
     shrinkTranscript();
     closeSettings();
-    const open = document.querySelector("[data-maximised]");
-    if (open && open !== memo) open.toggleAttribute("data-maximised", false);
+    const open = document.querySelector<HTMLElement>("[data-maximised]");
+    if (open && open !== memo) shrinkMemo(open);
     const box = view.getBoundingClientRect();
     const at = memo.getBoundingClientRect();
     const margin = 24;
@@ -3166,10 +3177,10 @@ const { showMemo, visit, restore } = (() => {
     // maximises the memo it links to in its place. In an agent's tooltip, the
     // chip of an agent memo always does, and that of a chapter of one anywhere,
     // as its card shows only the title.
-    const open = document.querySelector("[data-maximised]");
+    const open = document.querySelector<HTMLElement>("[data-maximised]");
     const agentMemo = memo.matches("[data-agent-memo]") && (slug || link?.closest("#session-tip"));
     if ((!link || link.matches(".memo-ref")) && (open || agentMemo) && open !== memo) {
-      open?.toggleAttribute("data-maximised", false);
+      if (open) shrinkMemo(open);
       memo.scrollIntoView();
       maximiseMemo(memo);
     } else {
@@ -3183,10 +3194,10 @@ const { showMemo, visit, restore } = (() => {
     if (!view) return;
     shrinkTranscript();
     closeSettings();
-    const open = document.querySelector("[data-maximised]");
+    const open = document.querySelector<HTMLElement>("[data-maximised]");
     const next = to.maximised ? document.getElementById(to.maximised) : null;
     if (open !== next) {
-      open?.toggleAttribute("data-maximised", false);
+      if (open) shrinkMemo(open);
       if (next?.matches("[data-memo]")) maximiseMemo(next);
     }
     if (to.zoom === zoom.level()) {

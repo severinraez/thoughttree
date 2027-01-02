@@ -1,4 +1,4 @@
-// The two areas of a maximised memo that is split (split.ts). The left one is the
+// The two areas of a memo that is split (split.ts). The left one is the
 // memo itself: its text, contents and buttons, as without a split. The right one
 // (data-area) is an element in the memo with copies of those. What lays out or
 // scrolls a memo's text takes either, here called a pane.

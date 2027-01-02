@@ -35,15 +35,23 @@
         {{template "columns-icon"}}
       </span>
     </button>
-    {{/* split.ts handles it. It shows only on a maximised memo with room for two
-         areas: data-split-room. */}}
-    <button type="button" id="split-{{.ID}}" data-split-toggle class="hidden shrink-0 cursor-pointer rounded-md px-1.5 py-1 text-stone-400 group-data-split-room/memo:block group-data-split/memo:bg-stone-100 group-data-split/memo:text-stone-900 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
-      <span title="Split into two areas" class="group-data-split/memo:hidden">
+    {{/* split.ts handles it. On a memo too narrow for two areas (without
+         data-split-room) it does nothing, and says why. */}}
+    <button type="button" id="split-{{.ID}}" data-split-toggle class="shrink-0 cursor-not-allowed rounded-md px-1.5 py-1 text-stone-300 group-data-split-room/memo:cursor-pointer group-data-split-room/memo:text-stone-400 group-data-split/memo:bg-stone-100 group-data-split/memo:text-stone-900 group-data-split-room/memo:hover:bg-stone-100 group-data-split-room/memo:hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
+      <span title="Split into two areas" class="hidden group-data-split-room/memo:inline group-data-split/memo:hidden!">
         <span class="sr-only">Split the memo into two areas</span>
         {{template "split-icon"}}
       </span>
       <span title="Close the split: the area with the green line stays" class="hidden group-data-split/memo:inline">
         <span class="sr-only">Close the split</span>
+        {{template "split-icon"}}
+      </span>
+      <span title="Too narrow to split: make the memo wider, or maximise it" class="group-data-split-never/memo:hidden group-data-split-room/memo:hidden">
+        <span class="sr-only">Too narrow to split: make the memo wider, or maximise it</span>
+        {{template "split-icon"}}
+      </span>
+      <span title="The window is too narrow to split the memo" class="hidden group-data-split-never/memo:inline group-data-split-room/memo:hidden!">
+        <span class="sr-only">The window is too narrow to split the memo</span>
         {{template "split-icon"}}
       </span>
     </button>
@@ -521,7 +529,7 @@
 </button>
 {{end}}
 
-{{/* split-parts: what a maximised memo that is split has besides its own parts: a
+{{/* split-parts: what a memo that is split has besides its own parts: a
      strip above its text, the divider, and the right area, to which split.ts adds
      copies of the memo's text and buttons. */}}
 {{define "split-parts"}}

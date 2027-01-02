@@ -1,5 +1,5 @@
-// Splitting: a maximised memo can show its text in two areas side by side, which
-// scroll separately. Each has a strip on top (data-strip) with the chapter it is
+// Splitting: a memo that is wide enough, maximised or not, can show its text in two
+// areas side by side, which scroll separately. Each has a strip on top (data-strip) with the chapter it is
 // in, which opens the contents for that area, and a button to close it.
 //
 // The left area is the memo's own text. The right one (data-area) has a copy of
@@ -9,18 +9,20 @@
 // in both (layout). What the user changes in the text, such as the order of a table or
 // the chapters collapsed, changes in both.
 //
-// The browser keeps which memos are split, and how wide the left area is. A
-// shrunk memo is not split, but is again once it is maximised. One that is
-// too narrow for two areas waits likewise until there is room.
+// The browser keeps which memos are split, and how wide the left area is. One that
+// is too narrow for two areas, for example once it is shrunk, is not split until
+// there is room again.
 
 import { activePane, areaOf, memoOf, paneOf } from "./area.js";
 import { copyPlace, movePlace } from "./place.js";
 import { keepSideScroll } from "./table.js";
 
-const least = 450; // of each area, for the memo to be split
 const dividerWidth = 9; // as in input.css
 const keyStep = 0.02; // by how much an arrow key moves the divider
-const narrowest = 320; // an area with the divider moved, as in input.css
+// An area is at least as wide as a card that was not resized (layout.CardWidth),
+// also in input.css.
+const narrowest = 320;
+const least = 2 * narrowest + dividerWidth; // of a memo that is split
 
 const clamp = (share: number, width: number) => {
   const min = narrowest / Math.max(1, width - dividerWidth);
@@ -134,8 +136,7 @@ const changed = () => document.dispatchEvent(new Event("split:changed"));
 // syncSplit splits the memo, or takes the right area away, as it should be now,
 // and reports whether it changed that. The caller lays the memo out after it.
 export function syncSplit(memo: HTMLElement): boolean {
-  const maximised = memo.hasAttribute("data-maximised") && !memo.matches("[data-agent-memo]");
-  const room = maximised && memo.clientWidth >= 2 * least + dividerWidth;
+  const room = !memo.matches("[data-agent-memo]") && memo.clientWidth >= least;
   memo.toggleAttribute("data-split-room", room);
   const share = room ? shareOf(memo) : undefined;
   const area = areaOf(memo);
@@ -231,6 +232,7 @@ export function startSplit(
     if (!memo) return;
     const area = areaOf(memo);
     if (e.target.closest("[data-split-toggle]")) {
+      if (!memo.hasAttribute("data-split-room")) return; // the button says so
       if (area) closeSplit(memo, activePane(memo));
       else openSplit(memo);
     } else if (area && e.target.closest("[data-area-close]")) {
@@ -254,6 +256,22 @@ export function startSplit(
     }
   });
 
+  // The button of a memo too narrow to split says on hover whether maximising
+  // it would help.
+  for (const type of ["pointerover", "focusin"]) {
+    document.addEventListener(type, (e) => {
+      const button = e.target instanceof Element ? e.target.closest("[data-split-toggle]") : null;
+      const memo = button?.closest<HTMLElement>("[data-memo]");
+      const view = memo?.closest<HTMLElement>("main");
+      if (!memo || !view) return;
+      // The margins and borders of a maximised memo, as in input.css.
+      const edge = Number.parseFloat(getComputedStyle(memo).getPropertyValue("--bar-edge")) || 0;
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const most = view.getBoundingClientRect().width - edge * rem - 14;
+      memo.toggleAttribute("data-split-never", most < least);
+    });
+  }
+
   const dividerAt = (target: EventTarget | null) =>
     target instanceof Element ? target.closest<HTMLElement>("[data-divider]") : null;
 
@@ -266,6 +284,7 @@ export function startSplit(
     divider.setPointerCapture(e.pointerId);
     const from = shareOf(memo) ?? 0.5;
     const start = clamp(from, memo.clientWidth);
+    const scale = memo.getBoundingClientRect().width / memo.offsetWidth || 1; // the canvas may be zoomed
     let share = from;
     let moved = false;
     let frame: number | undefined;
@@ -293,7 +312,7 @@ export function startSplit(
         if (!moved && Math.abs(m.clientX - e.clientX) < 3) return; // a click
         moved = true;
         divider.toggleAttribute("data-dragging", true);
-        share = clamp(start + (m.clientX - e.clientX) / (memo.clientWidth - dividerWidth), memo.clientWidth);
+        share = clamp(start + (m.clientX - e.clientX) / scale / (memo.clientWidth - dividerWidth), memo.clientWidth);
         frame ??= requestAnimationFrame(draw);
       },
       { signal },
