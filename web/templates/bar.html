@@ -56,6 +56,7 @@
   </div>
 
   {{template "canvas-tools" .}}
+  {{template "bar-lock"}}
 
   {{/* What runs, for while the bar is out of view. badges.ts sets --badge-0 and so
        on, at which height each one is. Screen readers have the circles. */}}
@@ -315,6 +316,20 @@
       </button>
     </div>
   {{end}}
+</div>
+{{end}}
+
+{{/* bar-lock: the switch that locks the bar, between a panel with a dashed edge,
+     which slides, and a solid one, which stays. It is on while the bar is locked.
+     barlock.ts handles it and sets data-bar-locked on <html>, which the looks go
+     by, so that they are right before the script has found the switch. */}}
+{{define "bar-lock"}}
+<div class="shrink-0 max-md:hidden">
+  <button type="button" id="bar-lock" role="switch" aria-checked="false" aria-label="Lock the bar" class="flex w-full cursor-pointer items-center justify-center gap-3 rounded-lg px-3 py-2.5 hover:bg-stone-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">
+    <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5] text-stone-700 in-data-bar-locked:text-stone-900/25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.8"/><path d="M6.2 3v10" stroke-dasharray="1.6 1.7"/></svg>
+    <span class="flex h-4.5 w-8 rounded-full bg-stone-900/20 p-0.5 in-data-bar-locked:justify-end in-data-bar-locked:bg-emerald-600" aria-hidden="true"><span class="size-3.5 rounded-full bg-white"></span></span>
+    <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.5] text-stone-900/25 in-data-bar-locked:text-emerald-700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.8"/><path d="M6.2 2.8H3.6a1.8 1.8 0 0 0-1.8 1.8v6.8a1.8 1.8 0 0 0 1.8 1.8h2.6z" class="fill-current"/></svg>
+  </button>
 </div>
 {{end}}
 

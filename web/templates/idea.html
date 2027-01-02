@@ -2,6 +2,8 @@
      On updates, live.ts swaps the elements with data-live, updates the memo
      cards around their forms, and takes over the attributes of the canvas. */}}
 {{define "idea"}}{{template "head" .Idea.Title}}
+{{/* Not a module, so that a locked bar is there when the page shows. */}}
+<script src="/static/barlock.js"></script>
 <div class="flex h-full flex-col" data-events="/ideas/{{.Idea.ID}}/events">
   {{template "suspended" .Suspended}}
   {{/* The canvas. The session bar lies over it on the left, and the sidebars and
@@ -14,7 +16,7 @@
   {{template "updates" .}}
   {{template "archive" .Archive}}
   {{/* contain-layout: a maximised memo, which is fixed, fills this box. */}}
-  <div class="relative min-w-0 flex-1 contain-layout">
+  <div id="canvas-area" class="relative min-w-0 flex-1 contain-layout">
   <main class="h-full overflow-auto">
     <div id="canvas" {{if .Memos}}class="canvas" data-padding="{{.Padding}}" data-padding-left="{{.PaddingLeft}}" data-link-y="{{.LinkY}}" data-card-w="{{.CardWidth}}" data-min-w="{{.MinWidth}}" data-min-h="{{.MinHeight}}" style="--canvas-w: {{.Width}}px; --canvas-h: {{.Height}}px; --canvas-left: {{.Left}}px; --canvas-top: {{.Top}}px; --card-h: {{.CardHeight}}px; --min-h: {{.MinHeight}}px; --link-y: {{.LinkY}}px"{{else}}class="h-full"{{end}}>
       <div id="backdrop" data-live {{if not .Memos}}class="h-full"{{end}}>

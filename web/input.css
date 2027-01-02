@@ -325,12 +325,20 @@
 /* The session bar is a sheet of frosted glass. It is out of view but for
    --bar-edge at its right, which has no content, until slide.ts sets data-open. What
    stays in view is plain glass; while the bar is open, the glass is darker and the
-   groups are light panes on it (the user's decisions). */
+   groups are light panes on it (the user's decisions).
+
+   A locked bar (data-bar-locked on <html>, barlock.ts) is always open. The canvas
+   then starts --bar-edge before the end of the glass, so its memos are as far from
+   that as from the edge of a closed bar. */
 :root {
   --bar-edge: 0.75rem;
+  --bar-out: calc(18rem - 0.5rem - var(--bar-edge)); /* the width of the bar without the edge, and the free 0.5rem beside the glass */
+}
+[data-bar-locked] #canvas-area {
+  margin-left: var(--bar-out);
 }
 #agent-bar {
-  --out: calc(100% - 0.5rem - var(--bar-edge)); /* without the free 0.5rem beside the glass */
+  --out: var(--bar-out);
   --glass: color-mix(in oklab, var(--color-surface) 62%, transparent);
   --pane: transparent;
   --line: color-mix(in oklab, var(--color-stone-900) 9%, transparent);
@@ -374,14 +382,15 @@
   }
   /* Some contents reach into the padding, such as the minimap and scrollbars. So
      they go when the bar is out of view. */
-  &:not([data-open]) > * > * {
+  :root:not([data-bar-locked]) &:not([data-open]) > * > * {
     opacity: 0;
     transition: opacity 40ms 60ms;
   }
-  &:not([data-ready]) > * > * {
+  :root:not([data-bar-locked]) &:not([data-ready]) > * > * {
     pointer-events: none;
   }
-  &[data-open] {
+  &[data-open],
+  [data-bar-locked] & {
     translate: 0 0;
     pointer-events: auto;
     --glass: color-mix(in oklab, var(--color-stone-300) 45%, transparent);
@@ -391,8 +400,9 @@
     }
   }
   /* While the user drags in the minimap, only that shows (live.ts). The rest fades
-     out, and is back at once when the pointer is let go (the user's decision). */
-  &[data-steering] {
+     out, and is back at once when the pointer is let go (the user's decision).
+     There are no memos behind a locked bar, so that stays as it is. */
+  :root:not([data-bar-locked]) &[data-steering] {
     &::before,
     &::after,
     > :not(#minimap) {
@@ -474,7 +484,7 @@
   #minimap svg {
     background: color-mix(in oklab, var(--color-page) 80%, transparent);
   }
-  &[data-steering] #minimap svg {
+  :root:not([data-bar-locked]) &[data-steering] #minimap svg {
     background: var(--color-page); /* there is no glass behind it then */
   }
   #sessions {
@@ -535,7 +545,7 @@
       font-variant-numeric: tabular-nums;
     }
   }
-  &:not([data-open]) > #bar-badges > * {
+  :root:not([data-bar-locked]) &:not([data-open]) > #bar-badges > * {
     opacity: 1;
     pointer-events: auto; /* pointing at it opens the bar */
   }

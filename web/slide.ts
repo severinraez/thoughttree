@@ -3,11 +3,15 @@
 // (--bar-edge in input.css). Pointing at that edge slides the bar in, over the
 // memos (data-open), and it slides out once the pointer leaves it.
 //
+// Holding Ctrl alone slides it in as well, until the key is let go.
+//
 // Escape closes it too, and then it stays closed until the pointer comes back to
 // the edge.
 //
 // It stays while it is in use without the pointer: see inUse. What opens beside
 // the bar and the menus of its buttons are not inside it, so they are watched.
+//
+// A locked bar (barlock.ts) is always open, and none of this changes that.
 
 import { escapeCloses } from "./settings.js";
 
@@ -15,6 +19,7 @@ const bar = document.getElementById("agent-bar");
 
 const openAfter = 30; // ms, so that it doesn't open if the pointer only passes
 const closeAfter = 150; // ms, to come back, or to go on to what is beside it
+const heldAfter = 200; // ms, so that Ctrl with another key, a click or the wheel doesn't open it
 const slides = 110; // ms, a little more than the transition in input.css takes
 
 if (bar) {
@@ -26,13 +31,16 @@ if (bar) {
   let sent = false; // the message is sent, so its field is no longer in use
   let inPlace = 0; // the time at which the bar has slid in
   let gone = 0; // the time at which it has slid out after Escape
+  let held = false; // the bar shows because Ctrl is held
+  let holding: number | undefined; // Ctrl is down, but not long enough yet
   let opening: number | undefined;
   let closing: number | undefined;
 
   const isOpen = () => bar.hasAttribute("data-open");
+  const locked = () => document.documentElement.hasAttribute("data-bar-locked");
 
   function inUse(): boolean {
-    if (pressed || bar!.querySelector(":popover-open, [data-file-over]")) return true;
+    if (pressed || held || bar!.querySelector(":popover-open, [data-file-over]")) return true;
     if (document.querySelector("#reset-menu:popover-open")) return true;
     // A maximised transcript covers the canvas, and is not beside the bar.
     if (beside.some((el) => !el.hidden && !el.hasAttribute("data-full"))) return true;
@@ -49,7 +57,7 @@ if (bar) {
 
   function close(): void {
     stay();
-    if (over || inUse()) return;
+    if (over || locked() || inUse()) return;
     hide();
   }
 
@@ -65,7 +73,10 @@ if (bar) {
 
   // update runs when something changed that the bar goes by.
   function update(): void {
-    if (inUse()) open();
+    if (locked()) {
+      open();
+      bar!.toggleAttribute("data-ready", true); // nothing slides in below the pointer
+    } else if (inUse()) open();
     else if (over) stay();
     else if (isOpen()) closing ??= window.setTimeout(close, closeAfter);
   }
@@ -120,6 +131,37 @@ if (bar) {
     );
   }
 
+  // release runs when Ctrl is let go, or when that can't be noticed any more.
+  function release(): void {
+    clearTimeout(holding);
+    if (!held) return;
+    held = false;
+    close();
+  }
+
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.repeat) return;
+      clearTimeout(holding);
+      if (e.key !== "Control" || e.altKey || e.shiftKey || e.metaKey || locked()) return;
+      holding = window.setTimeout(() => {
+        held = true;
+        open();
+      }, heldAfter);
+    },
+    { capture: true },
+  );
+  window.addEventListener("keyup", (e) => e.key === "Control" && release(), { capture: true });
+  for (const type of ["pointerdown", "wheel"]) {
+    window.addEventListener(type, () => clearTimeout(holding), { capture: true, passive: true });
+  }
+  window.addEventListener("blur", release);
+  document.addEventListener("visibilitychange", release);
+  // The browser would zoom the whole page, when the user only wants to scroll in
+  // the bar that Ctrl shows.
+  bar.addEventListener("wheel", (e) => e.ctrlKey && e.preventDefault(), { passive: false });
+
   document.addEventListener(
     "keydown",
     (e) => {
@@ -136,7 +178,10 @@ if (bar) {
     (e) => {
       if (e.key !== "Escape" || e.isComposing || !isOpen() || pressed || !escapeCloses(bar, bar)) return;
       const focused = document.activeElement;
-      if (focused instanceof HTMLElement && bar.contains(focused)) {
+      // With a locked bar, a button that was clicked doesn't count either.
+      const inBar = focused && bar.contains(focused) && (!locked() || tabbed || focused.matches("[contenteditable], input, select"));
+      if (locked() && !inBar) return; // it is for what is beside the bar
+      if (focused instanceof HTMLElement && inBar) {
         // In the field for a link's address, it goes back to the text.
         if (focused.closest("[data-editor]") && focused.matches("input")) return;
         // A draft stays, but the next keys must not go on into it unseen.
@@ -145,8 +190,10 @@ if (bar) {
       tabbed = false;
       e.stopImmediatePropagation();
       e.preventDefault();
-      // While the settings or a sidebar are open, it only leaves the field.
-      if (inUse()) return;
+      held = false;
+      // While the settings or a sidebar are open, or the bar is locked, it only
+      // leaves the field.
+      if (locked() || inUse()) return;
       clearTimeout(opening);
       stay();
       gone = performance.now() + slides;
@@ -176,6 +223,8 @@ if (bar) {
     { capture: true },
   );
   document.addEventListener("toggle", update, { capture: true }); // of menus; it doesn't bubble
+
+  document.addEventListener("barlock", update);
 
   const watch = new MutationObserver(update);
   for (const el of beside) watch.observe(el, { attributeFilter: ["hidden", "data-full"] });
