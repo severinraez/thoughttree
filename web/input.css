@@ -371,18 +371,13 @@
       box-shadow: 0 0 1rem rgb(0 0 0 / 0.25);
     }
   }
-  /* While the user drags in the minimap, only that shows (live.ts). The rest comes
-     back only once the bar would have slid out, so that it doesn't flash up if the
-     pointer was let go beside the bar. */
-  &::before,
-  > * {
-    transition: opacity 90ms 250ms;
-  }
+  /* While the user drags in the minimap, only that shows (live.ts). The rest fades
+     out, and is back at once when the pointer is let go (the user's decision). */
   &[data-steering] {
     &::before,
     > :not(#minimap) {
       opacity: 0;
-      transition-delay: 0ms;
+      transition: opacity 90ms;
     }
   }
   /* The badges show only while the bar is out of view. Each is centred on the
