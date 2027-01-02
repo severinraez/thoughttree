@@ -525,9 +525,10 @@
     }
   }
   /* The badges show only while the bar is out of view. Each is centred on the
-     right edge of the glass, which bulges around it: badges.ts cuts the glass to
-     that shape, so that it is one sheet, and leaves the bulges out of its rim.
-     ::before is the rim of the bulge. */
+     right edge of the glass, which bulges around it: ::before is the bulge, more
+     of the same glass. The rim of the bar leaves a gap there (badges.ts) and goes
+     on around the bulge. One sheet, cut to this shape with a path, doesn't work:
+     Chrome then fades its blur towards the edge. */
   > #bar-badges > * {
     position: absolute;
     top: var(--at, -2rem);
@@ -538,11 +539,13 @@
     &::before {
       content: "";
       position: absolute;
-      inset: -3px -3px -3px calc(50% - 1px);
+      inset: -3px -3px -3px 50%;
       z-index: -1;
       border: var(--rim);
       border-left: 0;
       border-radius: 0 999px 999px 0;
+      background: var(--glass);
+      backdrop-filter: blur(18px) saturate(1.5);
     }
     > * {
       display: flex;
@@ -559,9 +562,6 @@
     }
   }
   :root:not([data-bar-locked]) &:not([data-open]) {
-    &::before {
-      clip-path: var(--glass-shape, inset(0 var(--past) 0 0));
-    }
     &::after {
       clip-path: var(--rim-shape, none);
     }

@@ -2,27 +2,24 @@
 // is out of view (bar-badges in bar.html). Each is level with the first circle it
 // stands for. That depends on the layout of the bar, so it is measured here.
 //
-// The glass of the bar bulges around the badges. Its shape and that of its rim
-// are made here too, as CSS can't join shapes of which there can be any number.
+// The glass of the bar bulges around the badges, and its rim follows the bulges. So
+// the straight rim gets a gap at each badge here, as CSS can't cut out any number.
 //
-// These are set on the bar and not on the badges: these are live, and a
+// Both are set on the bar and not on the badges: these are live, and a
 // style of their own would make them differ from the fetched ones.
 
 const bar = document.getElementById("agent-bar");
 
 const margin = 16; // px, from the centre of a badge to the end of the list
 const apart = 24; // px, between the centres of two badges
-const ring = 3; // px, how far the glass reaches around a badge; as in input.css
+const ring = 2; // px, from a badge to the rim of its bulge; as in input.css
 
 function place(): void {
   const list = document.getElementById("sessions")!.getBoundingClientRect();
   const top = bar!.getBoundingClientRect().top;
   const badges = [...document.querySelectorAll<HTMLElement>("#bar-badges > *")];
   const runners = badges.filter((badge) => badge.dataset.badgeOf !== undefined);
-  const edge = document.getElementById("bar-badges")!.offsetLeft; // the right edge of the glass
-  const far = 99999; // px, below any window
-  let glass = `M0 0H${edge}V${far}H0Z`;
-  let rim = `M0 0H99V${far}H0Z`; // all of the edge, without the bulges
+  let rim = "M0 0H99V99999H0Z"; // larger than the edge of the bar in any window
   for (const [i, badge] of badges.entries()) {
     const runner = badge.dataset.badgeOf;
     const part = runner === undefined ? document.getElementById("control") : document.querySelector(`[data-agents-of="${CSS.escape(runner)}"]`);
@@ -38,13 +35,9 @@ function place(): void {
     }
     y = Math.round(y - top);
     bar!.style.setProperty(`--badge-${i}`, `${y}px`);
-    const { width, height } = badge.getBoundingClientRect();
-    const r = height / 2 + ring;
-    const straight = edge + width / 2 + ring - r;
-    glass += `M${edge - 1} ${y - r}H${straight}A${r} ${r} 0 0 1 ${straight} ${y + r}H${edge - 1}Z`;
+    const r = badge.offsetHeight / 2 + ring;
     rim += `M0 ${y - r}H99V${y + r}H0Z`;
   }
-  bar!.style.setProperty("--glass-shape", `path("${glass}")`);
   bar!.style.setProperty("--rim-shape", `path(evenodd, "${rim}")`);
 }
 
