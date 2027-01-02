@@ -16,26 +16,37 @@
 //
 // The memo's text is data-live, so live.ts calls prepareChapters on the fetched
 // page too, as it does for folds: the highlight does not make a memo differ.
+import { activePane, areaOf, isArea, memoOf, paneOf } from "./area.js";
 import { nextOf, previousOf } from "./keep.js";
 let pointed; // by the pointer or the focus
 let reached; // by a click, for a moment
 let leaving;
 let clicked; // the one gone to last, until the pointer leaves its links
 let following;
-const same = (a, b) => a?.memo === b?.memo && a?.slug === b?.slug;
+const same = (a, b) => a?.memo === b?.memo && a?.slug === b?.slug && (a?.right ?? b?.right) === (b?.right ?? a?.right);
 const level = (el) => (/^H[1-6]$/.test(el.tagName) ? Number(el.tagName[1]) : 7);
 // headingOf returns the heading with the slug in the memo's text.
 export function headingOf(memo, slug) {
     return memo.querySelector(`[data-content] [data-chapter="${CSS.escape(slug)}"]`);
 }
 // shownHeading returns the heading of the chapter that has the border, if it is
-// in root, a document or a memo.
+// in root, a document or a memo. A fetched page is not split.
 function shownHeading(root) {
-    const { memo: id, slug } = reached ?? pointed ?? {};
+    const { memo: id, slug, right } = reached ?? pointed ?? {};
     if (!id || !slug)
         return null;
     const memo = root instanceof Document ? root.getElementById(id) : root.id === id ? root : null;
-    return memo && headingOf(memo, slug);
+    if (!memo)
+        return null;
+    if (root instanceof Document && root !== document) {
+        const shown = shownHeading(document);
+        if (shown && isArea(paneOf(shown)))
+            return null;
+    }
+    const area = areaOf(memo);
+    if (right === undefined)
+        return headingOf(activePane(memo), slug);
+    return right ? area && headingOf(area, slug) : headingOf(memo, slug);
 }
 const boxesSelector = "[data-chapter-boxes]";
 // prepareChapters puts the border around the chapter in root, a document or a
@@ -48,7 +59,7 @@ export function prepareChapters(root) {
     }
     if (!(reached ?? pointed)?.slug)
         lightArrow();
-    const memo = heading?.closest("[data-memo]");
+    const pane = paneOf(heading);
     if (heading) {
         const content = heading.closest("[data-content]");
         if (heading.ownerDocument === document) {
@@ -58,13 +69,13 @@ export function prepareChapters(root) {
         else {
             // The fetched page is not laid out: it gets the boxes there are. If its
             // text differs, live.ts lays the memo out again, which draws them anew.
-            const boxes = document.getElementById(memo.id)?.querySelector(boxesSelector)?.cloneNode(true);
+            const boxes = document.getElementById(memoOf(pane).id)?.querySelector(boxesSelector)?.cloneNode(true);
             if (boxes)
                 content.append(boxes);
         }
     }
     for (const entry of root.querySelectorAll("[data-toc-entry]")) {
-        const here = !!memo?.contains(entry) && entry.dataset.tocChapter === heading.dataset.chapter;
+        const here = !!pane && paneOf(entry) === pane && entry.dataset.tocChapter === heading.dataset.chapter;
         entry.toggleAttribute("data-chapter-lit", here);
     }
 }
@@ -122,7 +133,7 @@ function lightArrow(content, columns = []) {
         const view = content.getBoundingClientRect();
         if (!columns.some((c) => c.right > view.left && c.left < view.right)) {
             const side = columns[0].left < view.left ? "left" : "right";
-            lit = content.closest("[data-memo]")?.querySelector(`:scope > [data-cols-more="${side}"]`);
+            lit = paneOf(content)?.querySelector(`:scope > [data-cols-more="${side}"]`);
         }
     }
     for (const other of document.querySelectorAll("[data-cols-more][data-chapter-lit]")) {
@@ -173,8 +184,8 @@ function draw(heading, content) {
     }
 }
 // flashChapter highlights the chapter that a click on a link went to.
-export function flashChapter(memo, slug) {
-    reached = clicked = { memo, slug };
+export function flashChapter(pane, slug) {
+    reached = clicked = { memo: memoOf(pane).id, slug, right: isArea(pane) };
     pointed = undefined; // the border goes, even if the pointer rests on the link
     outlineMemo();
     prepareChapters(document);
@@ -203,8 +214,9 @@ function targetAt(target) {
         return { memo: chipMemo, slug: chip.querySelector("[data-to-chapter]")?.dataset.toChapter, chip: true };
     }
     const link = target instanceof Element ? target.closest("a[data-to-chapter]") : null;
-    const memo = link && (link.dataset.jump ?? link.closest("[data-memo]")?.id);
-    return link && memo ? { memo, slug: link.dataset.toChapter } : undefined;
+    const pane = link && paneOf(link);
+    const memo = link && (link.dataset.jump ?? (pane && memoOf(pane).id));
+    return link && memo ? { memo, slug: link.dataset.toChapter, right: link.dataset.jump || !pane ? undefined : isArea(pane) } : undefined;
 }
 function point(next) {
     if (same(next, pointed))

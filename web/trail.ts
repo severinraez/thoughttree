@@ -13,6 +13,8 @@
 // An entry of the history only holds its number. What belongs to it is in the
 // session storage of the tab, as a page can't change entries it has left.
 
+import { activePane, isArea } from "./area.js";
+
 // View is what the window showed.
 export interface View {
   x: number; // of the canvas's position 0
@@ -21,6 +23,7 @@ export interface View {
   maximised?: string; // the memo's ID
   top: number; // how far the memo's text was scrolled
   left: number;
+  right?: boolean; // in the right area of a split memo, rather than the left
 }
 
 interface Place {
@@ -151,7 +154,8 @@ export function startTrail(page: Page): Trail {
   }
 
   function viewOf(memo?: HTMLElement): View {
-    const content = memo?.querySelector<HTMLElement>("[data-content]");
+    const pane = memo && activePane(memo);
+    const content = pane?.querySelector<HTMLElement>("[data-content]");
     const body = content?.parentElement?.closest<HTMLElement>("[data-scroll]");
     return {
       x: main!.scrollLeft - page.origin().x * page.zoom(),
@@ -160,6 +164,7 @@ export function startTrail(page: Page): Trail {
       maximised: maximised(),
       top: body?.scrollTop ?? 0,
       left: content?.scrollLeft ?? 0,
+      right: pane !== undefined && isArea(pane),
     };
   }
   // leave notes the view in the entry, to come back to.

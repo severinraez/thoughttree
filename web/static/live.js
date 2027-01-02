@@ -1,7 +1,8 @@
 // The idea page: live updates, the canvas with its memos, and the session bar
 // with its transcripts.
+import { activePane, areaOf, isArea, memoOf, panesOf, paneOf } from "./area.js";
 import { chapterInView, flashChapter, headingOf, prepareChapters } from "./chapter.js";
-import { edge, endTurn, placeArrows, restsAt, settle, stopTurning, turn, turnTo } from "./columns.js";
+import { edge, endTurn, placeArrows, restsAt, settle, step, stopTurning, turn, turnTo } from "./columns.js";
 import { offerLinked, onBackground } from "./canvasmenu.js";
 import { composeAll, pauseComposers } from "./composer.js";
 import { prepareCopyButtons, stripCopyButtons } from "./copy.js";
@@ -15,6 +16,7 @@ import "./badges.js";
 import { closeSettings } from "./settings.js";
 import { closeSidebar, coveredBySidebar } from "./sidebar.js";
 import "./slide.js";
+import { contentsOpen, openContents, startSplit, syncSplit } from "./split.js";
 import "./selection.js";
 import { prepareSorting, stripSorting } from "./sort.js";
 import { measureClips } from "./clip.js";
@@ -243,10 +245,14 @@ const live = (() => {
         "data-flash",
         "data-pointed",
         "data-all-inputs",
+        "data-split",
+        "data-split-room",
+        "data-split-never",
+        "data-right-active",
     ];
     function copyAttributes(el, next) {
         // Without these, a memo scrolled to its end would jump (see barProperties).
-        const bar = [...barProperties, "--ends-cover"].map((name) => [name, el.style.getPropertyValue(name)]);
+        const bar = [...barProperties, "--ends-cover", "--split"].map((name) => [name, el.style.getPropertyValue(name)]);
         for (const name of el.getAttributeNames()) {
             if (!next.hasAttribute(name) && !local.includes(name))
                 el.removeAttribute(name);
@@ -561,7 +567,8 @@ const zoom = (() => {
 })();
 // Measures how the composer of each memo lies over its text (input.css), into
 // barProperties and data-fits, whenever one of the two or the card changes its
-// size. A maximised memo keeps its measures for when it is shrunk.
+// size. A maximised memo keeps its measures for when it is shrunk, and one that is
+// split for when it is not.
 (() => {
     const canvas = document.getElementById("canvas");
     if (!canvas)
@@ -571,7 +578,7 @@ const zoom = (() => {
         const body = memo.querySelector(":scope > [data-scroll]");
         const head = memo.querySelector(":scope > header");
         const last = body?.lastElementChild;
-        if (!bar || !body || !head || !last || memo.hasAttribute("data-maximised"))
+        if (!bar || !body || !head || !last || memo.matches("[data-maximised], [data-split]"))
             return;
         // Above a horizontal scrollbar. A long draft that would cover the header
         // reaches out of the card below instead.
@@ -1120,7 +1127,7 @@ function popUp(menu, anchor) {
             card.style.setProperty("--w", canvas.dataset.cardW ?? "");
             card.style.visibility = "hidden";
             // A card of the default width has one column.
-            for (const name of ["data-maximised", "data-cols", "data-cols-flow", "data-wide"])
+            for (const name of ["data-maximised", "data-split", "data-cols", "data-cols-flow", "data-wide"])
                 card.removeAttribute(name);
             canvas.append(card);
             heights[memo.id] = card.offsetHeight;
@@ -1642,19 +1649,28 @@ document.addEventListener("click", async (e) => {
         const memo = document.getElementById(id);
         if (memo?.matches("[data-move]")) {
             trail.end();
-            document.querySelector("[data-maximised]")?.toggleAttribute("data-maximised", false);
+            const open = document.querySelector("[data-maximised]");
+            if (open)
+                shrinkMemo(open);
             showMemo(memo);
             return;
         }
         await new Promise((resolve) => setTimeout(resolve, 100));
     }
 });
+// shrinkMemo ends that. A card that is not wide enough for the two areas of a split
+// memo gets its usual form at once, as the canvas may be scrolled to it next.
+function shrinkMemo(memo) {
+    memo.toggleAttribute("data-maximised", false);
+    syncSplit(memo);
+}
 // maximiseMemo also closes what lies over a part of the canvas, as the memo then
 // fills it.
 function maximiseMemo(memo) {
     closeSettings();
     closeSidebar();
     memo.toggleAttribute("data-maximised", true);
+    syncSplit(memo); // at once, as a chapter may be gone to next
 }
 // Maximising a memo with the button in its header, until the button or Escape
 // shrinks it again, Escape also while writing in the memo's composer. The state
@@ -1667,7 +1683,7 @@ function maximiseMemo(memo) {
         const memo = e.target.closest("[data-maximise]")?.closest("[data-move]");
         if (memo) {
             if (memo.hasAttribute("data-maximised"))
-                memo.toggleAttribute("data-maximised", false);
+                shrinkMemo(memo);
             else
                 maximiseMemo(memo);
             return;
@@ -1681,7 +1697,7 @@ function maximiseMemo(memo) {
         const next = document.getElementById(link.hash.slice(1));
         if (!next?.matches("[data-move]") || next === open)
             return;
-        open.toggleAttribute("data-maximised", false);
+        shrinkMemo(open);
         next.scrollIntoView();
         maximiseMemo(next);
     });
@@ -1699,7 +1715,7 @@ function maximiseMemo(memo) {
         const memo = maximised();
         if (!memo)
             return;
-        memo.toggleAttribute("data-maximised", false);
+        shrinkMemo(memo);
         // What is written stays; the editor gives up the focus so that the next
         // keys don't go on into a memo no longer in front.
         text?.blur();
@@ -1855,6 +1871,9 @@ function maximiseMemo(memo) {
 // (data-toc-open), left of the text where there is room, else floating over
 // its top left corner.
 //
+// Split: a memo may have two areas with its text (split.ts). All this is
+// done for each of them; memo is here either the memo or its right area (area.ts).
+//
 // The choices are kept in the browser. The attributes are on the memo rather
 // than its text, which updates replace when it changes; they are kept (see
 // copyAttributes), and worked out again when the memo's size or text changes.
@@ -1876,7 +1895,7 @@ function maximiseMemo(memo) {
     // browser under the name.
     function choice(name) {
         const chosen = new Map(); // on this page, over storage
-        const key = (memo) => `${name}:${location.pathname}:${memo.id}`;
+        const key = (pane) => `${name}:${location.pathname}:${memoOf(pane).id}`;
         const get = (memo) => {
             const k = key(memo);
             if (!chosen.has(k)) {
@@ -1907,11 +1926,14 @@ function maximiseMemo(memo) {
     const columnsOff = choice("columns-off");
     const columnsOn = choice("columns-on"); // for a memo with a wide table
     const tocOpen = choice("toc-open");
-    const fixed = (memo) => memo.hasAttribute("data-maximised") || memo.style.getPropertyValue("--h") !== "";
+    // For the button of an entry of the contents that opens it in the right area.
+    const besideIcon = '<svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.5]" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12v10H2z"/><path d="M8 3h6v10H8z" fill="currentColor"/></svg>';
+    const fixed = (memo) => memoOf(memo).hasAttribute("data-maximised") || memoOf(memo).style.getPropertyValue("--h") !== "";
     // sizeOf returns what the layout of a memo depends on, besides its text:
     // its width and the most height its body can have.
     function sizeOf(memo) {
-        return `${memo.clientWidth} ${fixed(memo) ? memo.clientHeight : getComputedStyle(memo).maxHeight}`;
+        const split = areaOf(memo) ? memo.style.getPropertyValue("--split") : "";
+        return `${split} ${memo.clientWidth} ${fixed(memo) ? memo.clientHeight : getComputedStyle(memoOf(memo)).maxHeight}`;
     }
     const parts = (memo) => {
         const content = memo.querySelector("[data-content]");
@@ -1921,6 +1943,13 @@ function maximiseMemo(memo) {
     };
     // The headings of the content, not of the questions above it.
     const headingsOf = (content) => [...content.querySelectorAll("h1, h2, h3, h4")].filter((h) => !h.closest("[data-asked]"));
+    // layoutAll lays out the memo's text, in both areas if it is split.
+    function layoutAll(memo) {
+        for (const pane of panesOf(memo)) {
+            layout(pane);
+            sizes.observe(pane);
+        }
+    }
     // layout lays the memo out, with what is being read staying in view.
     function layout(memo) {
         arrange(memo);
@@ -1946,7 +1975,8 @@ function maximiseMemo(memo) {
         place(memo, p.content, p.body, p.toc);
         showMore(memo);
         showEnds(memo);
-        prepareChapters(memo);
+        nameStrip(memo);
+        prepareChapters(isArea(memo) || areaOf(memo) ? document : memo);
         // The height of the columns, and so their number, also changes without a
         // new layout, for example when the composer grows.
         // What is below the text counts for showEnds: "Show all" adds inputs there.
@@ -1966,7 +1996,7 @@ function maximiseMemo(memo) {
         memo.setAttribute("data-cols", "1");
         const wide = wideTables(content);
         // One that cannot be as narrow as a column turns them off by default.
-        const tooWide = memo.hasAttribute("data-maximised") && wide.some((t) => t.least);
+        const tooWide = memoOf(memo).hasAttribute("data-maximised") && wide.some((t) => t.least);
         memo.toggleAttribute("data-wide", tooWide);
         memo.toggleAttribute("data-columns-off", tooWide ? !columnsOn.get(memo) : columnsOff.get(memo));
         const style = getComputedStyle(content);
@@ -1975,28 +2005,29 @@ function maximiseMemo(memo) {
         const room = Math.min(most, Math.max(1, Math.floor((width + gap) / (px(style, "--col-w") + gap))));
         memo.toggleAttribute("data-cols-room", room > 1);
         const single = room < 2 || memo.hasAttribute("data-columns-off");
-        placeTables(memo, content, body, wide);
+        placeTables(memoOf(memo), content, body, wide);
         if (single)
             return;
         // The height the body can have. A memo without a set height grows with
         // its content up to its max-height.
+        const card = memoOf(memo);
         const tallest = fixed(memo)
-            ? memo.offsetHeight
-            : Number.parseFloat(getComputedStyle(memo).maxHeight) || memo.offsetHeight;
-        const space = body.clientHeight + tallest - memo.offsetHeight;
+            ? card.offsetHeight
+            : Number.parseFloat(getComputedStyle(card).maxHeight) || card.offsetHeight;
+        const space = body.clientHeight + tallest - card.offsetHeight;
         // Only the memo's own text has to fit, not the inputs below it.
         let cols = 1;
         let height = content.offsetHeight;
         while (height > space && cols < room) {
             memo.setAttribute("data-cols", String(cols + 1));
             if (cols === 1)
-                placeTables(memo, content, body, []); // they stay in their column
+                placeTables(memoOf(memo), content, body, []); // they stay in their column
             const next = content.offsetHeight;
             if (next >= height) {
                 // No better, for example for a single long image.
                 memo.setAttribute("data-cols", String(cols));
                 if (cols === 1)
-                    placeTables(memo, content, body, wide);
+                    placeTables(memoOf(memo), content, body, wide);
                 return;
             }
             cols++;
@@ -2022,15 +2053,57 @@ function maximiseMemo(memo) {
             button.textContent = h.textContent;
             button.title = h.textContent ?? "";
             button.style.setProperty("--level", String(Number(h.tagName[1]) - top));
-            item.append(button);
+            const beside = document.createElement("button");
+            beside.type = "button";
+            beside.dataset.tocBeside = "";
+            beside.title = "Open in the right area";
+            beside.setAttribute("aria-label", `Open “${h.textContent?.trim() ?? ""}” in the right area`);
+            beside.innerHTML = besideIcon;
+            item.append(button, beside);
             return item;
         }));
+    }
+    // setToc opens or closes the contents. Those of an area of a split memo are open
+    // or not by themselves.
+    function setToc(memo, open) {
+        if (isArea(memo) || areaOf(memo))
+            openContents(memo, open);
+        else
+            tocOpen.set(memo, open);
+    }
+    const strip = (pane) => pane.querySelector(":scope > [data-strip]");
+    // The chapters gone to, as long as the user does not scroll: one near the end
+    // of the text may not reach the top, where the chapter of the strip is else.
+    const gone = new Map();
+    // nameStrip writes on the strip of an area of a split memo which chapter it is
+    // in: the last one that starts above the top of the view, or close below it.
+    function nameStrip(pane) {
+        const name = strip(pane)?.querySelector("[data-strip-name]");
+        const p = name && parts(pane);
+        if (!name || !p)
+            return;
+        const headings = headingsOf(p.content);
+        const view = (flowing(pane) ? p.content : p.body).getBoundingClientRect();
+        const first = flowing(pane) ? view.left + step(p.content) / 2 : view.right;
+        const near = 48; // the margin above the first line, and then some
+        let at = headings.find((h) => h.dataset.chapter && h.dataset.chapter === gone.get(pane));
+        at ??= headings.findLast((h) => {
+            const r = h.getClientRects()[0];
+            if (!r)
+                return false; // in a collapsed chapter
+            return r.left < view.left || (r.left < first && r.top < view.top + near);
+        });
+        const text = at?.textContent?.trim() || "Start";
+        if (name.textContent !== text)
+            name.textContent = text;
     }
     // place shows or hides the contents and puts them left of the text, if
     // there is room for them there, or else over its top left corner. They are
     // not in the body, so they stay in place while it scrolls.
     function place(memo, content, body, toc) {
-        const open = memo.hasAttribute("data-has-toc") && tocOpen.get(memo);
+        const split = isArea(memo) || areaOf(memo) !== null;
+        const open = memo.hasAttribute("data-has-toc") && (split ? contentsOpen(memo) : tocOpen.get(memo));
+        strip(memo)?.querySelector("[data-toc-toggle]")?.setAttribute("aria-expanded", String(open));
         memo.toggleAttribute("data-toc-open", open);
         toc.hidden = !open;
         if (!open)
@@ -2112,7 +2185,7 @@ function maximiseMemo(memo) {
         toBottom.toggleAttribute("data-sideways", !below);
         // The pill shows until the input is in view above the band, with the reply, or
         // if it is too high for that, until it starts in the upper half.
-        const input = pill ? lastInput(body) : undefined;
+        const input = pill && activePane(memoOf(memo)) === memo ? lastInput(body) : undefined;
         const reply = input?.querySelector("[data-reply]")?.firstElementChild ?? input?.firstElementChild;
         const room = bottom - body.offsetTop - bandHeight;
         const inputTop = input ? (input.getBoundingClientRect().top - view.top) / scale : 0;
@@ -2179,7 +2252,7 @@ function maximiseMemo(memo) {
     const lastInput = (body) => [...body.querySelectorAll("[data-input]")].at(-1);
     const contents = new ResizeObserver((entries) => {
         for (const { target } of entries) {
-            const memo = target.closest("[data-memo]");
+            const memo = paneOf(target);
             if (!memo)
                 continue;
             keepPlace(memo);
@@ -2189,14 +2262,16 @@ function maximiseMemo(memo) {
     });
     // Scroll events do not bubble. Both the text and the body around it scroll.
     document.addEventListener("scroll", (e) => {
-        const memo = e.target instanceof Element ? e.target.closest("[data-memo]") : null;
+        const memo = paneOf(e.target);
         if (!memo)
             return;
         if (flowing(memo))
             showMore(memo);
         showEnds(memo);
+        nameStrip(memo);
     }, { capture: true, passive: true });
     // The left and right arrow keys turn the columns of a maximised memo by one,
+    // or of the area used last if it is split,
     // except where they have a use of their own: in a field, a menu, the
     // transcript, or a table that scrolls sideways.
     document.addEventListener("keydown", (e) => {
@@ -2206,13 +2281,14 @@ function maximiseMemo(memo) {
             return;
         if (document.querySelector("#session-tip[data-full]"))
             return; // it covers the memo
-        const memo = document.querySelector("[data-memo][data-maximised]");
+        const open = document.querySelector("[data-memo][data-maximised]");
+        const memo = open && activePane(open);
         const content = memo && flowing(memo) ? parts(memo)?.content : undefined;
         if (!memo || !content || !(e.target instanceof Element))
             return;
         if (typing(e) || e.target.closest("input, select, textarea, [popover], [role=menu], #session-tip"))
             return;
-        if (memo.querySelector(":scope > [data-zoom]:not([hidden])"))
+        if (open.querySelector(":scope > [data-zoom]:not([hidden])"))
             return; // it covers the text
         const table = e.target.closest("table");
         if (table && table.scrollWidth > table.clientWidth)
@@ -2222,21 +2298,27 @@ function maximiseMemo(memo) {
     });
     // go scrolls to the heading: down to it, or in flowing columns across to
     // its column.
-    function go(memo, heading, content, body) {
+    function go(memo, heading, content, body, behavior = "smooth") {
         if (unfoldTo(heading))
-            layout(memo); // it was in a collapsed section
+            layoutAll(memoOf(memo)); // it was in a collapsed section
+        gone.set(memo, heading.dataset.chapter);
+        nameStrip(memo);
         const at = heading.getBoundingClientRect();
         if (flowing(memo)) {
             const view = content.getBoundingClientRect();
             const scale = view.width / content.offsetWidth || 1; // the canvas may be zoomed
             const pad = Number.parseFloat(getComputedStyle(content).paddingLeft);
-            body.scrollTo({ top: 0, behavior: "smooth" });
-            turnTo(content, content.scrollLeft + (at.left - view.left) / scale - pad);
+            const left = content.scrollLeft + (at.left - view.left) / scale - pad;
+            body.scrollTo({ top: 0, behavior });
+            if (behavior === "smooth")
+                turnTo(content, left);
+            else
+                content.scrollTo({ left: edge(content, left), behavior });
             return;
         }
         const view = body.getBoundingClientRect();
         const scale = view.height / body.offsetHeight || 1;
-        body.scrollTo({ top: body.scrollTop + (at.top - view.top) / scale - tocMargin, behavior: "smooth" });
+        body.scrollTo({ top: body.scrollTop + (at.top - view.top) / scale - tocMargin, behavior });
     }
     // reach goes to a chapter of the memo, expanded, and highlights it for a
     // moment. Agent memos have chapters too, though no contents.
@@ -2249,10 +2331,10 @@ function maximiseMemo(memo) {
             return;
         // It may just have been maximised.
         if ((heading && unfold(heading)) || done.get(memo)?.size !== sizeOf(memo))
-            layout(memo);
+            layoutAll(memoOf(memo));
         if (at) {
             if (heading && unfoldTo(heading))
-                layout(memo);
+                layoutAll(memoOf(memo));
             body.scrollTo({ top: at.top, behavior: "instant" });
             content.scrollTo({ left: at.left, behavior: "instant" });
         }
@@ -2260,11 +2342,15 @@ function maximiseMemo(memo) {
             return;
         if (!at || !chapterInView(heading, body))
             go(memo, heading, content, body);
-        flashChapter(memo.id, slug);
+        flashChapter(memo, slug);
     }
     document.addEventListener("chapter:reach", (e) => {
-        if (e.target instanceof HTMLElement && e instanceof CustomEvent)
-            reach(e.target, e.detail.slug, e.detail.at);
+        if (!(e.target instanceof HTMLElement) || !(e instanceof CustomEvent))
+            return;
+        const { slug, at } = e.detail;
+        // In the area it was noted in, if the memo is still split.
+        const pane = !at ? activePane(e.target) : ((at.right && areaOf(e.target)) || e.target);
+        reach(pane, slug, at);
     });
     // goToEnd scrolls the text to its end (last) or its start.
     function goToEnd(memo, last, behavior) {
@@ -2289,16 +2375,25 @@ function maximiseMemo(memo) {
     // unless the user has done something else since.
     let going;
     for (const type of ["wheel", "pointerdown", "keydown"]) {
-        document.addEventListener(type, () => (going = undefined), { capture: true, passive: true });
+        document.addEventListener(type, () => {
+            going = undefined;
+            gone.clear();
+        }, { capture: true, passive: true });
+    }
+    // relayout lays out the areas of the memo whose text or size changed, or all.
+    function relayout(memo, all = false) {
+        for (const pane of panesOf(memo)) {
+            const last = done.get(pane);
+            if (all || last?.content !== pane.querySelector("[data-content]") || last.size !== sizeOf(pane))
+                layout(pane);
+            sizes.observe(pane);
+        }
     }
     // update lays out the memos whose text or size changed, or all of them.
     function update(all = false) {
         for (const memo of document.querySelectorAll("[data-memo]")) {
-            const last = done.get(memo);
-            if (all || last?.content !== memo.querySelector("[data-content]") || last.size !== sizeOf(memo)) {
-                layout(memo);
-            }
-            sizes.observe(memo);
+            syncSplit(memo);
+            relayout(memo, all);
         }
     }
     // A memo is resized, maximised, or grows: lay it out if its width or the
@@ -2307,16 +2402,20 @@ function maximiseMemo(memo) {
         for (const { target } of entries) {
             if (!(target instanceof HTMLElement) || !target.isConnected)
                 continue;
-            if (done.get(target)?.size !== sizeOf(target))
-                layout(target);
+            if (!isArea(target))
+                syncSplit(target); // maximised, shrunk, or too narrow for two areas
+            relayout(memoOf(target));
         }
     });
     document.addEventListener("click", (e) => {
         if (!(e.target instanceof Element))
             return;
-        const memo = e.target.closest("[data-memo]");
+        let memo = paneOf(e.target);
         if (!memo)
             return;
+        // The title is of both areas.
+        if (e.target.closest("header [data-to-top]"))
+            memo = activePane(memo);
         // The title's text goes back to the top, like the button, but not once the
         // memo was dragged by it, or while an enlarged image or table covers the text.
         if (e.target.closest("header [data-to-top]") && (dragged || memo.querySelector(":scope > [data-zoom]:not([hidden])")))
@@ -2329,7 +2428,7 @@ function maximiseMemo(memo) {
                 return;
             e.preventDefault();
             const slug = link.dataset.toChapter;
-            trail.follow(link, memo, slug, () => reach(memo, slug));
+            trail.follow(link, memoOf(memo), slug, () => reach(memo, slug));
             return;
         }
         const toEnd = e.target.closest("[data-to-top], [data-to-bottom], [data-last-input]");
@@ -2352,18 +2451,20 @@ function maximiseMemo(memo) {
         }
         else if (e.target.closest("[data-columns-toggle]")) {
             const off = memo.hasAttribute("data-columns-off");
-            if (memo.hasAttribute("data-wide"))
-                columnsOn.set(memo, off);
-            else
-                columnsOff.set(memo, !off);
-            layout(memo);
+            for (const pane of panesOf(memo)) {
+                if (pane.hasAttribute("data-wide"))
+                    columnsOn.set(memo, off);
+                else
+                    columnsOff.set(memo, !off);
+            }
+            layoutAll(memo);
         }
         else if (e.target.closest("[data-toc-toggle]")) {
-            tocOpen.set(memo, !tocOpen.get(memo));
+            setToc(memo, !memo.hasAttribute("data-toc-open"));
             layout(memo);
         }
         else if (e.target.closest("[data-toc-close]")) {
-            tocOpen.set(memo, false);
+            setToc(memo, false);
             layout(memo);
         }
         else {
@@ -2375,7 +2476,7 @@ function maximiseMemo(memo) {
             // Floating contents cover the text: out of the way once used. Before the
             // scrolling, which a new layout would cut short.
             if (p.toc.hasAttribute("data-float")) {
-                tocOpen.set(memo, false);
+                setToc(memo, false);
                 layout(memo);
             }
             go(memo, heading, p.content, p.body);
@@ -2387,13 +2488,13 @@ function maximiseMemo(memo) {
     // Scroll events do not bubble.
     document.addEventListener("scrollend", (e) => {
         const content = e.target instanceof HTMLElement && e.target.matches("[data-content]") ? e.target : null;
-        const memo = content?.closest("[data-memo]");
+        const memo = paneOf(content);
         if (content && memo)
             settle(content, flowing(memo));
     }, true);
     // Images have no height until they are loaded. Load events do not bubble.
     document.addEventListener("load", (e) => {
-        const memo = e.target instanceof HTMLImageElement ? e.target.closest("[data-memo]") : null;
+        const memo = e.target instanceof HTMLImageElement ? paneOf(e.target) : null;
         if (memo && e.target instanceof Element && e.target.closest("[data-content]"))
             layout(memo);
     }, true);
@@ -2405,15 +2506,21 @@ function maximiseMemo(memo) {
     // A heading was collapsed or expanded: the text is shorter or longer.
     document.addEventListener("fold:toggled", (e) => {
         if (e.target instanceof HTMLElement)
-            layout(e.target);
+            layoutAll(e.target);
     });
     // The user changed the width of a table, and so the height of the text.
     document.addEventListener("table:resized", (e) => {
         if (e.target instanceof HTMLElement)
-            layout(e.target);
+            layoutAll(e.target);
     });
     // Fonts change the height of the text.
     void document.fonts.ready.then(() => update(true));
+    startSplit(layoutAll, showEnds, (entry, pane, behavior) => {
+        const p = parts(pane);
+        const heading = p && headingsOf(p.content)[Number(entry.dataset.tocEntry)];
+        if (heading)
+            go(pane, heading, p.content, p.body, behavior);
+    });
     update();
 })();
 // The session bar: pointing at an agent's circle opens a tooltip to the right
@@ -3065,7 +3172,7 @@ const { showMemo, visit, restore } = (() => {
         closeSettings();
         const open = document.querySelector("[data-maximised]");
         if (open && open !== memo)
-            open.toggleAttribute("data-maximised", false);
+            shrinkMemo(open);
         const box = view.getBoundingClientRect();
         const at = memo.getBoundingClientRect();
         const margin = 24;
@@ -3097,7 +3204,8 @@ const { showMemo, visit, restore } = (() => {
         const open = document.querySelector("[data-maximised]");
         const agentMemo = memo.matches("[data-agent-memo]") && (slug || link?.closest("#session-tip"));
         if ((!link || link.matches(".memo-ref")) && (open || agentMemo) && open !== memo) {
-            open?.toggleAttribute("data-maximised", false);
+            if (open)
+                shrinkMemo(open);
             memo.scrollIntoView();
             maximiseMemo(memo);
         }
@@ -3116,7 +3224,8 @@ const { showMemo, visit, restore } = (() => {
         const open = document.querySelector("[data-maximised]");
         const next = to.maximised ? document.getElementById(to.maximised) : null;
         if (open !== next) {
-            open?.toggleAttribute("data-maximised", false);
+            if (open)
+                shrinkMemo(open);
             if (next?.matches("[data-memo]"))
                 maximiseMemo(next);
         }
