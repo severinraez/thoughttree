@@ -24,20 +24,6 @@
      mode. The favicon, static/logo.svg, is the same drawing. */}}
 {{define "logo"}}<a href="/" title="thoughttree" aria-label="thoughttree" class="shrink-0 text-stone-900"><svg viewBox="0 0 64 64" class="size-7 fill-current" aria-hidden="true"><path d="M32 25C18 26 8 18 8 4C23 3 32 12 32 25zM32 22C32 10 40 3 56 4C56 17 46 23 32 22z"/><path d="M32 21V33" class="stroke-current" stroke-width="5"/><rect x="6" y="34" width="52" height="24" rx="4" class="fill-none stroke-current" stroke-width="4"/><rect x="16" y="40" width="32" height="4" rx="1.5"/><rect x="16" y="48" width="20" height="4" rx="1.5"/></svg></a>{{end}}
 
-{{/* header: the top bar of the new-idea page, with the ideas. An idea's page has
-     the session bar instead. Data: newPage. */}}
-{{define "header"}}
-{{/* With a label (a test instance), the header is amber and shows it. */}}
-<header class="flex h-12 shrink-0 items-center gap-4 border-b px-4 {{if label}}border-amber-300 bg-amber-100{{else}}border-stone-200 bg-surface{{end}}">
-  {{template "logo"}}
-  {{template "label"}}
-  <nav aria-label="Ideas" class="flex min-w-0 gap-1 overflow-x-auto text-sm">
-    {{range .Ideas}}<a href="/ideas/{{.ID}}" class="shrink-0 rounded-md px-3 py-1.5 text-stone-500 hover:bg-stone-50 hover:text-stone-900">{{.Title}}</a>{{end}}
-    <a href="/ideas/new" aria-current="page" class="shrink-0 rounded-md bg-stone-100 px-3 py-1.5 font-medium text-stone-900">+ New idea</a>
-  </nav>
-</header>
-{{end}}
-
 {{/* label: the pill that marks a test instance. */}}
 {{define "label"}}{{with label}}<span title="{{.}}: a test instance, started with -label" class="max-w-28 shrink-0 truncate rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-semibold text-white">{{.}}</span>{{end}}{{end}}
 

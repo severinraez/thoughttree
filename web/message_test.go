@@ -61,29 +61,15 @@ func TestMessageWithFiles(t *testing.T) {
 	}
 	want := strings.ReplaceAll(text, "\r\n", "\n")
 
-	for _, tt := range []struct {
-		path     string
-		status   int
-		location string
-	}{
-		{"/ideas", http.StatusSeeOther, "/ideas/new1"},
-		{"/ideas/i1/inputs", http.StatusNoContent, ""},
-	} {
-		b.files = nil
-		w := postMessage(t, h, tt.path, text, files...)
-		if w.Code != tt.status || w.Header().Get("Location") != tt.location {
-			t.Fatalf("%s: got %d to %q: %s", tt.path, w.Code, w.Header().Get("Location"), w.Body)
-		}
-		wantFiles := map[string]store.Attachment{
-			door: {Data: []byte("a door")}, window: {Data: []byte("a window")},
-			plan: {Name: "plan ü.png", Data: []byte("a plan")},
-		}
-		if !reflect.DeepEqual(b.files, wantFiles) {
-			t.Errorf("%s: files %q, want %q", tt.path, b.files, wantFiles)
-		}
+	if w := postMessage(t, h, "/ideas/i1/inputs", text, files...); w.Code != http.StatusNoContent {
+		t.Fatalf("got %d: %s", w.Code, w.Body)
 	}
-	if len(b.started) != 1 || b.started[0] != want {
-		t.Errorf("started %q, want %q", b.started, want)
+	wantFiles := map[string]store.Attachment{
+		door: {Data: []byte("a door")}, window: {Data: []byte("a window")},
+		plan: {Name: "plan ü.png", Data: []byte("a plan")},
+	}
+	if !reflect.DeepEqual(b.files, wantFiles) {
+		t.Errorf("files %q, want %q", b.files, wantFiles)
 	}
 	if len(b.inputs) != 1 || b.inputs[0] != "i1/m1//"+want {
 		t.Errorf("inputs %q, want %q", b.inputs, want)
@@ -117,24 +103,22 @@ func TestRefusedMessages(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			b := houseBackend()
-			for _, path := range []string{"/ideas", "/ideas/i1/inputs"} {
-				w := postMessage(t, Handler(b), path, tt.text, tt.files...)
-				if w.Code != tt.want || strings.TrimSpace(w.Body.String()) == "" {
-					t.Errorf("%s: got %d %q, want %d and a reason", path, w.Code, w.Body, tt.want)
-				}
+			w := postMessage(t, Handler(b), "/ideas/i1/inputs", tt.text, tt.files...)
+			if w.Code != tt.want || strings.TrimSpace(w.Body.String()) == "" {
+				t.Errorf("got %d %q, want %d and a reason", w.Code, w.Body, tt.want)
 			}
-			if len(b.started)+len(b.inputs) > 0 {
-				t.Errorf("sent on: %q %q", b.started, b.inputs)
+			if len(b.inputs) > 0 {
+				t.Errorf("sent on: %q", b.inputs)
 			}
 		})
 	}
 
 	// As many as are allowed are fine, a form that is no form is not.
 	b := houseBackend()
-	if w := postMessage(t, Handler(b), "/ideas", ref(manyNames[1:]...), many[1:]...); w.Code != http.StatusSeeOther {
+	if w := postMessage(t, Handler(b), "/ideas/i1/inputs", ref(manyNames[1:]...), many[1:]...); w.Code != http.StatusNoContent {
 		t.Errorf("%d images: got %d: %s", maxAttachments, w.Code, w.Body)
 	}
-	r := httptest.NewRequest("POST", "/ideas", strings.NewReader("--x\r\nnonsense"))
+	r := httptest.NewRequest("POST", "/ideas/i1/inputs", strings.NewReader("--x\r\nnonsense"))
 	r.Header.Set("Content-Type", "multipart/form-data; boundary=x")
 	w := httptest.NewRecorder()
 	Handler(b).ServeHTTP(w, r)
@@ -156,11 +140,9 @@ func TestImageErrors(t *testing.T) {
 	} {
 		b := houseBackend()
 		b.err = fmt.Errorf("app: input: %w", tt.err)
-		for _, path := range []string{"/ideas", "/ideas/i1/inputs"} {
-			w := postMessage(t, Handler(b), path, "x")
-			if got := strings.TrimSpace(w.Body.String()); w.Code != tt.status || got != tt.text {
-				t.Errorf("%s: %v: got %d %q, want %d %q", path, tt.err, w.Code, got, tt.status, tt.text)
-			}
+		w := postMessage(t, Handler(b), "/ideas/i1/inputs", "x")
+		if got := strings.TrimSpace(w.Body.String()); w.Code != tt.status || got != tt.text {
+			t.Errorf("%v: got %d %q, want %d %q", tt.err, w.Code, got, tt.status, tt.text)
 		}
 	}
 }

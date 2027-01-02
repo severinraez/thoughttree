@@ -60,12 +60,9 @@ type Backend interface {
 	// configured.
 	IdeaRunners(ideaID string) (allowed []string, def string, err error)
 	RunnerConfig() *runners.Config // the configured runners; host only without a runners.json
-	// StartIdeaWithRunners creates an idea and sends the text, which is
-	// Markdown, to a new control agent. The text refers to the files that
-	// come with it by their keys in files, which the app replaces by the
-	// files' URLs. The idea allows the runners in r, by the rules of
-	// SetIdeaRunners; a zero r means what runners.json gives new ideas.
-	StartIdeaWithRunners(text string, files map[string]store.Attachment, r store.IdeaRunners) (store.Idea, error)
+	// NewIdea returns an empty idea: one the user has not touched yet, if
+	// there is one, or else a new one.
+	NewIdea() (store.Idea, error)
 	// RunnerStatus returns a configured runner's state; host has none.
 	RunnerStatus(name string) runners.Status
 	// SetIdeaRunners sets the runners an idea's subagents may run on and
@@ -116,8 +113,9 @@ type Backend interface {
 	// with the user's choices: "Hand over first" (on the idea, the control
 	// agent hands over to a new one for it first; on a memo, it is asked to
 	// have the agent that continues on it hand over first) and the runner.
-	// Text and images are as for StartIdeaWithRunners. A runner the idea does not allow
-	// gives an error that wraps store.ErrRunnerNotAllowed.
+	// The text is Markdown. It refers to the files that come with it by their
+	// keys in files, which the app replaces by the files' URLs. A runner the
+	// idea does not allow gives an error that wraps store.ErrRunnerNotAllowed.
 	InputWith(ideaID, memoID, target, text string, files map[string]store.Attachment, o store.InputOptions) error
 	Image(ideaID, name string) (store.Image, error)
 	File(ideaID, name string) ([]byte, error)
@@ -233,10 +231,8 @@ func WithLabel(label string) Option {
 
 // Handler returns the web UI's HTTP handler, which serves these routes:
 //
-//	GET  /                                 redirect to the newest idea, or to the new-idea page
-//	GET  /ideas/new                        the new-idea page
-//	POST /ideas                            start an idea (form field "text", and files: see readMessage;
-//	                                       with "runners" set, the fields "allowed" and "default" too)
+//	GET  /                                 redirect to the newest idea; creates one if there is none
+//	POST /ideas                            redirect to an empty idea, a new one unless one is still untouched
 //	GET  /ideas/{id}                       an idea's memos and agents
 //	POST /ideas/{id}/inputs                add input (form fields "memo", "target", "text", "handover", "runner", and files;
 //	                                       on the idea also "x" and "y", where its memo goes, and "link_to", a memo to link that to)
@@ -313,8 +309,7 @@ func Handler(b Backend, opts ...Option) http.Handler {
 	// browsers may keep it.
 	mux.Handle("GET /static/mermaid/", http.StripPrefix("/static/", immutable(http.FileServerFS(static))))
 	mux.HandleFunc("GET /{$}", s.root)
-	mux.HandleFunc("GET /ideas/new", s.newIdea)
-	mux.HandleFunc("POST /ideas", s.startIdea)
+	mux.HandleFunc("POST /ideas", s.newIdea)
 	mux.HandleFunc("GET /ideas/{id}", s.idea)
 	mux.HandleFunc("POST /ideas/{id}/inputs", s.input)
 	mux.HandleFunc("GET /ideas/{id}/free-place", s.freePlace)
@@ -389,35 +384,19 @@ func (s *server) root(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(ideas) == 0 {
-		http.Redirect(w, r, "/ideas/new", http.StatusSeeOther)
+		// A GET that creates something, but at most one idea, however often it
+		// comes.
+		s.newIdea(w, r)
 		return
 	}
 	http.Redirect(w, r, ideaURL(ideas[len(ideas)-1].ID), http.StatusSeeOther)
 }
 
+// newIdea opens an empty idea.
 func (s *server) newIdea(w http.ResponseWriter, r *http.Request) {
-	ideas, err := s.b.Ideas()
+	idea, err := s.b.NewIdea()
 	if err != nil {
 		s.fail(w, err)
-		return
-	}
-	s.render(w, "new", newPage{Ideas: ideas, Runners: newIdeaRunners(s.b.RunnerConfig())})
-}
-
-func (s *server) startIdea(w http.ResponseWriter, r *http.Request) {
-	m, err := readMessage(w, r)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if m.text == "" {
-		http.Redirect(w, r, "/ideas/new", http.StatusSeeOther)
-		return
-	}
-	rs, _ := formRunners(r)
-	idea, err := s.b.StartIdeaWithRunners(m.text, m.files, rs)
-	if err != nil {
-		s.failRunners(w, err)
 		return
 	}
 	http.Redirect(w, r, ideaURL(idea.ID), http.StatusSeeOther)

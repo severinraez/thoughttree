@@ -144,43 +144,6 @@ func newSettingsView(idea store.Idea, effort store.IdeaEffort, cfg *runners.Conf
 	return v
 }
 
-// newIdeaRunner is a runner on the new-idea page.
-type newIdeaRunner struct {
-	Name    string
-	Color   runners.Color
-	Allowed bool // what runners.json gives new ideas
-	Default bool
-}
-
-// newIdeaRunners returns the runners a new idea can allow, prefilled from
-// runners.json; none if only host is configured.
-func newIdeaRunners(cfg *runners.Config) []newIdeaRunner {
-	rs := cfg.Runners()
-	if len(rs) < 2 {
-		return nil
-	}
-	var cs []newIdeaRunner
-	for _, r := range rs {
-		cs = append(cs, newIdeaRunner{
-			Name:    r.Name,
-			Color:   r.Color,
-			Allowed: slices.Contains(cfg.NewIdea.Allowed, r.Name),
-			Default: r.Name == cfg.NewIdea.Default,
-		})
-	}
-	return cs
-}
-
-// formRunners reads the runners chosen in a form: the fields "allowed", one
-// per runner, and "default". ok is false if the form has no runner choice,
-// marked by the field "runners".
-func formRunners(r *http.Request) (rs store.IdeaRunners, ok bool) {
-	if r.FormValue("runners") == "" {
-		return store.IdeaRunners{}, false
-	}
-	return store.IdeaRunners{Allowed: r.Form["allowed"], Default: r.FormValue("default")}, true
-}
-
 // renameIdea gives the idea the title in the field "title".
 func (s *server) renameIdea(w http.ResponseWriter, r *http.Request) {
 	if err := s.b.RenameIdea(r.PathValue("id"), r.FormValue("title")); err != nil {

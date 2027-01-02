@@ -45,7 +45,7 @@ func TestTranscript(t *testing.T) {
 	}
 	on := tr.cfg.OnEvent
 
-	next := check(0, "prompt:[new idea] [input ID on the idea]\nhello", "")
+	next := check(0, "prompt:[input ID on the idea]\nhello", "")
 	changed, cancel := a.SubscribeTranscript(idea.ID, id)
 	defer cancel()
 	ideaChanged, cancelIdea := a.Subscribe(idea.ID)

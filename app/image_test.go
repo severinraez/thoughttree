@@ -93,8 +93,8 @@ func TestBadImageStoresNothing(t *testing.T) {
 	if _, err := a.StartIdea("![a](ref1) ![b](ref2)", bad); !errors.Is(err, store.ErrImageType) {
 		t.Errorf("start idea: %v, want ErrImageType", err)
 	}
-	if ideas, _ := a.Ideas(); len(ideas) > 0 {
-		t.Errorf("stored %+v", ideas)
+	if ideas, _ := a.Ideas(); len(ideas) != 1 || len(ideas[0].Inputs) > 0 || !ideas[0].Untitled {
+		t.Errorf("stored %+v, want only an empty idea", ideas)
 	}
 
 	idea, err := a.StartIdea("House", nil)

@@ -36,11 +36,11 @@
       <div class="divide-y divide-stone-200">
         <section data-settings-chapter="Ideas" aria-labelledby="settings-ideas-head" class="{{template "settings-chapter-class"}}">
           <h3 id="settings-ideas-head" class="text-sm font-semibold text-stone-900">Ideas</h3>
-          {{/* The links also close the settings, so that they are not open when
+          {{/* These also close the settings, so that they are not open when
                the user comes back to this idea. */}}
           <nav id="ideas-nav" data-live aria-labelledby="settings-ideas-head" class="-mx-3 text-sm">
             {{range .Ideas}}<a href="/ideas/{{.ID}}" data-settings-close {{if eq .ID $.Idea.ID}}aria-current="page"{{end}} class="block truncate rounded-md px-3 py-1.5 text-stone-700 hover:bg-stone-50 hover:text-stone-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500 aria-[current]:bg-emerald-50 aria-[current]:font-medium aria-[current]:text-emerald-800">{{.Title}}</a>{{end}}
-            <a href="/ideas/new" data-settings-close class="block rounded-md px-3 py-1.5 font-medium text-emerald-700 hover:bg-stone-50 hover:text-emerald-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">+ New idea</a>
+            <form method="post" action="/ideas"><button type="submit" data-settings-close title="Opens an empty canvas" class="block w-full cursor-pointer rounded-md px-3 py-1.5 text-left font-medium text-emerald-700 hover:bg-stone-50 hover:text-emerald-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-500">+ New idea</button></form>
           </nav>
         </section>
         {{with .Settings}}
@@ -401,24 +401,3 @@
   <span class="rounded-full bg-stone-100 px-1.5 py-px text-[11px] text-stone-500" title="Started with the first agent that runs on it">stopped</span>
 {{- end}}
 {{- end}}
-
-{{/* new-idea-runners: the row on the new-idea page to choose the runners the
-     idea allows and its default, prefilled from runners.json. Data:
-     []newIdeaRunner, with more than one runner. */}}
-{{define "new-idea-runners"}}
-<fieldset class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-600">
-  <input type="hidden" name="runners" value="1">
-  <legend class="float-left mr-1 text-stone-500" title="Where this idea's subagents may run; you can change it later in the idea's settings">Runners:</legend>
-  {{range .}}
-    <label class="flex cursor-pointer items-center gap-1">
-      <input type="checkbox" name="allowed" value="{{.Name}}" {{if .Allowed}}checked{{end}} class="size-3.5 accent-emerald-600">
-      <span class="size-2 rounded-full {{.Color.Active}}" aria-hidden="true"></span>{{.Name}}
-    </label>
-  {{end}}
-  <label class="ml-auto flex items-center gap-1.5 text-stone-500">default
-    <select name="default" class="rounded border border-stone-200 bg-surface px-1 py-0.5 text-xs text-stone-700">
-      {{range .}}<option value="{{.Name}}" {{if .Default}}selected{{end}}>{{.Name}}</option>{{end}}
-    </select>
-  </label>
-</fieldset>
-{{end}}

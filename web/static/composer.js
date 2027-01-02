@@ -424,9 +424,7 @@ export function fitZoom(quill, editor) {
         scrollRectIntoView({ left, right, top: top - moved, bottom: bottom - moved });
     };
 }
-// compose sets up a composer. Its form has data-composer="message", where
-// Enter sends, or "idea", where Enter makes a new line and sending goes on to
-// the new idea.
+// compose sets up a composer, whose form has data-composer="message".
 function compose(form) {
     const editor = form.querySelector("[data-editor]");
     const notice = form.querySelector("[data-notice]");
@@ -438,7 +436,6 @@ function compose(form) {
         files: Number(picker.dataset.maxFiles),
         fileSize: Number(picker.dataset.maxFileSize),
     };
-    const startsIdea = form.dataset.composer === "idea";
     const label = editor.dataset.placeholder ?? "";
     const quill = new Quill(editor, {
         theme: "bubble",
@@ -543,7 +540,7 @@ function compose(form) {
     const controls = form.querySelector("[data-controls]");
     let stacked = false;
     function stack() {
-        if (startsIdea || editor.closest("[data-stacked]"))
+        if (editor.closest("[data-stacked]"))
             return;
         // Also while the window is in the background: the focus comes back then.
         const active = document.activeElement;
@@ -781,8 +778,6 @@ function compose(form) {
                 if (el instanceof HTMLSelectElement && el.hasAttribute("data-once"))
                     resetRunner(el); // back to its preset
             }
-            if (startsIdea)
-                location.assign(res.url); // where the server redirected to
             unlock(selection && { index: 0, length: 0 });
         }
         catch (err) {
@@ -801,8 +796,7 @@ function compose(form) {
         e.preventDefault();
         // Back to the text, where the cursor was before the button was pressed.
         openSendMenu()?.hidePopover();
-        if (!startsIdea)
-            quill.focus({ preventScroll: true });
+        quill.focus({ preventScroll: true });
         void send(e.submitter);
     });
     // The quick replies in the menu. Without a draft, a click sends the reply.
@@ -842,7 +836,7 @@ function compose(form) {
         // 229: Safari reports the Enter that ends a composition like this.
         if (e.key !== "Enter" || e.isComposing || e.keyCode === 229)
             return;
-        if (!e.ctrlKey && !e.metaKey && (startsIdea || e.shiftKey))
+        if (!e.ctrlKey && !e.metaKey && e.shiftKey)
             return;
         e.preventDefault();
         void send(e.altKey && !e.ctrlKey && !e.metaKey ? handover : null);
@@ -884,8 +878,6 @@ function compose(form) {
     });
     if (paused)
         pause(true);
-    if (startsIdea)
-        quill.focus();
 }
 // The menu next to a send button. It is a popover: the browser opens it from
 // its button, and closes it on a click elsewhere. It stands above the field, so
