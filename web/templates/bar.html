@@ -47,11 +47,8 @@
   <div id="minimap" hidden class="min-h-0 overflow-hidden"></div>
 
   {{/* Always there, so that live.ts can add the limits later. */}}
-  <div id="usage" data-live class="relative flex shrink-0">
-    {{if .Limits.Rings}}
-      {{template "limits" .Limits}}
-      <div class="w-px shrink-0 bg-stone-200" aria-hidden="true"></div>
-    {{end}}
+  <div id="usage" data-live class="relative shrink-0">
+    {{if .Limits.Lines}}{{template "limits" .Limits}}{{end}}
     {{template "rate" .Rate}}
   </div>
 
