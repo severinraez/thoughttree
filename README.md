@@ -8,7 +8,7 @@ Two kinds of parallel work emerge when working with agents through the chat inte
 
 Thoughttree is a place where each piece of work is visible in its latest state. It reduces cognitive load when working on many things in parallel, when fleshing out ideas from rough sketch to detailed concept and when taking detours to related topics. The central concept is a *Memo*, a length of text (and images, diagrams, tables, ...) which agents create and edit. Memos can be linked or split into smaller memos as required.
 
-Which agent works on what is orchestrated by a single "control" agent. During my work with thoughttree it did well. If your task requires more, tell the control agent what agent / how many agents should do the work and how they should coordinate. It can also help you organize your memos.
+Which agent works on what is orchestrated by a single "control" agent. During my work with thoughttree it did well. If your task requires more, tell the control agent what agent / how many agents should do the work and how they should coordinate. The control agent can also help you organize your memos.
 
 Enjoy!
 
