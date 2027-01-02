@@ -64,6 +64,7 @@ type InputOptions struct {
 type Idea struct {
 	ID            string    `json:"id"`
 	Title         string    `json:"title"`
+	Untitled      bool      `json:"untitled,omitempty"` // Title stands in until the first input or the user gives one
 	Inputs        []Input   `json:"inputs,omitempty"`
 	Created       time.Time `json:"created"`
 	ArchiveToldAt time.Time `json:"archive_told_at,omitzero"`

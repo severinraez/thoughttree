@@ -41,6 +41,11 @@ func Open(dir string) (*Store, error) {
 func (s *Store) Ideas() ([]Idea, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	return s.ideas()
+}
+
+// ideas is Ideas for callers that hold s.mu.
+func (s *Store) ideas() ([]Idea, error) {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
 		return nil, fmt.Errorf("list ideas: %w", err)
@@ -68,11 +73,17 @@ func (s *Store) Ideas() ([]Idea, error) {
 func (s *Store) CreateIdea(title string) (Idea, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.createIdea(Idea{Title: title})
+}
+
+// createIdea stores idea as a new one, with an ID and the time. The caller
+// holds s.mu.
+func (s *Store) createIdea(idea Idea) (Idea, error) {
 	id, err := s.unusedID(func(id string) string { return s.ideaDir(id) })
 	if err != nil {
 		return Idea{}, err
 	}
-	idea := Idea{ID: id, Title: title, Created: now()}
+	idea.ID, idea.Created = id, now()
 	for _, sub := range []string{"memos", "agents"} {
 		if err := os.MkdirAll(filepath.Join(s.ideaDir(id), sub), 0o755); err != nil {
 			return Idea{}, fmt.Errorf("create idea: %w", err)
@@ -82,6 +93,45 @@ func (s *Store) CreateIdea(title string) (Idea, error) {
 		return Idea{}, err
 	}
 	return idea, nil
+}
+
+// UntitledIdea is the title of an idea that has none yet.
+const UntitledIdea = "Untitled idea"
+
+// UntouchedIdea returns an untitled idea that the user has done nothing with
+// yet. If there is none, it creates one that allows the given runners, and
+// created is true. TitleIdea or RenameIdea give it its title later.
+func (s *Store) UntouchedIdea(r IdeaRunners) (idea Idea, created bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ideas, err := s.ideas()
+	if err != nil {
+		return Idea{}, false, err
+	}
+	for _, idea := range ideas {
+		if ok, err := s.untouched(idea); err != nil {
+			return Idea{}, false, err
+		} else if ok {
+			return idea, false, nil
+		}
+	}
+	idea, err = s.createIdea(Idea{Title: UntitledIdea, Untitled: true, Runners: r})
+	return idea, err == nil, err
+}
+
+// untouched reports whether the idea is untitled and has no inputs, no memos,
+// also archived ones, and no settings of its own. The caller holds s.mu.
+func (s *Store) untouched(idea Idea) (bool, error) {
+	if !idea.Untitled || len(idea.Inputs) > 0 || len(idea.SettingsChanged) > 0 || len(idea.SubagentInstructions) > 0 ||
+		len(idea.CLIKeys) > 0 || idea.Effort != (IdeaEffort{}) {
+		return false, nil
+	}
+	memos, err := readAll[Memo](filepath.Join(s.ideaDir(idea.ID), "memos"))
+	if err != nil || len(memos) > 0 {
+		return false, err
+	}
+	notes, err := s.userMemos(idea.ID)
+	return err == nil && len(notes) == 0, err
 }
 
 // Idea returns the idea with the given ID.
@@ -431,10 +481,22 @@ func (s *Store) RenameIdea(ideaID, title string) (bool, error) {
 		return false, ErrIdeaTitle
 	}
 	return s.changeIdea(ideaID, func(idea *Idea) bool {
-		if idea.Title == title {
+		if idea.Title == title && !idea.Untitled {
 			return false
 		}
-		idea.Title = title
+		idea.Title, idea.Untitled = title, false
+		return true
+	})
+}
+
+// TitleIdea gives an idea its title if it has none yet. It reports whether it
+// did.
+func (s *Store) TitleIdea(ideaID, title string) (bool, error) {
+	return s.changeIdea(ideaID, func(idea *Idea) bool {
+		if !idea.Untitled {
+			return false
+		}
+		idea.Title, idea.Untitled = title, false
 		return true
 	})
 }

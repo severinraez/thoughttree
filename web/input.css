@@ -252,7 +252,6 @@
   --link: var(--color-stone-400); /* links between memos */
   --link-agent: var(--color-blue-300); /* links of agent memos */
   zoom: var(--zoom, 1); /* set by live.ts on an element around the canvas */
-  --dot: calc(1px / var(--zoom, 1)); /* still visible when zoomed out */
   /* --canvas-left and --canvas-top are how far the canvas reaches left and up
      beyond position 0, for memos dragged there. All that is placed on the
      canvas is moved right and down by them. */
@@ -260,12 +259,17 @@
   min-width: 100%;
   min-height: 100%;
   height: calc(var(--canvas-h) + var(--canvas-top, 0px));
-  background-image: radial-gradient(var(--color-stone-300) var(--dot), transparent var(--dot));
-  background-size: 24px 24px;
-  background-position: var(--canvas-left, 0px) var(--canvas-top, 0px);
   cursor: grab; /* live.ts pans the canvas */
   user-select: none;
   isolation: isolate; /* the z-index of the memos, which live.ts sets, stays inside */
+}
+/* The dots, also while there are no memos (.canvas-empty). */
+.canvas,
+.canvas-empty {
+  --dot: calc(1px / var(--zoom, 1)); /* still visible when zoomed out */
+  background-image: radial-gradient(var(--color-stone-300) var(--dot), transparent var(--dot));
+  background-size: 24px 24px;
+  background-position: var(--canvas-left, 0px) var(--canvas-top, 0px);
 }
 /* The user's wallpaper, behind the canvas and in the preview of the settings.
    Black or white in front of it makes it darker or brighter: as much as the
@@ -320,7 +324,7 @@
 }
 /* On a wallpaper there are no dots, and what lies straight on it must show on
    any image: the links are darker (light in dark mode) with an edge in the
-   opposite colour, and the notes of an idea without memos get a panel. */
+   opposite colour. */
 .canvas-links path[data-edge] {
   display: none;
 }
@@ -581,6 +585,9 @@
   .canvas {
     --link: var(--color-stone-600);
     --link-agent: var(--color-blue-500);
+  }
+  .canvas,
+  .canvas-empty {
     background-image: none;
   }
   .canvas-links path[data-edge] {
@@ -589,11 +596,6 @@
     stroke: var(--color-surface);
     stroke-opacity: 0.7;
     stroke-width: 4;
-  }
-  #canvas:not(.canvas) #backdrop > div > * {
-    border-radius: var(--radius-lg);
-    background: var(--color-surface);
-    padding: 0.5rem 0.75rem;
   }
 }
 [data-panning],
@@ -681,6 +683,8 @@
      content (without --h, this declaration has no effect), up to --card-h. */
   height: calc(var(--h) * 1px);
   max-height: max(var(--card-h), var(--h, 0) * 1px);
+  /* How high a message to the memo gets before it scrolls: half of a large memo. */
+  --message-h: max(10rem, var(--h, 0) * 0.5px);
   cursor: auto;
   user-select: text;
   /* Keeps the z-index of what lies over its text, such as the pills and the
@@ -805,8 +809,15 @@
   &:not([data-maximised]) {
     min-height: 300px;
   }
+  /* The field for Markdown doesn't grow with its text, as Quill does, so a memo
+     without a set height takes the most it may have. */
+  &:not([data-maximised], [style*="--h:"]):has(> [data-user-editor] > [data-plain]:not([hidden])) {
+    min-height: var(--card-h);
+  }
 }
-[data-user-editor] {
+/* As high as the memo allows. With .composer, to win over the height and the
+   other looks that the message fields have below. */
+[data-user-editor] > .composer {
   .ql-container {
     display: flex;
     min-height: 0;
@@ -1023,6 +1034,7 @@
   max-height: none;
   box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.15);
   --text-w: 42rem;
+  --message-h: max(10rem, 50vh);
 
   > [data-drag] {
     cursor: auto;
@@ -2015,7 +2027,7 @@ body:has(main [data-maximised], #session-tip[data-full]) :is(#canvas-tools, #min
 }
 
 .composer .ql-editor {
-  max-height: 10rem;
+  max-height: var(--message-h, 10rem);
   padding: 0.375rem 0.625rem;
   line-height: 1.25rem;
   overflow-wrap: anywhere;

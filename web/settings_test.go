@@ -1,11 +1,8 @@
 package web
 
 import (
-	"bytes"
 	"fmt"
-	"mime/multipart"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"slices"
@@ -20,7 +17,6 @@ import (
 // methods are called with fakeBackend.mu held or take it themselves.
 type settingsFake struct {
 	runnerStatus map[string]runners.Status // by runner
-	startRunners []store.IdeaRunners       // what each StartIdeaWithRunners got
 	quickReplies []string
 	wallpapers   store.Wallpapers
 	wallpaper    []byte // the image added last
@@ -418,73 +414,4 @@ func TestRenameIdea(t *testing.T) {
 	if w := post(t, h, "/ideas/nope/settings/title", url.Values{"title": {"x"}}); w.Code != http.StatusNotFound {
 		t.Errorf("unknown idea: status %d, want 404", w.Code)
 	}
-}
-
-func TestNewIdeaRunners(t *testing.T) {
-	b := runnersBackend(t)
-	h := Handler(b)
-	page := get(t, h, "/ideas/new").Body.String()
-	for _, want := range []string{
-		`name="runners" value="1"`,
-		`name="allowed" value="host" checked`,
-		`name="allowed" value="devvm" checked`,
-		`<option value="devvm" selected>`,
-	} {
-		if !strings.Contains(page, want) {
-			t.Errorf("new-idea page lacks %q", want)
-		}
-	}
-	if strings.Contains(page, `name="allowed" value="lab" checked`) {
-		t.Error("lab is ticked, but new_idea does not allow it")
-	}
-
-	start := func(form url.Values) (int, string) {
-		w := postMultipart(t, h, "/ideas", form)
-		return w.Code, strings.TrimSpace(w.Body.String())
-	}
-	if code, body := start(url.Values{"text": {"x"}, "runners": {"1"}, "allowed": {"host", "lab"}, "default": {"lab"}}); code != http.StatusSeeOther {
-		t.Fatalf("status %d: %s", code, body)
-	}
-	if got := b.startRunners[0]; !slices.Equal(got.Allowed, []string{"host", "lab"}) || got.Default != "lab" {
-		t.Errorf("started with %+v", got)
-	}
-	if code, body := start(url.Values{"text": {"x"}, "runners": {"1"}, "default": {"host"}}); code != http.StatusBadRequest || body != "Allow at least one runner." {
-		t.Errorf("none allowed: status %d: %s", code, body)
-	}
-	// Without the row (only host configured), runners.json decides.
-	if code, body := start(url.Values{"text": {"x"}}); code != http.StatusSeeOther {
-		t.Fatalf("without the row: status %d: %s", code, body)
-	}
-	if got := b.startRunners[len(b.startRunners)-1]; got.Allowed != nil || got.Default != "" {
-		t.Errorf("without the row, started with %+v", got)
-	}
-}
-
-func TestNewIdeaWithoutRunners(t *testing.T) {
-	page := get(t, Handler(houseBackend()), "/ideas/new").Body.String()
-	if strings.Contains(page, `name="runners"`) {
-		t.Error("the runner row is shown with only host configured")
-	}
-}
-
-// postMultipart posts form as multipart/form-data, as composer.ts does.
-func postMultipart(t *testing.T, h http.Handler, path string, form url.Values) *httptest.ResponseRecorder {
-	t.Helper()
-	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
-	for k, vs := range form {
-		for _, v := range vs {
-			if err := mw.WriteField(k, v); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	if err := mw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	r := httptest.NewRequest("POST", path, &body)
-	r.Header.Set("Content-Type", mw.FormDataContentType())
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	return w
 }

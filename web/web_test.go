@@ -56,11 +56,11 @@ type fakeBackend struct {
 	cli          []store.CLISession
 	cliCalls     []string // "rename idea/id=name", "remove idea/id", "add idea", "revoke idea/key"
 	progress     []store.InputProgress
-	seen         []string // "idea/memo/version"
-	reset        []string // idea
-	started      []string
+	seen         []string     // "idea/memo/version"
+	reset        []string     // idea
+	started      int          // calls of NewIdea
 	created      []string     // user memos: "idea/x,y"
-	err          error        // what StartIdea and Input return, if set
+	err          error        // what NewIdea and Input return, if set
 	st           *store.Store // has the images and files
 	events       chan struct{}
 	limits       agents.Limits
@@ -151,21 +151,14 @@ func (f *fakeBackend) Limits() (agents.Limits, time.Time) { return f.limits, f.l
 
 func (f *fakeBackend) Calls(ideaID string) []agents.Call { return f.calls }
 
-func (f *fakeBackend) StartIdeaWithRunners(text string, files map[string]store.Attachment, r store.IdeaRunners) (store.Idea, error) {
+func (f *fakeBackend) NewIdea() (store.Idea, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return store.Idea{}, f.err
 	}
-	if r.Allowed != nil || r.Default != "" {
-		if err := f.checkRunners(nil, r.Allowed, r.Default); err != nil {
-			return store.Idea{}, err
-		}
-	}
-	f.files = files
-	f.started = append(f.started, text)
-	f.startRunners = append(f.startRunners, r)
-	return store.Idea{ID: "new1", Title: text}, nil
+	f.started++
+	return store.Idea{ID: "new1", Title: store.UntitledIdea, Untitled: true}, nil
 }
 
 func (f *fakeBackend) InputWith(ideaID, memoID, target, text string, files map[string]store.Attachment, o store.InputOptions) error {
@@ -676,8 +669,14 @@ func TestGauge(t *testing.T) {
 func TestEmptyIdea(t *testing.T) {
 	b := &fakeBackend{ideas: []store.Idea{{ID: "i1", Title: "Empty"}}}
 	w := get(t, Handler(b), "/ideas/i1")
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "No memos yet") || strings.Contains(w.Body.String(), `id="zoom-reset"`) {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Click anywhere to add a memo") || strings.Contains(w.Body.String(), `id="zoom-reset"`) {
 		t.Fatalf("status %d, body lacks the empty state or has canvas tools:\n%s", w.Code, w.Body)
+	}
+	if !strings.Contains(w.Body.String(), `class="canvas-empty `) {
+		t.Error("the empty canvas lacks the background of the others")
+	}
+	if page := get(t, Handler(houseBackend()), "/ideas/i1").Body.String(); strings.Contains(page, "Click anywhere to add a memo") {
+		t.Error("an idea with memos has the hint for an empty one")
 	}
 }
 
@@ -693,7 +692,7 @@ func TestRoot(t *testing.T) {
 		t.Errorf("got %d to %q", w.Code, w.Header().Get("Location"))
 	}
 	w = get(t, Handler(&fakeBackend{}), "/")
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/ideas/new" {
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/ideas/new1" {
 		t.Errorf("no ideas: got %d to %q", w.Code, w.Header().Get("Location"))
 	}
 }
@@ -701,15 +700,12 @@ func TestRoot(t *testing.T) {
 func TestNewIdea(t *testing.T) {
 	b := houseBackend()
 	h := Handler(b)
-	if w := get(t, h, "/ideas/new"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `action="/ideas"`) {
-		t.Fatalf("new page: status %d", w.Code)
+	if page := get(t, h, "/ideas/i1").Body.String(); !strings.Contains(page, `<form method="post" action="/ideas"><button type="submit"`) {
+		t.Error("the settings lack the button for a new idea")
 	}
-	w := post(t, h, "/ideas", url.Values{"text": {"Plan a garden"}})
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/ideas/new1" {
-		t.Errorf("got %d to %q", w.Code, w.Header().Get("Location"))
-	}
-	if len(b.started) != 1 || b.started[0] != "Plan a garden" {
-		t.Errorf("started %q", b.started)
+	w := post(t, h, "/ideas", nil)
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/ideas/new1" || b.started != 1 {
+		t.Errorf("got %d to %q, %d ideas", w.Code, w.Header().Get("Location"), b.started)
 	}
 }
 
@@ -738,14 +734,13 @@ func TestComposers(t *testing.T) {
 		path, kind string
 		count      int
 	}{
-		{"/ideas/new", "idea", 1},
 		{"/ideas/i1", "message", 5}, // three memos, the control agent and a new memo
 	} {
 		body := get(t, h, tt.path).Body.String()
 		count := 0
 		for _, form := range strings.Split(body, "<form")[1:] {
 			form, _, _ = strings.Cut(form, "</form>")
-			if strings.Contains(form, "/agents/reset") || strings.Contains(form, "/settings/") {
+			if strings.Contains(form, "/agents/reset") || strings.Contains(form, "/settings/") || strings.Contains(form, `action="/ideas"`) {
 				continue
 			}
 			count++

@@ -451,66 +451,46 @@ func (a *App) Authenticate(token string) (Caller, bool) {
 	return Caller{IdeaID: ag.rec.IdeaID, AgentID: ag.rec.ID, Role: ag.rec.Role}, true
 }
 
-// StartIdea creates an idea titled after text, which is Markdown, and sends
-// text to a new control agent. The files, images and others, are stored with
-// the idea: text refers to them by their keys in files, which become their
-// URLs. A key must not occur in text otherwise.
-func (a *App) StartIdea(text string, files map[string]store.Attachment) (store.Idea, error) {
-	return a.StartIdeaWithRunners(text, files, store.IdeaRunners{})
+// NewIdea returns an empty idea for the user to start in: the one that is
+// still untouched, or else a new one, so that they don't pile up. Its first
+// input gives it its title. It allows the runners that runners.json gives new
+// ideas.
+func (a *App) NewIdea() (store.Idea, error) {
+	ni := a.runnersCfg().NewIdea
+	r, err := a.cleanIdeaRunners(nil, ni.Allowed, ni.Default)
+	if err != nil {
+		return store.Idea{}, fmt.Errorf("app: new idea: %w", err)
+	}
+	// The control agent gets the runners with its first prompt; no note.
+	idea, created, err := a.st.UntouchedIdea(r)
+	if err != nil {
+		return store.Idea{}, fmt.Errorf("app: new idea: %w", err)
+	}
+	if created {
+		a.events.publishAll() // the pages of all ideas list it
+	}
+	return idea, nil
 }
 
-// StartIdeaWithRunners starts an idea as StartIdea does, allowing the runners
-// in r, by the rules of SetIdeaRunners. A zero r means what runners.json
-// gives new ideas.
-func (a *App) StartIdeaWithRunners(text string, files map[string]store.Attachment, r store.IdeaRunners) (store.Idea, error) {
-	text = strings.TrimSpace(text)
-	if text == "" {
-		return store.Idea{}, errors.New("app: empty idea")
-	}
-	if err := checkAttachments(files); err != nil {
-		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
-	}
-	if len(r.Allowed) == 0 && r.Default == "" {
-		ni := a.runnersCfg().NewIdea
-		r = store.IdeaRunners{Allowed: ni.Allowed, Default: ni.Default}
-	}
-	r, err := a.cleanIdeaRunners(nil, r.Allowed, r.Default)
+// StartIdea creates an idea and sends it its first input, text with files, as
+// Input does.
+func (a *App) StartIdea(text string, files map[string]store.Attachment) (store.Idea, error) {
+	idea, err := a.NewIdea()
 	if err != nil {
 		return store.Idea{}, err
 	}
-	idea, err := a.st.CreateIdea(title(text))
-	if err != nil {
-		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
+	if err := a.Input(idea.ID, "", "", text, files); err != nil {
+		return store.Idea{}, err
 	}
-	if len(r.Allowed) > 0 {
-		// The control agent gets them with its first prompt; no note.
-		if _, err := a.st.SetIdeaRunners(idea.ID, r); err != nil {
-			return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
-		}
-	}
-	if text, err = a.addAttachments(idea.ID, text, files); err != nil {
-		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
-	}
-	in, err := a.st.AddInput(idea.ID, "", store.Input{Text: text})
-	if err != nil {
-		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
-	}
-	if idea, err = a.st.Idea(idea.ID); err != nil {
-		return store.Idea{}, fmt.Errorf("app: start idea: %w", err)
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.inputProgressLocked(idea.ID, store.InputProgress{InputID: in.ID, Kind: store.InputSent})
-	if err := a.toControlMsgLocked(idea.ID, store.Message{Text: "[new idea] " + inputHeader(in, nil) + "\n" + text, Input: true, Inputs: []string{in.ID}}); err != nil {
-		return idea, err
-	}
-	a.events.publish(idea.ID)
-	return idea, nil
+	return a.st.Idea(idea.ID)
 }
 
 // Input stores a user input on a memo (memoID "" for the idea) and sends it
 // to the idea's control agent. Target is what it is about within the memo.
-// Text and files are as for StartIdea.
+// Text is Markdown. The files, images and others, are stored with the idea:
+// text refers to them by their keys in files, which become their URLs. A key
+// must not occur in text otherwise. The first input of an untitled idea also
+// gives it its title.
 func (a *App) Input(ideaID, memoID, target, text string, files map[string]store.Attachment) error {
 	return a.InputWith(ideaID, memoID, target, text, files, InputOptions{})
 }
@@ -583,8 +563,15 @@ func (a *App) input(ideaID, memoID, target, text string, files map[string]store.
 	if err != nil {
 		return fmt.Errorf("app: input: %w", err)
 	}
+	titled, err := a.st.TitleIdea(ideaID, title(text))
+	if err != nil {
+		log.Printf("app: title idea %s: %v", ideaID, err) // the input counts more
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if titled {
+		a.events.publishAll()
+	}
 	a.events.publish(ideaID)
 	a.inputProgressLocked(ideaID, store.InputProgress{InputID: in.ID, Kind: store.InputSent})
 	msg := store.Message{Text: inputHeader(in, memo) + "\n" + text, Input: true, Inputs: []string{in.ID}}

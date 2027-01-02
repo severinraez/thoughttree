@@ -14,7 +14,7 @@ type editorView struct {
 	// offer, as they are about a memo.
 	Replies *quickReplies
 
-	// Runner is the runner select in the field; nil on the new-idea page.
+	// Runner is the runner select in the field.
 	Runner *runnerSelect
 
 	// Stacked puts the select and the buttons below the text. Otherwise they

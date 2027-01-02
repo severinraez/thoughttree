@@ -21,7 +21,7 @@ func TestCrossOrigin(t *testing.T) {
 		{"own page", "POST", "/ideas", map[string]string{"Origin": "http://example.com", "Sec-Fetch-Site": "same-origin"}, http.StatusSeeOther},
 		{"old browser, own page", "POST", "/ideas", map[string]string{"Origin": "http://example.com"}, http.StatusSeeOther},
 		{"curl", "POST", "/ideas", nil, http.StatusSeeOther},
-		{"link from another site", "GET", "/ideas/new", map[string]string{"Sec-Fetch-Site": "cross-site"}, http.StatusOK},
+		{"link from another site", "GET", "/ideas/i1", map[string]string{"Sec-Fetch-Site": "cross-site"}, http.StatusOK},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := httptest.NewRequest(tc.method, tc.path, nil) // host example.com
