@@ -23,7 +23,7 @@
           {{range .Links}}
             {{/* A light edge, which shows on a wallpaper only. */}}
             <path data-from="{{.From}}" data-to="{{.To}}" d="{{.D}}" data-edge/>
-            <path data-from="{{.From}}" data-to="{{.To}}" d="{{.D}}" class="link"{{if .Agent}} data-agent{{end}}{{if .Pending}} data-pending{{end}}/>
+            <path data-from="{{.From}}" data-to="{{.To}}" d="{{.D}}" class="link"{{if .Agent}} data-agent{{end}}/>
             {{/* A wider, invisible copy to hover the link by: live.ts then
                  shows a button to unlink it. Nothing is linked to a placeholder yet. */}}
             {{if not .Pending}}<path data-from="{{.From}}" data-to="{{.To}}" d="{{.D}}" data-hit/>{{end}}

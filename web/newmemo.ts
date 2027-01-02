@@ -64,7 +64,7 @@ function drawLink(from: string, card: HTMLElement): void {
   svg.classList.add("canvas-links");
   const path = document.createElementNS(svg.namespaceURI, "path") as SVGPathElement;
   path.classList.add("link");
-  Object.assign(path.dataset, { from, to: card.id, pending: "" });
+  Object.assign(path.dataset, { from, to: card.id });
   svg.append(path);
   document.getElementById("backdrop")!.after(svg); // below the memos
   const canvas = card.parentElement!;
