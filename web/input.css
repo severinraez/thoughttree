@@ -562,6 +562,12 @@
     }
   }
   :root:not([data-bar-locked]) &:not([data-open]) {
+    /* Chrome doesn't blur glass that starts far outside the window. So it only
+       covers the edge, once the bar has slid out. */
+    &::before {
+      left: var(--out);
+      transition: background-color 90ms, left 0s 90ms;
+    }
     &::after {
       clip-path: var(--rim-shape, none);
     }
