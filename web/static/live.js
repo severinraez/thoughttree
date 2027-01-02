@@ -2076,9 +2076,9 @@ function maximiseMemo(memo) {
     // while the end is out of view. Each keeps its place when the other is not
     // shown. Left of them is the pill with the last input (data-last-input), while
     // that is out of view too. They stand above the composer, right of the text if there is room. If
-    // not, they are in a band (data-band) that covers the text across its width, so
-    // that they are over none of it, and the text scrolls further by as much
-    // (--ends-cover in input.css).
+    // not, they are in a band (data-band) across the text, which shows through it, and
+    // the text scrolls further by as much (--ends-cover in input.css), so that
+    // nothing is over its end.
     function showEnds(memo) {
         const ends = memo.querySelector(":scope > [data-to-ends]");
         const toBottom = ends?.querySelector("[data-to-bottom]");

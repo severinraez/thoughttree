@@ -239,10 +239,11 @@
      the bottom right of the text and turns their arrows (data-sideways) in flowing
      columns, where they may be one above the other (data-stacked). Where there is
      no room beside the text, or while the pill with the last input shows
-     (data-pill), the element is a band across it (data-band). It is not
+     (data-pill), the element is a band across it (data-band). The text shows
+     through it and can be clicked and selected there. It is not
      data-live, so updates leave it alone, except for the pill. Data: memoView. */}}
 {{define "to-ends"}}
-<div data-to-ends hidden class="absolute z-[14] flex items-start justify-end gap-1.5 data-stacked:flex-col-reverse data-band:h-11 data-band:bg-surface data-band:pt-1 data-band:pr-2">
+<div data-to-ends hidden class="pointer-events-none absolute z-[14] flex items-start justify-end gap-1.5 *:pointer-events-auto data-stacked:flex-col-reverse data-band:h-11 data-band:pt-1 data-band:pr-2">
 {{/* Always there, as updates only replace what is live. */}}
 <div id="last-input-{{.ID}}" data-live class="hidden min-w-0 in-data-pill:block">{{with .LastInput}}{{template "last-input" .}}{{end}}</div>
 <button type="button" data-to-bottom title="To bottom" class="group/end flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-surface text-stone-500 shadow-md hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-emerald-500">
