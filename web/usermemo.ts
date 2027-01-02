@@ -10,7 +10,7 @@
 //
 // The text is saved a moment after the last change. Live updates leave the
 // editor alone, as it is not data-live, and the card keeps data-editing.
-import { clickedAt } from "./canvasmenu.js";
+import { clickedAt, linkFrom } from "./canvasmenu.js";
 import { bindings, copyFile, fitZoom, imageRef, keepFilePath, prepare, type Limits } from "./composer.js";
 import { toMarkdown } from "./markdown.js";
 import { countSpecials, hasSpecials, withRaw } from "./rawmarkdown.js";
@@ -655,7 +655,7 @@ document.addEventListener("click", async (e) => {
   creating = true;
   try {
     const { x, y } = clickedAt();
-    const res = await request(button.dataset.newUserMemo!, new URLSearchParams({ x: String(x), y: String(y) }));
+    const res = await request(button.dataset.newUserMemo!, new URLSearchParams({ x: String(x), y: String(y), link_to: linkFrom() }));
     if (!res.ok) throw new Error(await problemOf(res));
     const id = await res.text();
     // A refresh may have begun before the memo was there.

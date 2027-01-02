@@ -2,404 +2,239 @@ package app
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"log"
-	"maps"
 	"slices"
-	"time"
+	"strings"
 
 	"github.com/severinraez/thoughttree/store"
 )
 
-// An input on the idea nearly always leads to a new memo. Until that is there,
-// the canvas shows a placeholder in the place the memo will get. Its frame is in
-// the idea's layout (see store.PlaceholderID), so that it stays where it is and
-// no other memo goes there. It goes once a memo is created for the input, or
-// once no agent has the input any more. When the control agent passes the input
-// on, it says where the result goes, which corrects the placeholders.
+// A placeholder is a memo that is still empty (store.Memo.Placeholder). It
+// stands where the user wants the result of an input. The app creates it, and
+// only the app: at once where the user asks for a new memo on the canvas
+// (startMemo), and for other inputs once the control agent passes them on for a
+// new memo (giveResultLocked). The app tells the subagent to fill it in, and the
+// store makes it an ordinary memo with the first content. Until then, no agent
+// can create another memo for the input instead (checkPlaceholder). If the work
+// ends without a result, it stays, and the user can write on it again or archive
+// it.
 
-// withPlaceholders returns memos and, after them, a memo for each placeholder in
-// l, for the functions of package layout, which then treat them like cards.
-func withPlaceholders(memos []store.Memo, l store.Layout) []store.Memo {
-	all := slices.Clone(memos)
-	for _, id := range slices.Sorted(maps.Keys(l)) {
-		if _, ok := store.PlaceholderInput(id); ok {
-			// The memo to come will be the latest.
-			all = append(all, store.Memo{ID: id, Updated: time.Now()})
+// startMemo creates a placeholder for an input with the given text, where the
+// user asked for it: at, or the free place nearest to that. from is the memo that
+// the user drew a link from to there, if any. That it can't be linked is only
+// logged: it may be a user memo, of which agents must not hear.
+func (a *App) startMemo(ideaID, text string, at store.Position, from string) (store.Memo, error) {
+	m := store.Memo{Title: title(text), Placeholder: true}
+	if _, def, err := a.IdeaRunners(ideaID); err == nil {
+		m.Runner = storedRunner(def)
+	}
+	if from != "" {
+		if f, err := a.st.Memo(ideaID, from); err == nil && !f.Archived() {
+			m.StartedFrom = from
 		}
 	}
-	return all
-}
-
-// addPlaceholder puts a placeholder for an input on the canvas: where the user
-// dropped an earlier one or asked for the memo, or else at the first free place.
-// A failure is only logged, as it must not stop the input.
-func (a *App) addPlaceholder(ideaID string, in store.Input) {
-	a.layoutMu.Lock()
-	defer a.layoutMu.Unlock()
-	c, err := a.cards(ideaID)
-	if err == nil {
-		id := store.PlaceholderID(in.ID)
-		if at := cmp.Or(in.DroppedAt, in.At); at != nil {
-			p := c.nearNew(*at)
-			c.layout[id] = store.Frame{X: p.X, Y: p.Y}
-		} else {
-			c.placeNew(store.Memo{ID: id}, nil)
-		}
-		err = a.st.SetLayout(ideaID, c.layout)
+	m, err := a.createMemo(ideaID, m, nil, &at)
+	if err != nil || from == "" {
+		return m, err
+	}
+	if m.StartedFrom != "" {
+		err = a.st.LinkMemos(ideaID, m.ID, from)
+	} else {
+		_, err = a.st.LinkUserMemo(ideaID, m.ID, from, true)
 	}
 	if err != nil {
-		log.Printf("app: placeholder for input %s: %v", in.ID, err)
+		log.Printf("app: link the new memo %s: %v", m.ID, err)
 	}
+	return a.st.Memo(ideaID, m.ID)
 }
 
-// dropPlaceholders removes the idea's placeholders for the inputs for which
-// drop returns true. The caller may hold a.mu but not a.layoutMu.
-func (a *App) dropPlaceholders(ideaID string, drop func(inputID string) bool) {
-	a.layoutMu.Lock()
-	defer a.layoutMu.Unlock()
-	l, err := a.st.Layout(ideaID)
-	if err != nil {
-		log.Printf("app: drop placeholders of idea %s: %v", ideaID, err)
-		return
-	}
-	before := len(l)
-	maps.DeleteFunc(l, func(id string, _ store.Frame) bool {
-		in, ok := store.PlaceholderInput(id)
-		return ok && drop(in)
-	})
-	if len(l) == before {
-		return
-	}
-	if err := a.st.SetLayout(ideaID, l); err != nil {
-		log.Printf("app: drop placeholders of idea %s: %v", ideaID, err)
-		return
-	}
-	a.events.publish(ideaID)
-}
-
-// takePlaceholders removes the placeholders for the inputs from l and returns
-// the place of the first that had one.
-func takePlaceholders(l store.Layout, inputs []string) (p store.Position, ok bool) {
-	for _, in := range inputs {
-		id := store.PlaceholderID(in)
-		f, found := l[id]
-		if found && !ok {
-			p, ok = store.Position{X: f.X, Y: f.Y}, true
-		}
-		delete(l, id)
-	}
-	return p, ok
-}
-
-// movePlaceholder puts the placeholder that stands for the memo of an input at p,
-// where the memo then appears. While the user dragged it, the memo may have been
-// created, which then goes there instead, or the placeholder may be gone without
-// one; then there is nothing to move.
-func (a *App) movePlaceholder(ideaID, inputID string, p store.Position) error {
-	memo, err := a.dropPlaceholder(ideaID, inputID, p)
-	if err != nil || memo == "" {
-		return err
-	}
-	return a.MoveMemo(ideaID, memo, p)
-}
-
-// dropPlaceholder moves a placeholder for movePlaceholder. If there is none any
-// more, it returns the memo that was created in its place, if any.
-func (a *App) dropPlaceholder(ideaID, inputID string, p store.Position) (memo string, err error) {
-	if _, err := a.findInputs(ideaID, []string{inputID}); err != nil {
-		return "", fmt.Errorf("input %s: %w", inputID, store.ErrNotFound)
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	card := a.cardLocked(ideaID, inputID)
-	a.layoutMu.Lock()
-	defer a.layoutMu.Unlock()
-	moved, err := a.st.DropPlaceholder(ideaID, card, p)
-	if err != nil {
-		return "", err
-	}
-	if moved {
-		a.events.publish(ideaID)
-		return "", nil
-	}
-	acts, err := a.st.Activities(ideaID)
-	if err != nil {
-		return "", err
-	}
-	for _, act := range acts {
-		if act.Kind == store.ActivityCreated && (act.For(inputID) || act.For(card)) {
-			memo = act.MemoID
-		}
-	}
-	return memo, nil
-}
-
-// Where the result of a message to a subagent goes, besides the ID of a memo or
-// of an input: see Spawn.ResultIn.
+// Where the result of a message to a subagent goes, besides the ID of a memo:
+// see Spawn.ResultIn.
 const (
 	ResultInNew  = "new"
 	ResultInNone = "none"
 )
 
-// resultLocked returns where the result of a message goes, as the message holds
-// it. in is what the control agent said, see Spawn.ResultIn. An input stands for
-// the memo created for it or, if that is not there yet, for the input whose
-// placeholder stands for it.
-func (a *App) resultLocked(ideaID, in string) (memo, of string, err error) {
-	if in == "" || in == ResultInNew || in == ResultInNone {
-		return "", "", nil
-	}
-	memos, err := a.st.Memos(ideaID)
-	if err != nil {
-		return "", "", err
-	}
-	for _, m := range memos {
-		if m.ID != in {
-			continue
-		}
-		if m.Archived() {
-			return "", "", fmt.Errorf("result_in: %w", errArchived(in))
-		}
-		if m.AgentMemo() {
-			return "", "", fmt.Errorf("result_in: memo %s is an agent memo, which takes no results for the user. Nothing was done", in)
-		}
-		return in, "", nil
-	}
-	found, err := a.findInputs(ideaID, []string{in})
-	if err != nil {
-		return "", "", fmt.Errorf("result_in: %q is not new, none, the ID of a memo or the ID of an input. Nothing was done", in)
-	}
-	in = a.cardLocked(ideaID, in)
-	acts, err := a.st.Activities(ideaID)
-	if err != nil {
-		return "", "", err
-	}
-	for _, act := range acts {
-		if act.Kind == store.ActivityCreated && act.For(in) {
-			memo = act.MemoID
-		}
-	}
-	if memo == "" && found[0].Memo != nil {
-		memo = found[0].Memo.ID // its answer goes where it was written
-	}
-	if memo == "" {
-		return "", in, nil
-	}
-	if i := slices.IndexFunc(memos, func(m store.Memo) bool { return m.ID == memo }); i < 0 || memos[i].Archived() {
-		return "", "", nil // so there will be a new one
-	}
-	return memo, "", nil
+// result is where the result of a message to a subagent goes: into memo, into a
+// new one for the inputs, or, if both are empty, into none that is known.
+type result struct {
+	memo   string
+	inputs []placedInput
 }
 
-// setResultLocked notes in msg, which passes inputs on, where its result goes:
-// in, see Spawn.ResultIn. An input passed on together with what the user added to
-// it gets one new memo with that.
-func (a *App) setResultLocked(ideaID string, msg *store.Message, in string) (err error) {
-	if msg.ResultMemo, msg.ResultOf, err = a.resultLocked(ideaID, in); err != nil || in != ResultInNew {
-		return err
-	}
-	found, err := a.findInputs(ideaID, msg.Inputs)
-	for _, in := range found {
-		if slices.Contains(msg.Inputs, in.AddsTo) {
-			msg.ResultOf = in.AddsTo
-		}
-	}
-	return err
-}
-
-// addsTo returns where an input goes that the user wrote on the placeholder of
-// another one: to the memo, if that is there by now, or else to the input whose
-// placeholder shows it too. Both are empty if neither is there any more; then it
-// is an input like any other.
-func (a *App) addsTo(ideaID, inputID string) (memo, joins string, err error) {
-	if _, err := a.findInputs(ideaID, []string{inputID}); err != nil {
-		return "", "", fmt.Errorf("input %s: %w", inputID, store.ErrNotFound)
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	memo, joins, err = a.resultLocked(ideaID, inputID)
-	if err != nil || joins == "" {
-		return memo, "", err
-	}
-	l, err := a.Layout(ideaID)
-	if _, ok := l[store.PlaceholderID(joins)]; !ok {
-		joins = ""
-	}
-	return "", joins, err
-}
-
-// sharesLocked returns which of the idea's inputs will share a new memo.
-func (a *App) sharesLocked(ideaID string) store.Shares {
-	var recs []store.AgentRecord
-	for _, ag := range a.agents {
-		if ag.rec.IdeaID == ideaID {
-			recs = append(recs, ag.rec)
-		}
-	}
-	return store.SharesOf(recs)
-}
-
-// cardLocked returns the input whose placeholder stands for the memo that the
-// given one gets. Without a placeholder, it is the last of its chain.
-func (a *App) cardLocked(ideaID, inputID string) string {
-	shares := a.sharesLocked(ideaID)
-	chain := shares.Chain(inputID)
-	last := chain[len(chain)-1]
-	l, err := a.Layout(ideaID)
-	if err != nil {
-		log.Printf("app: placeholders of idea %s: %v", ideaID, err)
-		return last
-	}
-	has := func(id string) bool { _, ok := l[store.PlaceholderID(id)]; return ok }
-	if i := slices.IndexFunc(chain, has); i >= 0 {
-		return chain[i]
-	}
-	// It may have passed on to another input of the same memo
-	// (passPlaceholdersOnLocked).
-	for _, id := range slices.Sorted(maps.Keys(shares)) {
-		if has(id) && slices.Contains(shares.Chain(id), last) {
-			return id
-		}
-	}
-	return last
-}
-
-// sharing returns the inputs, other than the given ones, that will share a new
-// memo with them.
-func (a *App) sharing(ideaID string, inputs []string) []string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	shares := a.sharesLocked(ideaID)
-	var others []string
-	for _, in := range inputs {
-		for _, id := range append(shares.Chain(in), a.cardLocked(ideaID, in)) {
-			if !slices.Contains(inputs, id) && !slices.Contains(others, id) {
-				others = append(others, id)
-			}
-		}
-	}
-	return others
-}
-
-// correctPlaceholdersLocked makes the placeholders fit what the control agent c
-// said about the result of msg, which it passed on: in, see Spawn.ResultIn.
-func (a *App) correctPlaceholdersLocked(c Caller, msg store.Message, in string) {
-	if in == "" {
-		return
-	}
-	// It may pass on earlier inputs as background. What it said is about those
-	// it is working on, if any of them are among msg's.
-	inputs := msg.Inputs
-	if ctl, err := a.lookupLocked(c.IdeaID, c.AgentID); err == nil && ctl.rec.Current != nil {
-		var now []string
-		for _, id := range msg.Inputs {
-			if slices.Contains(ctl.rec.Current.Inputs, id) {
-				now = append(now, id)
-			}
-		}
-		if len(now) > 0 {
-			inputs = now
-		}
-	}
-	switch {
-	case msg.ResultMemo != "" || in == ResultInNone:
-	case msg.ResultOf != "":
-		if slices.Contains(msg.Inputs, msg.ResultOf) {
-			a.restorePlaceholders(c.IdeaID, []string{msg.ResultOf})
-		}
-		l, err := a.Layout(c.IdeaID)
-		if _, ok := l[store.PlaceholderID(msg.ResultOf)]; err != nil || !ok {
-			return // nothing to join
-		}
+// resultLocked returns where the result of a message goes that passes on the
+// given inputs: in is what the control agent c said, see Spawn.ResultIn. It is
+// about a message to agent, which is empty for a new one. For a new memo, a
+// placeholder that an input has already is taken, unless another agent is to
+// fill it in.
+func (a *App) resultLocked(c Caller, agent string, inputs []string, in string) (result, error) {
+	switch in {
+	case "", ResultInNone:
+		return result{}, nil
+	case ResultInNew:
 	default:
-		a.restorePlaceholders(c.IdeaID, inputs)
-		return
+		m, err := a.st.Memo(c.IdeaID, in)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			return result{}, fmt.Errorf("result_in: %q is not new, none or the ID of a memo. Nothing was done", in)
+		case err != nil:
+			return result{}, err
+		case m.Archived():
+			return result{}, fmt.Errorf("result_in: %w", errArchived(in))
+		case m.AgentMemo():
+			return result{}, fmt.Errorf("result_in: memo %s is an agent memo, which takes no results for the user. Nothing was done", in)
+		}
+		return result{memo: in}, nil
 	}
-	a.dropPlaceholders(c.IdeaID, func(id string) bool { return id != msg.ResultOf && slices.Contains(inputs, id) })
-}
-
-// restorePlaceholders adds placeholders for those of the inputs that lack one
-// but wait for a new memo: the control agent may have ended its turn before it
-// passed the input on, for example because too many agents were running.
-func (a *App) restorePlaceholders(ideaID string, inputs []string) {
-	l, err := a.Layout(ideaID)
+	found, err := a.findInputs(c.IdeaID, inputs)
 	if err != nil {
-		log.Printf("app: placeholders of idea %s: %v", ideaID, err)
-		return
+		return result{}, err
 	}
-	var missing []string
-	for _, id := range inputs {
-		if _, ok := l[store.PlaceholderID(id)]; !ok {
-			missing = append(missing, id)
+	// It may pass on earlier inputs as background. The memo is for those it is
+	// working on, if any of them are among the inputs.
+	if ctl, err := a.lookupLocked(c.IdeaID, c.AgentID); err == nil && ctl.rec.Current != nil {
+		now := slices.DeleteFunc(slices.Clone(found), func(in placedInput) bool { return !slices.Contains(ctl.rec.Current.Inputs, in.ID) })
+		if len(now) > 0 {
+			found = now
 		}
 	}
-	if len(missing) == 0 {
-		return
-	}
-	found, err := a.findInputs(ideaID, missing)
+	memos, err := a.st.Memos(c.IdeaID)
 	if err != nil {
-		log.Printf("app: placeholders of idea %s: %v", ideaID, err)
-		return
-	}
-	acts, err := a.st.Activities(ideaID)
-	if err != nil {
-		log.Printf("app: placeholders of idea %s: %v", ideaID, err)
-		return
-	}
-	progress, err := a.st.InputProgress(ideaID)
-	if err != nil {
-		log.Printf("app: placeholders of idea %s: %v", ideaID, err)
-		return
-	}
-	last := map[string]store.InputProgress{}
-	for _, p := range progress {
-		last[p.InputID] = p
+		return result{}, err
 	}
 	for _, in := range found {
-		p := last[in.ID]
-		open := p.Kind == store.InputSent || p.Kind == store.InputFinished && p.Role == store.RoleControl
-		if in.Memo != nil || !open || slices.ContainsFunc(acts, func(act store.Activity) bool { return act.For(in.ID) }) {
-			continue
+		for _, m := range memos {
+			if openPlaceholderFor(m, in.ID) && !a.givenToOtherLocked(c.IdeaID, agent, m.ID) {
+				return result{memo: m.ID}, nil
+			}
 		}
-		a.addPlaceholder(ideaID, in.Input)
+	}
+	return result{inputs: found}, nil
+}
+
+// openPlaceholderFor reports whether m is a placeholder for the input, which
+// takes its result.
+func openPlaceholderFor(m store.Memo, inputID string) bool {
+	return m.Placeholder && !m.Archived() &&
+		(slices.Contains(m.For, inputID) || slices.ContainsFunc(m.Inputs, func(in store.Input) bool { return in.ID == inputID }))
+}
+
+// givenToOtherLocked reports whether an agent other than the given one still has
+// to write a result into the memo.
+func (a *App) givenToOtherLocked(ideaID, agentID, memoID string) bool {
+	for _, ag := range a.agents {
+		if ag.rec.IdeaID == ideaID && ag.rec.ID != agentID && slices.Contains(resultsOf(ag.rec), memoID) {
+			return true
+		}
+	}
+	return false
+}
+
+// resultsOf returns the memos into which the agent is to write the results of
+// the messages that it is not done with.
+func resultsOf(rec store.AgentRecord) []string {
+	var ids []string
+	for _, m := range rec.OpenMessages() {
+		if m.ResultMemo != "" {
+			ids = append(ids, m.ResultMemo)
+		}
+	}
+	return ids
+}
+
+// giveResultLocked notes in msg, which passes inputs on, where its result goes,
+// for which it may create a placeholder. If the result goes into a placeholder,
+// the message tells the agent so. about is the memo that its task concerns, if
+// any, and runner the one the agent runs on, as stored.
+func (a *App) giveResultLocked(ideaID string, msg *store.Message, r result, about, runner string) error {
+	if r.memo == "" && len(r.inputs) > 0 {
+		m := store.Memo{Title: title(r.inputs[0].Text), Placeholder: true, Runner: runner}
+		for _, in := range r.inputs {
+			m.For = append(m.For, in.ID)
+			if in.Memo != nil && !in.Memo.Archived() {
+				about = cmp.Or(about, in.Memo.ID)
+			}
+		}
+		var links []string
+		if about != "" {
+			links = []string{about}
+		}
+		m, err := a.createMemo(ideaID, m, links, nil)
+		if err != nil {
+			return err
+		}
+		r.memo = m.ID
 		a.events.publish(ideaID)
 	}
+	msg.ResultMemo = r.memo
+	if r.memo == "" {
+		return nil
+	}
+	m, err := a.st.Memo(ideaID, r.memo)
+	if err != nil {
+		return err
+	}
+	if m.Placeholder {
+		msg.Text += "\n\n" + a.fillNote(ideaID, m)
+	}
+	return nil
 }
 
-// passPlaceholdersOnLocked gives the placeholders of those of the inputs that no
-// agent has any more to an input that was to share their memo and is still
-// being worked on, if there is one.
-func (a *App) passPlaceholdersOnLocked(ideaID string, inputs []string) {
-	next := map[string]string{} // by the input whose placeholder it takes
-	shares := a.sharesLocked(ideaID)
-	for _, id := range slices.Sorted(maps.Keys(shares)) {
-		if !a.hasInputLocked(ideaID, id) {
+// fillNote tells a subagent to fill in the placeholder m. web/prompt.go knows it
+// by its header as one from the app.
+func (a *App) fillNote(ideaID string, m store.Memo) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, `[note from the app: fill in the placeholder]
+Memo %s is a placeholder: it is empty, and the user waits for your result there.
+- Write the result into it with update_memo, with a title and the content. Don't create another memo for it.
+- It becomes an ordinary memo with your first content, and can't become a placeholder again.`, m.ID)
+	for _, id := range m.LinkIDs(false) { // user memos are not among them
+		from, err := a.st.Memo(ideaID, id)
+		switch {
+		case err != nil:
+			log.Printf("app: memo %s, which placeholder %s links to: %v", id, m.ID, err)
+		case id == m.StartedFrom:
+			fmt.Fprintf(&b, "\n- The user started it from memo %s %q, and the two are linked already. Read that memo first: the input is likely about it.", id, from.DisplayTitle())
+		default:
+			fmt.Fprintf(&b, "\n- It is linked to memo %s %q already.", id, from.DisplayTitle())
+		}
+	}
+	return b.String()
+}
+
+// placeholderFor returns the placeholder that c should fill in instead of
+// creating a memo for the inputs, if there is one. A subagent that was told
+// where its results go is only held to that: an input can have several memos.
+func (a *App) placeholderFor(c Caller, inputs []string) (store.Memo, bool, error) {
+	memos, err := a.st.Memos(c.IdeaID)
+	if err != nil {
+		return store.Memo{}, false, err
+	}
+	a.mu.Lock()
+	var given []string
+	if ag, err := a.lookupLocked(c.IdeaID, c.AgentID); err == nil {
+		given = resultsOf(ag.rec)
+	}
+	a.mu.Unlock()
+	for _, m := range memos {
+		if len(given) > 0 && !slices.Contains(given, m.ID) {
 			continue
 		}
-		for _, of := range shares.Chain(id)[1:] {
-			if slices.Contains(inputs, of) && !a.hasInputLocked(ideaID, of) {
-				next[of] = id
-			}
+		if slices.ContainsFunc(inputs, func(id string) bool { return openPlaceholderFor(m, id) }) {
+			return m, true, nil
 		}
 	}
-	if len(next) == 0 {
-		return
+	return store.Memo{}, false, nil
+}
+
+// checkPlaceholder refuses to create a memo for inputs whose placeholder is
+// still empty.
+func (a *App) checkPlaceholder(c Caller, inputs []string) error {
+	m, ok, err := a.placeholderFor(c, inputs)
+	if err != nil || !ok {
+		return err
 	}
-	a.layoutMu.Lock()
-	defer a.layoutMu.Unlock()
-	l, err := a.st.Layout(ideaID)
-	if err != nil {
-		log.Printf("app: placeholders of idea %s: %v", ideaID, err)
-		return
-	}
-	for first, id := range next {
-		if f, ok := l[store.PlaceholderID(first)]; ok {
-			delete(l, store.PlaceholderID(first))
-			l[store.PlaceholderID(id)] = f
-		}
-	}
-	if err := a.st.SetLayout(ideaID, l); err != nil {
-		log.Printf("app: placeholders of idea %s: %v", ideaID, err)
-	}
+	return fmt.Errorf("memo %s is the placeholder for this input: it is still empty, and the user waits for the result there. Write it into that memo with update_memo (it is at version %d), with a title and the content, instead of creating another one. Once it has content, you can create further memos. Nothing was created", m.ID, m.Version)
 }

@@ -598,12 +598,13 @@
    resizes the card nor moves the text. It shows on the memo focused last
    (data-focused), on one with an unsent draft (data-draft on the composer), on
    one a file is dragged over (data-file-over), and on a hovered one. A
-   maximised memo has it below the text, always.
+   maximised memo has it below the text, always, and so does a memo that is still
+   empty (data-empty-memo), where writing is the one thing to do.
 
    live.ts measures the --bar properties: the space the composer leaves to the
    scrollbars, and how much of the text it covers. While it shows, the text
    scrolls that much further, so that its end can be read. */
-.memo-pos:not([data-maximised], [data-agent-memo]) {
+.memo-pos:not([data-maximised], [data-agent-memo], [data-empty-memo]) {
   > [data-composer] {
     position: absolute;
     left: 0;

@@ -15,16 +15,14 @@ import (
 func inputHeader(in store.Input, m *store.Memo) string {
 	h := fmt.Sprintf("[input %s on the idea", in.ID)
 	if m != nil {
-		h = fmt.Sprintf("[input %s on memo %s %q", in.ID, m.ID, m.DisplayTitle())
+		kind := "memo"
+		if m.Placeholder {
+			kind = "placeholder memo"
+		}
+		h = fmt.Sprintf("[input %s on %s %s %q", in.ID, kind, m.ID, m.DisplayTitle())
 	}
 	if in.Target != "" {
 		h += fmt.Sprintf(", about %q", in.Target)
-	}
-	switch {
-	case in.AddsTo != "":
-		h += ", adds to input " + in.AddsTo
-	case in.At != nil:
-		h += ", for a new memo"
 	}
 	if in.Runner != "" {
 		h += ", runner " + in.Runner
